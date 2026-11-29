@@ -8610,10 +8610,9 @@ async function renderAsesorLeads(panel, nombre) {
 /* ---------- Filtros de periodo en Asesores (mismo selector de rango que Leads/Reasignaciones) ---------- */
 const aseRango = (fd, fh) => { const d = new Date(fd + 'T00:00:00'); const h = addD(new Date(fh + 'T00:00:00'), 1); return [d, h]; };
 function setupAsesoresPeriodo() {
-  // Arranca en hoy (dueño 13-nov). Fecha local: toISOString daba mañana después de las 20:00 en Caracas.
-  const hoy = new Date(), isoD = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-  document.getElementById('ase-desde').value = isoD(hoy);
-  document.getElementById('ase-hasta').value = isoD(hoy);
+  const hoy = hoyCaracas();
+  document.getElementById('ase-desde').value = hoy;
+  document.getElementById('ase-hasta').value = hoy;
   initDateRangePicker('ase');
   ['ase-desde', 'ase-hasta'].forEach(id => document.getElementById(id).addEventListener('change', async () => {
     if (repartoHayCambios() && !(await confirmarSheet({ titulo: '¿Cambiar de periodo sin guardar?', detalle: 'Hay cambios sin guardar en el reparto.', textoOk: 'Cambiar', destructivo: true }))) return;
@@ -8706,23 +8705,36 @@ function estadoRendimiento(pct) {
 const pctTxt = (n, t) => t ? Math.round(1000 * n / t) / 10 : 0;
 let genCargaRendimiento = 0;
 const rangoAtencionCaracas = (fd, fh) => [fd ? new Date(fd + 'T00:00:00-04:00').toISOString() : null, fh ? new Date(Date.parse(fh + 'T00:00:00-04:00') + 864e5).toISOString() : null];
+async function contarLeadsNuevos(desde, hasta) {
+  let q = sinLeadsDeVoucher(filtrarLeadsComerciales(sb.from('leads').select('id', { count: 'exact', head: true })));
+  if (desde) q = q.gte('fecha_creacion', desde);
+  if (hasta) q = q.lt('fecha_creacion', hasta);
+  const { count, error } = await q;
+  return error ? null : count;
+}
 async function cargarRendimientoAsesores() {
   const box = document.getElementById('rendList');
   if (!box) return;
   const gen = ++genCargaRendimiento;
   const [desde, hasta] = rangoAtencionCaracas(val('ase-desde'), val('ase-hasta'));
   box.innerHTML = '<p class="muted" role="status">Cargando asignaciones del período…</p>';
-  let resultado, reingresos, ahora;
-  try {
-    [resultado, reingresos, ahora] = await Promise.all([sb.rpc('rendimiento_asesores', { p_desde: desde, p_hasta: hasta }),
-      sb.rpc('rendimiento_reingresos', { p_desde: desde, p_hasta: hasta }).then(r => r, error => ({ error })),
-      sb.rpc('reingresos_pendientes_admin').then(r => r, error => ({ error }))]);
-  } catch (_) { resultado = { error: true }; }
+  const [resultado, reingresos, ahora, leadsNuevos] = await Promise.all([
+    sb.rpc('rendimiento_asesores', { p_desde: desde, p_hasta: hasta }).then(r => r, error => ({ error })),
+    sb.rpc('rendimiento_reingresos', { p_desde: desde, p_hasta: hasta }).then(r => r, error => ({ error })),
+    sb.rpc('reingresos_pendientes_admin').then(r => r, error => ({ error })),
+    contarLeadsNuevos(desde, hasta).catch(() => null)
+  ]);
   if (gen !== genCargaRendimiento) return;
-  if (resultado.error) { box.innerHTML = '<p class="muted" role="status">No se pudo cargar el informe de atención. Verifica el período y vuelve a intentar.</p>'; return; }
+  if (resultado.error) {
+    renderRendimiento(null, leadsNuevos, 'No se pudo cargar el informe de atención. Verifica el período y vuelve a intentar.');
+    return;
+  }
   // Sin la RPC de reingresos (backend antiguo) el informe sale igual; otro error se declara, no se oculta.
-  if (reingresos?.error && !RPC_INEXISTENTE(reingresos.error)) { box.innerHTML = '<p class="muted" role="status">No se pudieron cargar las consultas repetidas del período. Vuelve a intentar.</p>'; return; }
-  renderRendimiento(sumarReingresos(resultado.data || {}, reingresos?.error ? null : reingresos?.data));
+  if (reingresos?.error && !RPC_INEXISTENTE(reingresos.error)) {
+    renderRendimiento(null, leadsNuevos, 'No se pudieron cargar las consultas repetidas del período. Vuelve a intentar.');
+    return;
+  }
+  renderRendimiento(sumarReingresos(resultado.data || {}, reingresos?.error ? null : reingresos?.data), leadsNuevos);
   box.insertAdjacentHTML('afterbegin', reingresosAhoraHtml(ahora));
   box.querySelectorAll('.rend-re-lead').forEach(b => b.addEventListener('click', async () => {
     const { data, error } = await sb.from('leads').select('*').eq('id', Number(b.dataset.leadId)).maybeSingle();
@@ -8763,15 +8775,17 @@ function sumarReingresos(datos, re) {
   });
   return { ...datos, asesores: filas, reingresos_desde: re.desde_corte || null };
 }
-function renderRendimiento(datos) {
+function renderRendimiento(datos, leadsNuevos, errorInforme) {
   const box = document.getElementById('rendList');
   if (!box) return;
-  if (datos?.version !== 2 || !Array.isArray(datos.asesores)) {
-    box.innerHTML = '<p class="muted">Informe de atención no disponible: falta actualizar el servicio de datos. La cartera actual no se interpreta como atención registrada.</p>';
+  const cantidad = n => Math.max(0, Number(n) || 0), fmtN = n => cantidad(n).toLocaleString('es');
+  const kpiLeads = (detalle = '') => `<div class="rend-kpi"><b>${leadsNuevos == null ? '—' : fmtN(leadsNuevos)}</b><span>Leads nuevos${leadsNuevos == null ? '<small>Conteo no disponible</small>' : ''}${detalle}</span></div>`;
+  if (errorInforme || datos?.version !== 2 || !Array.isArray(datos.asesores)) {
+    const aviso = errorInforme || 'Informe de atención no disponible: falta actualizar el servicio de datos.';
+    box.innerHTML = `<div class="rend-res">${kpiLeads()}</div><p class="muted" role="status">${esc(aviso)}</p>`;
     return;
   }
   const entries = datos.asesores.filter(v => v.recibidas > 0);
-  const cantidad = n => Math.max(0, Number(n) || 0), fmtN = n => cantidad(n).toLocaleString('es');
   const tasa = v => cantidad(v.atendidos) + cantidad(v.perdidos) ? Math.round(1000 * cantidad(v.perdidos) / (cantidad(v.atendidos) + cantidad(v.perdidos))) / 10 : null;
   const pct = n => n === null ? '—' : n.toLocaleString('es', { maximumFractionDigits: 1 }) + '%';
   const suma = campo => entries.reduce((s, v) => s + cantidad(v[campo]), 0);
@@ -8779,7 +8793,7 @@ function renderRendimiento(datos) {
   const cobertura = datos.cobertura || {};
   const aviso = `<p>${esc(cobertura.advertencia || 'Solo se cuentan asignaciones con inicio y evidencia documentados. Una atención registrada corresponde a una acción en el CRM.')}${cantidad(cobertura.leads_sin_inicio_documentado) ? ` Sin inicio documentado: ${fmtN(cobertura.leads_sin_inicio_documentado)} leads en todo el histórico, fuera del período.` : ''}</p>`;
   if (!entries.length) {
-    box.innerHTML = `<p class="muted">Sin asignaciones documentadas en el período.</p>
+    box.innerHTML = `<div class="rend-res">${kpiLeads()}</div><p class="muted">Sin asignaciones documentadas en el período.</p>
       <details class="rend-info"><summary class="rend-disclosure"><span>Cobertura de los datos</span><i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i></summary>${aviso}</details>`;
     return;
   }
@@ -8805,14 +8819,16 @@ function renderRendimiento(datos) {
     return valores.join(' · ') || 'Sin otros resultados.';
   };
   const pendientes = suma('pendientes');
+  const ciclos = suma('recibidas');
+  const resumenCiclos = `${fmtN(ciclos)} ${ciclos === 1 ? 'ciclo' : 'ciclos'}${pendientes ? ` · ${fmtN(pendientes)} ${pendientes === 1 ? 'pendiente' : 'pendientes'}` : ''}`;
   box.innerHTML = `<div class="rend-res">
-      <div class="rend-kpi"><b>${fmtN(suma('recibidas'))}</b><span>Recibidas${pendientes ? `<small>${fmtN(pendientes)} ${pendientes === 1 ? 'pendiente' : 'pendientes'}</small>` : ''}</span></div>
+      ${kpiLeads(`<small>${resumenCiclos}</small>`)}
       <div class="rend-kpi ok"><b>${fmtN(total.atendidos)}</b><span>Atención registrada</span></div>
       <div class="rend-kpi mal"><b>${fmtN(total.perdidos)}</b><span>Reasignados${totalRe.perdidos ? '<small>Incluye consultas vencidas</small>' : ''}</span></div>
       <div class="rend-kpi"><b>${pct(porcentaje)}</b><span>% reasignados entre evaluables</span></div>
     </div>
     <div class="rend-tabla">
-      <div class="rend-row rend-head" aria-hidden="true"><span>Asesor</span><span>Atención</span><span><span class="rend-head-completo">Reasignados</span><span class="rend-head-corto">Reasig.</span></span><span>Total</span><span>% reasig.</span></div>
+      <div class="rend-row rend-head" aria-hidden="true"><span>Asesor</span><span>Atención</span><span><span class="rend-head-completo">Reasignados</span><span class="rend-head-corto">Reasig.</span></span><span>Ciclos</span><span>% reasig.</span></div>
       ${entries.map(v => {
         const p = tasa(v);
         const color = p === null ? 'var(--muted)' : colorPctPerdido(p);
@@ -8824,7 +8840,7 @@ function renderRendimiento(datos) {
             </span>
             <span class="rend-conteo"><span class="sr-only">Atención registrada: </span>${fmtN(v.atendidos)}</span>
             <span class="rend-conteo"><span class="sr-only">Reasignados: </span>${fmtN(v.perdidos)}</span>
-            <span class="rend-total"><span class="sr-only">Asignaciones recibidas: </span>${fmtN(v.recibidas)}</span>
+            <span class="rend-total"><span class="sr-only">Ciclos de asignación </span>${fmtN(v.recibidas)}</span>
             <span class="rend-tasa">
               ${p === null ? '' : `<span class="rend-bar" role="img" aria-label="${fmtN(v.atendidos)} con atención registrada; ${fmtN(v.perdidos)} en Reasignados" style="--rend-timeout:${p}%"></span>`}
               <b class="rend-pct" style="--rend-tinta:${color}"><span class="sr-only">Porcentaje de reasignados: </span>${pct(p)}</b>
@@ -8839,7 +8855,7 @@ function renderRendimiento(datos) {
       <summary class="rend-disclosure"><span>Desglose y cálculo del período</span><i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i></summary>
       <p>${detalle({ manuales: suma('manuales'), automaticos: suma('automaticos'), sin_evidencia: suma('sin_evidencia'), reingresos: totalRe })}</p>
       <p>Para este informe, «Reasignados» incluye las reasignaciones confirmadas por vencimiento y las consultas repetidas fuera de plazo, incluso si siguen con el mismo asesor. El porcentaje divide ese total entre la suma de Reasignados y Atención registrada.</p>
-      <p>Cada reasignación o consulta repetida abre otro ciclo. Dentro del plazo, cuentan como atención las acciones Atender, cambiar de etapa, confirmar una cotización o registrar una llamada contestada.</p>
+      <p>Los leads nuevos se cuentan por fecha de creación. Cada reasignación o consulta repetida abre otro ciclo. Dentro del plazo, cuentan como atención las acciones Atender, cambiar de etapa, confirmar una cotización o registrar una llamada contestada.</p>
       ${aviso}
     </details>`;
 }
@@ -9738,7 +9754,8 @@ function initDateRangePicker(prefix) {
   let aplicando = false;
   [desde, hasta].forEach(el => el.addEventListener('change', () => { updateLabel(); if (!aplicando) rapidos.forEach(r => r.classList.remove('on')); }));
   [...panel.querySelectorAll('[data-preset]'), ...rapidos].forEach(b => b.onclick = () => {
-    const hoy = new Date(); const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const hoy = prefix === 'ase' ? new Date(hoyCaracas() + 'T12:00:00') : new Date();
+    const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
     const preset = b.dataset.preset, dow = hoy.getDay();
     rapidos.forEach(r => r.classList.toggle('on', r === b));
     aplicando = true;
@@ -9862,17 +9879,20 @@ const esConsultaPorAtender = l => (l.estado === 'POR ATENDER' || !!l._reingreso)
 const sinReingresos = q => ROL === 'asesor' && REINGRESOS.size ? q.not('id', 'in', `(${[...REINGRESOS.keys()].join(',')})`) : q;
 const sinFriosLote = q => ROL === 'asesor' ? sinReingresos(q.or(`lote_origen.is.null,lote_origen.neq.diario,estado.not.in.(${FRIOS_ESTADOS_PG})`).neq('estado', 'POR ATENDER')) : q;
 
+function filtrarLeadsComerciales(q) {
+  return q.is('eliminado_at', null).is('contacto_directo_enviado_at', null)
+    .or(`servicio.is.null,servicio.neq."${SERVICIO_POSADA_IA}"`);
+}
+function sinLeadsDeVoucher(q) {
+  return q.or(`canal.is.null,canal.not.in.(${CANALES_VOUCHER.map(c => `"${c}"`).join(',')})`);
+}
 function buildQuery(forCount) {
-  let q = sb.from('leads').select('*', forCount ? { count: 'exact' } : {})
-    // El valor va entre comillas porque tiene paréntesis y espacios, que
-    // PostgREST usa como sintaxis dentro de un `or`. La rama `is.null` hace
-    // falta porque `neq` sobre un NULL da NULL y escondería esos leads.
-    .is('eliminado_at', null).is('contacto_directo_enviado_at', null).or(`servicio.is.null,servicio.neq."${SERVICIO_POSADA_IA}"`);
+  let q = filtrarLeadsComerciales(sb.from('leads').select('*', forCount ? { count: 'exact' } : {}));
   const fc = val('f-canal'), fe = val('f-estado'), fa = val('f-asesor'), fy = val('f-anio'), fs = val('f-servicio'), fd = val('f-desde'), fh = val('f-hasta'), qs = val('global-search').trim(), fst = val('f-sin-telefono');
   q = sinFriosLote(q);
   // Los leads que crea un voucher ya son ventas y viven en Reservas (dueño 2026-11-10);
   // siguen saliendo si se los busca por nombre/teléfono o se filtra por ese canal.
-  if (!qs && !CANALES_VOUCHER.includes(fc)) q = q.or(`canal.is.null,canal.not.in.(${CANALES_VOUCHER.map(c => `"${c}"`).join(',')})`);
+  if (!qs && !CANALES_VOUCHER.includes(fc)) q = sinLeadsDeVoucher(q);
   if (fst === 'sin') q = q.is('telefono', null);
   else if (fst === 'con') q = q.not('telefono', 'is', null);
   // Histórico: los Atendidos sin movimiento en 90 días quedan archivados (marca aparte, no estado).
@@ -45209,6 +45229,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-11-29', emoji: '📊', titulo: 'Leads nuevos en Gestión de Personal', texto: 'Consulta cuántos leads llegaron en el período de Caracas y cuántos ciclos de asignación hubo por asesor.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-29', emoji: '📱', titulo: 'Chat y menú móvil más fluidos', texto: 'Se optimizó el campo para escribir en Chat y WhatsApp, y el gesto de deslizar la barra lateral. En la app Android 1.2 estos cambios llegan con el botón Recargar.', roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-11-29', emoji: '📊', titulo: 'Gestión de Personal: asignaciones más fáciles de revisar', texto: 'Compara la atención y las reasignaciones por asesor en una tabla compacta. Toca una fila para ver su desglose o abre las consultas repetidas para ver quién sigue esperando respuesta.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-26', emoji: '🏨', titulo: 'Tarifario › Hoteles más rápido de usar', texto: 'Arriba hay chips por destino, ordenados por lo que más piden los clientes. Cada destino muestra su precio desde (en Margarita el todo incluido más barato; en Los Roques la full pensión más barata), cuántos hoteles tienen niños gratis y cuántas personas caben por habitación. Dentro de cada destino, primero los hoteles más cotizados por el equipo. Al buscar o filtrar, los destinos con resultados se abren solos. Nuevo filtro «Viaja el»: muestra solo los hoteles con tarifa para ese día y su precio de esa fecha. Con el botón de balanza puedes comparar hasta 3 hoteles y copiar la comparación para WhatsApp.', roles: ['admin', 'administrativo', 'asesor'] },
