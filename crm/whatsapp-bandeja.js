@@ -136,6 +136,7 @@ const CSS = `
 .wb-ventana.cerrada{color:var(--amber)}
 .wb-compose{display:flex;gap:8px;align-items:flex-end;padding:10px;border-top:1px solid var(--line)}
 .wb-compose textarea{flex:1;resize:none;max-height:140px;min-height:42px;padding:10px 12px;border-radius:20px;border:1px solid var(--line2);background:var(--bg2);color:var(--txt);font:inherit}
+@supports(field-sizing:content){.wb-compose textarea{field-sizing:content;min-width:0}}
 .wb-ico,.wb-send{width:42px;height:42px;flex-shrink:0;border-radius:50%;border:none;cursor:pointer;display:flex;align-items:center;justify-content:center;font-size:16px}
 .wb-ico{background:transparent;color:var(--muted)}
 .wb-send{background:var(--wa);color:#fff}
@@ -609,7 +610,9 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
     if (!mensajes.some(x => x.wamid === r.mensaje.wamid)) { mensajes.push(r.mensaje); pintarMensajes(true); }
   }
 
+  const alturaNativa = CSS.supports('field-sizing', 'content');
   function autoAlto() {
+    if (alturaNativa) return;
     const ta = $('wb-texto');
     const movil = matchMedia('(max-width:760px)').matches;
     ta.style.height = 'auto';
@@ -645,7 +648,16 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
     enlazarBorrar($('wb-log'), eliminarMensaje);
     $('wb-avatar').addEventListener('click', () => { const f = actual && fotos.get(actual.wa_id); if (f) openLightbox([f], 0); });
     if (matchMedia('(max-width:760px)').matches) $('wb-texto').placeholder = 'Mensaje';
-    $('wb-texto').addEventListener('input', autoAlto);
+    if (!alturaNativa) {
+      let cuadroAltura = 0;
+      $('wb-texto').addEventListener('input', () => {
+        if (cuadroAltura) return;
+        cuadroAltura = requestAnimationFrame(() => {
+          cuadroAltura = 0;
+          autoAlto();
+        });
+      });
+    }
     $('wb-texto').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !matchMedia('(pointer:coarse)').matches) { ev.preventDefault(); enviarTexto(); } });
     $('wb-enviar').addEventListener('mousedown', ev => ev.preventDefault());
     $('wb-enviar').addEventListener('click', enviarTexto);

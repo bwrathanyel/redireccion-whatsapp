@@ -35407,7 +35407,13 @@ function chatPopJuntoAMensaje(pop, burbuja, esMio) {
 let chatFotosPend = [];
 let chatEnviandoFotos = false;
 let chatCita = null;
-function chatAjustarAltura() { const i = chatEl('msg-input'); i.style.height = 'auto'; i.style.height = Math.min(120, i.scrollHeight) + 'px'; }
+const chatAlturaNativa = CSS.supports('field-sizing', 'content');
+function chatAjustarAltura() {
+  if (chatAlturaNativa) return;
+  const i = chatEl('msg-input');
+  i.style.height = 'auto';
+  i.style.height = Math.min(120, i.scrollHeight) + 'px';
+}
 function chatActualizarBotonEnviar() {
   const hay = !!(chatEl('msg-input').value.trim() || chatFotosPend.length);
   const b = chatEl('msg-send-btn'), modo = hay ? 'enviar' : 'mic';
@@ -35419,7 +35425,15 @@ function chatActualizarBotonEnviar() {
 }
 function chatSetupComposer() {
   const input = chatEl('msg-input');
-  input.addEventListener('input', () => { chatAjustarAltura(); chatActualizarBotonEnviar(); chatEnviarEscribiendo(); });
+  let cuadroAltura = 0;
+  input.addEventListener('input', () => {
+    if (!chatAlturaNativa && !cuadroAltura) cuadroAltura = requestAnimationFrame(() => {
+      cuadroAltura = 0;
+      chatAjustarAltura();
+    });
+    chatActualizarBotonEnviar();
+    chatEnviarEscribiendo();
+  });
   input.addEventListener('keydown', e => {
     // En pantallas táctiles Enter es salto de línea (como WhatsApp); se envía con el botón.
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); chatEnviar(); }
@@ -36081,9 +36095,10 @@ function chatRepintarEscribiendo() { if (msgActual) chatPintarSub(); if (chatPan
 function chatAlEscribir(p) {
   if (!p || p.uid === MI_USUARIO_ID) return;
   const k = p.conv + ':' + p.uid;
+  const inicio = !chatEscribiendoDe[k];
   chatEscribiendoDe[k] = true;
   chatAgendar('esc-' + k, 5000, () => { delete chatEscribiendoDe[k]; chatRepintarEscribiendo(); });
-  chatRepintarEscribiendo();
+  if (inicio) chatRepintarEscribiendo();
 }
 
 /* ----- Avisos: sacudida, globo, sonido, título y favicon ----- */
@@ -42558,28 +42573,38 @@ function setupBarraInf() {
 function setupMenuMovil() {
   const aside = document.querySelector('.sidebar');
   if (!aside) return;
+  const scrim = document.getElementById('side-scrim');
   document.getElementById('menu-btn')?.addEventListener('click', () => menuAbierto() ? cerrarMenuMovil() : abrirMenuMovil());
   document.getElementById('side-cerrar')?.addEventListener('click', () => cerrarMenuMovil());
-  document.getElementById('side-scrim')?.addEventListener('click', () => cerrarMenuMovil());
+  scrim?.addEventListener('click', () => cerrarMenuMovil());
 
   // Arrastre: abrir desde el borde, cerrar desde adentro. Durante el gesto el
   // aside sigue al dedo con transform (body.menu-arrastrando anula la
   // transition, si no quedaría siempre un cuadro atrás), y al soltar se
   // devuelve el control al CSS borrando el transform inline.
   let activo = false, abriendo = false, x0 = 0, y0 = 0, t0 = 0, eje = null, ancho = 280, zf = 1;
+  let cuadro = 0, avance = 0;
+  const pintar = () => {
+    cuadro = 0;
+    aside.style.transform = `translateX(${avance / zf}px)`;
+    if (scrim) scrim.style.opacity = String(Math.max(0, 1 + avance / (ancho + (abriendo ? MENU_ASOMA : MENU_OFF))));
+  };
   // El orden importa: primero se decide el estado final (clase en <body>) y
   // recién después se sueltan los estilos inline. Al revés, el aside saltaba a
   // la posición cerrada un cuadro antes de animarse hacia la abierta.
   const fin = () => {
-    document.body.classList.remove('menu-arrastrando');
-    aside.style.transform = '';
-    const scrim = document.getElementById('side-scrim');
-    if (scrim) { scrim.style.opacity = ''; scrim.style.pointerEvents = ''; }
+    document.removeEventListener('touchmove', mover);
+    if (cuadro) { cancelAnimationFrame(cuadro); cuadro = 0; }
+    if (eje === 'x') {
+      document.body.classList.remove('menu-arrastrando');
+      aside.style.transform = '';
+      if (scrim) scrim.style.opacity = '';
+    }
     activo = false; eje = null;
   };
   document.addEventListener('touchstart', e => {
-    activo = false;
-    if (!esMovil() || e.touches.length !== 1 || hayOverlayAbierto()) return;
+    if (activo) fin();
+    if (!esMovil() || e.touches.length !== 1) return;
     const t = e.touches[0];
     if (menuAbierto()) {
       if (!e.target.closest('.sidebar')) return;   // el fondo ya cierra con click
@@ -42589,12 +42614,13 @@ function setupMenuMovil() {
       if (t.clientX > MENU_BORDE || enScrollX(e.target)) return;
       abriendo = true;
     }
-    ancho = aside.getBoundingClientRect().width || 280;
+    if (hayOverlayAbierto()) return;
     x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); activo = true; eje = null;
+    document.addEventListener('touchmove', mover, { passive: false });
   }, { passive: true });
 
-  document.addEventListener('touchmove', e => {
-    if (!activo) return;
+  function mover(e) {
+    if (e.touches.length !== 1) { fin(); return; }
     const t = e.touches[0];
     const dx = t.clientX - x0, dy = t.clientY - y0;
     if (eje === null) {
@@ -42602,8 +42628,9 @@ function setupMenuMovil() {
       // Un menú que se abre a medias porque el dedo iba a scrollear la lista de
       // secciones es peor que no tener gesto: el eje se decide una vez.
       eje = Math.abs(dx) >= Math.abs(dy) * 1.3 ? 'x' : 'y';
-      if (eje !== 'x') { activo = false; return; }
+      if (eje !== 'x') { fin(); return; }
       // Una vez por arrastre: getComputedStyle en cada touchmove forzaba el recálculo de estilos pendiente.
+      ancho = aside.getBoundingClientRect().width || 280;
       zf = zoomFactor();
       document.body.classList.add('menu-arrastrando');
     }
@@ -42611,13 +42638,11 @@ function setupMenuMovil() {
     // El recorrido de cierre es el ancho del panel + lo que queda fuera de
     // pantalla (margen + sombra): si no, arrastrar hasta el tope deja una franja.
     const rec = ancho + MENU_OFF;
-    const avance = abriendo
+    avance = abriendo
       ? Math.max(-rec, Math.min(0, -(ancho + MENU_ASOMA) + dx))
       : Math.max(-rec, Math.min(0, dx));
-    aside.style.transform = `translateX(${avance / zf}px)`;
-    const scrim = document.getElementById('side-scrim');
-    if (scrim) { scrim.style.opacity = String(Math.max(0, 1 + avance / (abriendo ? ancho + MENU_ASOMA : rec))); scrim.style.pointerEvents = 'auto'; }
-  }, { passive: false });
+    if (!cuadro) cuadro = requestAnimationFrame(pintar);
+  }
 
   const soltar = e => {
     if (!activo) return;
@@ -42635,7 +42660,12 @@ function setupMenuMovil() {
 
   // Volver a escritorio con el menú abierto dejaría el <body> con la clase
   // puesta y el fondo oscuro encima de todo.
-  MENU_MQ.addEventListener?.('change', () => { if (!esMovil()) cerrarMenuMovil('silencioso'); });
+  MENU_MQ.addEventListener?.('change', () => {
+    if (!esMovil()) {
+      if (activo) fin();
+      cerrarMenuMovil('silencioso');
+    }
+  });
 }
 
 /* ---------- Barra superior (móvil) ----------
@@ -45179,6 +45209,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-11-29', emoji: '📱', titulo: 'Chat y menú móvil más fluidos', texto: 'Se optimizó el campo para escribir en Chat y WhatsApp, y el gesto de deslizar la barra lateral. En la app Android 1.2 estos cambios llegan con el botón Recargar.', roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-11-29', emoji: '📊', titulo: 'Gestión de Personal: asignaciones más fáciles de revisar', texto: 'Compara la atención y las reasignaciones por asesor en una tabla compacta. Toca una fila para ver su desglose o abre las consultas repetidas para ver quién sigue esperando respuesta.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-26', emoji: '🏨', titulo: 'Tarifario › Hoteles más rápido de usar', texto: 'Arriba hay chips por destino, ordenados por lo que más piden los clientes. Cada destino muestra su precio desde (en Margarita el todo incluido más barato; en Los Roques la full pensión más barata), cuántos hoteles tienen niños gratis y cuántas personas caben por habitación. Dentro de cada destino, primero los hoteles más cotizados por el equipo. Al buscar o filtrar, los destinos con resultados se abren solos. Nuevo filtro «Viaja el»: muestra solo los hoteles con tarifa para ese día y su precio de esa fecha. Con el botón de balanza puedes comparar hasta 3 hoteles y copiar la comparación para WhatsApp.', roles: ['admin', 'administrativo', 'asesor'] },
   { fecha: '2026-11-26', emoji: '🪪', titulo: 'Cédula del voucher a Pasajeros', texto: 'En Reservas > Servicios, si al generar el voucher falta la cédula, la ventana ahora pide también el tipo de documento (cédula, pasaporte, RIF u otro) y lo que escribes queda guardado en el pasajero titular, sin volver a cargarlo en Pasajeros. Una cédula que empieza con V- pone «Venezolana» como nacionalidad sola, aquí y en Pasajeros. El voucher sale con el logo en negro puro y pesa mucho menos, así sube rápido aunque la conexión esté lenta.', roles: ['admin', 'asesor'] },
