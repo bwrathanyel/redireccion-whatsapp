@@ -8693,9 +8693,9 @@ function opinionAsesor(pct, promedio) {
   return 'Igual o mejor que el promedio del equipo.';
 }
 function colorPctPerdido(pct) {
-  if (pct > 30) return '#ef4444';
-  if (pct > 15) return '#f5b544';
-  return '#10b981';
+  if (pct > 30) return 'var(--danger)';
+  if (pct > 15) return 'var(--amber)';
+  return 'var(--green)';
 }
 function estadoRendimiento(pct) {
   if (pct <= 5) return ['Excelente', '#10b981'];
@@ -8735,13 +8735,21 @@ function reingresosAhoraHtml(r) {
   if (r?.error) return RPC_INEXISTENTE(r.error) ? '' : '<p class="muted rend-re-error" role="status">No se pudieron cargar los clientes que volvieron a escribir.</p>';
   const filas = Array.isArray(r?.data) ? r.data : [];
   if (!filas.length) return '';
+  const vencidas = filas.filter(f => f.vencido).length;
+  const consultas = filas.length === 1 ? 'consulta repetida' : 'consultas repetidas';
   const porAsesor = new Map();
   filas.forEach(f => { const k = f.asesor || 'Sin asesor'; porAsesor.set(k, [...(porAsesor.get(k) || []), f]); });
   const plazo = f => f.vencido ? '<span class="mal">fuera de plazo</span>' : `${Math.ceil(Math.max(0, Number(f.restantes_min) || 0))} min${f.pausado ? ' · pausado' : ''}`;
-  return `<section class="rend-re" aria-label="Clientes que volvieron a escribir y esperan respuesta">
-    <h4><i class="fas fa-rotate-left" aria-hidden="true"></i> Ahora: ${filas.length} cliente(s) volvieron a escribir y esperan respuesta</h4>
-    ${[...porAsesor].map(([a, fs]) => `<div class="rend-re-asesor"><b>${esc(a)}</b> <span class="muted">${fs.length}</span><ul>${fs.map(f => `<li><button type="button" class="rend-re-lead" data-lead-id="${Number(f.lead_id)}">${esc(f.nombre || 'Lead ' + f.lead_id)}</button> <span class="muted">${esc(f.estado || '')} · ${esc(tiempoRelativo(f.desde))}${f.contactos > 1 ? ` · ${Number(f.contactos)} contactos` : ''} ·</span> ${plazo(f)}</li>`).join('')}</ul></div>`).join('')}
-  </section>`;
+  return `<details class="rend-re">
+    <summary class="rend-disclosure">
+      <span><i class="fas fa-rotate-left" aria-hidden="true"></i> Ahora · ${filas.length} ${consultas} por responder</span>
+      ${vencidas ? `<span class="rend-re-vencidas">${vencidas} fuera de plazo</span>` : ''}
+      <i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i>
+    </summary>
+    <div class="rend-re-lista">
+      ${[...porAsesor].map(([asesor, clientes]) => `<div class="rend-re-asesor"><b>${esc(asesor)}</b><ul>${clientes.map(f => `<li><button type="button" class="rend-re-lead" data-lead-id="${Number(f.lead_id)}">${esc(f.nombre || 'Lead ' + f.lead_id)}</button> <span class="muted">${esc(tiempoRelativo(f.desde))}${f.contactos > 1 ? ` · ${Number(f.contactos)} contactos` : ''} ·</span> ${plazo(f)}</li>`).join('')}</ul></div>`).join('')}
+    </div>
+  </details>`;
 }
 // Cada reingreso cuenta como un ciclo más del mismo asesor, con las mismas categorías.
 function sumarReingresos(datos, re) {
@@ -8769,27 +8777,71 @@ function renderRendimiento(datos) {
   const suma = campo => entries.reduce((s, v) => s + cantidad(v[campo]), 0);
   const total = { atendidos: suma('atendidos'), perdidos: suma('perdidos') }, porcentaje = tasa(total);
   const cobertura = datos.cobertura || {};
-  const aviso = `<p class="rend-cobertura">${esc(cobertura.advertencia || 'Solo se cuentan asignaciones con inicio y evidencia documentados. Atención registrada no verifica una respuesta externa.')}${cantidad(cobertura.leads_sin_inicio_documentado) ? ` Sin inicio documentado: ${fmtN(cobertura.leads_sin_inicio_documentado)} leads en todo el histórico, fuera del período.` : ''}</p>`;
-  if (!entries.length) { box.innerHTML = aviso + '<p class="muted">Sin asignaciones documentadas en el período.</p>'; return; }
+  const aviso = `<p>${esc(cobertura.advertencia || 'Solo se cuentan asignaciones con inicio y evidencia documentados. Una atención registrada corresponde a una acción en el CRM.')}${cantidad(cobertura.leads_sin_inicio_documentado) ? ` Sin inicio documentado: ${fmtN(cobertura.leads_sin_inicio_documentado)} leads en todo el histórico, fuera del período.` : ''}</p>`;
+  if (!entries.length) {
+    box.innerHTML = `<p class="muted">Sin asignaciones documentadas en el período.</p>
+      <details class="rend-info"><summary class="rend-disclosure"><span>Cobertura de los datos</span><i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i></summary>${aviso}</details>`;
+    return;
+  }
   entries.sort((a, b) => (tasa(b) ?? -1) - (tasa(a) ?? -1) || String(a.asesor).localeCompare(String(b.asesor), 'es'));
   const totalRe = entries.reduce((t, v) => ({ recibidas: t.recibidas + cantidad(v.reingresos?.recibidas), atendidos: t.atendidos + cantidad(v.reingresos?.atendidos), perdidos: t.perdidos + cantidad(v.reingresos?.perdidos), reasignados: t.reasignados + cantidad(v.reingresos?.reasignados) }), { recibidas: 0, atendidos: 0, perdidos: 0, reasignados: 0 });
-  const detalle = v => `Pendientes: ${fmtN(v.pendientes)} · Cambio manual antes de atención: ${fmtN(v.manuales)}${v.manuales_por_motivo ? ` (No puedo: ${fmtN(v.manuales_por_motivo.manual_no_puedo)}; administrativo: ${fmtN(v.manuales_por_motivo.admin_manual)})` : ''} · Automáticos: ${fmtN(v.automaticos)} · Sin evidencia suficiente: ${fmtN(v.sin_evidencia)}${v.reingresos?.recibidas ? ` · Incluye ${fmtN(v.reingresos.recibidas)} consulta(s) repetida(s) de clientes ya gestionados: ${fmtN(v.reingresos.atendidos)} a tiempo, ${fmtN(v.reingresos.perdidos)} fuera de plazo${v.reingresos.reasignados ? `, ${fmtN(v.reingresos.reasignados)} reasignada(s) a otro asesor` : ''}` : ''}`;
-  box.innerHTML = aviso + `<div class="rend-res">
-      <div class="rend-kpi"><b>${fmtN(suma('recibidas'))}</b><span>Asignaciones recibidas</span></div>
+  const detalle = v => {
+    const motivos = [
+      ['No puedo', v.manuales_por_motivo?.manual_no_puedo],
+      ['administrativo', v.manuales_por_motivo?.admin_manual]
+    ].filter(([, n]) => cantidad(n)).map(([nombre, n]) => `${nombre}: ${fmtN(n)}`).join('; ');
+    const valores = [
+      cantidad(v.pendientes) && `Pendientes: ${fmtN(v.pendientes)}`,
+      cantidad(v.manuales) && `Cambio manual antes de atención: ${fmtN(v.manuales)}${motivos ? ` (${motivos})` : ''}`,
+      cantidad(v.automaticos) && `Automáticos: ${fmtN(v.automaticos)}`,
+      cantidad(v.sin_evidencia) && `Sin evidencia suficiente: ${fmtN(v.sin_evidencia)}`
+    ].filter(Boolean);
+    const re = v.reingresos;
+    const repetidas = cantidad(re?.recibidas);
+    if (repetidas) {
+      const consultas = repetidas === 1 ? 'consulta repetida' : 'consultas repetidas';
+      valores.push(`Incluye ${fmtN(repetidas)} ${consultas}: ${fmtN(re.atendidos)} a tiempo, ${fmtN(re.perdidos)} fuera de plazo${cantidad(re.reasignados) ? `, ${fmtN(re.reasignados)} con reasignación` : ''}`);
+    }
+    return valores.join(' · ') || 'Sin otros resultados.';
+  };
+  const pendientes = suma('pendientes');
+  box.innerHTML = `<div class="rend-res">
+      <div class="rend-kpi"><b>${fmtN(suma('recibidas'))}</b><span>Recibidas${pendientes ? `<small>${fmtN(pendientes)} ${pendientes === 1 ? 'pendiente' : 'pendientes'}</small>` : ''}</span></div>
       <div class="rend-kpi ok"><b>${fmtN(total.atendidos)}</b><span>Atención registrada</span></div>
-      <div class="rend-kpi mal"><b>${fmtN(total.perdidos)}</b><span>Timeout confirmado sin atención previa</span></div>
-      <div class="rend-kpi"><b>${pct(porcentaje)}</b><span>Timeout entre resultados evaluables</span></div>
-    </div><p class="rend-otros">${detalle({ pendientes: suma('pendientes'), manuales: suma('manuales'), automaticos: suma('automaticos'), sin_evidencia: suma('sin_evidencia'), reingresos: totalRe })}</p>
-    <div class="rend-ley"><span><i style="background:var(--green)"></i>Atención registrada</span><span><i style="background:var(--danger)"></i>Timeout confirmado</span></div>
-    <p class="rend-formula">Barras y %: timeout ÷ (atención registrada + timeout). Los demás resultados no entran en el porcentaje. Cada reasignación abre otro ciclo, y también cada nueva consulta de un cliente ya gestionado (se atiende con Atender o con una acción del asesor en el CRM: cambio de etapa, cotización confirmada o llamada contestada; después del plazo cuenta como timeout); un cliente puede aparecer más de una vez.</p>` + entries.map(v => {
-      const nombre = v.asesor, p = tasa(v), c = p === null ? 'var(--muted2)' : colorPctPerdido(p);
-      const tip = `${nombre}: ${fmtN(v.recibidas)} asignaciones, ${fmtN(v.atendidos)} con atención registrada, ${fmtN(v.perdidos)} con timeout confirmado. ${detalle(v)}`;
-      return `<div class="rend-asesor"><div class="rend-row" title="${esc(tip)}"><div class="ava" style="background:${c}">${esc(initials(nombre))}</div>
-        <div class="rend-id"><span class="n">${esc(nombre)}</span></div>
-        <div class="rend-bar" role="img" aria-label="${esc(`${fmtN(v.atendidos)} con atención registrada; ${fmtN(v.perdidos)} con timeout confirmado`)}">${v.atendidos ? `<div class="ok" style="flex:${cantidad(v.atendidos)}"></div>` : ''}${v.perdidos ? `<div class="mal" style="flex:${cantidad(v.perdidos)}"></div>` : ''}</div>
-        <div class="rend-num"><span class="ok">${fmtN(v.atendidos)}</span><span class="mal">${fmtN(v.perdidos)}</span><span class="t">de ${fmtN(v.recibidas)}</span></div>
-        <b class="rend-pct" style="color:${c}">${pct(p)}</b></div><div class="rend-otros">${detalle(v)}</div></div>`;
-    }).join('');
+      <div class="rend-kpi mal"><b>${fmtN(total.perdidos)}</b><span>Reasignados${totalRe.perdidos ? '<small>Incluye consultas vencidas</small>' : ''}</span></div>
+      <div class="rend-kpi"><b>${pct(porcentaje)}</b><span>% reasignados entre evaluables</span></div>
+    </div>
+    <div class="rend-tabla">
+      <div class="rend-row rend-head" aria-hidden="true"><span>Asesor</span><span>Atención</span><span><span class="rend-head-completo">Reasignados</span><span class="rend-head-corto">Reasig.</span></span><span>Total</span><span>% reasig.</span></div>
+      ${entries.map(v => {
+        const p = tasa(v);
+        const color = p === null ? 'var(--muted)' : colorPctPerdido(p);
+        return `<details class="rend-asesor">
+          <summary class="rend-row">
+            <span class="rend-persona">
+              <span class="rend-iniciales" aria-hidden="true">${esc(initials(v.asesor))}</span>
+              <span class="rend-nombre">${esc(v.asesor)}</span>
+            </span>
+            <span class="rend-conteo"><span class="sr-only">Atención registrada: </span>${fmtN(v.atendidos)}</span>
+            <span class="rend-conteo"><span class="sr-only">Reasignados: </span>${fmtN(v.perdidos)}</span>
+            <span class="rend-total"><span class="sr-only">Asignaciones recibidas: </span>${fmtN(v.recibidas)}</span>
+            <span class="rend-tasa">
+              ${p === null ? '' : `<span class="rend-bar" role="img" aria-label="${fmtN(v.atendidos)} con atención registrada; ${fmtN(v.perdidos)} en Reasignados" style="--rend-timeout:${p}%"></span>`}
+              <b class="rend-pct" style="--rend-tinta:${color}"><span class="sr-only">Porcentaje de reasignados: </span>${pct(p)}</b>
+            </span>
+            <i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i>
+          </summary>
+          <p class="rend-otros">${detalle(v)}</p>
+        </details>`;
+      }).join('')}
+    </div>
+    <details class="rend-info">
+      <summary class="rend-disclosure"><span>Desglose y cálculo del período</span><i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i></summary>
+      <p>${detalle({ manuales: suma('manuales'), automaticos: suma('automaticos'), sin_evidencia: suma('sin_evidencia'), reingresos: totalRe })}</p>
+      <p>Para este informe, «Reasignados» incluye las reasignaciones confirmadas por vencimiento y las consultas repetidas fuera de plazo, incluso si siguen con el mismo asesor. El porcentaje divide ese total entre la suma de Reasignados y Atención registrada.</p>
+      <p>Cada reasignación o consulta repetida abre otro ciclo. Dentro del plazo, cuentan como atención las acciones Atender, cambiar de etapa, confirmar una cotización o registrar una llamada contestada.</p>
+      ${aviso}
+    </details>`;
 }
 
 /* ---------- Mis Ventas: leads en PAGO REALIZADO/VENTA COMPLETA con lo cobrado ----------
@@ -45127,6 +45179,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-11-29', emoji: '📊', titulo: 'Gestión de Personal: asignaciones más fáciles de revisar', texto: 'Compara la atención y las reasignaciones por asesor en una tabla compacta. Toca una fila para ver su desglose o abre las consultas repetidas para ver quién sigue esperando respuesta.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-26', emoji: '🏨', titulo: 'Tarifario › Hoteles más rápido de usar', texto: 'Arriba hay chips por destino, ordenados por lo que más piden los clientes. Cada destino muestra su precio desde (en Margarita el todo incluido más barato; en Los Roques la full pensión más barata), cuántos hoteles tienen niños gratis y cuántas personas caben por habitación. Dentro de cada destino, primero los hoteles más cotizados por el equipo. Al buscar o filtrar, los destinos con resultados se abren solos. Nuevo filtro «Viaja el»: muestra solo los hoteles con tarifa para ese día y su precio de esa fecha. Con el botón de balanza puedes comparar hasta 3 hoteles y copiar la comparación para WhatsApp.', roles: ['admin', 'administrativo', 'asesor'] },
   { fecha: '2026-11-26', emoji: '🪪', titulo: 'Cédula del voucher a Pasajeros', texto: 'En Reservas > Servicios, si al generar el voucher falta la cédula, la ventana ahora pide también el tipo de documento (cédula, pasaporte, RIF u otro) y lo que escribes queda guardado en el pasajero titular, sin volver a cargarlo en Pasajeros. Una cédula que empieza con V- pone «Venezolana» como nacionalidad sola, aquí y en Pasajeros. El voucher sale con el logo en negro puro y pesa mucho menos, así sube rápido aunque la conexión esté lenta.', roles: ['admin', 'asesor'] },
   { fecha: '2026-11-25', emoji: '🏨', titulo: 'Disponibilidad más rápida y ordenada', texto: 'Pedir disponibilidad ahora va en tres pasos: alojamiento (con buscador y precio «desde» del Tarifario), fechas con botones de noches y personas. La edad de cada niño es obligatoria. Cliente, notas y urgente quedan en «Más datos». También puedes pedirla desde la ficha de un hotel en el Tarifario. Las tarjetas muestran fechas, personas, estado de cada alojamiento y quién la atiende; Respondidas muestra las 6 más recientes y el resto con «Ver más».', roles: ['admin', 'administrativo', 'asesor'] },
