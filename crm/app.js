@@ -4347,7 +4347,8 @@ const mpInsertarEn = idTexto => t => {
 };
 let DISPONIBILIDAD = null;
 const disponibilidad = () => DISPONIBILIDAD ||= crearDisponibilidad({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL, uid: () => MI_USUARIO_ID,
-  raiz: document.getElementById('disponibilidad-root'), abrirLead: id => window.abrirLeadPorId(id), aplicarCotizacion: (s, d) => cbDesdeDisponibilidad(s, d) });
+  raiz: document.getElementById('disponibilidad-root'), abrirLead: id => window.abrirLeadPorId(id), aplicarCotizacion: (s, d) => cbDesdeDisponibilidad(s, d),
+  veredictoStop: ssVeredictoNoches, abrirStopSale: ssAbrirPedido });
 function setupSolicitudesDisp() { if (['admin', 'asesor', 'administrativo'].includes(ROL)) disponibilidad().vigilar(); }
 let PROSPECCION = null;
 const prospeccion = () => PROSPECCION ||= crearProspeccion({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, raiz: document.getElementById('prospeccion-root') });
@@ -22531,7 +22532,7 @@ function ssAplicarDestino() {
 function ssCambiarDestino(clave) {
   if (!clave) return;
   ssDestino = clave;
-  ssFiltro = 'todos'; ssHotelSel = null; SS_MES = null; SS_DIA_ABIERTO = null;
+  ssFiltro = 'todos'; ssHotelSel = null; SS_MES = null; SS_DIA_ABIERTO = null; SS_PEDIDO = null;
   const buscar = document.getElementById('ss-vig-buscar');
   if (buscar) buscar.value = '';
   ssAplicarDestino();
@@ -22562,6 +22563,7 @@ let ssView = 'calendario';
 let ssFiltro = 'todos';
 let ssHotelSel = null; // nombre exacto del hotel elegido en los chips, o null = todos
 let SS_MES = null;       // 'YYYY-MM' que se está mostrando
+let SS_PEDIDO = null;    // { desde, hasta } noches que llegaron de «Disponibilidad Margarita»: se resaltan
 let SS_DIA_ABIERTO = null;
 // fecha ISO -> [{nombre, estado, fecha_desde, fecha_hasta}], ya expandido día por
 // día. Se rearma en cada render del calendario porque los filtros cambian el
@@ -22624,6 +22626,7 @@ function ssCalendarioHtml(mes) {
     const clases = ['ss-dia'];
     if (iso === hoyISO) clases.push('hoy');
     if (iso === SS_DIA_ABIERTO) clases.push('sel');
+    if (SS_PEDIDO && SS_PEDIDO.desde <= iso && iso < SS_PEDIDO.hasta) clases.push('pedido');
     if (nombres.length || nombresOk.length) {
       const soloRequest = nombres.length && hoteles.every((h) => h.estado === 'on_request');
       clases.push('hay', !nombres.length ? 'ok' : soloRequest ? 'req' : nombres.length >= 3 ? 'n3' : nombres.length === 2 ? 'n2' : 'n1');
@@ -22926,6 +22929,7 @@ function ssChipsHoteles(noches, nochesOk) {
 function ssFiltroActivoHtml() {
   const partes = [];
   if (ssHotelSel) partes.push(esc(ssHotelSel));
+  if (SS_PEDIDO) partes.push(`noches pedidas ${esc(fmtDiaCorto(SS_PEDIDO.desde))} → ${esc(fmtDiaCorto(SS_PEDIDO.hasta))}`);
   if (ssFiltro !== 'todos') partes.push({ stop_sale: 'solo sin cupo', on_request: 'solo a confirmar', disponible: 'solo cupo confirmado', semana: 'se liberan en 7 días o menos' }[ssFiltro]);
   if (!partes.length) return '';
   return `<div class="ss-filtro-activo"><i class="fas fa-filter"></i> Mostrando: <b>${partes.join(' · ')}</b><button type="button" class="ap-chip-todos" data-ss-limpiar>Ver todo</button></div>`;
@@ -22987,7 +22991,7 @@ function ssRenderVigentes() {
   const chipOn = chipsBox.querySelector('.ss-hotel-chip.on');
   if (chipOn && chipsBox.scrollWidth > chipsBox.clientWidth) chipsBox.scrollLeft = chipOn.offsetLeft - (chipsBox.clientWidth - chipOn.offsetWidth) / 2;
   cont.querySelector('[data-ss-limpiar]')?.addEventListener('click', () => {
-    ssFiltro = 'todos'; ssHotelSel = null; SS_DIA_ABIERTO = null;
+    ssFiltro = 'todos'; ssHotelSel = null; SS_DIA_ABIERTO = null; SS_PEDIDO = null;
     ssRenderVigentes();
   });
 
@@ -23005,7 +23009,8 @@ function ssRenderVigentes() {
     const mesHoy = ssISO(new Date()).slice(0, 7);
     // Si el mes que se estaba viendo se quedó sin datos por un filtro, saltar al
     // primero que sí tenga en vez de mostrar una grilla vacía sin explicación.
-    if (!SS_MES || !meses.includes(SS_MES)) SS_MES = meses.includes(mesHoy) ? mesHoy : (meses.find((m) => m >= mesHoy) || meses[0]);
+    // Con noches pedidas se queda en su mes aunque no tenga bloqueos (Margarita libre = mes sin datos).
+    if (!SS_MES || (!meses.includes(SS_MES) && SS_MES !== SS_PEDIDO?.desde.slice(0, 7))) SS_MES = meses.includes(mesHoy) ? mesHoy : (meses.find((m) => m >= mesHoy) || meses[0]);
     // El panel arranca en el primer día con bloqueo desde MAÑANA: nadie vende
     // un hotel para el mismo día, así que abrir en "hoy" no le sirve a nadie.
     const conDato = (k) => SS_POR_DIA.has(k) || SS_OK_POR_DIA.has(k);
@@ -38837,6 +38842,35 @@ function cbVerStopSales(it) {
   document.getElementById('ss-v-entrada').value = it.ida; document.getElementById('ss-v-salida').value = it.vuelta;
   activateSection('stop-sales');
 }
+// Stop Sales ↔ Disponibilidad (2026-11-30): misma RPC y regla que cotizaciones, para todos los roles.
+// Margarita (PDF de BT) no se pide al proveedor: se dice libre / sin cupo y se abre Stop Sales con las noches resaltadas.
+let cbStopsCargando = null;
+const ssStopsListos = fresco => cbStops && !fresco ? Promise.resolve() : (cbStopsCargando ||= cbCargarStops().finally(() => { cbStopsCargando = null; }));
+// fresco: relee la lista (al abrir el formulario y al enviar), como cotizaciones al generar.
+async function ssVeredictoNoches({ producto_id, destino, check_in, check_out }, fresco) {
+  const id = Number(producto_id), noches = cbTarNoches(check_in, check_out);
+  if (!id || !noches.length) return null;
+  await Promise.all([ssStopsListos(fresco), ssProductosHotel()]);
+  if (!cbStops) return null; // sin la lista no se afirma nada: sigue el flujo normal
+  const prod = (SS_PRODUCTOS_CACHE || []).find(p => Number(p.id) === id);
+  const rangos = cbStops.filter(r => Number(r.producto_id) === id);
+  const de = estado => noches.filter(n => rangos.some(r => r.estado === estado && r.fecha_desde <= n && n <= r.fecha_hasta));
+  const stop = de('stop_sale'), rq = de('on_request').filter(n => !stop.includes(n));
+  const libre = stop.length ? ssLibreDesde(rangos, stop[0]) : null, lista = xs => xs.map(fmtDiaCorto).join(', ');
+  return { margarita: ssDestinoClave(prod?.destino || destino || '') === 'margarita', noches: noches.length, stop: stop.length, rq: rq.length,
+    stopTxt: lista(stop), rqTxt: lista(rq), libreTxt: libre ? ssFechaCompleta(libre) : '' };
+}
+function ssAbrirPedido({ producto_id, destino, check_in, check_out }) {
+  const id = Number(producto_id), prod = (SS_PRODUCTOS_CACHE || []).find(p => Number(p.id) === id);
+  ssCambiarDestino(ssDestinoClave(prod?.destino || destino || ''));
+  // Filtrar por el hotel solo si tiene bloqueos: sin filas el calendario quedaría vacío.
+  ssHotelSel = (cbStops || []).find(r => Number(r.producto_id) === id)?.nombre || null;
+  ssVerifPendiente = id ? String(id) : null;
+  SS_PEDIDO = check_in && check_out > check_in ? { desde: check_in, hasta: check_out } : null;
+  SS_MES = SS_PEDIDO ? SS_PEDIDO.desde.slice(0, 7) : null; SS_DIA_ABIERTO = null;
+  document.getElementById('ss-v-entrada').value = check_in || ''; document.getElementById('ss-v-salida').value = check_out || '';
+  activateSection('stop-sales');
+}
 let cbCalendario = null;
 function cbAbrirCalendario(boton) {
   cbCalendario ||= crearCalendarioRango({ raiz: document.getElementById('cb-items'), esc, obtener: i => cbItems[i], aplicar: (i, fechas) => {
@@ -39349,7 +39383,7 @@ window.cbPedirDisponibilidad = () => {
   const ninos = cbEdadesLista(f).map(v => String(v).trim() === '' ? null : Number(v));
   disponibilidad().pedir({ lead: cbLead || null, cliente: document.getElementById('cb-cliente')?.value.trim() || cbLead?.nombre || '', check_in: f.ida || '', check_out: f.vuelta || '',
     habitaciones: [{ adultos: ad, ninos, infantes: inf }], canal: 'cotizacion',
-    items: hoteles.map(({ it, i }) => ({ producto_id: it.producto_id ? Number(it.producto_id) : undefined, alojamiento: cbTitulo(it), tipo: 'hotel', plan: it.plan || '', habitacion: it.hab || '', cotizacion_item_idx: i })) });
+    items: hoteles.map(({ it, i }) => ({ producto_id: it.producto_id ? Number(it.producto_id) : undefined, destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo: 'hotel', plan: it.plan || '', habitacion: it.hab || '', cotizacion_item_idx: i })) });
 };
 async function cbDesdeDisponibilidad(s, d) {
   if (DR?.edicion('cotizacion')) { errToast('Hay una cotización en edición en Cotizaciones: guárdala o cancélala primero'); return false; }

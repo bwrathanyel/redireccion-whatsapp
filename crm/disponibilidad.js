@@ -62,6 +62,13 @@ const CSS = `
 .dp-chip.azul{background:rgba(74,158,255,.14);color:var(--blue)}
 .dp-chip.verde{background:rgba(16,185,129,.15);color:var(--green)}
 .dp-chip.acc{background:var(--accent-soft);color:var(--accent-ink)}
+.dp-ss:empty{display:none}
+.dp-ss-v{--c:var(--muted);display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border-radius:10px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent)}
+.dp-ss-v.rojo{--c:var(--danger)}.dp-ss-v.ambar{--c:var(--amber)}.dp-ss-v.verde{--c:var(--green)}
+.dp-ss-v>i{margin-top:2px;color:var(--c)}
+.dp-ss-v b{display:block;font-size:12.5px;font-weight:800;color:var(--c)}
+.dp-ss-v p{margin:2px 0 4px;font-size:12px;color:var(--txt)}
+.dp-env-bloq{opacity:.55}
 .dp-linea{font-size:11.5px;color:var(--muted)}
 .dp-linea b{color:var(--txt);font-weight:700}
 .dp-alos{display:flex;flex-direction:column;gap:4px;margin:0;padding:0;list-style:none}
@@ -271,7 +278,7 @@ const viejo = it => it.respondida_en && ['disponible', 'alternativa'].includes(i
 const telWa = t => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '58' + d.slice(1); return d.length >= 10 ? d : ''; };
 const precioTxt = it => it.precio_confirmado != null ? `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 2 })} ${UNIDAD[it.precio_unidad] || ''}` : '';
 
-export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion }) {
+export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
   const sel = new Set();
@@ -735,7 +742,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const habs = (s.habitaciones || habitaciones || [{ adultos: lead ? paxDeLead(lead.personas) : 2, ninos: [], infantes: 0 }])
       .map(h => ({ adultos: Math.max(1, +h.adultos || 1), ninos: [...(h.ninos || [])], infantes: +h.infantes || 0 }));
     const alos = editar ? s.items.map(i => ({ id: i.id, producto_id: i.producto_id, alojamiento: i.alojamiento, tipo: i.tipo, plan: i.plan || '', habitacion: i.habitacion || '', cotizacion_item_idx: i.cotizacion_item_idx }))
-      : producto ? [{ producto_id: producto.id, alojamiento: producto.nombre, tipo: TIPOS.includes(producto.tipo) ? producto.tipo : 'otro', lugar: lugarDe(producto), plan: '', habitacion: '' }]
+      : producto ? [{ producto_id: producto.id, alojamiento: producto.nombre, tipo: TIPOS.includes(producto.tipo) ? producto.tipo : 'otro', lugar: lugarDe(producto), destino: producto.destino || '', plan: '', habitacion: '' }]
       : pre?.length ? pre.map(a => ({ ...a, plan: a.plan || '', habitacion: a.habitacion || '' })) : [{}];
     const leadCi = lead?.fecha_viaje_desde >= hoy ? lead.fecha_viaje_desde : '';
     const ci = s.check_in || check_in || leadCi, co = s.check_out || check_out || (leadCi && lead.fecha_viaje_hasta > leadCi ? lead.fecha_viaje_hasta : '');
@@ -762,6 +769,51 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>Cancelar</button><button class="btn-acc" data-enviar>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`);
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
 
+    // ---------- Stop Sales (2026-11-30) ----------
+    // Misma regla que Cotizaciones, para todos los roles: noches en stop sale no se piden. Margarita (PDF de BT) no se
+    // pide al proveedor: se dice libre / sin cupo y el botón pasa a «Disponibilidad Margarita» (abre Stop Sales resaltado).
+    // «A confirmar» sí se pide. Al editar sin tocar las fechas no se vuelve a evaluar.
+    const vers = new Map(), btnEnv = v.querySelector('[data-enviar]'), etiqEnv = btnEnv.innerHTML;
+    let ssTk = 0, ssActivo = false, modo = { t: 'enviar' };
+    const claveSs = a => `${a.producto_id}|${f.check_in.value}|${f.check_out.value}`;
+    const verDe = a => (ssActivo && a?.producto_id && vers.get(claveSs(a))) || null;
+    function ssHtml(a, i) {
+      const x = verDe(a); if (!x) return '';
+      const noche = (n, txt) => `${n === 1 ? 'la noche del' : 'las noches del'} ${txt}`;
+      const [cls, ic, t, p] = x.stop ? ['rojo', 'fa-ban', x.margarita ? 'No disponible esas fechas' : 'No vender',
+          `Sin cupo ${noche(x.stop, x.stopTxt)}.${x.libreTxt ? ` Disponible desde el ${x.libreTxt}.` : ''} Propón otras fechas u otro alojamiento.`]
+        : x.rq ? ['ambar', 'fa-clock', 'A confirmar', `Stop Sale marca a confirmar ${noche(x.rq, x.rqTxt)}: pide la disponibilidad antes de cobrar.`]
+        : x.margarita ? ['verde', 'fa-circle-check', 'Libre esas fechas', 'Stop Sale (BT) no tiene bloqueos en esas noches: no hace falta pedir disponibilidad.']
+        : [];
+      return cls ? `<div class="dp-ss-v ${cls}" role="${x.stop ? 'alert' : 'status'}"><i class="fas ${ic}"></i><div><b>${t}</b><p>${esc(p)}</p><button type="button" class="dp-link" data-ss-ver="${i}">Ver en Stop Sale</button></div></div>` : '';
+    }
+    function calcModo() {
+      const xs = alos.filter(a => a.alojamiento).map(a => ({ a, x: verDe(a) }));
+      const stop = xs.find(o => o.x?.stop && !o.x.margarita);
+      const marg = xs.filter(o => o.x?.margarita && (o.x.stop || !o.x.rq)); // Margarita ya resuelta por Stop Sale
+      modo = stop ? { t: 'bloqueado', a: stop.a, msg: `${stop.a.alojamiento}: sin cupo en esas fechas según Stop Sale. Cambia las fechas o el alojamiento.` }
+        : marg.length && marg.length === xs.length ? { t: 'margarita', a: marg[0].a }
+        : marg.length ? { t: 'bloqueado', a: marg[0].a, msg: `Quita ${marg[0].a.alojamiento}: su disponibilidad ya está en Stop Sale (Margarita). Pide los demás aparte.` }
+        : { t: 'enviar' };
+      btnEnv.innerHTML = modo.t === 'margarita' ? '<i class="fas fa-calendar-days"></i> Disponibilidad Margarita' : etiqEnv;
+      btnEnv.classList.toggle('dp-env-bloq', modo.t === 'bloqueado');
+      btnEnv.title = modo.t === 'bloqueado' ? modo.msg : modo.t === 'margarita' ? 'Abre Stop Sales con el hotel y las noches pedidas resaltadas' : '';
+    }
+    async function evaluarStops(fresco) {
+      if (!veredictoStop) return;
+      const tk = ++ssTk, ci = f.check_in.value, co = f.check_out.value;
+      const activo = !!ci && co > ci && !(editar && ci === s.check_in && co === s.check_out);
+      if (activo) await Promise.all(alos.filter(a => a.producto_id && (fresco || !vers.has(claveSs(a)))).map(async a => {
+        const k = claveSs(a), x = await veredictoStop({ producto_id: a.producto_id, destino: a.destino, check_in: ci, check_out: co }, fresco);
+        vers.set(k, x);
+      }));
+      if (tk !== ssTk || !v.isConnected) return;
+      ssActivo = activo;
+      cAlos.querySelectorAll('[data-ss-i]').forEach(n => { n.innerHTML = ssHtml(alos[+n.dataset.ssI], +n.dataset.ssI); });
+      calcModo();
+    }
+    const irStopSale = a => { const datos = { producto_id: a.producto_id, destino: a.destino, check_in: f.check_in.value, check_out: f.check_out.value }; cerrarPanel(); abrirStopSale?.(datos); };
+
     const ops = (k, i, titulo, mapa, actual) => {
       const vals = [...(mapa?.values() || [])]; if (actual && !vals.some(x => x.toLowerCase() === actual.toLowerCase())) vals.unshift(actual);
       if (!vals.length) return '';
@@ -775,7 +827,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         return `<div class="dp-elegido" data-prod="${a.producto_id || ''}" data-idx="${a.cotizacion_item_idx ?? ''}"><div class="dp-elegido-cab"><i class="fas fa-hotel"></i><div><b>${esc(a.alojamiento)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
             ${alos.length > 1 || !a.id ? `<button type="button" class="dp-x" data-quitar="${i}" aria-label="Quitar ${esc(a.alojamiento)}">✕</button>` : ''}</div>
           ${libre ? `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`
-            : inf ? ops('plan', i, 'Plan', inf.planes, a.plan) + ops('habitacion', i, 'Habitación', inf.habs, a.habitacion) : '<div class="dp-linea">Buscando planes en el tarifario…</div>'}</div>`;
+            : inf ? ops('plan', i, 'Plan', inf.planes, a.plan) + ops('habitacion', i, 'Habitación', inf.habs, a.habitacion) : '<div class="dp-linea">Buscando planes en el tarifario…</div>'}
+          ${libre ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}</div>`}</div>`;
       }).join('');
     }
     const paso = (i, k, titulo, sub, val, mn, mx) => `<div class="dp-step"><span>${titulo}${sub ? ` <small>${sub}</small>` : ''}</span><span class="dp-step-c">
@@ -792,9 +845,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const na = alos.filter(a => a.alojamiento).length;
       res.textContent = [n && plural(n, 'noche'), paxTxt(habs), na && plural(na, 'alojamiento')].filter(Boolean).join(' · ');
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
+      evaluarStops();
     }
     async function elegir(i, p) {
-      alos[i] = { producto_id: p.id, alojamiento: p.nombre, tipo: TIPOS.includes(p.tipo) ? p.tipo : 'otro', lugar: lugarDe(p), plan: '', habitacion: '' };
+      alos[i] = { producto_id: p.id, alojamiento: p.nombre, tipo: TIPOS.includes(p.tipo) ? p.tipo : 'otro', lugar: lugarDe(p), destino: p.destino || '', plan: '', habitacion: '' };
       if (destAuto && p.destino) f.destino.value = p.destino;
       pintarAlos(); resumir();
       if (!f.check_in.value) f.check_in.focus();
@@ -814,7 +868,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const r = await rpc('disp_populares', { p_destino: dest, p_cantidad: cant, p_check_in: f.check_in.value || null, p_check_out: f.check_out.value > f.check_in.value ? f.check_out.value : null });
       listo(); if (!r) return;
       const nuevos = r.items.filter(x => !alos.some(a => a.producto_id === x.producto_id));
-      const lista = [...alos.filter(a => a.alojamiento), ...nuevos.map(x => ({ producto_id: x.producto_id, alojamiento: x.nombre, tipo: TIPOS.includes(x.tipo) ? x.tipo : 'otro', plan: '', habitacion: '' }))].slice(0, 10);
+      const lista = [...alos.filter(a => a.alojamiento), ...nuevos.map(x => ({ producto_id: x.producto_id, alojamiento: x.nombre, tipo: TIPOS.includes(x.tipo) ? x.tipo : 'otro', destino: x.destino || r.destino || '', plan: '', habitacion: '' }))].slice(0, 10);
       alos.splice(0, alos.length, ...lista);
       auto = { destino: r.destino, ids: new Set(r.items.map(x => x.producto_id)) };
       if (!f.destino.value.trim()) { f.destino.value = r.destino; destAuto = false; }
@@ -861,6 +915,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     });
     f.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.ssVer) { const a = alos[+b.dataset.ssVer]; if (a?.producto_id) irStopSale(a); return; }
       if (b.dataset.cq !== undefined) { const c = f.querySelector('[data-cq-caja]'); c.hidden = !c.hidden; if (!c.hidden) c.querySelector('input').focus(); return; }
       if (b.dataset.cqN) { cualquiera(+b.dataset.cqN, b); return; }
       if (b.dataset.sug) { const [i, k] = b.dataset.sug.split(':').map(Number), p = ultSug.get(i)?.[k]; if (p) elegir(i, p); return; }
@@ -888,6 +943,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (!itemsN.length) { cAlos.querySelector('[data-buscar]')?.focus(); return error('Elige el alojamiento'); }
       if (!f.check_in.value || !f.check_out.value) { (f.check_in.value ? f.check_out : f.check_in).focus(); return error(ERRORES.faltan_fechas); }
       if (f.check_out.value <= f.check_in.value) return error(ERRORES.salida_antes_de_entrada);
+      { const listo0 = ocupado(b); await evaluarStops(true); listo0(); } // lista fresca al enviar, como cotizaciones al generar
+      if (modo.t === 'margarita') return irStopSale(modo.a);
+      if (modo.t === 'bloqueado') { error(modo.msg); cAlos.querySelector(`[data-ss-i="${alos.indexOf(modo.a)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
       const sinEdad = [...cHabs.querySelectorAll('[data-edad]')].filter(x => x.value === '');
       if (sinEdad.length) { sinEdad.forEach(x => x.classList.add('falta')); sinEdad[0].focus(); return error(sinEdad.length > 1 ? 'Escribe la edad de cada niño' : 'Escribe la edad del niño'); }
       const nAuto = auto ? itemsN.filter(i => auto.ids.has(i.producto_id)).length : 0;
@@ -903,7 +961,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       else ok(r.fuera_horario && !p.urgente ? 'Enviada. Llegó fuera de horario: se atenderá desde las 7:00' : `Enviada · puesto ${r.puesto} en la cola`);
       await refrescar(editar ? s.id : r.solicitud_id); listo();
     });
-    pintarAlos(); pintarHabs(); resumir();
+    pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
     const conProd = alos.map(a => a.producto_id).filter(Boolean);
     if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) pintarAlos(); });
     setTimeout(() => (alos.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
