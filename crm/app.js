@@ -28804,13 +28804,18 @@ function _agregarHotelCalc(x, f = '') {
   const precios = promos.filter(sirve)
     .map(p => ({ v: p.precios ? tarPrecioPorPersona(p) : (p.origen === 'flyer' ? p.precio_desde_usd : null), moneda: String(p.moneda || 'USD').toUpperCase(), t: p }))
     .filter(e => e.v != null);
-  const menor = precios.reduce((m, e) => (!m || e.v < m.v ? e : m), null);
+  // Los Roques: el «Desde» de la tarjeta es la full pensión más barata si el hotel la
+  // vende (dueño 2026-11-30); sin full pensión, el más barato general.
+  const planK = TAR_DESDE_PLAN_HOTEL[tarLugar(x)];
+  const delPlan = planK ? precios.filter(e => tarPlanDe(e.t)?.k === planK) : [];
+  const menor = (delPlan.length ? delPlan : precios).reduce((m, e) => (!m || e.v < m.v ? e : m), null);
   return {
     tags: [...new Set(promos.flatMap(p => p.incluye_tags || []))],
     planes: [...new Set(promos.filter(tarVendibleHoy).map(p => p.plan).filter(Boolean))],
     precioMin: menor ? Math.round(menor.v * 100) / 100 : null,
     precioMinMoneda: menor ? menor.moneda : null,
     precioMinTarifa: menor ? menor.t : null,
+    precioMinPlan: delPlan.length ? TAR_PLANES.find(p => p[0] === planK)[1].toLowerCase() : '',
     ninosMax: tarNinoGratisHotel(x)?.cantidad || 0,
     // "Vendible hoy" en vez de las fechas de la promo vieja: mismo criterio que
     // `tarifa_destacada()` en SQL (venta abierta + disfrute no vencido).
@@ -29271,6 +29276,8 @@ function tarPlanesHotel(x) {
 // «Desde» del encabezado por destino con el régimen que se vende ahí (dueño 2026-11-26):
 // Margarita = el todo incluido más barato; Los Roques = la full pensión más barata.
 const TAR_DESDE_PLAN = { Margarita: 'ti', 'Los Roques': 'pc' };
+// «Desde» de cada tarjeta de hotel (agregarHotel): solo Los Roques por ahora.
+const TAR_DESDE_PLAN_HOTEL = { 'Los Roques': 'pc' };
 // Más barato por persona: USD antes que otra moneda (no se comparan monedas distintas).
 const tarMasBarato = (a, b) => !a ? b : !b ? a : (b.m === 'USD') !== (a.m === 'USD') ? (b.m === 'USD' ? b : a) : (b.m === a.m && b.v < a.v ? b : a);
 function tarDesdePlan(x, planK) {
@@ -30840,7 +30847,7 @@ function tarPrecioCorto(t, ag) {
   };
   if (ag && ag.precioMin != null) {
     const r = arma(ag.precioMin, ag.precioMinMoneda, 'p/p', true);
-    r.title = `Desde ${r.monto} por persona (la tarifa más baja ${tarTab === 'hotel' && tarFechaViaje ? 'para llegar el ' + fmtFechaCorta(tarFechaViaje) : 'vendible hoy'})`;
+    r.title = `Desde ${r.monto} por persona (la tarifa${ag.precioMinPlan ? ' en ' + ag.precioMinPlan : ''} más baja ${tarTab === 'hotel' && tarFechaViaje ? 'para llegar el ' + fmtFechaCorta(tarFechaViaje) : 'vendible hoy'})`;
     return r;
   }
   if (t.precios) {
