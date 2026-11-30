@@ -1021,7 +1021,7 @@ function pintarTogglesNavExtra() {
 // Perfil (MI_PREFERENCIAS.gp_tabs_extra). El CSS que las oculta vive en
 // index.html (body.gp-ver-<tab>); acá solo se agregan/quitan esas clases.
 const GP_TABS_OPCIONALES = [
-  { tab: 'prueba', label: 'Asignación de lotes', desc: 'Reparto de leads de prueba por asesor' },
+  { tab: 'prueba', label: 'Reparto continuo', desc: 'Tandas automáticas de leads para recontactar' },
   { tab: 'freelancers', label: 'Freelancers', desc: 'Trabajo real, inactividad y bloqueos' },
   { tab: 'reasignaciones', label: 'Reasignaciones', desc: 'Historial de leads reasignados' },
   { tab: 'metricas', label: 'Métricas', desc: 'Conversión, tiempos y ventas del equipo' },
@@ -2264,13 +2264,13 @@ function setupGestionPersonal() {
   document.getElementById('gp-personal-dias')?.addEventListener('change', () => loadPersonalTiempo(false));
   document.getElementById('gp-personal-nuevo')?.addEventListener('click', () => abrirAltaPersona(false));
   setupKPIsPersonal();
-  setupAsesoresPrueba();
+  setupRepartoContinuo();
   setupReparto();
 }
 function cargarTabGestionPersonal(tab) {
   if (tab === 'personal') { loadPersonalTiempo(false); loadAsistenciaExtras(); }
   else if (tab === 'asesores') loadAsesoresPeriodo();
-  else if (tab === 'prueba') loadAsesoresPruebaTab();
+  else if (tab === 'prueba') cargarRepartoContinuo();
   else if (tab === 'freelancers') loadFreelancers();
   else if (tab === 'postulaciones') loadPostulaciones();
   else if (tab === 'reasignaciones') loadReasignaciones();
@@ -2355,11 +2355,8 @@ async function loadDiagnosticoPush() {
   });
 }
 
-/* ---------- Asesores de prueba (A4 + B1 + B2) ---------- */
-let AP_CANDIDATOS_SEL = null;
-// Grupo de etiquetas seleccionables. Un solo helper para los cuatro grupos del
-// panel (asesor, estados, destino, plazo): `multi` decide si conviven varias
-// marcadas o si marcar una desmarca al resto.
+/* ---------- Grupos de etiquetas seleccionables ---------- */
+// Grupo de etiquetas seleccionables para filtros y notas.
 function renderChipGroup(contenedorId, opciones, { multi = true, seleccion = [], onChange, deseleccionable = false } = {}) {
   const cont = document.getElementById(contenedorId);
   if (!cont) return;
@@ -2378,369 +2375,213 @@ function renderChipGroup(contenedorId, opciones, { multi = true, seleccion = [],
 function chipGroupValores(contenedorId) {
   return [...(document.getElementById(contenedorId)?.querySelectorAll('.ap-chip.on') || [])].map(b => b.dataset.valor);
 }
-const AP_PERIODOS = [
-  { valor: 'q1_2026', etiqueta: 'Primer trimestre 2026', titulo: 'Enero a marzo de 2026', desde: '2026-01-01', hasta: '2026-03-31' },
-  { valor: 'mitad_2026', etiqueta: 'Mitad 2026', titulo: 'Abril a septiembre de 2026', desde: '2026-04-01', hasta: '2026-09-30' },
-  { valor: 'finales_2025', etiqueta: 'Finales 2025', titulo: 'Octubre a diciembre de 2025', desde: '2025-10-01', hasta: '2025-12-31' },
-  { valor: 'mediados_2025', etiqueta: 'Mediados 2025', titulo: 'Abril a septiembre de 2025', desde: '2025-04-01', hasta: '2025-09-30' },
-  { valor: 'historico', etiqueta: 'Histórico', titulo: 'Antes de abril de 2025', desde: '', hasta: '2025-03-31' }
-];
-function apFiltros() {
-  const periodo = AP_PERIODOS.find(p => p.valor === chipGroupValores('ap-periodo-chips')[0]);
-  const desdeRaw = periodo ? periodo.desde : document.getElementById('ap-desde').value;
-  const hastaRaw = periodo ? periodo.hasta : document.getElementById('ap-hasta').value;
-  const hastaFin = hastaRaw ? new Date(hastaRaw + 'T00:00:00') : null;
-  if (hastaFin) hastaFin.setDate(hastaFin.getDate() + 1); // el RPC excluye p_fecha_hasta y el día elegido debe entrar
-  return {
-    p_antiguedad_dias: null,
-    p_estados: ['ATENDIDO'],
-    p_fecha_desde: desdeRaw ? new Date(desdeRaw + 'T00:00:00').toISOString() : null,
-    p_fecha_hasta: hastaFin ? hastaFin.toISOString() : null,
-    p_destinos: chipGroupValores('ap-destinos-chips')
-  };
+
+/* ---------- Reparto continuo de recontactos ---------- */
+const LA_INTERVALOS_ANTERIORES = [15, 30, 60, 120, 180, 240];
+let laConfig = null, laCargando = false, laOcupado = false, laEditado = false;
+const laEl = id => document.getElementById('la-' + id);
+const laIds = () => [...laEl('asesores').querySelectorAll('input:checked')].map(input => input.value);
+const laDestinos = () => chipGroupValores('la-destinos');
+const laModo = () => laEl('inteligente').checked ? 'inteligente' : 'equitativo';
+const laFechaInput = iso => iso ? new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(iso)) : '';
+function laFechaLimite(fecha, exclusiva = false) {
+  if (!fecha) return null;
+  const d = new Date(fecha + 'T00:00:00-04:00');
+  if (exclusiva) d.setUTCDate(d.getUTCDate() + 1);
+  return d.toISOString();
 }
-// El plazo se elige como etiqueta y se traduce a fecha recien al asignar.
-// "Sin limite" manda vence_at null, que el RPC ahora acepta a proposito.
-const AP_SLA_OPCIONES = [
-  { valor: '24h', etiqueta: 'Atender en 24 h', horas: 24 },
-  { valor: '48h', etiqueta: 'Atender en 48 h', horas: 48 },
-  { valor: '72h', etiqueta: 'Atender en 72 h', horas: 72 },
-  { valor: 'sin_limite', etiqueta: 'Sin límite', horas: null }
-];
-function apVenceAt() {
-  const sel = chipGroupValores('ap-sla-chips')[0];
-  if (!sel) return undefined; // nada elegido todavía
-  const horas = AP_SLA_OPCIONES.find(o => o.valor === sel)?.horas ?? null;
-  return horas ? new Date(Date.now() + horas * 3600 * 1000).toISOString() : null;
+function laPintarControles() {
+  const listo = !!laConfig && !laCargando && !laOcupado;
+  laEl('campos').disabled = !listo;
+  laEl('guardar').disabled = !listo;
+  laEl('activar').disabled = !listo;
+  laEl('pausar').disabled = !listo;
+  laEl('activar').hidden = !!laConfig?.activo;
+  laEl('pausar').hidden = !laConfig?.activo;
+  laEl('compat').hidden = !laConfig || !!laConfig.modo;
+  laEl('resumen').textContent = laIds().length
+    ? `${laIds().length} de ${laEl('asesores').querySelectorAll('input').length} asesores seleccionados`
+    : 'Selecciona quiénes recibirán leads.';
+  const cantidad = Number(laEl('cantidad').value), cada = Number(laEl('intervalo').value);
+  const total = cantidad * laIds().length;
+  const valida = laEl('cantidad').validity.valid && laEl('intervalo').validity.valid;
+  laEl('ritmo').textContent = total && valida
+    ? `Hasta ${fmt(total)} ${total === 1 ? 'lead' : 'leads'} por tanda · cada ${cada} min`
+    : 'Configura el ritmo y el equipo para calcular la tanda.';
+  laEl('pendiente').hidden = !laEditado;
 }
-// Cambio de filtro: la vista previa y el conteo dejan de valer. Cambiar asesores,
-// total o tildados no invalida nada: solo se recalcula el reparto.
-function apInvalidar() {
-  document.getElementById('ap-preview-wrap').innerHTML = '';
-  AP_CANDIDATOS_SEL = null;
-  apProgramarConteo();
+function laPintarGuardado() {
+  const { activo, cantidad, cada_min, asesores, disponibles, ultima_corrida_at, ultimo_resultado, modo } = laConfig;
+  laEl('badge').dataset.activo = String(activo);
+  laEl('badge').textContent = activo ? 'Activo' : 'Pausado';
+  laEl('guardado').textContent = asesores?.length
+    ? `${modo === 'inteligente' ? 'Inteligente' : 'Equitativo'} · ${cantidad} por asesor cada ${cada_min} min · ${asesores.length} ${asesores.length === 1 ? 'asesor' : 'asesores'}`
+    : 'Sin configuración guardada';
+  laEl('disponibles').textContent = disponibles == null ? '—' : fmt(disponibles);
+  laEl('ultima').textContent = ultima_corrida_at ? fmtFechaHoraCaracas(ultima_corrida_at) : 'Sin tandas registradas';
+  const filas = ultimo_resultado?.asesores || [];
+  laEl('resultados').innerHTML = filas.map(r => `<li><span>${esc(r.asesor)}</span><b>${fmt(r.asignados)} ${r.asignados === 1 ? 'lead' : 'leads'}</b></li>`).join('');
+  laEl('resultados').hidden = !filas.length;
 }
-const AP_MAX_POR_ASESOR = 100; // tope de p_cantidad en asignar_lote_prueba
-let apAsesoresInfo = new Map(), apMatch = null, apContarTimer = 0, apContarGen = 0;
-const apAsesoresSel = () => chipGroupValores('ap-usuario-chips');
-// Total en partes iguales; el resto va a los primeros de la lista (61 entre 3 = 21/20/20).
-function apReparto(total, ids) {
-  if (!ids.length || !(total > 0)) return [];
-  const base = Math.floor(total / ids.length), resto = total % ids.length;
-  return ids.map((id, i) => ({ usuario_id: id, nombre: apAsesoresInfo.get(id)?.nombre || 'Asesor', cantidad: base + (i < resto ? 1 : 0) }))
-    .filter(r => r.cantidad > 0);
+function laPintarEquipo(personas, usuarios) {
+  const guardados = new Set(usuarios);
+  const asesores = personas.filter(u => u.rol === 'asesor' && u.asesor_integral &&
+    (!String(u.username || '').startsWith('__gate_') || guardados.has(String(u.usuario_id))));
+  laEl('asesores').innerHTML = asesores.map(u => `
+    <label class="la-asesor">
+      <input type="checkbox" value="${esc(String(u.usuario_id))}" ${guardados.has(String(u.usuario_id)) ? 'checked' : ''}>
+      <span>${esc(u.nombre)}</span>
+    </label>`).join('') || '<p class="la-ayuda">No hay asesores integrales disponibles.</p>';
+  const omitidos = usuarios.length - laIds().length;
+  laEl('equipo-aviso').textContent = omitidos > 0
+    ? 'La configuración guardada incluye asesores que ya no están disponibles. Revisa el equipo antes de guardar.'
+    : '';
 }
-function apPlan() {
-  const sel = apAsesoresSel();
-  const total = parseInt(document.getElementById('ap-cantidad').value, 10);
-  const tildados = AP_CANDIDATOS_SEL ? [...document.querySelectorAll('[data-ap-lead]:checked')].map(c => Number(c.dataset.apLead)) : null;
-  const disponible = tildados ? tildados.length : apMatch;
-  const efectivo = isNaN(total) ? 0 : (disponible == null ? total : Math.min(total, disponible));
-  const reparto = apReparto(efectivo, sel);
-  let motivo = '';
-  if (!sel.length) motivo = 'Elige al menos un asesor';
-  else if (isNaN(total) || total < 1) motivo = 'Indica cuántos leads repartir';
-  else if (disponible == null) motivo = 'Contando leads…';
-  else if (disponible === 0) motivo = tildados ? 'Tilda al menos un lead' : 'Ningún lead matchea el filtro';
-  else if (reparto.some(r => r.cantidad > AP_MAX_POR_ASESOR)) motivo = `Máximo ${AP_MAX_POR_ASESOR} por asesor`;
-  return { sel, total, tildados, disponible, efectivo, reparto, motivo };
-}
-function apRenderResumen() {
-  const p = apPlan();
-  const cant = document.getElementById('ap-cantidad');
-  if (cant) cant.max = AP_MAX_POR_ASESOR * Math.max(1, p.sel.length);
-  const cifras = [];
-  if (p.disponible == null) cifras.push('<span><i class="fas fa-spinner fa-spin"></i> Contando leads…</span>');
-  else {
-    cifras.push(`<span><b>${fmt(apMatch ?? 0)}</b> matchean</span>`);
-    if (p.tildados) cifras.push(`<span><b>${fmt(p.tildados.length)}</b> tildados</span>`);
-    if (p.sel.length && p.efectivo > 0) cifras.push(`<span><b>${fmt(p.efectivo)}</b> a repartir</span>`);
-    if (p.total > p.disponible && p.disponible > 0) cifras.push(`<span class="ap-aviso"><i class="fas fa-circle-info"></i> Hay menos de ${fmt(p.total)}: se reparten los ${fmt(p.disponible)}</span>`);
+function laAplicarConfig(data, personas, destinos) {
+  laEl('cantidad').value = data.cantidad;
+  laEl('intervalo').value = data.cada_min;
+  laEl('tope').value = data.tope_pendientes;
+  laEl('desde').value = (data.hora_desde || '08:00').slice(0, 5);
+  laEl('hasta').value = (data.hora_hasta || '18:00').slice(0, 5);
+  laEl('fecha-desde').value = laFechaInput(data.fecha_desde);
+  laEl('fecha-hasta').value = laFechaInput(data.fecha_hasta ? new Date(new Date(data.fecha_hasta).getTime() - 86400000) : null);
+  const plazo = laEl('plazo');
+  const horas = data.vence_horas == null ? '' : String(data.vence_horas);
+  if (![...plazo.options].some(o => o.value === horas)) plazo.add(new Option(`${horas} horas`, horas));
+  plazo.value = !data.usuario_ids?.length && data.vence_horas == null ? '48' : horas;
+  laEl('inteligente').checked = data.modo === 'inteligente';
+  laEl('equitativo').checked = !laEl('inteligente').checked;
+  laPintarEquipo(personas, data.usuario_ids || []);
+  const guardados = data.destinos || [];
+  const opciones = [...new Set([...Object.keys(destinos || {}), ...guardados])].sort((a, b) => a.localeCompare(b, 'es'));
+  if (opciones.length) {
+    renderChipGroup('la-destinos', opciones.map(d => ({ valor: d, etiqueta: d })), { seleccion: guardados, onChange: laMarcarEdicion });
+  } else {
+    laEl('destinos').innerHTML = '<span class="la-ayuda">No hay destinos para filtrar.</span>';
   }
-  document.getElementById('ap-conteo').innerHTML = cifras.join('');
-  document.getElementById('ap-reparto').innerHTML = p.reparto.map(r =>
-    `<span class="ap-rep-chip">${esc(r.nombre.split(' ')[0])} <b>${r.cantidad}</b></span>`).join('');
-  const btn = document.getElementById('ap-asignar');
-  if (!btn.dataset.ocupado) {
-    btn.disabled = !!p.motivo;
-    document.getElementById('ap-asignar-txt').textContent = p.motivo ||
-      `Asignar ${p.efectivo} lead${p.efectivo === 1 ? '' : 's'} a ${p.reparto.length} asesor${p.reparto.length === 1 ? '' : 'es'}`;
-  }
-  if (p.tildados) {
-    const destino = new Map();
-    let i = 0;
-    p.reparto.forEach(r => { for (let k = 0; k < r.cantidad; k++) destino.set(p.tildados[i++], r.nombre.split(' ')[0]); });
-    document.querySelectorAll('[data-ap-va]').forEach(td => { td.textContent = destino.get(Number(td.dataset.apVa)) || ''; });
-    const todos = document.getElementById('ap-sel-todos');
-    const marcables = document.querySelectorAll('[data-ap-lead]').length;
-    if (todos) { todos.checked = p.tildados.length === marcables; todos.indeterminate = p.tildados.length > 0 && p.tildados.length < marcables; }
-  }
+  laEditado = false;
 }
-function apProgramarConteo() {
-  clearTimeout(apContarTimer);
-  apMatch = null; apContarGen++;
-  document.getElementById('ap-err').textContent = '';
-  apRenderResumen();
-  apContarTimer = setTimeout(contarLotePrueba, 400);
-}
-function setupAsesoresPrueba() {
-  renderChipGroup('ap-periodo-chips', AP_PERIODOS, { multi: false, deseleccionable: true, onChange: vals => {
-    document.getElementById('ap-fechas').style.display = vals.length ? 'none' : 'grid';
-    apInvalidar();
-  } });
-  renderChipGroup('ap-sla-chips', AP_SLA_OPCIONES.map(o => ({ valor: o.valor, etiqueta: o.etiqueta })),
-    { multi: false, seleccion: ['48h'] });
-  document.getElementById('ap-preview-btn')?.addEventListener('click', previewLotePrueba);
-  document.getElementById('ap-asignar')?.addEventListener('click', asignarLotePrueba);
-  document.getElementById('ld-activar')?.addEventListener('click', () => guardarLoteDiario(true));
-  document.getElementById('ld-pausar')?.addEventListener('click', () => guardarLoteDiario(false));
-  document.getElementById('ld-ahora')?.addEventListener('click', repartirLoteDiarioAhora);
-  document.getElementById('la-guardar')?.addEventListener('click', guardarLoteAuto);
-  document.getElementById('la-toggle')?.addEventListener('click', encenderLoteAuto);
-  ['ap-desde', 'ap-hasta'].forEach(id => document.getElementById(id)?.addEventListener('change', apInvalidar));
-  document.getElementById('ap-cantidad')?.addEventListener('input', apRenderResumen);
-  document.getElementById('ap-preview-wrap')?.addEventListener('change', e => {
-    if (e.target.id === 'ap-sel-todos') document.querySelectorAll('[data-ap-lead]').forEach(c => { c.checked = e.target.checked; });
-    apRenderResumen();
-  });
-  document.querySelectorAll('[data-chips-todos],[data-chips-ninguno]').forEach(b => b.addEventListener('click', e => {
-    e.preventDefault();
-    const id = b.dataset.chipsTodos || b.dataset.chipsNinguno;
-    const encender = !!b.dataset.chipsTodos;
-    document.getElementById(id)?.querySelectorAll('.ap-chip').forEach(chip => {
-      chip.classList.toggle('on', encender);
-      chip.setAttribute('aria-pressed', encender);
-    });
-    if (id === 'ap-usuario-chips') apRenderResumen(); else apInvalidar();
-  }));
-}
-async function cargarDestinosLotePrueba() {
-  const { data, error } = await sb.rpc('top_destinos_periodo', {});
-  if (error) return;
-  renderChipGroup('ap-destinos-chips', Object.keys(data || {}).sort().map(d => ({ valor: d, etiqueta: d })),
-    { onChange: apInvalidar });
-}
-const apIniciales = nombre => (nombre || '?').split(/\s+/).filter(Boolean).slice(0, 2).map(p => p[0]).join('').toUpperCase();
-async function loadAsesoresPruebaTab() {
-  const hastaEl = document.getElementById('ap-hasta');
-  if (hastaEl && !hastaEl.value) { const d = new Date(); d.setDate(d.getDate() - 90); hastaEl.value = d.toLocaleDateString('en-CA'); }
-  const container = document.getElementById('ap-usuario-chips');
-  if (container) {
-    const asesores = personalCache.filter(u => u.rol === 'asesor' && u.asesor_integral);
-    apAsesoresInfo = new Map(asesores.map(u => [String(u.usuario_id), { nombre: u.nombre, username: u.username || '' }]));
-    if (asesores.length) {
-      renderChipGroup('ap-usuario-chips',
-        asesores.map(u => ({ valor: String(u.usuario_id), etiqueta: u.nombre, html:
-          `<span class="ap-ava">${esc(apIniciales(u.nombre))}</span><span class="ap-as-txt"><span class="ap-as-nom">${esc(u.nombre)}</span><span class="ap-as-meta" data-ap-pend="${esc(u.username || '')}">@${esc(u.username || '')}</span></span><i class="fas fa-circle-check ap-as-check" aria-hidden="true"></i>` })),
-        { onChange: apRenderResumen });
-    } else {
-      container.innerHTML = '<span style="color:var(--muted);font-size:12px">No hay asesores integrales dados de alta</span>';
+async function cargarRepartoContinuo() {
+  if (laCargando || laOcupado || laEditado) return;
+  laCargando = true;
+  laPintarControles();
+  laEl('err').textContent = '';
+  laEl('recargar').hidden = true;
+  try {
+    const [config, equipo, destinos] = await Promise.all([
+      sb.rpc('lote_auto_leer'),
+      sb.rpc('personal_resumen', { p_dias: 7 }),
+      sb.rpc('top_destinos_periodo', {})
+    ]);
+    if (config.error || !config.data || equipo.error) {
+      laEl('err').textContent = 'No se pudo cargar la configuración o el equipo.';
+      laEl('recargar').hidden = false;
+      return;
     }
+    laConfig = config.data;
+    laAplicarConfig(laConfig, equipo.data?.personas || [], destinos.data);
+    laPintarGuardado();
+  } finally {
+    laCargando = false;
+    laPintarControles();
   }
-  apInvalidar();
-  await cargarDestinosLotePrueba();
-  await Promise.all([cargarProgresoLotesPrueba(), cargarLotesDiarios(), cargarLoteAuto()]);
 }
-async function cargarLotesDiarios() {
-  const wrap = document.getElementById('ld-wrap');
-  const { data, error } = await sb.rpc('lotes_diarios_listar');
-  if (error || !wrap) return;
-  const filas = data?.asesores || [];
-  wrap.innerHTML = `<div style="font-size:12px;color:var(--muted2);margin-bottom:6px">${fmt(data?.disponibles || 0)} cliente(s) disponibles para recontactar.</div>` +
-    (filas.length ? `<table><thead><tr><th>Asesor</th><th>Por día</th><th>Pendientes</th><th>Estado</th></tr></thead><tbody>${filas.map(r => `<tr>
-      <td>${esc(r.nombre)}</td><td>${r.cantidad}</td><td>${r.pendientes}</td><td>${r.activo ? 'Activo' : 'Pausado'}</td></tr>`).join('')}</tbody></table>`
-    : '<div class="pc-vacio">Ningún asesor recibe lote diario todavía.</div>');
+function laMarcarEdicion() {
+  laEditado = true;
+  laEl('err').textContent = '';
+  laPintarControles();
 }
-const apNombre = id => apAsesoresInfo.get(id)?.nombre || 'Asesor';
-async function guardarLoteDiario(activo) {
-  const err = document.getElementById('ld-err'); err.textContent = '';
-  const sel = apAsesoresSel();
-  if (!sel.length) { err.textContent = 'Elige al menos un asesor arriba.'; return; }
-  const cantidad = parseInt(document.getElementById('ld-cantidad').value, 10);
-  if (isNaN(cantidad) || cantidad < 1 || cantidad > 50) { err.textContent = 'Cantidad entre 1 y 50.'; return; }
-  const fallos = [];
-  for (const id of sel) {
-    const { data, error } = await sb.rpc('lote_diario_guardar', { p_usuario_id: id, p_cantidad: cantidad, p_activo: activo });
-    if (error || !data?.ok) fallos.push(`${apNombre(id)}: ${data?.error === 'no_integral' ? 'no es asesor integral (Personal › Permisos)' : (error?.message || data?.error || 'no se pudo guardar')}`);
+function laDatosFormulario() {
+  const ids = laIds(), cada = Number(laEl('intervalo').value), modo = laModo();
+  const desde = laEl('desde').value, hasta = laEl('hasta').value;
+  const fechaDesde = laEl('fecha-desde').value, fechaHasta = laEl('fecha-hasta').value;
+  if (!ids.length) return { error: 'Selecciona al menos un asesor.' };
+  if (desde === hasta) return { error: 'El inicio y el fin del horario deben ser distintos.' };
+  if (fechaDesde && fechaHasta && fechaDesde > fechaHasta) return { error: 'Revisa el rango de fechas.' };
+  if (!laConfig.modo && (modo === 'inteligente' || !LA_INTERVALOS_ANTERIORES.includes(cada))) {
+    return { error: 'Este modo o intervalo requiere la actualización del programador.' };
   }
-  if (fallos.length) err.textContent = fallos.join(' · ');
-  if (fallos.length < sel.length) okToast(activo ? `Lote diario activo: ${cantidad} por día` : 'Lote diario en pausa');
-  await cargarLotesDiarios();
+  const destinos = laDestinos();
+  return { modo, params: {
+    p_usuario_ids: ids, p_cada_min: cada, p_cantidad: Number(laEl('cantidad').value),
+    p_tope_pendientes: Number(laEl('tope').value), p_hora_desde: desde, p_hora_hasta: hasta,
+    p_fecha_desde: laFechaLimite(fechaDesde), p_fecha_hasta: laFechaLimite(fechaHasta, true),
+    p_destinos: destinos.length ? destinos : null,
+    p_estados: laConfig.estados || ['ATENDIDO'], p_vence_horas: Number(laEl('plazo').value) || null
+  } };
 }
-async function repartirLoteDiarioAhora() {
-  const err = document.getElementById('ld-err'); err.textContent = '';
-  const sel = apAsesoresSel();
-  if (!sel.length) { err.textContent = 'Elige al menos un asesor arriba.'; return; }
-  if (!(await confirmarSheet({ titulo: '¿Repartir el lote de hoy ya?', detalle: `Se le completa la cola a ${sel.map(apNombre).join(', ')} sin esperar a la mañana. Los leads pasan a ser suyos, con tarea de contacto.`, textoOk: 'Repartir' }))) return;
-  const fallos = [];
-  let total = 0;
-  for (const id of sel) {
-    const { data, error } = await sb.rpc('lote_diario_repartir_ahora', { p_usuario_id: id });
-    if (error || !data?.ok) fallos.push(`${apNombre(id)}: ${data?.error === 'no_habilitado' ? 'primero activa su lote diario' : (error?.message || 'no se pudo repartir')}`);
-    else total += data.asignados || 0;
+async function guardarRepartoContinuo(e) {
+  e.preventDefault();
+  if (!laConfig || laOcupado) return;
+  const activar = e.submitter?.id === 'la-activar';
+  const config = laDatosFormulario();
+  if (config.error) { laEl('err').textContent = config.error; return; }
+  laOcupado = true;
+  laPintarControles();
+  try {
+    if (activar && !(await confirmarSheet({
+      titulo: '¿Activar el reparto continuo?',
+      detalle: `Hasta ${config.params.p_cantidad} leads por asesor cada ${config.params.p_cada_min} minutos. Las tareas aparecerán en Recontactos.`,
+      textoOk: 'Activar'
+    }))) return;
+    const llamada = laConfig.modo
+      ? sb.rpc('lote_auto_guardar_modo', { ...config.params, p_modo: config.modo, p_activar: activar, p_version: laConfig.updated_at })
+      : sb.rpc('lote_auto_guardar', { ...config.params, p_activo: activar || laConfig.activo });
+    const { data, error } = await llamada;
+    if (error || !data?.ok) {
+      laEl('err').textContent = ({
+        no_integral: 'Algún asesor seleccionado ya no está disponible.',
+        version: 'La configuración cambió en otra sesión. Recarga el panel antes de volver a guardar.'
+      })[data?.error] || 'No se pudo guardar el reparto.';
+      if (data?.error === 'version') laEl('recargar').hidden = false;
+      return;
+    }
+    laConfig = { ...laConfig, ...data.config, activo: data.config?.activo ?? (activar || laConfig.activo),
+      asesores: config.params.p_usuario_ids, cantidad: config.params.p_cantidad, cada_min: config.params.p_cada_min,
+      disponibles: null };
+    laEditado = false;
+    laPintarGuardado();
+    okToast(activar ? 'Reparto activado' : 'Cambios guardados');
+  } finally {
+    laOcupado = false;
+    laPintarControles();
   }
-  if (fallos.length) err.textContent = fallos.join(' · ');
-  if (fallos.length < sel.length) okToast(`Repartidos: ${total} lead(s)`);
-  await Promise.all([cargarLotesDiarios(), cargarProgresoLotesPrueba()]);
+  await cargarRepartoContinuo();
 }
-/* ---------- Reparto continuo (lote_auto_config + cron lote-auto-tick cada 5 min) ----------
-   Guarda una foto de los filtros de arriba: cambiarlos después no toca lo guardado
-   hasta volver a guardar. */
-const LA_CADA = [{ valor: '15', etiqueta: '15 min' }, { valor: '30', etiqueta: '30 min' }, { valor: '60', etiqueta: '1 h' },
-  { valor: '120', etiqueta: '2 h' }, { valor: '180', etiqueta: '3 h' }, { valor: '240', etiqueta: '4 h' }];
-let laConfig = null;
-const laFecha = iso => iso ? new Date(iso).toLocaleDateString('es-VE') : '';
-async function cargarLoteAuto() {
-  const { data, error } = await sb.rpc('lote_auto_leer');
-  if (error || !data) { document.getElementById('la-estado').textContent = error?.message || 'No se pudo leer la configuración.'; return; }
-  laConfig = data;
-  renderChipGroup('la-cada-chips', LA_CADA, { multi: false, seleccion: [String(data.cada_min)] });
-  document.getElementById('la-cantidad').value = data.cantidad;
-  document.getElementById('la-tope').value = data.tope_pendientes;
-  document.getElementById('la-desde').value = (data.hora_desde || '08:00').slice(0, 5);
-  document.getElementById('la-hasta').value = (data.hora_hasta || '18:00').slice(0, 5);
-  const badge = document.getElementById('la-badge');
-  badge.textContent = data.activo ? 'Encendido' : 'Apagado';
-  badge.style.cssText = `margin-left:8px;${data.activo ? 'color:#22c55e;background:#16a34a2e' : 'color:var(--muted);background:#64748b2e'}`;
-  const tog = document.getElementById('la-toggle');
-  tog.innerHTML = data.activo ? '<i class="fas fa-pause"></i> Apagar' : '<i class="fas fa-play"></i> Encender sin cambiar nada';
-  tog.disabled = !data.activo && !data.asesores.length;
-  const cada = LA_CADA.find(o => o.valor === String(data.cada_min))?.etiqueta || `${data.cada_min} min`;
-  const hasta = data.fecha_hasta ? new Date(new Date(data.fecha_hasta).getTime() - 86400000).toISOString() : null;
-  const fechas = data.fecha_desde || hasta ? `${laFecha(data.fecha_desde) || 'el inicio'} a ${laFecha(hasta) || 'hoy'}` : 'todas las fechas';
-  const ult = data.ultimo_resultado?.asesores || [];
-  document.getElementById('la-estado').innerHTML = data.asesores.length ? `
-    <div><b>Guardado:</b> ${esc(data.asesores.join(', '))} · ${data.cantidad} cada ${esc(cada)}, de ${esc(document.getElementById('la-desde').value)} a ${esc(document.getElementById('la-hasta').value)} · tope ${data.tope_pendientes} pendientes</div>
-    <div><b>Leads:</b> ${esc(fechas)} · ${data.destinos?.length ? esc(data.destinos.join(', ')) : 'todos los destinos'} · ${fmt(data.disponibles)} disponibles</div>
-    <div><b>Última tanda:</b> ${data.ultima_corrida_at ? new Date(data.ultima_corrida_at).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }) + (ult.length ? ' · ' + ult.map(r => `${esc(r.asesor.split(' ')[0])} +${r.asignados}`).join(', ') : '') : 'todavía ninguna'}</div>`
-    : 'Sin configurar: elige asesores y filtros arriba y toca «Guardar y encender».';
-}
-async function guardarLoteAuto() {
-  const err = document.getElementById('la-err'); err.textContent = '';
-  const sel = apAsesoresSel();
-  if (!sel.length) { err.textContent = 'Elige al menos un asesor arriba.'; return; }
-  const venceAt = apVenceAt();
-  if (venceAt === undefined) { err.textContent = 'Elige el plazo para contactarlos arriba.'; return; }
-  const cantidad = parseInt(document.getElementById('la-cantidad').value, 10), tope = parseInt(document.getElementById('la-tope').value, 10);
-  if (!(cantidad >= 1 && cantidad <= 50)) { err.textContent = 'Por tanda: entre 1 y 50.'; return; }
-  if (!(tope >= 1 && tope <= 200)) { err.textContent = 'Tope de pendientes: entre 1 y 200.'; return; }
-  const desde = document.getElementById('la-desde').value, hasta = document.getElementById('la-hasta').value;
-  if (!desde || !hasta || desde === hasta) { err.textContent = 'Revisa el horario.'; return; }
-  const cada = Number(chipGroupValores('la-cada-chips')[0] || 60);
-  const f = apFiltros(), sla = AP_SLA_OPCIONES.find(o => o.valor === chipGroupValores('ap-sla-chips')[0]);
-  if (!(await confirmarSheet({ titulo: '¿Encender el reparto continuo?',
-    detalle: `${sel.map(apNombre).join(', ')} reciben ${cantidad} cada ${LA_CADA.find(o => o.valor === String(cada)).etiqueta}, de ${desde} a ${hasta}, hasta tener ${tope} pendientes.\n\nUsa el período, destinos y plazo de arriba. Los leads pasan a ser suyos, con tarea de contacto, en Recontactos.`,
-    textoOk: 'Encender' }))) return;
-  const { data, error } = await sb.rpc('lote_auto_guardar', { p_usuario_ids: sel, p_cada_min: cada, p_cantidad: cantidad, p_tope_pendientes: tope,
-    p_hora_desde: desde, p_hora_hasta: hasta, p_fecha_desde: f.p_fecha_desde, p_fecha_hasta: f.p_fecha_hasta,
-    p_destinos: f.p_destinos.length ? f.p_destinos : null, p_estados: f.p_estados, p_vence_horas: sla?.horas ?? null, p_activo: true });
-  if (error || !data?.ok) {
-    err.textContent = { no_integral: 'Algún asesor elegido no es integral.', horario_vacio: 'Revisa el horario.' }[data?.error] || error?.message || 'No se pudo guardar.';
-    return;
+async function pausarRepartoContinuo() {
+  if (!laConfig?.activo || laOcupado) return;
+  laOcupado = true;
+  laPintarControles();
+  try {
+    const { data, error } = await sb.rpc('lote_auto_encender', { p_activo: false });
+    if (error || !data?.ok) { laEl('err').textContent = 'No se pudo pausar el reparto.'; return; }
+    laConfig.activo = false;
+    if (data.updated_at) laConfig.updated_at = data.updated_at;
+    laEl('err').textContent = '';
+    laPintarGuardado();
+    okToast('Reparto pausado');
+  } finally {
+    laOcupado = false;
+    laPintarControles();
   }
-  okToast('Reparto continuo encendido');
-  await cargarLoteAuto();
 }
-async function encenderLoteAuto() {
-  const err = document.getElementById('la-err'); err.textContent = '';
-  const activo = !laConfig?.activo;
-  const { data, error } = await sb.rpc('lote_auto_encender', { p_activo: activo });
-  if (error || !data?.ok) { err.textContent = data?.error === 'sin_asesores' ? 'Primero guarda una configuración.' : (error?.message || 'No se pudo cambiar.'); return; }
-  okToast(activo ? 'Reparto continuo encendido' : 'Reparto continuo apagado');
-  await cargarLoteAuto();
-}
-// contar_lote_prueba solo usa p_usuario_id para validar que sea asesor activo:
-// sirve cualquiera del listado, así el conteo sale antes de elegir asesores.
-async function contarLotePrueba() {
-  const ref = apAsesoresSel()[0] || apAsesoresInfo.keys().next().value;
-  if (!ref) return;
-  const gen = apContarGen, f = apFiltros();
-  const { data, error } = await sb.rpc('contar_lote_prueba', { p_usuario_id: ref, ...f, p_destinos: f.p_destinos.length ? f.p_destinos : null });
-  if (gen !== apContarGen) return;
-  if (error || !data?.ok) {
-    document.getElementById('ap-err').textContent = error?.message || 'No se pudo contar.';
-    document.getElementById('ap-conteo').textContent = '';
-    document.getElementById('ap-asignar-txt').textContent = 'Revisa el filtro';
-    return;
-  }
-  apMatch = data.cantidad;
-  apRenderResumen();
-}
-async function previewLotePrueba() {
-  const err = document.getElementById('ap-err'); err.textContent = '';
-  const f = apFiltros();
-  const btn = document.getElementById('ap-preview-btn'); btn.disabled = true;
-  const { data, error } = await sb.rpc('listar_candidatos_lote_prueba', { ...f, p_destinos: f.p_destinos.length ? f.p_destinos : null });
-  btn.disabled = false;
-  const wrap = document.getElementById('ap-preview-wrap');
-  if (error) { err.textContent = error.message || 'No se pudo listar.'; return; }
-  const leads = data || [];
-  if (!leads.length) { wrap.innerHTML = '<div class="pc-vacio">Ningún lead matchea el filtro.</div>'; AP_CANDIDATOS_SEL = null; apRenderResumen(); return; }
-  wrap.innerHTML = `<div class="ap-prev"><table>
-    <thead><tr><th><input type="checkbox" id="ap-sel-todos" checked aria-label="Tildar todos"></th><th>Nombre</th><th>Destino</th><th>Estado</th><th>Fecha</th><th>Va a</th></tr></thead>
-    <tbody>${leads.map(l => `<tr>
-      <td><input type="checkbox" data-ap-lead="${l.id}" checked aria-label="Incluir ${esc(l.nombre || 'lead')}"></td>
-      <td>${esc(l.nombre || '')}</td><td>${esc(l.destino || '')}</td><td>${esc(l.estado || '')}</td>
-      <td>${esc((l.fecha_creacion || '').slice(0, 10))}</td><td class="ap-va" data-ap-va="${l.id}"></td>
-    </tr>`).join('')}</tbody></table></div>
-    <div class="ap-prev-pie">Destilda los que no quieras incluir. Se reparten en el orden de la lista hasta completar el total.</div>`;
-  AP_CANDIDATOS_SEL = leads.map(l => l.id);
-  apRenderResumen();
-}
-// Una llamada por asesor, en secuencia: cada una marca lote_asignado_at, así la
-// siguiente ya no puede tomar esos leads. Con vista previa, cada asesor recibe
-// su bloque de ids tildados; sin ella, los primeros `cantidad` del filtro.
-async function asignarLotePrueba() {
-  const err = document.getElementById('ap-err'); err.textContent = '';
-  const venceAt = apVenceAt();
-  if (venceAt === undefined) { err.textContent = 'Elige el plazo para contactarlos.'; return; }
-  const p = apPlan();
-  if (p.motivo) { err.textContent = p.motivo + '.'; return; }
-  const n = p.reparto.length;
-  if (!(await confirmarSheet({ titulo: `¿Asignar ${p.efectivo} lead${p.efectivo === 1 ? '' : 's'} a ${n} asesor${n === 1 ? '' : 'es'}?`,
-    detalle: p.reparto.map(r => `• ${r.nombre}: ${r.cantidad}`).join('\n') + '\n\nCada uno recibe tarea de contacto por lead. Vuelven a POR ATENDER si todavía no tenían venta en curso.',
-    textoOk: 'Asignar' }))) return;
-  const btn = document.getElementById('ap-asignar'), txt = document.getElementById('ap-asignar-txt');
-  btn.disabled = true; btn.dataset.ocupado = '1';
-  const f = apFiltros(), fallos = [];
-  let asignados = 0, desde = 0;
-  for (const [i, r] of p.reparto.entries()) {
-    txt.textContent = `Asignando ${i + 1}/${n}…`;
-    const ids = p.tildados ? p.tildados.slice(desde, desde + r.cantidad) : null;
-    desde += r.cantidad;
-    const { data, error } = await sb.rpc('asignar_lote_prueba', { p_usuario_id: r.usuario_id, p_cantidad: r.cantidad, ...f,
-      p_destinos: f.p_destinos.length ? f.p_destinos : null, p_vence_at: venceAt, p_lead_ids: ids });
-    if (error || !data?.ok) fallos.push(`${r.nombre} (${error?.message || data?.error || 'error'})`);
-    else asignados += data.cantidad;
-  }
-  delete btn.dataset.ocupado;
-  if (asignados) okToast(`Lote asignado: ${asignados} lead(s) a ${n - fallos.length} asesor(es)`);
-  apInvalidar();
-  if (fallos.length) err.textContent = `No se pudo asignar a: ${fallos.join(', ')}.${asignados ? ' Lo demás quedó asignado.' : ''}`;
-  await cargarProgresoLotesPrueba();
-}
-async function cargarProgresoLotesPrueba() {
-  const wrap = document.getElementById('ap-progreso-wrap');
-  const { data, error } = await sb.rpc('resumen_lotes_prueba');
-  if (error || !wrap) return;
-  const pend = new Map((data || []).map(r => [r.username || '', r.pendientes]));
-  document.querySelectorAll('[data-ap-pend]').forEach(s => {
-    const n = pend.get(s.dataset.apPend);
-    s.textContent = n ? `${n} pendiente${n === 1 ? '' : 's'} de lote` : 'Sin lote pendiente';
+function setupRepartoContinuo() {
+  laEl('form')?.addEventListener('submit', guardarRepartoContinuo);
+  laEl('form')?.addEventListener('input', laMarcarEdicion);
+  laEl('form')?.addEventListener('invalid', e => {
+    const panel = e.target.closest('details');
+    if (panel) panel.open = true;
+  }, true);
+  laEl('pausar')?.addEventListener('click', pausarRepartoContinuo);
+  laEl('recargar')?.addEventListener('click', () => { laEditado = false; cargarRepartoContinuo(); });
+  laEl('todos')?.addEventListener('click', () => {
+    const inputs = [...laEl('asesores').querySelectorAll('input')];
+    const marcar = inputs.some(i => !i.checked);
+    inputs.forEach(i => { i.checked = marcar; });
+    laMarcarEdicion();
   });
-  if (!data?.length) { wrap.innerHTML = '<div class="pc-vacio">Todavía no hay asesores con lotes asignados.</div>'; return; }
-  wrap.innerHTML = data.map(r => `
-    <div class="card" style="margin-top:12px">
-      <div class="dhead"><div><div class="dn">${esc(r.nombre)}</div><div class="dm">@${esc(r.username || '')}</div></div></div>
-      <div class="pc-cifras" style="margin-top:10px">
-        <div class="pc-cifra"><span class="pc-cifra-v">${r.total}</span><span class="pc-cifra-t">Total</span></div>
-        <div class="pc-cifra"><span class="pc-cifra-v">${r.contactados}</span><span class="pc-cifra-t">Contactados</span></div>
-        <div class="pc-cifra"><span class="pc-cifra-v">${r.pendientes}</span><span class="pc-cifra-t">Pendientes</span></div>
-        <div class="pc-cifra"><span class="pc-cifra-v">${r.vencidos}</span><span class="pc-cifra-t">Vencidos</span></div>
-      </div>
-      ${r.ultimas_notas?.length ? '<div style="margin-top:10px;font-size:12px;color:var(--muted2)">' + r.ultimas_notas.map(n => `Lead #${n.lead_id}: ${esc(n.nota)}`).join('<br>') + '</div>' : ''}
-    </div>`).join('');
 }
+
 async function loadGestionPersonal() {
   cargarResumenPersonalKPIs();
   cargarTabGestionPersonal(gpTab);
@@ -45229,6 +45070,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-11-30', emoji: '🔁', titulo: 'Reparto continuo de leads', texto: 'Programa cuántos leads recibe cada asesor y cada cuánto. El modo Inteligente toma en cuenta los destinos que ha vendido cada asesor y sus pendientes. Puedes pausar el reparto y revisar la última tanda desde la misma pantalla.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-29', emoji: '📊', titulo: 'Leads nuevos en Gestión de Personal', texto: 'Consulta cuántos leads llegaron en el período de Caracas y cuántos ciclos de asignación hubo por asesor.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-29', emoji: '📱', titulo: 'Chat y menú móvil más fluidos', texto: 'Se optimizó el campo para escribir en Chat y WhatsApp, y el gesto de deslizar la barra lateral. En la app Android 1.2 estos cambios llegan con el botón Recargar.', roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-11-29', emoji: '📊', titulo: 'Gestión de Personal: asignaciones más fáciles de revisar', texto: 'Compara la atención y las reasignaciones por asesor en una tabla compacta. Toca una fila para ver su desglose o abre las consultas repetidas para ver quién sigue esperando respuesta.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },

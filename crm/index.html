@@ -6525,59 +6525,54 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ap-chip{display:inline-flex;align-items:center;background:rgba(var(--accent-rgb),.08);border:1px solid rgba(var(--accent-rgb),.25);color:var(--txt);font-family:inherit;font-size:12px;font-weight:600;padding:6px 12px;border-radius:20px;cursor:pointer;transition:background .15s,border-color .15s;white-space:nowrap}
 .ap-chip:hover{border-color:var(--accent);background:rgba(var(--accent-rgb),.14)}
 .ap-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.ap-chip-todos{background:none;border:0;color:var(--accent-ink);font-family:inherit;font-size:11px;font-weight:600;cursor:pointer;padding:0 6px;text-decoration:underline}
-.ap-hint{color:var(--muted2);font-weight:400;font-size:11px;margin-left:4px}
 .chip-group:empty::after{content:"Cargando…";color:var(--muted2);font-size:12px}
-/* Asignar lote: 3 pasos + barra de resumen con el reparto por asesor */
-.ap-paso{padding:14px 0;border-top:1px solid var(--line)}
-.ap-paso:first-of-type{border-top:0;padding-top:2px}
-.ap-paso-cab{display:flex;align-items:center;gap:9px;margin-bottom:11px}
-.ap-paso-n{flex:none;display:inline-grid;place-items:center;width:22px;height:22px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:11px;font-weight:800}
-.ap-paso-t{font-size:13px;font-weight:700;color:var(--txt);margin-right:auto}
-.ap-paso-cab .ap-chip-todos{min-height:28px}
-.ap-paso>.fl:first-of-type{margin-top:0}
-.ap-asesores{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:9px}
-.ap-asesores .ap-chip{justify-content:flex-start;gap:11px;min-height:54px;padding:9px 11px;border-radius:12px;background:var(--panel-solid);border-color:var(--line2);white-space:normal;text-align:left;transition:background .16s,border-color .16s,box-shadow .16s}
-.ap-asesores .ap-chip:hover{border-color:rgba(var(--accent-rgb),.55);background:var(--panel-solid)}
-.ap-asesores .ap-chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--txt);box-shadow:inset 0 0 0 1px var(--accent)}
-.ap-ava{flex:none;display:grid;place-items:center;width:32px;height:32px;border-radius:999px;background:rgba(var(--ink-rgb),.08);color:var(--muted);font-size:11px;font-weight:800;letter-spacing:.02em;transition:background .16s,color .16s}
-.ap-asesores .ap-chip.on .ap-ava{background:var(--accent);color:var(--on-accent)}
-.ap-as-txt{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
-.ap-as-nom{font-size:12.5px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ap-as-meta{font-size:11px;font-weight:500;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.ap-as-check{flex:none;font-size:15px;color:var(--accent-ink);opacity:0;transform:scale(.7);transition:opacity .16s,transform .16s}
-.ap-asesores .ap-chip.on .ap-as-check{opacity:1;transform:none}
-.ap-fechas{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:0 11px;margin-bottom:4px}
-.ap-fila{display:grid;grid-template-columns:minmax(130px,170px) 1fr;gap:0 22px;align-items:start}
-.ap-fila .fl{margin-top:0}
-.ap-fila .chip-group{margin-bottom:0}
-.ap-prev{max-height:340px;overflow:auto;margin-top:4px;border:1px solid var(--line);border-radius:12px}
-.ap-prev th{position:sticky;top:0;z-index:1;background:var(--panel-solid)}
-.ap-prev input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:pointer}
-.ap-va{color:var(--accent-ink);font-weight:700;white-space:nowrap}
-.ap-va:empty::after{content:"—";color:var(--muted2);font-weight:400}
-.ap-prev-pie{font-size:11.5px;color:var(--muted2);margin:7px 2px 0}
-.ap-resumen{position:sticky;bottom:calc(var(--safe-b) + 14px);z-index:2;display:flex;flex-wrap:wrap;align-items:center;gap:11px 14px;margin-top:14px;padding:14px;background:var(--panel-solid);border:1px solid var(--line2);border-radius:14px;box-shadow:var(--shadow,0 10px 28px rgba(0,0,0,.22))}
-.ap-resumen-info{flex:1 1 260px;min-width:0}
-.ap-resumen-cifras{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--muted)}
-.ap-resumen-cifras b{color:var(--txt);font-weight:800}
-.ap-resumen-cifras .ap-aviso{color:var(--amber)}
-.ap-reparto{display:flex;flex-wrap:wrap;gap:7px;margin-top:9px}
-.ap-reparto:empty{display:none}
-.ap-rep-chip{display:inline-flex;align-items:center;gap:7px;padding:3px 3px 3px 11px;border-radius:999px;background:rgba(var(--ink-rgb),.05);border:1px solid var(--line);font-size:11.5px;font-weight:600;color:var(--txt)}
-.ap-rep-chip b{min-width:26px;padding:2px 7px;border-radius:999px;background:var(--accent);color:var(--on-accent);font-weight:800;text-align:center}
-.ap-resumen-acc{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
-.ap-resumen-acc .btn-sm{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px}
-.ap-resumen-acc .dbtn{width:auto;flex:0 1 auto;min-height:44px;margin-top:0;padding:0 16px}
-.ap-resumen .edit-err{flex-basis:100%;min-height:0;margin:0}
-.ap-resumen .edit-err:empty{display:none}
-@media (max-width:760px){
-  .ap-asesores{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-  .ap-fila{grid-template-columns:1fr}
-  .ap-fila>div+div{margin-top:11px}
-  .ap-resumen{position:static;box-shadow:none}
-  .ap-resumen-acc{flex:1 1 100%}
-  .ap-resumen-acc>*{flex:1 1 100%;justify-content:center}
+
+.la-panel{--la-pad:16px}
+.la-panel h2,.la-panel h3,.la-modos legend{margin:0;color:var(--txt)}
+.la-panel h3,.la-modos legend{font-size:14px;font-weight:750}
+.la-panel fieldset{margin:0;padding:0;border:0;min-inline-size:0}
+.la-panel [hidden]{display:none}
+.la-cab,.la-equipo-cab,.la-pie{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:9px 14px}
+.la-ayuda{margin:4px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+.la-aviso{color:var(--amber)}
+.la-aviso:empty,#la-err:empty{display:none}
+.la-badge{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:var(--bg2);border:1px solid var(--line2);font-size:12px;font-weight:750;color:var(--muted)}
+.la-badge::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor}
+.la-badge[data-activo="true"]{color:var(--green);border-color:color-mix(in srgb,var(--green) 40%,var(--line))}
+.la-estado{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:9px var(--la-pad);padding:12px var(--la-pad);margin:14px 0;background:var(--bg2);border:1px solid var(--line);border-radius:12px}
+.la-estado>div:first-child{grid-column:span 2}
+.la-estado span,.la-estado b{display:block}
+.la-estado span{font-size:11px;color:var(--muted);margin-bottom:4px}
+.la-estado b,.la-pie b{font-size:13px;font-variant-numeric:tabular-nums}
+.la-bloque{margin:0 0 var(--la-pad)}
+.la-panel .la-modos{margin-bottom:var(--la-pad)}
+.la-cadencia,.la-opciones,.la-ajustes-campos,.la-asesores{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,168px),1fr));gap:9px;margin-top:9px}
+.la-cadencia{max-width:560px}
+.la-campo{display:grid;gap:5px;align-content:end;min-width:0;color:var(--muted);font-size:12px;font-weight:650}
+.la-campo .ei{margin:0;width:100%;min-width:0;font-size:14px}
+.la-cadencia .ei{font-size:19px;font-weight:750}
+.la-opciones{grid-template-columns:repeat(auto-fit,minmax(min(100%,244px),1fr))}
+.la-modo,.la-asesor{display:flex;align-items:flex-start;gap:9px;min-width:0;padding:11px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);cursor:pointer}
+.la-modo:has(input:checked),.la-asesor:has(input:checked){border-color:var(--accent);background:var(--accent-soft)}
+.la-modo input,.la-asesor input{accent-color:var(--accent);flex:none;margin:2px 0 0;width:16px;height:16px}
+.la-modo b,.la-modo small{display:block}
+.la-modo b,.la-asesor{color:var(--txt);font-size:13px;font-weight:700;overflow-wrap:anywhere}
+.la-modo small{margin-top:4px;color:var(--muted);font-size:12px;line-height:1.45}
+.la-ajustes{border-block-start:1px solid var(--line)}
+.la-ajustes>summary{padding:12px 0;cursor:pointer;color:var(--txt);font-size:13px;font-weight:700}
+.la-ajustes-campos{margin:0 0 12px}
+.la-ajustes .chip-group{margin-top:7px}
+.la-pie{padding-top:14px;border-top:1px solid var(--line)}
+.la-acciones{display:flex;flex-wrap:wrap;gap:8px}
+.la-acciones .btn-sm,.la-equipo-cab .btn-sm{min-height:36px;padding-inline:11px}
+.la-actividad{margin-top:14px}
+.la-actividad ul{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:7px}
+.la-actividad li{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:8px 10px;background:var(--bg2);border:1px solid var(--line);border-radius:8px;font-size:12px}
+.la-actividad li b{flex:none}
+@media(max-width:760px){
+  .la-estado>div:first-child{grid-column:1/-1}
+  .la-acciones .btn-sm,.la-equipo-cab .btn-sm,.la-asesor{min-height:44px}
+  .la-campo .ei{font-size:16px}
 }
 .tl-ev{display:flex;gap:12px;align-items:flex-start;padding:8px 0;border-bottom:1px solid var(--line2)}
 .tl-ev:last-child{border-bottom:0}
@@ -11429,7 +11424,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       <div class="seg-group chips-scroll" id="gp-tabs">
         <button class="seg on" data-gp-tab="personal">Personal</button>
         <button class="seg" data-gp-tab="asesores">Asesores</button>
-        <button class="seg" data-gp-tab="prueba">Asignación de lotes</button>
+        <button class="seg" data-gp-tab="prueba">Reparto continuo</button>
         <button class="seg" data-gp-tab="freelancers">Freelancers</button>
         <button class="seg" data-gp-tab="postulaciones">Postulaciones <span class="badge" id="gp-postulaciones-count" style="display:none">0</span></button>
         <button class="seg" data-gp-tab="reasignaciones">Reasignaciones</button>
@@ -11567,81 +11562,92 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         </div>
       </div>
 
-      <!-- ASIGNACIÓN DE LOTES -- reparto manual de leads viejos entre uno o
-           varios asesores comerciales, más el seguimiento de su progreso. -->
       <div class="gp-tab-panel" data-gp-panel="prueba" style="display:none">
-        <div class="card ap-card">
-          <h2><i class="fas fa-layer-group"></i> Asignar lote de leads</h2>
-          <div class="csub">Leads viejos para recontactar dejando nota y resultado por cada uno. El total se reparte en partes iguales entre los asesores elegidos y cada lead pasa a ser de quien lo recibe.</div>
-          <section class="ap-paso">
-            <div class="ap-paso-cab"><span class="ap-paso-n">1</span><span class="ap-paso-t">Quiénes reciben</span><button type="button" class="ap-chip-todos" data-chips-todos="ap-usuario-chips">Todos</button><button type="button" class="ap-chip-todos" data-chips-ninguno="ap-usuario-chips">Ninguno</button></div>
-            <div id="ap-usuario-chips" class="chip-group ap-asesores"></div>
-          </section>
-          <section class="ap-paso">
-            <div class="ap-paso-cab"><span class="ap-paso-n">2</span><span class="ap-paso-t">Qué leads</span></div>
-            <label class="fl">Período</label>
-            <div id="ap-periodo-chips" class="chip-group"></div>
-            <div id="ap-fechas" class="ap-fechas">
-              <div><label class="fl" for="ap-desde">Lead creado desde <span class="ap-hint">(opcional)</span></label><input id="ap-desde" class="ei" type="date"></div>
-              <div><label class="fl" for="ap-hasta">Lead creado hasta <span class="ap-hint">(opcional)</span></label><input id="ap-hasta" class="ei" type="date"></div>
+        <div class="card la-panel">
+          <header class="la-cab">
+            <div>
+              <h2><i class="fas fa-rotate" aria-hidden="true"></i> Reparto continuo</h2>
+              <p class="la-ayuda">Envía leads de 30 días o más a Recontactos en tandas programadas.</p>
             </div>
-            <label class="fl">Destino <span class="ap-hint">(ninguno marcado = todos)</span><button type="button" class="ap-chip-todos" data-chips-ninguno="ap-destinos-chips">Limpiar</button></label>
-            <div id="ap-destinos-chips" class="chip-group"></div>
-          </section>
-          <section class="ap-paso">
-            <div class="ap-paso-cab"><span class="ap-paso-n">3</span><span class="ap-paso-t">Cuántos y en qué plazo</span></div>
-            <div class="ap-fila">
-              <div><label class="fl" for="ap-cantidad">Total a repartir</label><input id="ap-cantidad" class="ei" type="number" min="1" max="100" value="20" inputmode="numeric"></div>
-              <div><label class="fl">Plazo para contactarlos</label><div id="ap-sla-chips" class="chip-group"></div></div>
-            </div>
-          </section>
-          <div id="ap-preview-wrap"></div>
-          <div class="ap-resumen">
-            <div class="ap-resumen-info">
-              <div class="ap-resumen-cifras" id="ap-conteo" aria-live="polite"></div>
-              <div class="ap-reparto" id="ap-reparto"></div>
-            </div>
-            <div class="ap-resumen-acc">
-              <button class="btn-sm" id="ap-preview-btn" type="button"><i class="fas fa-list-check"></i> Ver leads y elegir</button>
-              <button class="dbtn save" id="ap-asignar" type="button" disabled><i class="fas fa-check"></i> <span id="ap-asignar-txt">Asignar lote</span></button>
-            </div>
-            <div class="edit-err" id="ap-err" role="alert"></div>
+            <span id="la-badge" class="la-badge" aria-live="polite">Cargando…</span>
+          </header>
+
+          <div class="la-estado" role="group" aria-label="Configuración actual">
+            <div><span>Programación guardada</span><b id="la-guardado">—</b></div>
+            <div><span>Leads elegibles</span><b id="la-disponibles">—</b></div>
+            <div><span>Última tanda</span><b id="la-ultima">—</b></div>
           </div>
-        </div>
-        <div class="card" style="margin-top:16px">
-          <h2><i class="fas fa-rotate"></i> Reparto continuo <span id="la-badge" class="badge-st" style="margin-left:8px"></span></h2>
-          <div class="csub">Reparte clientes fríos solo, en tandas a lo largo del día, con los asesores, período, destinos y plazo elegidos arriba. Le llegan a Recontactos. Si un asesor llega al tope de pendientes, deja de recibir hasta que trabaje lo que tiene. Nunca toma leads creados en los últimos 30 días.</div>
-          <div class="ap-fila" style="flex-wrap:wrap;margin-top:10px">
-            <div><label class="fl">Cada cuánto</label><div id="la-cada-chips" class="chip-group"></div></div>
-            <div><label class="fl" for="la-cantidad">Por asesor en cada tanda</label><input id="la-cantidad" class="ei" type="number" min="1" max="50" value="2" inputmode="numeric" style="width:90px"></div>
-            <div><label class="fl" for="la-tope">Tope de pendientes</label><input id="la-tope" class="ei" type="number" min="1" max="200" value="20" inputmode="numeric" style="width:90px"></div>
-            <div><label class="fl" for="la-desde">Horario (Caracas)</label><div style="display:flex;gap:6px;align-items:center"><input id="la-desde" class="ei" type="time" value="08:00"><span style="color:var(--muted)">a</span><input id="la-hasta" class="ei" type="time" value="18:00"></div></div>
-          </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:12px">
-            <button class="dbtn save" id="la-guardar" type="button"><i class="fas fa-floppy-disk"></i> Guardar y encender</button>
-            <button class="dbtn" id="la-toggle" type="button"></button>
-          </div>
-          <div class="edit-err" id="la-err" role="alert"></div>
-          <div id="la-estado" style="margin-top:10px;font-size:12px;color:var(--muted2);line-height:1.6"></div>
-        </div>
-        <div class="card" style="margin-top:16px">
-          <h2><i class="fas fa-sun"></i> Lote diario automático</h2>
-          <p style="color:var(--muted);font-size:12px;margin:4px 0 10px">Cada mañana (7:30) se le completa al asesor la cola de recontacto hasta la cantidad elegida: leads de los últimos 90 días sin cotizar, con teléfono, los más recientes primero. Lo que no trabajó ayer no se acumula.</p>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <span style="font-size:12px;color:var(--muted)">Para los asesores elegidos arriba:</span>
-            <input type="number" id="ld-cantidad" min="1" max="50" value="15" style="width:72px" aria-label="Leads por día">
-            <span style="font-size:12px;color:var(--muted)">por día</span>
-            <button class="dbtn save" id="ld-activar" type="button"><i class="fas fa-play"></i> Activar</button>
-            <button class="dbtn" id="ld-pausar" type="button"><i class="fas fa-pause"></i> Pausar</button>
-            <button class="dbtn" id="ld-ahora" type="button"><i class="fas fa-bolt"></i> Repartir ahora</button>
-          </div>
-          <div id="ld-err" style="color:#ef4444;font-size:12px;margin-top:6px"></div>
-          <div id="ld-wrap" style="margin-top:10px"></div>
-        </div>
-        <div class="card" style="margin-top:16px">
-          <h2><i class="fas fa-chart-simple"></i> Progreso por asesor</h2>
-          <div class="tbl-state skel-grid" id="ap-progreso-loading" style="display:none"><div class="skel-card"></div></div>
-          <div id="ap-progreso-wrap"></div>
+
+          <form id="la-form">
+            <fieldset id="la-campos" disabled>
+              <legend class="sr-only">Configurar el reparto continuo</legend>
+              <section class="la-bloque" aria-labelledby="la-ritmo-titulo">
+                <h3 id="la-ritmo-titulo">Ritmo de reparto</h3>
+                <div class="la-cadencia">
+                  <label class="la-campo" for="la-cantidad">Leads por asesor<input class="ei" id="la-cantidad" type="number" min="1" max="50" step="1" required inputmode="numeric" value="2"></label>
+                  <label class="la-campo" for="la-intervalo">Cada cuántos minutos<input class="ei" id="la-intervalo" type="number" min="5" max="240" step="5" required inputmode="numeric" value="60" aria-describedby="la-intervalo-ayuda"></label>
+                </div>
+                <p class="la-ayuda" id="la-intervalo-ayuda">El programador trabaja en intervalos de 5 minutos.</p>
+              </section>
+
+              <fieldset class="la-bloque la-modos">
+                <legend>Cómo se eligen los leads</legend>
+                <div class="la-opciones">
+                  <label class="la-modo">
+                    <input id="la-equitativo" name="la-modo" type="radio" value="equitativo" checked>
+                    <span><b>Equitativo</b><small>Entrega los leads elegibles más antiguos en tandas del mismo tamaño.</small></span>
+                  </label>
+                  <label class="la-modo">
+                    <input id="la-inteligente" name="la-modo" type="radio" value="inteligente">
+                    <span><b>Inteligente</b><small>Usa el historial de ventas por destino y la carga de cada asesor. Sin afinidad, prioriza los leads más antiguos.</small></span>
+                  </label>
+                </div>
+                <p class="la-ayuda" id="la-compat" hidden>El programador actual sigue usando el modo Equitativo y los intervalos de 15, 30, 60, 120, 180 y 240 minutos.</p>
+              </fieldset>
+
+              <section class="la-bloque" aria-labelledby="la-equipo-titulo">
+                <div class="la-equipo-cab">
+                  <div><h3 id="la-equipo-titulo">Quiénes reciben</h3><p class="la-ayuda" id="la-resumen">Selecciona quiénes recibirán leads.</p></div>
+                  <button class="btn-sm" id="la-todos" type="button">Marcar o desmarcar todos</button>
+                </div>
+                <div class="la-asesores" id="la-asesores"></div>
+                <p class="la-ayuda la-aviso" id="la-equipo-aviso"></p>
+              </section>
+
+              <details class="la-ajustes">
+                <summary>Horario, límites y filtros</summary>
+                <div class="la-ajustes-campos">
+                  <label class="la-campo" for="la-desde">Desde (Caracas)<input class="ei" id="la-desde" type="time" value="08:00" required></label>
+                  <label class="la-campo" for="la-hasta">Hasta (Caracas)<input class="ei" id="la-hasta" type="time" value="18:00" required></label>
+                  <label class="la-campo" for="la-tope">Máximo de pendientes por asesor<input class="ei" id="la-tope" type="number" min="1" max="200" required inputmode="numeric" value="20"></label>
+                  <label class="la-campo" for="la-plazo">Plazo para contactar<select class="ei" id="la-plazo"><option value="">Sin límite</option><option value="24">24 horas</option><option value="48" selected>48 horas</option><option value="72">72 horas</option></select></label>
+                  <label class="la-campo" for="la-fecha-desde">Lead creado desde<input class="ei" id="la-fecha-desde" type="date"></label>
+                  <label class="la-campo" for="la-fecha-hasta">Lead creado hasta<input class="ei" id="la-fecha-hasta" type="date"></label>
+                </div>
+                <div role="group" aria-labelledby="la-destinos-titulo">
+                  <h3 id="la-destinos-titulo">Destinos</h3>
+                  <p class="la-ayuda">Si dejas todos sin marcar, entra cualquier destino.</p>
+                  <div class="chip-group" id="la-destinos"></div>
+                </div>
+              </details>
+            </fieldset>
+            <footer class="la-pie">
+              <div><b id="la-ritmo"></b><p class="la-ayuda" id="la-pendiente" hidden>Cambios sin guardar</p></div>
+              <div class="la-acciones">
+                <button class="btn-sm" id="la-recargar" type="button" hidden>Recargar</button>
+                <button class="btn-sm" id="la-pausar" type="button" hidden disabled><i class="fas fa-pause" aria-hidden="true"></i> Pausar</button>
+                <button class="btn-sm" id="la-guardar" type="submit" disabled>Guardar cambios</button>
+                <button class="btn-sm lt-primario" id="la-activar" type="submit" disabled><i class="fas fa-play" aria-hidden="true"></i> Guardar y activar</button>
+              </div>
+            </footer>
+            <p id="la-err" class="edit-err" role="alert"></p>
+          </form>
+
+          <details class="la-ajustes la-actividad">
+            <summary>Resultado de la última tanda</summary>
+            <ul id="la-resultados" hidden></ul>
+            <p class="la-ayuda">Los resultados indican cuántos leads recibió cada asesor.</p>
+          </details>
         </div>
       </div>
 
