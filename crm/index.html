@@ -1819,6 +1819,13 @@ html input[type=date]::-webkit-calendar-picker-indicator{display:none}
 .sel-lotus .sel-lotus-buscar{flex:0 0 auto;width:100%;height:34px;margin:0 0 6px;padding:0 10px;background:var(--bg2);border:1px solid var(--line2);border-radius:8px;color:var(--txt);font:inherit;font-size:12.5px;outline:none;box-shadow:none}
 .sel-lotus .sel-lotus-buscar:focus{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .sel-lotus-vacio{padding:10px;font-size:12.5px;color:var(--muted)}
+.sel-lotus-hoteles .sel-lotus-op{min-height:52px}
+.sel-lotus-hoteles .sel-lotus-op span{white-space:normal;overflow-wrap:anywhere;line-height:1.35}
+.sel-lotus-hoteles .sel-lotus-op b,.sel-lotus-hoteles .sel-lotus-op small{display:block}
+.sel-lotus-hoteles .sel-lotus-op b{font-weight:700}
+.sel-lotus-hoteles .sel-lotus-op small{margin-top:4px;font-size:12px;color:var(--muted)}
+.sel-lotus-hoteles .sel-lotus-op .sel-lotus-hotel-icon{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;border-radius:8px;background:var(--bg2);color:var(--muted);opacity:1;transform:none;font-size:14px}
+.sel-lotus-hoteles .sel-lotus-op.sel .sel-lotus-hotel-icon{background:var(--accent-soft);color:var(--accent-ink)}
 :root[data-theme="light"] .sel-lotus{box-shadow:0 16px 40px rgba(var(--ink-rgb),.12)}
 @media(max-width:760px){
   .sel-lotus-velo{position:fixed;inset:0;z-index:9998;background:rgba(4,6,12,.6);backdrop-filter:blur(3px);opacity:0;transition:opacity var(--dur-normal)}
@@ -14097,7 +14104,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       <div class="card ssx-cal" id="ss-cal-box">
         <div class="ssx-cal-cab">
           <h2>Calendario del mes</h2>
-          <label class="ssx-fld"><span>Hotel (opcional)</span><select class="ei" id="ss-cal-hotel"><option value="">Todos los hoteles</option></select></label>
+          <label class="ssx-fld"><span>Hotel (opcional)</span><select class="ei" id="ss-cal-hotel" data-sel-hoteles><option value="">Todos los hoteles</option></select></label>
         </div>
         <div id="ss-vigentes"></div>
       </div>
@@ -14109,7 +14116,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
             <div class="ssx-flecha" aria-hidden="true">→</div>
             <label class="ssx-fld"><span>Salida</span><input type="date" class="ei" id="ss-v-salida"></label>
             <div class="ssx-noches" id="ss-v-noches" aria-live="polite">— noches</div>
-            <label class="ssx-fld ssx-hotel"><span>Hotel (opcional)</span><select class="ei" id="ss-v-hotel"><option value="">Todos los hoteles</option></select></label>
+            <label class="ssx-fld ssx-hotel"><span>Hotel (opcional)</span><select class="ei" id="ss-v-hotel" data-sel-hoteles><option value="">Todos los hoteles</option></select></label>
           </div>
           <div class="ssx-meta">
             <button class="ssx-link" id="ss-v-limpiar" type="button" hidden>Quitar fechas</button>

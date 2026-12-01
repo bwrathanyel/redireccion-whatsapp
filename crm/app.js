@@ -15389,16 +15389,23 @@ function selLotusAbrir(sel) {
   selLotusCerrar(); efCalCerrar();
   const hoja = matchMedia('(max-width:760px)').matches;
   let ops = '', k = 0;
-  const op = o => o.hidden || o.style.display === 'none' ? '' : `<button type="button" role="option" class="sel-lotus-op${o.selected ? ' sel' : ''}" data-i="${o.index}" aria-selected="${o.selected}" style="--i:${Math.min(k++, 8)}"${o.disabled ? ' disabled' : ''}><span>${esc(o.text)}</span><i class="fas fa-check"></i></button>`;
+  const hotel = sel.hasAttribute('data-sel-hoteles'), destino = sel.dataset.selHoteles;
+  const op = o => {
+    if (o.hidden || o.style.display === 'none') return '';
+    const contenido = hotel
+      ? `<i class="fas ${o.value ? 'fa-hotel' : 'fa-layer-group'} sel-lotus-hotel-icon" aria-hidden="true"></i><span><b>${esc(o.text)}</b>${o.value && destino ? ` <small>${esc(destino)}</small>` : ''}</span>`
+      : `<span>${esc(o.text)}</span>`;
+    return `<button type="button" role="option" class="sel-lotus-op${o.selected ? ' sel' : ''}" data-i="${o.index}" aria-selected="${o.selected}" style="--i:${Math.min(k++, 8)}"${o.disabled ? ' disabled' : ''}>${contenido}<i class="fas fa-check" aria-hidden="true"></i></button>`;
+  };
   for (const c of sel.children) {
     if (c.tagName === 'OPTGROUP') ops += `<div class="sel-lotus-grupo">${esc(c.label)}</div>` + [...c.children].map(op).join('');
     else if (c.tagName === 'OPTION') ops += op(c);
   }
-  const buscar = sel.options.length > 12;
+  const buscar = hotel || sel.options.length > 12;
   const el = document.createElement('div');
-  el.className = 'sel-lotus' + (hoja ? ' sel-lotus-hoja' : '');
+  el.className = 'sel-lotus' + (hoja ? ' sel-lotus-hoja' : '') + (hotel ? ' sel-lotus-hoteles' : '');
   el.innerHTML = (hoja ? `<div class="sel-lotus-cab"><b>${esc(selLotusTitulo(sel))}</b><button type="button" class="sel-lotus-cerrar" aria-label="Cerrar"><i class="fas fa-xmark"></i></button></div>` : '')
-    + (buscar ? '<input class="sel-lotus-buscar" type="search" placeholder="Buscar…" autocomplete="off" aria-label="Buscar opción">' : '')
+    + (buscar ? `<input class="sel-lotus-buscar" type="search" placeholder="${hotel ? 'Buscar hotel…' : 'Buscar…'}" autocomplete="off" aria-label="${hotel ? 'Buscar hotel' : 'Buscar opción'}">` : '')
     + `<div class="sel-lotus-ops" role="listbox" aria-label="${esc(selLotusTitulo(sel))}">${ops}</div><div class="sel-lotus-vacio" hidden>Sin coincidencias</div>`;
   // Dentro de un <dialog> modal (top layer) la lista va en el dialog: en el body quedaría debajo.
   let velo = null; const capa = sel.closest('dialog[open]') || document.body;
@@ -22824,6 +22831,7 @@ async function ssPintarHotelesVerif() {
     ${resto.length ? `<optgroup label="Sin bloqueos">${resto.map(opt).join('')}</optgroup>` : ''}`;
   const seleccionado = hs.some((h) => h.k === actual) ? actual : '';
   for (const campo of [sel, document.getElementById('ss-cal-hotel')]) {
+    campo.dataset.selHoteles = ssEtiqDestino();
     campo.innerHTML = opciones;
     campo.value = seleccionado;
   }
@@ -45066,7 +45074,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales con dos vistas', texto: 'Calendario muestra los bloqueos y cupos por día, con filtro por hotel. Cambia a Fechas primero para consultar una estadía, ver alternativas y cotizar o pedir disponibilidad.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
+  { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales con dos vistas', texto: 'Calendario muestra los bloqueos y cupos por día, con filtro por hotel. Cambia a Fechas primero para consultar una estadía, ver alternativas y cotizar o pedir disponibilidad. Ambos selectores de hotel tienen buscador y muestran el destino debajo de cada nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🤖', titulo: 'Rendimiento IA en una sola pantalla', texto: 'Arriba, una frase dice cuántos leads y ventas trajo la IA en el período y si está funcionando bien. Debajo: las cifras clave, una lista «Para revisar» (leads sin contactar, comentarios sin respuesta, errores), el embudo, los leads por canal y las publicaciones que más leads traen. Costos digitales ahora vive al final de esta pantalla, con el costo por lead del mes.', donde: { sec: 'rendimiento-ia', label: 'Ir a Rendimiento IA' }, roles: ['admin'] },
   { fecha: '2026-12-01', emoji: '👥', titulo: 'Gestión de Personal renovada', texto: 'Los contadores de arriba ahora son píldoras compactas y las fichas del personal ocupan menos espacio. En Asesores eliges cada tarjeta desde un menú lateral, y Asignaciones, Carga por asesor, Reparto y WhatsApp restringido se ven como tablas limpias que entran sin hacer scroll.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-30', emoji: '🔁', titulo: 'Reparto continuo de leads', texto: 'Programa cuántos leads recibe cada asesor y cada cuánto. El modo Inteligente toma en cuenta los destinos que ha vendido cada asesor y sus pendientes. Puedes pausar el reparto y revisar la última tanda desde la misma pantalla.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
