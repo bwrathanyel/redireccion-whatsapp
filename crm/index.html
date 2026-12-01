@@ -6802,6 +6802,86 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ss-v-noche span{font-size:9px;font-weight:800;text-transform:uppercase;color:var(--muted2)}
 .ss-v-noche.st{background:color-mix(in srgb,var(--danger) 35%,transparent);border-color:color-mix(in srgb,var(--danger) 55%,transparent)}
 .ss-v-noche.rq{background:color-mix(in srgb,var(--amber) 22%,transparent);border:1px dashed color-mix(in srgb,var(--amber) 60%,transparent)}
+/* --- Stop Sales rework 2026-12-01 «Fechas primero» (clases ssx-*) --- */
+.ssx{container-type:inline-size;display:grid;gap:14px}
+.ssx-q{display:grid;gap:11px;margin:0}
+.ssx-q h2{margin:0}
+.ssx-q-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.4fr);gap:9px;align-items:end}
+.ssx-fld{display:grid;gap:4px;min-width:0}
+.ssx-fld>span{font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ssx-fld .ei{height:44px;width:100%;min-width:0}
+.ssx-flecha{align-self:center;padding-top:16px;color:var(--muted2)}
+.ssx-noches{height:44px;display:grid;place-items:center;padding:0 13px;border-radius:999px;background:rgba(var(--accent-rgb),.14);color:var(--accent-ink);font-weight:800;font-size:12.5px;white-space:nowrap}
+.ssx-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:11.5px;color:var(--muted)}
+.ssx-meta .ss-fresco{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;border:0;background:none;padding:0;margin:0;font-size:11.5px}
+.ssx-meta .ss-fresco.viejo{color:var(--amber)}
+.ssx-link{border:0;background:none;padding:4px 0;font:inherit;font-weight:700;color:var(--accent-ink);cursor:pointer}
+.ssx-link:disabled{opacity:.45;cursor:default}
+.ssx-res{display:grid;gap:16px}
+.ssx-grp{display:grid;gap:7px}
+.ssx-grp-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 9px;padding:0 2px}
+.ssx-grp-h h3{margin:0;font-size:13.5px;font-weight:800;color:var(--txt);display:flex;align-items:center;gap:7px}
+.ssx-grp-h h3 i{width:9px;height:9px;border-radius:3px;background:var(--c)}
+.ssx-grp-h h3 em{font-style:normal;font-weight:700;color:var(--muted)}
+.ssx-grp-h p{margin:0;font-size:11.5px;color:var(--muted)}
+.ssx-ver{margin-left:auto;border:0;background:none;font:inherit;font-weight:700;color:var(--accent-ink);cursor:pointer;padding:6px 4px;min-height:32px}
+.ssx-lista{border:1px solid var(--line);border-radius:14px;background:rgba(var(--ink-rgb),.025);overflow:hidden}
+.ssx-fila{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:5px 14px;align-items:center;padding:9px 14px;border-top:1px solid var(--line)}
+.ssx-fila:first-child{border-top:0}
+.ssx-fila:hover{background:rgba(var(--ink-rgb),.04)}
+.ssx-nom button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.ssx-nom{min-width:0;font-weight:700;color:var(--txt)}
+.ssx-nom button{min-height:32px;max-width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}
+.ssx-nom button i{margin-right:7px;color:var(--muted);font-size:9px}
+.ssx-nom button[aria-expanded="true"] i{transform:rotate(90deg)}
+.ssx-nom .ss-fuera{margin-left:7px;vertical-align:1px}
+.ssx-nota{font-size:11.5px;color:var(--muted);line-height:1.45}
+.ssx-nota b{color:var(--txt)}
+.ssx-det{grid-column:1/-1;display:grid;gap:2px;font-size:11.5px;line-height:1.5;color:var(--muted2);padding-top:2px}
+.ssx-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
+.ssx-btn{border:1px solid var(--line2);background:rgba(var(--ink-rgb),.04);color:var(--txt);border-radius:10px;padding:0 13px;min-height:36px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ssx-btn.pri{border-color:transparent;background:var(--accent);color:var(--on-accent)}
+.ssx-tira{display:flex;flex-wrap:wrap;gap:3px}
+.ssx-tira i{display:grid;place-items:center;width:30px;height:28px;border-radius:7px;font-style:normal;font-size:9.5px;font-weight:800;line-height:1.05;text-align:center;background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
+.ssx-tira i small{display:block;font-size:8px;font-weight:700;opacity:.8}
+.ssx-tira i.conf{background:var(--green);color:var(--bg)}
+.ssx-tira i.req,.ssx-tira i.viejo{background:var(--amber);color:var(--bg)}
+.ssx-tira i.stop{background:var(--danger);color:var(--bg)}
+.ssx-tira i.nada{background:transparent;border:1px dashed var(--line2);color:var(--muted)}
+.ssx-tira.larga{flex-wrap:nowrap;gap:1px}
+.ssx-tira.larga i{flex:1;width:auto;min-width:0;height:16px;border-radius:2px}
+.ssx-tira.larga i.libre,.ssx-tira.larga i.nada{background:var(--line);border:0}
+.ssx-fila.pano{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)}
+.ssx-pano{min-width:0}
+.ssx-fila.pano .ssx-btn,.ssx-vacio .ssx-btn{grid-column:1/-1;justify-self:start;margin-top:4px}
+.ssx-eje{display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted2);margin-top:2px;font-variant-numeric:tabular-nums}
+.ssx-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--muted);padding:0 2px}
+.ssx-ley span{display:inline-flex;align-items:center;gap:5px}
+.ssx-ley i{width:11px;height:11px;border-radius:3px;background:var(--c)}
+.ssx-vacio{border:1px dashed var(--line2);border-radius:14px;padding:14px 16px;font-size:12.5px;color:var(--muted)}
+.ssx-veredicto{--c:var(--green);display:grid;gap:5px;justify-items:start;border-radius:14px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--c) 38%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent);font-size:12.5px;color:var(--muted)}
+.ssx-veredicto.no{--c:var(--danger)}
+.ssx-veredicto.rq{--c:var(--amber)}
+.ssx-veredicto>b{font-size:15.5px;color:var(--txt);letter-spacing:-.01em}
+.ssx-veredicto>span b{color:var(--txt)}
+.ssx-veredicto .ssx-tira{margin-top:6px}
+.ssx-veredicto .ssx-det{padding-top:4px}
+.ssx-veredicto .ssx-btn{margin-top:6px;min-height:40px}
+.ssx-cal{margin:0}
+.ssx-dia-it{padding:9px 0;border-top:1px solid var(--line)}
+.ssx-dia-it:first-of-type{border-top:0}
+.ssx-dia-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+.ssx-dia-top b{font-size:12.5px;color:var(--txt);margin-right:auto}
+@container (max-width:600px){
+  .ssx-q-row{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
+  .ssx-noches{grid-column:1/-1;justify-self:start;height:auto;padding:4px 12px}
+  .ssx-hotel{grid-column:1/-1}
+  .ssx-fila{grid-template-columns:minmax(0,1fr);padding:11px 12px}
+  .ssx-fila .ssx-btn{justify-self:stretch;min-height:44px}
+  .ssx-tira i{width:34px;height:32px}
+  .ssx-tira.larga i{width:auto;height:16px}
+  .ssx-fila.pano{grid-template-columns:minmax(0,1fr)}
+}
 .ss-disp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px}
 .ss-disp-form label,.ss-disp-txt{display:block}
 .ss-disp-txt{margin-top:10px}
@@ -14003,54 +14083,28 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <button type="button" class="seg on" data-ss-destino="margarita" aria-pressed="true">Margarita</button>
         <button type="button" class="seg" data-ss-destino="los roques" aria-pressed="false">Los Roques</button>
       </div>
-      <div class="ss-fresco" id="ss-fresco">
-        <div><i class="fas fa-file-lines"></i><span id="ss-pdf-meta">Buscando el último PDF de BT…</span></div>
-        <button class="ce-mini" id="ss-ver-pdf" type="button" disabled><i class="fas fa-file-pdf"></i> Ver PDF original</button>
-      </div>
-
-      <!-- Calendario y chips primero: es lo que se viene a mirar (pedido del dueño 2026-10-16). -->
-      <div class="card">
-        <h2><i class="fas fa-calendar-xmark"></i> Calendario de bloqueos</h2>
-        <div class="csub">Bloqueos y cupos confirmados de hoy en adelante: el PDF de BT, las cargas manuales y cada respuesta de Disponibilidad. Gana la confirmación más reciente. Toca un día marcado para ver quién lo confirmó y cuándo.</div>
-        <div style="display:flex;align-items:center;gap:10px;margin-top:11px;flex-wrap:wrap">
-          <input type="text" class="ei" id="ss-vig-buscar" placeholder="Buscar hotel..." style="flex:1;min-width:150px">
-          <div class="view-switch" id="ss-view-switch"></div>
+      <!-- Rework 2026-12-01 «Fechas primero»: la pregunta es «¿puedo vender X en fechas Y?». -->
+      <div class="ssx">
+        <div class="card ssx-q">
+          <h2>¿Puedo vender?</h2>
+          <div class="ssx-q-row">
+            <label class="ssx-fld"><span>Entrada</span><input type="date" class="ei" id="ss-v-entrada"></label>
+            <div class="ssx-flecha" aria-hidden="true">→</div>
+            <label class="ssx-fld"><span>Salida</span><input type="date" class="ei" id="ss-v-salida"></label>
+            <div class="ssx-noches" id="ss-v-noches" aria-live="polite">— noches</div>
+            <label class="ssx-fld ssx-hotel"><span>Hotel (opcional)</span><select class="ei" id="ss-v-hotel"><option value="">Todos los hoteles</option></select></label>
+          </div>
+          <div class="ssx-meta">
+            <div class="ss-fresco" id="ss-fresco"><span id="ss-pdf-meta">Buscando el último PDF de BT…</span>
+              <button class="ssx-link" id="ss-ver-pdf" type="button" disabled>Ver PDF original</button></div>
+            <button class="ssx-link" id="ss-v-limpiar" type="button" hidden>Quitar fechas</button>
+          </div>
         </div>
-        <div id="ss-vigentes" style="margin-top:14px"></div>
-      </div>
-
-      <div class="card" style="margin-top:14px">
-        <h2><i class="fas fa-magnifying-glass"></i> ¿Puedo vender?</h2>
-        <div class="csub">Elige el hotel y las fechas del cliente para revisar los bloqueos noche por noche.</div>
-        <div class="ss-verif-form">
-          <label class="ss-verif-hotel"><span class="fl">Hotel</span><select class="ei" id="ss-v-hotel"><option value="">— elige un hotel —</option></select></label>
-          <label><span class="fl">Entrada (check-in)</span><input type="date" class="ei" id="ss-v-entrada"></label>
-          <label><span class="fl">Salida (check-out)</span><input type="date" class="ei" id="ss-v-salida"></label>
-        </div>
-        <div id="ss-v-resultado"><div class="ss-v-hint">Completa los tres datos y aparece la respuesta acá.</div></div>
-      </div>
-
-      <div class="ss-guia" style="margin:14px 0 0">
-        <div class="ss-guia-it" style="--c:var(--danger)">
-          <i class="fas fa-ban"></i>
-            <div><b>Sin cupo</b><span class="ss-guia-bt">stop sale</span>
-            <p>El hotel no tiene habitaciones esas noches. No lo ofrezcas: propón otra fecha u otro hotel.</p></div>
-        </div>
-        <div class="ss-guia-it" style="--c:var(--amber)">
-          <i class="fas fa-clock"></i>
-            <div><b>A confirmar</b><span class="ss-guia-bt">on request</span>
-            <p>El proveedor debe confirmar el cupo. No cobres ni confirmes al cliente hasta tener la respuesta.</p></div>
-        </div>
-        <div class="ss-guia-it" style="--c:var(--green)">
-          <i class="fas fa-circle-check"></i>
-          <div><b>Cupo confirmado</b>
-            <p>El proveedor confirmó cupo esa noche; se ve cuándo y quién. Si la confirmación tiene días, vuelve a preguntar antes de cobrar.</p></div>
-        </div>
-        <div class="ss-guia-it" style="--c:var(--muted)">
-          <i class="fas fa-circle-question"></i>
-          <div><b>Sin dato</b>
-            <p>No hay bloqueo ni confirmación registrada para esas noches. Confirma cupo y tarifa con el proveedor antes de cerrar.</p></div>
-        </div>
+        <div id="ss-v-resultado" class="ssx-res" aria-live="polite"></div>
+        <details class="dsec ssx-cal" id="ss-cal-box">
+          <summary><i class="fas fa-calendar-days dsec-ic"></i> Calendario del mes <i class="fas fa-chevron-down dsec-arrow"></i></summary>
+          <div class="dsec-body"><div id="ss-vigentes"></div></div>
+        </details>
       </div>
 
       <details class="dsec ss-admin" id="ss-admin-box" style="margin-top:14px">

@@ -21876,7 +21876,10 @@ function setupStopSales() {
     if (f) ssLeer(f);
     e.target.value = '';
   });
-  document.getElementById('ss-vig-buscar')?.addEventListener('input', () => ssRenderVigentes());
+  const res = document.getElementById('ss-v-resultado');
+  res?.addEventListener('click', ssxClick);
+  document.getElementById('ss-cal-box')?.addEventListener('toggle', ssRenderVigentes);
+  document.getElementById('ss-v-limpiar')?.addEventListener('click', () => { document.getElementById('ss-v-entrada').value = ''; document.getElementById('ss-v-salida').value = ''; ssVerificar(); });
   document.getElementById('ss-destinos')?.addEventListener('click', (e) => { const b = e.target.closest('[data-ss-destino]'); if (b && b.dataset.ssDestino !== ssDestino) ssCambiarDestino(b.dataset.ssDestino); });
   document.getElementById('ss-ver-pdf')?.addEventListener('click', ssVerPdfOriginal);
   document.getElementById('ss-disp-texto')?.addEventListener('input', ssDispPreview);
@@ -22010,12 +22013,6 @@ function ssBadge(estado) {
     : ['var(--amber)', 'Proveedor: on request', 'A confirmar'];
   return `<span class="badge-st" style="color:${color};background:color-mix(in srgb,${color} 18%,transparent)" title="${titulo}">${texto}</span>`;
 }
-
-const SS_QUE_HACER = {
-  stop_sale: 'No ofrecer esas noches: propón otra fecha u otro hotel del mismo destino.',
-  on_request: 'Pide al proveedor que confirme el cupo antes de cobrar o confirmar al cliente.',
-  disponible: 'Se puede ofrecer. Si la confirmación tiene días, vuelve a preguntar antes de cobrar.',
-};
 
 // Pasos de la carga de oficina: 1 subir, 2 confirmar hoteles nuevos, 3 revisar y publicar.
 function ssPaso(n) {
@@ -22419,13 +22416,13 @@ function ssPintarDestinos() {
   box.innerHTML = lista.map(d => `<button type="button" class="seg${d.clave === ssDestino ? ' on' : ''}" data-ss-destino="${esc(d.clave)}" aria-pressed="${d.clave === ssDestino}">${esc(d.etiqueta)}</button>`).join('');
 }
 
+const ssDestinoConPdf = () => ssDestino === 'margarita' || (SS_VIGENTES_DATA || []).some(f => f.origen === 'bt_pdf' && ssClaveDe(f) === ssDestino);
 // Cajas que dependen de la pestaña: el PDF de BT en Margarita (o donde haya
 // bloqueos del PDF) y la carga por texto en cualquier otro destino con hoteles.
 function ssAplicarDestino() {
   ssPintarDestinos();
   const ofi = esOficina(), clave = ssDestino;
-  const conPdf = clave === 'margarita' || (SS_VIGENTES_DATA || []).some(f => f.origen === 'bt_pdf' && ssClaveDe(f) === clave);
-  document.getElementById('ss-fresco').style.display = conPdf ? '' : 'none';
+  document.getElementById('ss-fresco').style.display = ssDestinoConPdf() ? '' : 'none';
   document.getElementById('ss-admin-box').style.display = clave === 'margarita' && ofi ? '' : 'none';
   const disp = document.getElementById('ss-disp-box');
   if (disp) { disp.style.display = 'none'; if (clave !== 'margarita' && clave !== 'otros' && ofi) ssDispPintarHoteles(); }
@@ -22434,9 +22431,10 @@ function ssAplicarDestino() {
 function ssCambiarDestino(clave) {
   if (!clave) return;
   ssDestino = clave;
-  ssFiltro = 'todos'; ssHotelSel = null; SS_MES = null; SS_DIA_ABIERTO = null; SS_PEDIDO = null;
-  const buscar = document.getElementById('ss-vig-buscar');
-  if (buscar) buscar.value = '';
+  ssHotelSel = null; SS_MES = null; SS_DIA_ABIERTO = null; SS_PEDIDO = null;
+  ssVerifPendiente = null; SSX_ABIERTOS.clear(); SSX_VER_STOP = false;
+  const hotel = document.getElementById('ss-v-hotel');
+  if (hotel) hotel.value = '';
   ssAplicarDestino();
   ssRenderVigentes();
   ssPintarHotelesVerif().then(ssVerificar);
@@ -22461,9 +22459,7 @@ function ssProcedencia(nombre, iso, r) {
 }
 const ssBloqueada = (nombre, iso) => (SS_VIGENTES_DATA || []).some(r => r.nombre === nombre && r.fecha_desde <= iso && iso <= r.fecha_hasta);
 const ssEtiqFuera = nombre => SS_FUERA.has(nombre) ? '<span class="ss-fuera">Fuera del tarifario</span>' : '';
-let ssView = 'calendario';
-let ssFiltro = 'todos';
-let ssHotelSel = null; // nombre exacto del hotel elegido en los chips, o null = todos
+let ssHotelSel = null; // nombre exacto del hotel elegido en «¿Puedo vender?», o null = todos
 let SS_MES = null;       // 'YYYY-MM' que se está mostrando
 let SS_PEDIDO = null;    // { desde, hasta } noches que llegaron de «Disponibilidad Margarita»: se resaltan
 let SS_DIA_ABIERTO = null;
@@ -22474,9 +22470,6 @@ let SS_DIA_ABIERTO = null;
 // (filtro + búsqueda), no por mes: el mes se lee de este mapa, no lo construye.
 let SS_POR_DIA = new Map();
 let SS_OK_POR_DIA = new Map(); // fecha ISO -> noches confirmadas disponibles (sin bloqueo encima)
-// nombre de hotel -> color. Lo comparten chips, puntitos del calendario, panel
-// del día y tarjetas: el mismo hotel tiene el mismo color en toda la pantalla.
-let SS_COLOR_HOTEL = new Map();
 
 const SS_MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const ssMesLargo = (mes) => { const [a, m] = mes.split('-'); return `${SS_MESES[+m - 1]} ${a}`; };
@@ -22534,7 +22527,7 @@ function ssCalendarioHtml(mes) {
       clases.push('hay', !nombres.length ? 'ok' : soloRequest ? 'req' : nombres.length >= 3 ? 'n3' : nombres.length === 2 ? 'n2' : 'n1');
       const q = n => (n === 1 ? '1 hotel' : `${n} hoteles`);
       const partes = [nombres.length ? `${q(nombres.length)} ${soloRequest ? 'a confirmar' : 'bloqueados'}` : '', nombresOk.length ? `${q(nombresOk.length)} con cupo confirmado` : ''].filter(Boolean);
-      celdas.push(`<button type="button" class="${clases.join(' ')}" data-ss-dia="${iso}" aria-label="${d}: ${partes.join(', ')}" title="${iso === hoyISO ? 'Hoy — ' : ''}${esc([...nombres, ...nombresOk].join(', '))}"><span>${d}</span>${ssPuntosDia([...nombres, ...nombresOk])}</button>`);
+      celdas.push(`<button type="button" class="${clases.join(' ')}" data-ss-dia="${iso}" aria-label="${d}: ${partes.join(', ')}" title="${iso === hoyISO ? 'Hoy — ' : ''}${esc([...nombres, ...nombresOk].join(', '))}"><span>${d}</span></button>`);
     } else {
       celdas.push(`<div class="${clases.join(' ')}"${iso === hoyISO ? ' title="Hoy"' : ''}>${d}</div>`);
     }
@@ -22552,13 +22545,9 @@ function ssCalendarioHtml(mes) {
       ${celdas.join('')}
     </div>
     <div class="ss-leyenda">
-      <span><i style="background:rgba(239,68,68,.22)"></i> Sin cupo: 1 hotel</span>
-      <span><i style="background:rgba(239,68,68,.4)"></i> 2 hoteles</span>
-      <span><i style="background:rgba(239,68,68,.65)"></i> 3 o más</span>
-      <span><i style="background:rgba(224,160,48,.2);border:1px dashed rgba(224,160,48,.55)"></i> Solo a confirmar</span>
+      <span><i style="background:rgba(239,68,68,.4)"></i> Sin cupo (más oscuro = más hoteles)</span>
+      <span><i style="background:rgba(224,160,48,.2);border:1px dashed rgba(224,160,48,.55)"></i> A confirmar</span>
       <span><i class="ss-ley-ok"></i> Cupo confirmado</span>
-      <span><i class="ss-ley-dot"></i> 1 punto = 1 hotel (color de su chip)</span>
-      <span><i class="ss-ley-hoy"></i> Hoy</span>
     </div>
     ${!ssMesesConDatos().includes(mes) && proximo ? `<div class="ss-cal-nota">Sin datos en ${ssMesLargo(mes)}. El más cercano es en ${ssMesLargo(proximo)}.</div>` : ''}
     </div>
@@ -22566,88 +22555,32 @@ function ssCalendarioHtml(mes) {
   </div>`;
 }
 
-function ssPuntosDia(nombres) {
-  const max = nombres.length > 4 ? 3 : 4;
-  return `<span class="ss-dots">${nombres.slice(0, max).map((n) => `<i style="--c:${SS_COLOR_HOTEL.get(n) || 'var(--muted)'}"></i>`).join('')}${nombres.length > max ? `<em>+${nombres.length - max}</em>` : ''}</span>`;
-}
-
 const ssRangosDe = (nombre) => (SS_VIGENTES_DATA || []).filter((f) => f.nombre === nombre);
-const ssHayFiltro = () => !!(ssHotelSel || ssFiltro !== 'todos' || (document.getElementById('ss-vig-buscar')?.value || '').trim());
 
 function ssPintarDetalleDia() {
   const box = document.getElementById('ss-detalle');
   if (!box) return;
   if (!SS_DIA_ABIERTO) {
-    box.innerHTML = '<div class="ss-detalle"><div class="ss-detalle-sub" style="margin:0">Toca un día marcado para ver qué hoteles están bloqueados o confirmados y qué hacer.</div></div>';
+    box.innerHTML = '<div class="ss-detalle"><div class="ss-detalle-sub" style="margin:0">Toca un día marcado para ver qué hoteles están bloqueados o confirmados.</div></div>';
     return;
   }
   // Un hotel una sola vez por día; si ese día tiene stop sale y on request, manda el peor.
   const porHotel = new Map();
-  for (const f of SS_POR_DIA.get(SS_DIA_ABIERTO) || []) {
-    if (!porHotel.has(f.nombre) || f.estado === 'stop_sale') porHotel.set(f.nombre, f);
-  }
+  for (const f of SS_POR_DIA.get(SS_DIA_ABIERTO) || []) if (!porHotel.has(f.nombre) || f.estado === 'stop_sale') porHotel.set(f.nombre, f);
   const lista = [...porHotel.values()].sort((a, b) => (a.estado === b.estado ? a.nombre.localeCompare(b.nombre) : a.estado === 'stop_sale' ? -1 : 1));
   const oks = [...new Map((SS_OK_POR_DIA.get(SS_DIA_ABIERTO) || []).map((n) => [n.nombre, n])).values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
-  const nStop = lista.filter((h) => h.estado === 'stop_sale').length;
-  const sub = [lista.length ? (lista.length === 1 ? '1 hotel bloqueado' : `${lista.length} hoteles bloqueados`) + (nStop && nStop < lista.length ? ` (${nStop} sin cupo, ${lista.length - nStop} a confirmar)` : '') : '',
-    oks.length ? (oks.length === 1 ? '1 con cupo confirmado' : `${oks.length} con cupo confirmado`) : ''].filter(Boolean).join(' · ');
-  const top = (nombre, badge) => `<div class="vig-top"><span class="ss-hotel-dot" style="--c:${SS_COLOR_HOTEL.get(nombre) || 'var(--muted)'}"></span><div class="vig-nombre">${esc(nombre)}</div>${ssEtiqFuera(nombre)}${badge}</div>`;
+  const item = (nombre, estado, texto, proc) => `<div class="ssx-dia-it"><div class="ssx-dia-top"><b>${esc(nombre)}</b>${ssEtiqFuera(nombre)}${ssBadge(estado)}</div>${texto ? `<div class="vig-texto">${texto}</div>` : ''}<div class="ss-proc">${esc(proc)}</div></div>`;
   box.innerHTML = `<div class="ss-detalle">
     <div class="ss-detalle-t">${fmtDiaCorto(SS_DIA_ABIERTO)}</div>
-    <div class="ss-detalle-sub">${sub}</div>
-    ${lista.map((h) => `<div class="vig-item">
-      ${top(h.nombre, ssBadge(h.estado))}
-      <div class="ss-que-hacer">${SS_QUE_HACER[h.estado]}</div>
-      <div class="vig-texto">Bloqueado del ${fmtDiaCorto(h.fecha_desde)} al ${fmtDiaCorto(h.fecha_hasta)} · <span class="muted">${ssTextoLibre(ssLibreDesde(ssRangosDe(h.nombre), SS_DIA_ABIERTO))}</span></div>
-      <div class="ss-proc">${esc(ssProcedencia(h.nombre, SS_DIA_ABIERTO, h))}</div>
-    </div>`).join('')}
-    ${oks.map((n) => `<div class="vig-item">
-      ${top(n.nombre, ssBadge('disponible'))}
-      <div class="ss-que-hacer">${SS_QUE_HACER.disponible}</div>
-      <div class="ss-proc">${esc(ssLineaNoche(n))}</div>
-    </div>`).join('')}
-    <div class="ss-detalle-pie">Los hoteles que no aparecen acá no tienen bloqueo ni confirmación ese día${ssHayFiltro() ? ' (ojo: hay un filtro activo, puede haber más)' : ''}.</div>
-  </div>`;
-}
-
-// Tira de un mes: un segmento por día. Da la FORMA del bloqueo (dónde cae, qué
-// tan largo es) sin tener que leer fechas; los rangos exactos van igual debajo.
-function ssTiraMes(rangos, mes) {
-  const [anio, m] = mes.split('-').map(Number);
-  const diasEnMes = new Date(anio, m, 0).getDate();
-  const segmentos = [];
-  for (let d = 1; d <= diasEnMes; d++) {
-    const iso = `${anio}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    const r = rangos.find((x) => x.fecha_desde <= iso && iso <= x.fecha_hasta);
-    segmentos.push(r
-      ? `<i class="${r.estado === 'stop_sale' ? 'st' : r.estado === 'disponible' ? 'ok' : 'rq'}" title="${fmtDiaCorto(r.fecha_desde)} → ${fmtDiaCorto(r.fecha_hasta)}"></i>`
-      : '<i></i>');
-  }
-  return `<div class="ss-tira-fila"><span class="ss-tira-mes">${SS_MESES[m - 1].slice(0, 3)}</span><div class="ss-tira">${segmentos.join('')}</div></div>
-    <div class="ss-tira-dias"><span>1</span><span>15</span><span>${diasEnMes}</span></div>`;
-}
-
-// Tarjeta de un hotel: tira por mes (forma del bloqueo) + cada período con su
-// estado y desde cuándo vuelve a estar libre.
-function ssTarjetaVigente(g) {
-  const meses = [...new Set(g.rangos.map((r) => r.fecha_desde.slice(0, 7)))].sort().slice(0, 3);
-  const todos = ssRangosDe(g.nombre);
-  return `<div class="vig-item">
-    <div class="vig-top"><span class="ss-hotel-dot" style="--c:${SS_COLOR_HOTEL.get(g.nombre) || 'var(--muted)'}"></span><div class="vig-nombre">${esc(g.nombre)}</div>${ssEtiqFuera(g.nombre)}<span class="vig-tipo">${g.rangos.length === 1 ? '1 período' : `${g.rangos.length} períodos`}</span></div>
-    ${meses.map((m) => ssTiraMes(g.rangos, m)).join('')}
-    <div style="margin-top:7px">
-      ${g.rangos.map((r) => `<div class="vig-texto" style="display:flex;align-items:center;gap:8px;padding:2px 0;flex-wrap:wrap">
-        ${ssBadge(r.estado)}<span>${r.fecha_desde === r.fecha_hasta ? `noche del ${fmtDiaCorto(r.fecha_desde)}` : `del ${fmtDiaCorto(r.fecha_desde)} al ${fmtDiaCorto(r.fecha_hasta)}`}</span>
-        ${r.estado === 'disponible' ? '' : `<span class="muted" style="font-size:11px">· ${ssTextoLibre(ssLibreDesde(todos, r.fecha_desde))}</span>`}
-        <span class="ss-proc" style="flex-basis:100%;margin:0">${esc(r.estado === 'disponible' ? ssLineaNoche(r.noche) : ssProcedencia(g.nombre, r.fecha_desde, r))}</span>
-      </div>`).join('')}
-    </div>
+    ${lista.map((h) => item(h.nombre, h.estado, `Del ${fmtDiaCorto(h.fecha_desde)} al ${fmtDiaCorto(h.fecha_hasta)} · <span class="muted">${ssTextoLibre(ssLibreDesde(ssRangosDe(h.nombre), SS_DIA_ABIERTO))}</span>`, ssProcedencia(h.nombre, SS_DIA_ABIERTO, h))).join('')}
+    ${oks.map((n) => item(n.nombre, 'disponible', '', ssLineaNoche(n))).join('')}
+    <div class="ss-detalle-pie">Los hoteles que no aparecen no tienen bloqueo ni confirmación ese día${ssHotelSel ? ` (solo se muestra ${esc(ssHotelSel)})` : ''}.</div>
   </div>`;
 }
 
 async function loadStopSalesVigentes() {
-  const cont = document.getElementById('ss-vigentes');
-  cont.innerHTML = '<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div><div class="skel-bar"></div></div>';
+  const cont = document.getElementById('ss-v-resultado');
+  if (!SS_VIGENTES_DATA) cont.innerHTML = '<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div><div class="skel-bar"></div></div>';
   const { data, error } = await sb.rpc('stop_sales_tablero');
   if (error) { ssVerifPendiente = null; cont.innerHTML = `<div class="vig-vacio">No se pudo cargar: ${esc(error.message)}</div>`; return; }
   const hoteles = await ssProductosHotel();
@@ -22656,289 +22589,304 @@ async function loadStopSalesVigentes() {
   SS_VIGENTES_DATA = ssArmarRangos(data?.bloqueos || [], SS_NOCHES);
   SS_DESTINOS = ssArmarDestinos(hoteles);
   if (!SS_DESTINOS.some(d => d.clave === ssDestino)) ssDestino = 'margarita';
-  ssView = initViewSwitcher('ss-view-switch', 'stop-sales', 'calendario', (v) => { ssView = v; SS_DIA_ABIERTO = null; ssRenderVigentes(); }, ['calendario', 'hoteles']);
   ssAplicarDestino();
-  ssRenderVigentes();
   await ssPintarHotelesVerif();
   ssVerifPendiente = null;
   ssVerificar();
 }
 
-/* ---------- "¿Puedo vender?": hotel + fechas -> veredicto noche por noche ----------
-   Noches = [entrada, salida): la del día de salida no se duerme. Cruza solo
-   contra lo publicado del PDF de BT; si el hotel no figura, se dice tal cual
-   (puede ser que BT no lo maneje), no se promete disponibilidad. */
+/* ---------- «¿Puedo vender?» (rework 2026-12-01, dirección «Fechas primero») ----------
+   Fechas del cliente (y hotel opcional) arriba; abajo, los hoteles del destino en
+   tres grupos: se puede / a confirmar / sin cupo. Noches = [entrada, salida): la
+   del día de salida no se duerme. Con PDF de BT (Margarita) «sin bloqueo» ya es
+   vendible; en el resto, sin confirmación registrada es «sin dato». */
 let ssVerifPendiente = null;
-window.ssCotizarVerif = () => cbDesdeFicha(val('ss-v-hotel'), { ida: val('ss-v-entrada'), vuelta: val('ss-v-salida') });
+const SSX_ABIERTOS = new Set();
+let SSX_VER_STOP = false;
+const SS_DOW = 'DLMMJVS';
+const SS_EST_TXT = { stop: 'sin cupo', req: 'a confirmar', viejo: 'a reconfirmar', conf: 'cupo confirmado', libre: 'sin bloqueo', nada: 'sin dato' };
+const ssConfirmacionVencida = (ts) => Date.now() - Date.parse(ts) > 3 * 864e5;
+const ssEtiqDestino = () => SS_DESTINOS.find((d) => d.clave === ssDestino)?.etiqueta || 'este destino';
+const ssPuedePedir = () => ['admin', 'asesor', 'administrativo'].includes(ROL);
+function ssNochesEntre(ent, sal) {
+  const out = [];
+  for (const d = ssFecha(ent), fin = ssFecha(sal); d < fin && out.length <= 60; d.setDate(d.getDate() + 1)) out.push(ssISO(d));
+  return out;
+}
+
+// Hoteles del destino: los que tienen bloqueos/confirmaciones más los del tarifario.
+// Clave = producto_id; un alojamiento fuera del tarifario queda por nombre.
+const ssEsDe = (h, f) => (h.id && f.producto_id ? String(f.producto_id) === h.id : f.nombre === h.nombre);
+function ssHotelesUniverso() {
+  const m = new Map(), rangos = ssDelDestino(SS_VIGENTES_DATA || []), noches = ssDelDestino(SS_NOCHES);
+  const filas = [...rangos, ...noches];
+  const sumar = (id, nombre) => { const k = id ? String(id) : 'n:' + nombre; if (nombre && !m.has(k)) m.set(k, { k, id: id ? String(id) : null, nombre }); };
+  for (const f of filas) if (f.producto_id) sumar(f.producto_id, f.nombre);
+  for (const p of ssHotelesDelDestino(SS_PRODUCTOS_CACHE || [])) sumar(p.id, p.nombre);
+  const nombres = new Set([...m.values()].map((h) => h.nombre));
+  for (const f of filas) if (!f.producto_id && !nombres.has(f.nombre)) { sumar(null, f.nombre); nombres.add(f.nombre); }
+  return [...m.values()].map((h) => ({ ...h,
+    rangos: rangos.filter((f) => ssEsDe(h, f)),
+    oks: noches.filter((n) => n.estado === 'disponible' && ssEsDe(h, n)) }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre));
+}
+
+function ssEstadoNoche(h, iso) {
+  const aca = h.rangos.filter((r) => r.fecha_desde <= iso && iso <= r.fecha_hasta);
+  if (aca.some((r) => r.estado === 'stop_sale')) return { e: 'stop' };
+  if (aca.length) return { e: 'req' };
+  const ok = h.oks.find((n) => n.noche === iso);
+  if (!ok) return { e: 'libre' };
+  return { e: ssConfirmacionVencida(ok.confirmado_en) ? 'viejo' : 'conf', ok };
+}
+
+function ssClasificar(h, ns, pdf) {
+  const est = ns.map((n) => ssEstadoNoche(h, n));
+  const cuenta = (e) => est.filter((x) => x.e === e).length;
+  const nStop = cuenta('stop'), nViejas = cuenta('viejo'), nReq = cuenta('req') + nViejas, nConf = cuenta('conf');
+  const tipo = nStop ? 'stop' : nReq ? 'req' : nConf === ns.length || pdf ? 'ok' : 'nd';
+  const confirmada = est.filter((x) => x.e === 'conf').map((x) => x.ok.confirmado_en).sort()[0];
+  return { h, est, tipo, nStop, nReq, nViejas, nConf, confirmada };
+}
+
+const ssClaseNoche = (e, pdf) => (e === 'libre' && !pdf ? 'nada' : e);
+function ssxTira(x, ns, pdf) {
+  return `<div class="ssx-tira" aria-hidden="true">${ns.map((n, i) => {
+    const c = ssClaseNoche(x.est[i].e, pdf), d = ssFecha(n);
+    return `<i class="${c}" title="${fmtDiaCorto(n)}: ${SS_EST_TXT[c]}">${SS_DOW[d.getDay()]}<small>${d.getDate()}</small></i>`;
+  }).join('')}</div>`;
+}
+
+function ssxNota(x, ns) {
+  const n = ns.length, de = (k) => (k === n ? (n === 1 ? 'La noche' : 'Todas') : `${k} de ${n}`);
+  if (x.tipo === 'stop') {
+    const libre = ssLibreDesde(x.h.rangos, ns[x.est.findIndex((e) => e.e === 'stop')]);
+    return `<b>${de(x.nStop)}</b> sin cupo${libre ? ` · libre desde <b>${esc(fmtDiaCorto(libre))}</b>` : ''}`;
+  }
+  if (x.tipo === 'req') return `<b>${de(x.nReq)}</b> ${x.nViejas === x.nReq ? 'a reconfirmar' : 'a confirmar'}`;
+  if (x.tipo === 'nd') return `<b>${de(n - x.nConf)}</b> sin dato`;
+  if (x.nConf) return `<span class="ssx-tag">${x.nConf === n ? 'Cupo confirmado' : `${x.nConf} de ${n} confirmadas`} ${ssHace(x.confirmada)}</span>`;
+  return x.tipo === 'ok' ? 'Sin bloqueo en el PDF' : 'Sin bloqueos ni confirmaciones';
+}
+
+// Quién dejó cada noche como está. Va plegado en la fila; abierto en el veredicto.
+function ssxProcedencia(x, ns, pdf) {
+  const l = [];
+  for (const r of x.h.rangos) {
+    const n = ns.find((d) => r.fecha_desde <= d && d <= r.fecha_hasta);
+    if (!n) continue;
+    const cuando = r.fecha_desde === r.fecha_hasta ? `noche del ${fmtDiaCorto(r.fecha_desde)}` : `del ${fmtDiaCorto(r.fecha_desde)} al ${fmtDiaCorto(r.fecha_hasta)}`;
+    l.push(`${r.estado === 'stop_sale' ? 'Sin cupo' : 'A confirmar'} ${cuando} · ${ssProcedencia(x.h.nombre, n, r)}`);
+  }
+  for (const linea of new Set(x.est.filter((e) => e.ok).map((e) => ssLineaNoche(e.ok)))) l.push(linea);
+  if (!l.length) {
+    const dia = ssDiaPdf();
+    l.push(pdf ? `Sin bloqueo en el PDF de BT${dia ? ` del ${fmtDiaCorto(dia)}` : ''}. Confirma la tarifa al cotizar.` : 'No hay bloqueos ni confirmaciones registradas para esas noches.');
+  }
+  return l.map((t) => `<div>${esc(t)}</div>`).join('');
+}
+
+function ssxBoton(x, tipo) {
+  if (!x.h.id) return '';
+  if (tipo === 'ok' && usuarioPuedeAbrirSeccion('cotizacion-boletos')) return `<button type="button" class="ssx-btn pri" data-ssx-acc="cotizar" data-ssx-k="${esc(x.h.k)}">Cotizar</button>`;
+  if ((tipo === 'req' || tipo === 'nd') && ssPuedePedir()) return `<button type="button" class="ssx-btn" data-ssx-acc="pedir" data-ssx-k="${esc(x.h.k)}">Pedir disponibilidad</button>`;
+  return '';
+}
+
+function ssxNombre(h, abierto) {
+  return `<div class="ssx-nom"><button type="button" data-ssx-det="${esc(h.k)}" aria-expanded="${abierto}"><i class="fas fa-chevron-right" aria-hidden="true"></i>${esc(h.nombre)}</button>${ssEtiqFuera(h.nombre)}</div>`;
+}
+
+function ssxFila(x, ns, pdf) {
+  const abierto = SSX_ABIERTOS.has(x.h.k);
+  return `<div class="ssx-fila">
+    ${ssxNombre(x.h, abierto)}${ssxTira(x, ns, pdf)}<div class="ssx-nota">${ssxNota(x, ns)}</div>${ssxBoton(x, x.tipo)}
+    ${abierto ? `<div class="ssx-det">${ssxProcedencia(x, ns, pdf)}</div>` : ''}</div>`;
+}
+
+const SSX_GRUPOS = {
+  ok: ['var(--green)', 'Se puede ofrecer', (n, pdf) => (pdf ? `Sin bloqueo ${n === 1 ? 'esa noche' : `esas ${n} noches`}. Confirma la tarifa al cotizar.` : 'Cupo confirmado por el proveedor. Confirma la tarifa al cotizar.')],
+  req: ['var(--amber)', 'A confirmar', () => 'Pide confirmación al proveedor antes de cobrar o confirmar al cliente.'],
+  stop: ['var(--danger)', 'Sin cupo', () => 'No ofrecer estas fechas: propón otra fecha u otro hotel.'],
+};
+function ssxGrupo(tipo, xs, ns, pdf, titulo) {
+  if (!xs.length) return '';
+  const [c, t, sub] = SSX_GRUPOS[tipo];
+  const plegable = tipo === 'stop', plegado = plegable && !SSX_VER_STOP;
+  return `<section class="ssx-grp"><div class="ssx-grp-h"><h3 style="--c:${c}"><i></i>${esc(titulo || t)} <em>${xs.length}</em></h3><p>${sub(ns.length, pdf)}</p>
+    ${plegable ? `<button type="button" class="ssx-ver" data-ssx-ver="${tipo}" aria-expanded="${!plegado}">${plegado ? `Ver ${xs.length === 1 ? 'el hotel' : `los ${xs.length}`}` : 'Ocultar'}</button>` : ''}</div>
+    ${plegado ? '' : `<div class="ssx-lista">${xs.map((x) => ssxFila(x, ns, pdf)).join('')}</div>`}</section>`;
+}
+
+function ssxVeredicto(x, ns, pdf) {
+  const n = ns.length, nom = esc(x.h.nombre);
+  const fechas = (...estados) => ns.filter((d, i) => estados.includes(x.est[i].e)).map(fmtDiaCorto).join(', ');
+  const libre = x.tipo === 'stop' ? ssLibreDesde(x.h.rangos, ns[x.est.findIndex((e) => e.e === 'stop')]) : null;
+  const [cls, t, p] = x.tipo === 'stop'
+    ? ['no', `No se puede: ${x.nStop === n ? (n === 1 ? 'la noche está' : `las ${n} noches están`) : `${x.nStop} de ${n} noches están`} sin cupo.`, `${nom} está bloqueado ${fechas('stop')}.${libre ? ` Libre desde el <b>${esc(ssFechaCompleta(libre))}</b>.` : ''}`]
+    : x.tipo === 'req' ? ['rq', `A confirmar: ${x.nReq === n ? (n === 1 ? 'la noche' : `las ${n} noches`) : `${x.nReq} de ${n} noches`}.`, `${x.nViejas ? 'Vuelve a consultar al proveedor para' : 'Pide al proveedor que confirme'} ${fechas('req', 'viejo')} antes de cobrar o confirmar al cliente.`]
+    : x.tipo === 'nd' ? ['rq', 'A confirmar: faltan datos de cupo.', `Nadie registró cupo de ${nom} en esas fechas: pide disponibilidad antes de cotizar.`]
+    : ['si', `Sí se puede vender ${nom}.`, x.nConf ? ssxNota(x, ns) : `${n === 1 ? 'La noche no figura bloqueada' : `Ninguna de las ${n} noches figura bloqueada`}${pdf ? ' en el PDF de BT' : ''}. Confirma la tarifa al cotizar.`];
+  return `<section class="ssx-veredicto ${cls}"><b>${t}</b><span>${p}</span>${ssxTira(x, ns, pdf)}<div class="ssx-det">${ssxProcedencia(x, ns, pdf)}</div>${ssxBoton(x, x.tipo)}</section>`;
+}
+
+function ssxConFechas(hs, ns, sel, pdf, etiq) {
+  if (!hs.length) return `<div class="ssx-vacio">No hay hoteles cargados en ${esc(etiq)}.</div>`;
+  const xs = hs.map((h) => ssClasificar(h, ns, pdf));
+  const g = { ok: [], req: [], stop: [] };
+  for (const x of xs) if (x.h.k !== sel) g[x.tipo === 'nd' ? 'req' : x.tipo].push(x);
+  const nom = (a, b) => a.h.nombre.localeCompare(b.h.nombre);
+  g.ok.sort((a, b) => b.nConf - a.nConf || nom(a, b));
+  g.req.sort((a, b) => a.nReq - b.nReq || nom(a, b));
+  g.stop.sort((a, b) => a.nStop - b.nStop || nom(a, b));
+  const elegido = sel && xs.find((x) => x.h.k === sel);
+  if (!elegido) return ['ok', 'req', 'stop'].map((k) => ssxGrupo(k, g[k], ns, pdf)).join('');
+  if (elegido.tipo === 'ok') return ssxVeredicto(elegido, ns, pdf);
+  return ssxVeredicto(elegido, ns, pdf) + (g.ok.length ? ssxGrupo('ok', g.ok, ns, pdf, `Alternativas en ${etiq}`)
+    : `<div class="ssx-vacio">Ningún otro hotel de ${esc(etiq)} ${pdf ? 'está libre' : 'tiene cupo confirmado'} esas noches.</div>`);
+}
+
+// Sin fechas: los próximos 45 días de cada hotel con algo registrado, en una tira.
+function ssxPanorama(hs, sel, pdf, etiq) {
+  const ns = [];
+  for (const d = new Date(); ns.length < 45; d.setDate(d.getDate() + 1)) ns.push(ssISO(d));
+  const todos = hs.filter((h) => !sel || h.k === sel);
+  const xs = todos.map((h) => ssClasificar(h, ns, pdf));
+  const pri = (x) => x.est.findIndex((e) => e.e !== 'libre');
+  const orden = (x) => pri(x) < 0 ? ns.length : pri(x);
+  xs.sort((a, b) => orden(a) - orden(b) || a.h.nombre.localeCompare(b.h.nombre));
+  const cab = `<div class="ssx-grp-h"><h3 style="--c:var(--accent)"><i></i>Próximos 45 días <em>${xs.length}</em></h3><p>Elige las fechas del cliente arriba para saber qué puedes vender.</p></div>`;
+  if (!xs.length) return `<div class="ssx-vacio">No hay hoteles cargados en ${esc(etiq)}.</div>`;
+  const eje = `<div class="ssx-eje">${[0, 15, 30, 44].map((i) => `<span>${ssDispDia(ns[i])}</span>`).join('')}</div>`;
+  const fila = (x) => {
+    const i0 = pri(x), e = x.est[i0]?.e;
+    let i1 = i0;
+    while (e && i1 + 1 < ns.length && x.est[i1 + 1].e === e) i1++;
+    const nota = e ? `${SS_EST_TXT[e]} <b>${ssDispDia(ns[i0])}${i1 > i0 ? ` → ${ssDispDia(ns[i1])}` : ''}</b>` : (pdf ? 'Sin bloqueos registrados' : 'Sin dato registrado');
+    const abierto = SSX_ABIERTOS.has(x.h.k);
+    return `<div class="ssx-fila pano">
+      ${ssxNombre(x.h, abierto)}
+      <div class="ssx-pano"><div class="ssx-tira larga" aria-hidden="true">${ns.map((n, i) => { const c = ssClaseNoche(x.est[i].e, pdf); return `<i class="${c}" title="${fmtDiaCorto(n)}: ${SS_EST_TXT[c]}"></i>`; }).join('')}</div>${eje}</div>
+      <div class="ssx-nota">${nota}</div>
+      ${sel ? ssxBoton(x, 'nd') : ''}${abierto ? `<div class="ssx-det">${ssxProcedencia(x, ns, pdf)}</div>` : ''}</div>`;
+  };
+  const ley = `<div class="ssx-ley"><span style="--c:var(--danger)"><i></i>Sin cupo</span><span style="--c:var(--amber)"><i></i>A confirmar</span><span style="--c:var(--green)"><i></i>Cupo confirmado</span><span style="--c:var(--line2)"><i></i>${pdf ? 'Sin bloqueo' : 'Sin dato'}</span></div>`;
+  return `<section class="ssx-grp">${cab}${ley}<div class="ssx-lista">${xs.map(fila).join('')}</div></section>`;
+}
+
 async function ssPintarHotelesVerif() {
   const sel = document.getElementById('ss-v-hotel');
   if (!sel || !SS_VIGENTES_DATA) return;
-  const actual = ssVerifPendiente || sel.value;
   const destino = ssDestino;
-  const hoteles = await ssProductosHotel();
+  await ssProductosHotel();
   if (destino !== ssDestino) return;
-  const conBloqueo = new Map([...ssDelDestino(SS_VIGENTES_DATA), ...ssDelDestino(SS_NOCHES)].filter((f) => f.producto_id).map((f) => [String(f.producto_id), f.nombre]));
-  const resto = ssHotelesDelDestino(hoteles).filter((h) => !conBloqueo.has(String(h.id)));
-  sel.innerHTML = `<option value="">— elige un hotel —</option>
-    ${conBloqueo.size ? `<optgroup label="Con bloqueos o confirmaciones">${[...conBloqueo].sort((a, b) => a[1].localeCompare(b[1])).map(([id, n]) => `<option value="${id}">${esc(n)}</option>`).join('')}</optgroup>` : ''}
-    ${resto.length ? `<optgroup label="Resto del tarifario (sin bloqueos)">${resto.map((h) => `<option value="${h.id}">${esc(h.nombre)}${h.destino ? ` (${esc(h.destino)})` : ''}</option>`).join('')}</optgroup>` : ''}`;
-  sel.value = actual;
+  const hs = ssHotelesUniverso();
+  const actual = ssVerifPendiente || (ssHotelSel && hs.find((h) => h.nombre === ssHotelSel)?.k) || sel.value;
+  const conDato = hs.filter((h) => h.rangos.length || h.oks.length), resto = hs.filter((h) => !h.rangos.length && !h.oks.length);
+  const opt = (h) => `<option value="${esc(h.k)}">${esc(h.nombre)}</option>`;
+  sel.innerHTML = `<option value="">Todos los hoteles de ${esc(ssEtiqDestino())}</option>
+    ${conDato.length ? `<optgroup label="Con bloqueos o confirmaciones">${conDato.map(opt).join('')}</optgroup>` : ''}
+    ${resto.length ? `<optgroup label="Sin bloqueos">${resto.map(opt).join('')}</optgroup>` : ''}`;
+  sel.value = hs.some((h) => h.k === actual) ? actual : '';
 }
 
 function ssVerificar() {
   const box = document.getElementById('ss-v-resultado');
   if (!box || !SS_VIGENTES_DATA) return;
-  const aviso = (t, cls = 'ss-v-hint') => { box.innerHTML = `<div class="${cls}">${t}</div>`; };
-  const pid = val('ss-v-hotel'), ent = val('ss-v-entrada'), sal = val('ss-v-salida');
-  if (!pid || !ent || !sal) return aviso('Completa los tres datos y aparece la respuesta acá.');
-  if (ent < ssISO(new Date())) return aviso('La entrada no puede ser antes de hoy.', 'ss-v-error');
-  if (sal <= ent) return aviso('La salida tiene que ser al menos un día después de la entrada.', 'ss-v-error');
+  const sel = val('ss-v-hotel'), ent = val('ss-v-entrada'), sal = val('ss-v-salida');
+  const hs = ssHotelesUniverso(), etiq = ssEtiqDestino(), pdf = !!SS_PDF_ACTUAL && ssDestinoConPdf();
+  const salida = document.getElementById('ss-v-salida');
+  const desde = ssFecha(ent || ssISO(new Date()));
+  if (ent) desde.setDate(desde.getDate() + 1);
+  salida.min = ssISO(desde);
+  ssHotelSel = sel ? hs.find((h) => h.k === sel)?.nombre || null : null;
+  const pill = document.getElementById('ss-v-noches'), limpiar = document.getElementById('ss-v-limpiar');
+  if (limpiar) limpiar.hidden = !ent && !sal;
+  const pintar = (html, ns) => {
+    if (pill) pill.textContent = ns ? (ns === 1 ? '1 noche' : `${ns} noches`) : '— noches';
+    box.innerHTML = html;
+    ssRenderVigentes();
+  };
+  if (!ent || !sal) return pintar(ssxPanorama(hs, sel, pdf, etiq));
+  if (ent < ssISO(new Date())) return pintar('<div class="ss-v-error">La entrada no puede ser antes de hoy.</div>');
+  if (sal <= ent) return pintar('<div class="ss-v-error">La salida tiene que ser al menos un día después de la entrada.</div>');
+  const ns = ssNochesEntre(ent, sal);
+  if (ns.length > 60) return pintar('<div class="ss-v-error">Son más de 60 noches: acorta el rango.</div>');
+  pintar(ssxConFechas(hs, ns, sel, pdf, etiq), ns.length);
+}
 
-  const rangos = SS_VIGENTES_DATA.filter((f) => String(f.producto_id) === pid);
-  const oks = SS_NOCHES.filter((x) => String(x.producto_id) === pid && x.estado === 'disponible');
-  const noches = [];
-  for (const d = ssFecha(ent), fin = ssFecha(sal); d < fin && noches.length <= 60; d.setDate(d.getDate() + 1)) {
-    const iso = ssISO(d);
-    const aca = rangos.filter((r) => r.fecha_desde <= iso && iso <= r.fecha_hasta);
-    const ok = oks.find((x) => x.noche === iso);
-    noches.push({ iso, dow: d.getDay(), ok, estado: aca.some((r) => r.estado === 'stop_sale') ? 'stop_sale' : aca.length ? 'on_request' : ok ? 'disponible' : 'libre' });
+function ssxClick(e) {
+  const acc = e.target.closest('[data-ssx-acc]');
+  if (acc) return ssxAccion(acc.dataset.ssxAcc, acc.dataset.ssxK);
+  const ver = e.target.closest('[data-ssx-ver]');
+  if (ver) {
+    SSX_VER_STOP = !SSX_VER_STOP;
+    ssVerificar();
+    document.querySelector('[data-ssx-ver]')?.focus({ preventScroll: true });
+    return;
   }
-  if (noches.length > 60) return aviso('Son más de 60 noches: acorta el rango.', 'ss-v-error');
-
-  const n = noches.length;
-  const nStop = noches.filter((x) => x.estado === 'stop_sale').length;
-  const nReq = noches.filter((x) => x.estado === 'on_request').length;
-  const nOk = noches.filter((x) => x.estado === 'disponible').length;
-  const pdf = ssDiaPdf();
-  const segun = pdf && rangos.some((r) => r.origen === 'bt_pdf') ? `según el PDF de BT del ${fmtDiaCorto(pdf)} y las confirmaciones registradas` : 'según los bloqueos y confirmaciones registrados';
-  const cuantas = (k, que) => (n === 1 ? `La noche está ${que}` : k === n ? `Las ${n} noches están ${que}` : `${k} de las ${n} noches están ${que}`);
-  let c, ic, titulo, texto;
-  if (nStop) {
-    const libre = ssLibreDesde(rangos, noches.find((x) => x.estado === 'stop_sale').iso);
-    c = 'var(--danger)'; ic = 'fa-ban'; titulo = 'No vender';
-    texto = `${cuantas(nStop, 'sin cupo')} ${segun}. Propón otras fechas u otro hotel del mismo destino.${libre ? ` Disponible desde el ${ssFechaCompleta(libre)}; confirma cupo y tarifa para viajar desde esa fecha.` : ''}`;
-  } else if (nReq) {
-    c = 'var(--amber)'; ic = 'fa-clock'; titulo = 'Consultar a BT antes de confirmar';
-    texto = `${cuantas(nReq, 'a confirmar')} ${segun}. Pídele a BT que confirme el cupo: no cobres ni le confirmes al cliente hasta tener la respuesta.`;
-  } else if (nOk === n) {
-    // La confirmación más vieja del tramo es la que manda la antigüedad.
-    const vieja = noches.map((x) => x.ok).sort((a, b) => a.confirmado_en.localeCompare(b.confirmado_en))[0];
-    c = 'var(--green)'; ic = 'fa-circle-check'; titulo = 'Se puede vender';
-    texto = `${cuantas(n, 'con cupo confirmado')}: ${ssLineaNoche(vieja)}. Confirma la tarifa antes de cerrar; si la confirmación tiene días, vuelve a preguntar.`;
-  } else {
-    c = 'var(--green)'; ic = 'fa-circle-check'; titulo = 'Se puede vender';
-    texto = `${n === 1 ? 'La noche no figura bloqueada' : `Ninguna de las ${n} noches figura bloqueada`} ${segun}.`
-      + (nOk ? ` ${nOk} de las ${n} tienen cupo confirmado.` : '')
-      + ' Confirma cupo y tarifa con el proveedor antes de cerrar.';
-  }
-
-  // Tramos seguidos con el mismo problema, para leerlos en una línea.
-  const tramos = [];
-  noches.forEach((x, i) => {
-    if (x.estado === 'libre') return;
-    if (i && noches[i - 1].estado === x.estado) tramos[tramos.length - 1].hasta = x.iso;
-    else tramos.push({ estado: x.estado, desde: x.iso, hasta: x.iso });
-  });
-  const ETIQ = { stop_sale: 'Sin cupo', on_request: 'A confirmar', disponible: 'Cupo confirmado', libre: 'Sin dato' };
-  const nombre = document.getElementById('ss-v-hotel').selectedOptions[0]?.textContent || '';
-  box.innerHTML = `<div class="ss-veredicto" style="--c:${c}">
-      <i class="fas ${ic}"></i>
-      <div>
-        <div class="ss-veredicto-t">${titulo}</div>
-        <p><b>${esc(nombre)}</b> · ${n === 1 ? '1 noche' : `${n} noches`}: entrada ${fmtDiaCorto(ent)}, salida ${fmtDiaCorto(sal)}</p>
-        <p>${texto}</p>${nStop || !usuarioPuedeAbrirSeccion('cotizacion-boletos') ? '' : '<button type="button" class="cb-link" onclick="ssCotizarVerif()">Llevar a Cotizaciones</button>'}
-      </div>
-    </div>
-    ${tramos.length ? `<div class="ss-v-tramos">${tramos.map((t) => `<div><b>${ETIQ[t.estado]}:</b> ${t.desde === t.hasta ? `noche del ${fmtDiaCorto(t.desde)}` : `noches del ${fmtDiaCorto(t.desde)} al ${fmtDiaCorto(t.hasta)}`}</div>`).join('')}</div>` : ''}
-    <div class="ss-v-hint" style="margin-top:11px">Noche por noche (la del día de salida no se cuenta):</div>
-    <div class="ss-v-noches">${noches.map((x) => `<div class="ss-v-noche ${x.estado === 'stop_sale' ? 'st' : x.estado === 'on_request' ? 'rq' : x.estado === 'disponible' ? '' : 'sd'}" title="Noche del ${fmtDiaCorto(x.iso)}: ${ETIQ[x.estado]}"><b>${+x.iso.slice(8)}</b><span>${'DLMMJVS'[x.dow]}</span></div>`).join('')}</div>`;
+  const detalle = e.target.closest('[data-ssx-det]');
+  if (!detalle) return;
+  const k = detalle.dataset.ssxDet;
+  if (!SSX_ABIERTOS.delete(k)) SSX_ABIERTOS.add(k);
+  ssVerificar();
+  document.querySelector(`[data-ssx-det="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
 }
 
-// Un solo lugar sincroniza el KPI activo y repinta -- mismo patrón que
-// wrIrAFiltro en Web y Reasignados.
-function ssIrAFiltro(clave) {
-  ssFiltro = ssFiltro === clave ? 'todos' : clave;
-  SS_DIA_ABIERTO = null;
-  ssRenderVigentes();
+function ssxAccion(acc, k) {
+  const h = ssHotelesUniverso().find((x) => x.k === k);
+  if (!h?.id) return;
+  const ent = val('ss-v-entrada'), sal = val('ss-v-salida');
+  if (acc === 'cotizar') return cbDesdeFicha(h.id, { ida: ent, vuelta: sal });
+  const p = (SS_PRODUCTOS_CACHE || []).find((x) => String(x.id) === h.id);
+  const fechas = ent && sal > ent ? { check_in: ent, check_out: sal } : {};
+  activateSection('disponibilidad');
+  disponibilidad().pedir({ producto: { id: Number(h.id), nombre: h.nombre, tipo: 'hotel', destino: p?.destino || ssEtiqDestino() }, ...fechas });
 }
 
-function ssFilasVisibles() {
-  const filtro = (document.getElementById('ss-vig-buscar')?.value || '').trim().toLowerCase();
-  return ssDelDestino(SS_VIGENTES_DATA).filter((f) => {
-    if (filtro && !f.nombre.toLowerCase().includes(filtro)) return false;
-    if (ssHotelSel && f.nombre !== ssHotelSel) return false;
-    if (ssFiltro === 'disponible') return false;
-    if (ssFiltro === 'stop_sale') return f.estado === 'stop_sale';
-    if (ssFiltro === 'on_request') return f.estado === 'on_request';
-    if (ssFiltro === 'semana') return ssDiasRestantes(f.fecha_hasta) <= 7;
-    return true;
-  });
-}
-
+/* ---------- Calendario del mes: vista de consulta, plegada al pie; se pinta solo abierto ---------- */
+const ssFilasVisibles = () => ssDelDestino(SS_VIGENTES_DATA).filter((f) => !ssHotelSel || f.nombre === ssHotelSel);
 // Noches con cupo confirmado del destino que ningún bloqueo tapa (un PDF o una
 // carga más nueva ya las habría pisado; esto cubre un on request del PDF).
 const ssNochesOk = () => ssDelDestino(SS_NOCHES).filter((n) => n.estado === 'disponible' && !ssBloqueada(n.nombre, n.noche));
-function ssNochesOkVisibles() {
-  if (!['todos', 'disponible'].includes(ssFiltro)) return [];
-  const filtro = (document.getElementById('ss-vig-buscar')?.value || '').trim().toLowerCase();
-  return ssNochesOk().filter((n) => (!filtro || n.nombre.toLowerCase().includes(filtro)) && (!ssHotelSel || n.nombre === ssHotelSel));
-}
-// Noches seguidas del mismo hotel y la misma confirmación, en un solo período.
-function ssRangosOk(noches) {
-  const out = [];
-  for (const n of [...noches].sort((a, b) => a.nombre.localeCompare(b.nombre) || a.noche.localeCompare(b.noche))) {
-    const u = out.at(-1);
-    if (u && u.nombre === n.nombre && u.noche.confirmado_en === n.confirmado_en && ssISO(new Date(ssFecha(u.fecha_hasta).getTime() + 864e5)) === n.noche) { u.fecha_hasta = n.noche; continue; }
-    out.push({ nombre: n.nombre, fecha_desde: n.noche, fecha_hasta: n.noche, estado: 'disponible', noche: n });
-  }
-  return out;
-}
-
-// Chips de hotel: uno por hotel con bloqueo vigente, tocarlo filtra el
-// calendario a ese hotel puntual (2026-08-06, pedido del dueño). Mismo color
-// que ssBadge -- rojo si tiene algún rango sin cupo, ámbar si todos sus
-// rangos son solo "a confirmar".
-// Noches bloqueadas de hoy en adelante por hotel (días únicos, por si dos
-// rangos se pisan), de más a menos. Es el número que muestra cada chip.
-function ssNochesPorHotel() {
-  const hoy = ssISO(new Date());
-  const dias = new Map();
-  for (const [iso, filas] of ssDiasBloqueados(ssDelDestino(SS_VIGENTES_DATA))) {
-    if (iso < hoy) continue;
-    for (const f of filas) {
-      if (!dias.has(f.nombre)) dias.set(f.nombre, new Set());
-      dias.get(f.nombre).add(iso);
-    }
-  }
-  return new Map([...dias].map(([n, s]) => [n, s.size]).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])));
-}
-
-// Color por hotel, no por estado -- acá TODO es stop sale, así que rojo/ámbar
-// no distingue nada y quedaba muy monocromático. Mismo ADV_COLORS que "Carga
-// por asesor"; el color se repite en los puntitos del calendario.
-// Hoteles que solo tienen cupo confirmado van después, con el número en verde.
-function ssChipsHoteles(noches, nochesOk) {
-  const chip = (nombre, n, ok) => {
-    const on = ssHotelSel === nombre;
-    const que = ok ? (n === 1 ? '1 noche con cupo confirmado' : `${n} noches con cupo confirmado`) : (n === 1 ? '1 noche bloqueada' : `${n} noches bloqueadas`);
-    const tt = `${on ? 'Volver a ver todos los hoteles' : `Ver solo ${nombre} en el calendario`} — ${que} de hoy en adelante`;
-    return `<button type="button" class="ss-hotel-chip${on ? ' on' : ''}${ok ? ' ok' : ''}" data-ss-hotel="${esc(nombre)}" style="--c:${SS_COLOR_HOTEL.get(nombre)}" title="${esc(tt)}">${esc(nombre)} <span>${n}</span></button>`;
-  };
-  return [...noches].map(([nombre, n]) => chip(nombre, n, false)).join('')
-    + [...nochesOk].filter(([nombre]) => !noches.has(nombre)).map(([nombre, n]) => chip(nombre, n, true)).join('');
-}
-
-function ssFiltroActivoHtml() {
-  const partes = [];
-  if (ssHotelSel) partes.push(esc(ssHotelSel));
-  if (SS_PEDIDO) partes.push(`noches pedidas ${esc(fmtDiaCorto(SS_PEDIDO.desde))} → ${esc(fmtDiaCorto(SS_PEDIDO.hasta))}`);
-  if (ssFiltro !== 'todos') partes.push({ stop_sale: 'solo sin cupo', on_request: 'solo a confirmar', disponible: 'solo cupo confirmado', semana: 'se liberan en 7 días o menos' }[ssFiltro]);
-  if (!partes.length) return '';
-  return `<div class="ss-filtro-activo"><i class="fas fa-filter"></i> Mostrando: <b>${partes.join(' · ')}</b><button type="button" class="ap-chip-todos" data-ss-limpiar>Ver todo</button></div>`;
-}
-
-function ssIrAHotel(nombre) {
-  ssHotelSel = ssHotelSel === nombre ? null : nombre;
-  SS_DIA_ABIERTO = null;
-  if (ssHotelSel && ssView !== 'calendario') {
-    ssView = 'calendario';
-    localStorage.setItem('view_stop-sales', 'calendario');
-    document.querySelectorAll('#ss-view-switch .vs-btn').forEach((b) => b.classList.toggle('on', b.dataset.v === 'calendario'));
-  }
-  ssRenderVigentes();
-}
+const ssNochesOkVisibles = () => ssNochesOk().filter((n) => !ssHotelSel || n.nombre === ssHotelSel);
 
 function ssRenderVigentes() {
   const cont = document.getElementById('ss-vigentes');
-  if (!SS_VIGENTES_DATA) return;
-  const delDestino = ssDelDestino(SS_VIGENTES_DATA);
-  const oksDestino = ssNochesOk();
-  if (!delDestino.length && !oksDestino.length) {
-    cont.innerHTML = '<div class="vig-vacio"><i class="fas fa-circle-check"></i><b>Sin bloqueos ni confirmaciones vigentes</b></div>';
+  if (!cont || !SS_VIGENTES_DATA || !document.getElementById('ss-cal-box')?.open) return;
+  const filas = ssFilasVisibles(), oks = ssNochesOkVisibles();
+  if (!filas.length && !oks.length && !SS_PEDIDO) {
+    cont.innerHTML = `<div class="vig-vacio">${ssHotelSel ? `${esc(ssHotelSel)} no tiene bloqueos ni confirmaciones vigentes.` : 'Sin bloqueos ni confirmaciones vigentes.'}</div>`;
     return;
   }
-  const filas = ssFilasVisibles();
-  const oks = ssNochesOkVisibles();
-  const hotelesDonde = (fn) => new Set(delDestino.filter(fn).map((f) => f.nombre)).size;
-  const nStop = hotelesDonde((f) => f.estado === 'stop_sale');
-  const nReq = hotelesDonde((f) => f.estado === 'on_request');
-  const nSemana = hotelesDonde((f) => ssDiasRestantes(f.fecha_hasta) <= 7);
-  const nOk = new Set(oksDestino.map((n) => n.nombre)).size;
-  const noches = ssNochesPorHotel();
-  const nochesOk = new Map();
-  for (const n of oksDestino) nochesOk.set(n.nombre, (nochesOk.get(n.nombre) || 0) + 1);
-  const nombresColor = [...noches.keys(), ...[...nochesOk.keys()].filter((n) => !noches.has(n)).sort()];
-  SS_COLOR_HOTEL = new Map(nombresColor.map((n, i) => [n, ADV_COLORS[i % ADV_COLORS.length]]));
-
-  // Chips y calendario arriba (se ven sin scroll); el resumen por estado va al pie.
-  cont.innerHTML = `<div class="ss-rotulo">Filtrar por hotel<span>el número son las noches bloqueadas (o con cupo confirmado, en verde) de hoy en adelante</span></div>
-    <div id="ss-chips-hotel" style="margin-bottom:11px"></div>
-    ${ssFiltroActivoHtml()}
-    <div id="ss-calendario" class="${ssView === 'calendario' ? 'show' : ''}"></div>
-    <div id="ss-hoteles" class="${ssView === 'hoteles' ? 'show' : ''}"></div>
-    <div class="ss-rotulo" style="margin-top:16px">Resumen<span>toca una tarjeta para filtrar; otra vez para ver todo</span></div>
-    <div id="ss-kpis" class="kpis"></div>`;
-
-  pintarKPIs('ss-kpis', [
-    { t: 'Sin cupo', v: nStop, d: 'hoteles con noches sin cupo', i: 'fa-ban', c: 'var(--danger)', key: 'stop_sale', on: ssFiltro === 'stop_sale', tt: 'Ver solo los bloqueos sin cupo', go: () => ssIrAFiltro('stop_sale') },
-    { t: 'A confirmar', v: nReq, d: 'hoteles que hay que confirmar con el proveedor', i: 'fa-clock', c: 'var(--amber)', key: 'on_request', on: ssFiltro === 'on_request', tt: 'Ver solo los que hay que confirmar', go: () => ssIrAFiltro('on_request') },
-    { t: 'Cupo confirmado', v: nOk, d: 'hoteles con noches confirmadas por el proveedor', i: 'fa-circle-check', c: 'var(--green)', key: 'disponible', on: ssFiltro === 'disponible', tt: 'Ver solo las noches con cupo confirmado', go: () => ssIrAFiltro('disponible') },
-    { t: 'Se liberan pronto', v: nSemana, d: 'hoteles con un bloqueo que termina en 7 días o menos', i: 'fa-calendar-check', c: 'var(--blue)', key: 'semana', on: ssFiltro === 'semana', tt: 'Ver los que se liberan esta semana', go: () => ssIrAFiltro('semana') },
-  ]);
-
-  const chipsBox = document.getElementById('ss-chips-hotel');
-  chipsBox.innerHTML = ssChipsHoteles(noches, nochesOk);
-  chipsBox.querySelectorAll('[data-ss-hotel]').forEach((b) => b.addEventListener('click', () => ssIrAHotel(b.dataset.ssHotel)));
-  // En móvil los chips van en una fila deslizable: dejar el elegido a la vista tras repintar.
-  const chipOn = chipsBox.querySelector('.ss-hotel-chip.on');
-  if (chipOn && chipsBox.scrollWidth > chipsBox.clientWidth) chipsBox.scrollLeft = chipOn.offsetLeft - (chipsBox.clientWidth - chipOn.offsetWidth) / 2;
-  cont.querySelector('[data-ss-limpiar]')?.addEventListener('click', () => {
-    ssFiltro = 'todos'; ssHotelSel = null; SS_DIA_ABIERTO = null; SS_PEDIDO = null;
+  SS_POR_DIA = ssDiasBloqueados(filas);
+  SS_OK_POR_DIA = new Map();
+  for (const n of oks) { if (!SS_OK_POR_DIA.has(n.noche)) SS_OK_POR_DIA.set(n.noche, []); SS_OK_POR_DIA.get(n.noche).push(n); }
+  const meses = ssMesesConDatos();
+  const mesHoy = ssISO(new Date()).slice(0, 7);
+  // Si el mes que se estaba viendo se quedó sin datos, saltar al primero que sí
+  // tenga. Con noches pedidas se queda en su mes aunque no tenga bloqueos.
+  if (!SS_MES || (!meses.includes(SS_MES) && SS_MES !== SS_PEDIDO?.desde.slice(0, 7))) SS_MES = meses.includes(mesHoy) ? mesHoy : (meses.find((m) => m >= mesHoy) || meses[0] || mesHoy);
+  // El panel arranca en el primer día con dato desde MAÑANA: nadie vende para el mismo día.
+  const conDato = (k) => SS_POR_DIA.has(k) || SS_OK_POR_DIA.has(k);
+  if (!SS_DIA_ABIERTO || !conDato(SS_DIA_ABIERTO) || !SS_DIA_ABIERTO.startsWith(SS_MES)) {
+    const manana = new Date(); manana.setDate(manana.getDate() + 1);
+    const desde = ssISO(manana);
+    SS_DIA_ABIERTO = [...SS_POR_DIA.keys(), ...SS_OK_POR_DIA.keys()].filter((k) => k.startsWith(SS_MES) && k >= desde).sort()[0] || null;
+  }
+  cont.innerHTML = ssCalendarioHtml(SS_MES);
+  ssPintarDetalleDia();
+  cont.querySelectorAll('[data-ss-mes]').forEach((b) => b.addEventListener('click', () => {
+    if (!b.dataset.ssMes) return;
+    SS_MES = b.dataset.ssMes; SS_DIA_ABIERTO = null; ssRenderVigentes();
+  }));
+  cont.querySelectorAll('[data-ss-dia]').forEach((b) => b.addEventListener('click', () => {
+    SS_DIA_ABIERTO = b.dataset.ssDia;
     ssRenderVigentes();
-  });
-
-  if (!filas.length && !oks.length) {
-    const donde = ssView === 'calendario' ? 'ss-calendario' : 'ss-hoteles';
-    document.getElementById(donde).innerHTML = '<div class="vig-vacio">Nada coincide con lo que buscas.</div>';
-    return;
-  }
-
-  if (ssView === 'calendario') {
-    SS_POR_DIA = ssDiasBloqueados(filas);
-    SS_OK_POR_DIA = new Map();
-    for (const n of oks) { if (!SS_OK_POR_DIA.has(n.noche)) SS_OK_POR_DIA.set(n.noche, []); SS_OK_POR_DIA.get(n.noche).push(n); }
-    const meses = ssMesesConDatos();
-    const mesHoy = ssISO(new Date()).slice(0, 7);
-    // Si el mes que se estaba viendo se quedó sin datos por un filtro, saltar al
-    // primero que sí tenga en vez de mostrar una grilla vacía sin explicación.
-    // Con noches pedidas se queda en su mes aunque no tenga bloqueos (Margarita libre = mes sin datos).
-    if (!SS_MES || (!meses.includes(SS_MES) && SS_MES !== SS_PEDIDO?.desde.slice(0, 7))) SS_MES = meses.includes(mesHoy) ? mesHoy : (meses.find((m) => m >= mesHoy) || meses[0]);
-    // El panel arranca en el primer día con bloqueo desde MAÑANA: nadie vende
-    // un hotel para el mismo día, así que abrir en "hoy" no le sirve a nadie.
-    const conDato = (k) => SS_POR_DIA.has(k) || SS_OK_POR_DIA.has(k);
-    if (!SS_DIA_ABIERTO || !conDato(SS_DIA_ABIERTO) || !SS_DIA_ABIERTO.startsWith(SS_MES)) {
-      const manana = new Date(); manana.setDate(manana.getDate() + 1);
-      const desde = ssISO(manana);
-      SS_DIA_ABIERTO = [...SS_POR_DIA.keys(), ...SS_OK_POR_DIA.keys()].filter((k) => k.startsWith(SS_MES) && k >= desde).sort()[0] || null;
-    }
-    const box = document.getElementById('ss-calendario');
-    box.innerHTML = ssCalendarioHtml(SS_MES);
-    ssPintarDetalleDia();
-    box.querySelectorAll('[data-ss-mes]').forEach((b) => b.addEventListener('click', () => {
-      if (!b.dataset.ssMes) return;
-      SS_MES = b.dataset.ssMes; SS_DIA_ABIERTO = null; ssRenderVigentes();
-    }));
-    box.querySelectorAll('[data-ss-dia]').forEach((b) => b.addEventListener('click', () => {
-      SS_DIA_ABIERTO = b.dataset.ssDia;
-      ssRenderVigentes();
-      // En pantallas angostas el panel queda debajo de la grilla: llevarlo a la vista.
-      const det = document.getElementById('ss-detalle');
-      const col = document.querySelector('#ss-calendario .ss-cal-col');
-      if (det && col && det.getBoundingClientRect().top > col.getBoundingClientRect().top + 20) det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-    }));
-  } else {
-    document.getElementById('ss-hoteles').innerHTML = ssAgruparPorHotel([...filas, ...ssRangosOk(oks)], 'nombre').map(ssTarjetaVigente).join('');
-  }
+    // En pantallas angostas el panel queda debajo de la grilla: llevarlo a la vista.
+    const det = document.getElementById('ss-detalle'), col = cont.querySelector('.ss-cal-col');
+    if (det && col && det.getBoundingClientRect().top > col.getBoundingClientRect().top + 20) det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }));
 }
 
 /* ---------- Reasignaciones ---------- */
@@ -38766,16 +38714,26 @@ async function ssVeredictoNoches({ producto_id, destino, check_in, check_out }, 
   const prod = (SS_PRODUCTOS_CACHE || []).find(p => Number(p.id) === id);
   const rangos = cbStops.filter(r => Number(r.producto_id) === id);
   const de = estado => noches.filter(n => rangos.some(r => r.estado === estado && r.fecha_desde <= n && n <= r.fecha_hasta));
-  const stop = de('stop_sale'), rq = de('on_request').filter(n => !stop.includes(n));
+  const stop = de('stop_sale'), pendientes = new Set(de('on_request'));
+  const margarita = ssDestinoClave(prod?.destino || destino || '') === 'margarita';
+  if (margarita) {
+    const vencidas = (filas) => filas.filter(n => Number(n.producto_id) === id && noches.includes(n.noche) && n.estado === 'disponible' && ssConfirmacionVencida(n.confirmado_en));
+    let viejas = vencidas(SS_NOCHES);
+    if (fresco && viejas.length) {
+      const { data, error } = await sb.rpc('stop_sales_tablero');
+      if (!error) viejas = vencidas(data?.noches || []);
+    }
+    for (const n of viejas) pendientes.add(n.noche);
+  }
+  const rq = noches.filter(n => pendientes.has(n) && !stop.includes(n));
   const libre = stop.length ? ssLibreDesde(rangos, stop[0]) : null, lista = xs => xs.map(fmtDiaCorto).join(', ');
-  return { margarita: ssDestinoClave(prod?.destino || destino || '') === 'margarita', noches: noches.length, stop: stop.length, rq: rq.length,
+  return { margarita, noches: noches.length, stop: stop.length, rq: rq.length,
     stopTxt: lista(stop), rqTxt: lista(rq), libreTxt: libre ? ssFechaCompleta(libre) : '' };
 }
 function ssAbrirPedido({ producto_id, destino, check_in, check_out }) {
   const id = Number(producto_id), prod = (SS_PRODUCTOS_CACHE || []).find(p => Number(p.id) === id);
   ssCambiarDestino(ssDestinoClave(prod?.destino || destino || ''));
-  // Filtrar por el hotel solo si tiene bloqueos: sin filas el calendario quedaría vacío.
-  ssHotelSel = (cbStops || []).find(r => Number(r.producto_id) === id)?.nombre || null;
+  ssHotelSel = prod?.nombre || (cbStops || []).find(r => Number(r.producto_id) === id)?.nombre || null;
   ssVerifPendiente = id ? String(id) : null;
   SS_PEDIDO = check_in && check_out > check_in ? { desde: check_in, hasta: check_out } : null;
   SS_MES = SS_PEDIDO ? SS_PEDIDO.desde.slice(0, 7) : null; SS_DIA_ABIERTO = null;
@@ -45069,6 +45027,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales por fechas de viaje', texto: 'Elige entrada y salida para ver qué hoteles puedes ofrecer, cuáles requieren confirmación y cuáles están sin cupo. Puedes cotizar o pedir disponibilidad con el hotel y las fechas ya cargados. Sin fechas, verás el panorama de los próximos 45 días.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🤖', titulo: 'Rendimiento IA en una sola pantalla', texto: 'Arriba, una frase dice cuántos leads y ventas trajo la IA en el período y si está funcionando bien. Debajo: las cifras clave, una lista «Para revisar» (leads sin contactar, comentarios sin respuesta, errores), el embudo, los leads por canal y las publicaciones que más leads traen. Costos digitales ahora vive al final de esta pantalla, con el costo por lead del mes.', donde: { sec: 'rendimiento-ia', label: 'Ir a Rendimiento IA' }, roles: ['admin'] },
   { fecha: '2026-12-01', emoji: '👥', titulo: 'Gestión de Personal renovada', texto: 'Los contadores de arriba ahora son píldoras compactas y las fichas del personal ocupan menos espacio. En Asesores eliges cada tarjeta desde un menú lateral, y Asignaciones, Carga por asesor, Reparto y WhatsApp restringido se ven como tablas limpias que entran sin hacer scroll.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-30', emoji: '🔁', titulo: 'Reparto continuo de leads', texto: 'Programa cuántos leads recibe cada asesor y cada cuánto. El modo Inteligente toma en cuenta los destinos que ha vendido cada asesor y sus pendientes. Puedes pausar el reparto y revisar la última tanda desde la misma pantalla.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
