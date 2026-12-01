@@ -13057,7 +13057,7 @@ const riaRefTexto = (dias, fecha = null) => fecha ? `el ${new Date(`${fecha}T12:
 const riaMinTexto = m => m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor(m % 1440 / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
 const riaIr = id => { const el = document.getElementById(id); if (!el) return; if (el.tagName === 'DETAILS') el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
-// Diagnóstico con reglas fijas (sin LLM): cada umbral es una constante para ajustarlo en un solo lugar.
+// Umbrales de errores técnicos (% de turnos con error del modelo) para «Para revisar».
 const RIA_UMBRAL_ERROR_ATENCION = 2, RIA_UMBRAL_ERROR_CRITICO = 5;   // % de turnos con error del modelo
 const RIA_UMBRAL_HORA = 0.5;            // fracción de errores en una sola hora del día
 const RIA_UMBRAL_CAIDA = 30;            // % de caída de conversaciones frente al período anterior
