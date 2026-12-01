@@ -4622,7 +4622,10 @@ function renderPostventa() {
 }
 function pvWire(grid, lista, antes = () => {}) {
   grid.querySelectorAll('[data-pv-open]').forEach(b => b.onclick = () => { antes(); abrirPostventa(lista.find(c => c.id === Number(b.dataset.pvOpen)), b.dataset.pvInicio || null); });
-  grid.querySelectorAll('[data-pv-voucher-ver]').forEach(b => b.onclick = e => { e.stopPropagation(); pvVerUltimoVoucher(lista.find(c => c.id === Number(b.dataset.pvVoucherVer)), b, antes); });
+  grid.querySelectorAll('[data-pv-voucher-ver]').forEach(b => {
+    b.onclick = e => { e.stopPropagation(); pvVerUltimoVoucher(lista.find(c => c.id === Number(b.dataset.pvVoucherVer)), b, antes); };
+    b.onpointerenter = b.onfocus = pvVoucherPrecalentar;
+  });
   // Tocar la tarjeta equivale a «Gestionar», salvo en sus botones, en la franja de botones (hueco entre ellos)
   // y mientras el usuario selecciona texto.
   grid.querySelectorAll('.pv-card:has([data-pv-open])').forEach(card => {
@@ -5684,21 +5687,19 @@ async function rvCargar() {
     ['servicios', 'pasajeros', 'documentos'].forEach(k => { const p = rvPanel(k); if (p) p.innerHTML = `<div class="pv-empty">No se pudo cargar: ${esc(rvErr(error, data))}</div>`; });
     return;
   }
-  if (data.vista !== 'boleteria' && !RV_DESTINOS) {
-    const d = await sb.rpc('listar_destinos', { p_solo_activos: true });
-    if (!d.error) RV_DESTINOS = d.data || [];
-  }
-  if ((data.vista === 'admin' || data.ve_costos) && !RV_PROVEEDORES) {
-    const p = await sb.rpc('listar_proveedores', { p_solo_activos: false });
-    if (!p.error) RV_PROVEEDORES = p.data || [];
-  }
-  if ((data.vista === 'admin' || data.ve_costos) && !RV_MARGENES) {
-    const m = await sb.rpc('listar_margenes');
-    if (!m.error && m.data?.ok) RV_MARGENES = m.data.margenes || [];
-  }
+  // Independientes entre sí: en paralelo (en fila sumaban 1-3 s a la primera apertura).
+  const costos = data.vista === 'admin' || data.ve_costos, conAptos = data.vista === 'admin' || data.vista === 'asesor';
+  const [d, p, m, a] = await Promise.all([
+    data.vista !== 'boleteria' && !RV_DESTINOS ? sb.rpc('listar_destinos', { p_solo_activos: true }) : null,
+    costos && !RV_PROVEEDORES ? sb.rpc('listar_proveedores', { p_solo_activos: false }) : null,
+    costos && !RV_MARGENES ? sb.rpc('listar_margenes') : null,
+    conAptos ? sb.rpc('apto_asignaciones_reserva', { p_reserva_id: id }) : null,
+  ]);
+  if (d && !d.error) RV_DESTINOS = d.data || [];
+  if (p && !p.error) RV_PROVEEDORES = p.data || [];
+  if (m && !m.error && m.data?.ok) RV_MARGENES = m.data.margenes || [];
   let aptos = {};
-  if (data.vista === 'admin' || data.vista === 'asesor') {
-    const a = await sb.rpc('apto_asignaciones_reserva', { p_reserva_id: id });
+  if (a) {
     if (a.error || !a.data?.ok) console.error('apto_asignaciones_reserva', a.error || a.data);
     else (a.data.asignaciones || []).forEach(x => { aptos[x.servicio_id] = x; });
   }
@@ -5804,9 +5805,14 @@ function pvVouchersPintar(detalle) {
 }
 // Botón «Voucher» de la tarjeta: abre la reserva y genera en el momento el voucher de la reserva
 // (mismo que Servicios › Voucher de la reserva: lo adjunta reemplazando el anterior) y lo muestra a pantalla completa.
+// jsPDF, Poppins y logo se bajan mientras carga la reserva (antes iba todo en fila, después).
+function pvVoucherPrecalentar() {
+  ensureVoucherLibs().catch(() => {}); cargarFuentesPdf().catch(() => {}); logoVoucherPdf().catch(() => {});
+}
 async function pvVerUltimoVoucher(c, btn, antes = () => {}) {
   if (!c || btn.disabled) return;
   btn.disabled = true;
+  pvVoucherPrecalentar();
   try {
     antes(); abrirPostventa(c);
     const hasta = Date.now() + 20000;
@@ -6387,8 +6393,9 @@ async function rvGenerarVoucherReserva(btn, { ver = false } = {}) {
     // También deja sin efecto los «Voucher abonos» del hotel de antes de unir los dos botones.
     const deAbonos = d => String(d.nombre || '').startsWith(`Voucher abonos ${codigo || RV_RESERVA_ID} - `);
     let falla = null;
-    try { falla = await vcAdjuntarVoucherReemplazando(RV_RESERVA_ID, null, blob, nombre, deAbonos); } catch (e) { falla = e?.message || 'error de red'; }
+    // Primero se muestra; la subida a la ficha (lenta con mala conexión) sigue detrás.
     if (ver) verPdf(blob, nombre); else vcDescargarConHora(blob, nombre);
+    try { falla = await vcAdjuntarVoucherReemplazando(RV_RESERVA_ID, null, blob, nombre, deAbonos); } catch (e) { falla = e?.message || 'error de red'; }
     const hecho = ver ? 'generado' : 'generado y descargado';
     if (falla) { errToast(`${que} ${hecho}, pero no se adjuntó a la reserva: ${falla}`); if (guardoPax) rvCargar(); }
     else { okToast(`${que} ${ver ? 'generado y adjunto' : 'generado, descargado y adjunto'}` +(pax.length ? '' : ' · sin pasajeros cargados')); rvCargar(); }
@@ -37690,6 +37697,8 @@ function vcpDibujarTerminos(doc, ctx, T) {
   font('normal', 8.6, VCP.gris); doc.text('V-12.137.282', 306, y + 24, { align: 'center' }); doc.text('Director Comercial', 306, y + 37, { align: 'center' });
 }
 
+let logoVoucherPromise = null;
+const logoVoucherPdf = () => logoVoucherPromise ||= cargarImagenBase64('logo-negro-pdf.png').catch(e => { logoVoucherPromise = null; throw e; });
 async function construirVoucherPdf(v) {
   const { jsPDF } = window.jspdf;
   let fuentes = [], F = 'helvetica', st = s => (s === 'normal' || s === 'medium' ? 'normal' : 'bold');
@@ -37705,7 +37714,7 @@ async function construirVoucherPdf(v) {
   };
   let logo = null;
   // Negro puro (dueño 26-nov): logo-bn.png es gris y lo sigue usando el membrete de facturas de empresa.
-  try { const d = await cargarImagenBase64('logo-negro-pdf.png'); if (d.startsWith('data:image/png')) logo = d; } catch (_e) { /* sin logo el membrete igual sale, solo sin la imagen */ }
+  try { const d = await logoVoucherPdf(); if (d.startsWith('data:image/png')) logo = d; } catch (_e) { /* sin logo el membrete igual sale, solo sin la imagen */ }
   const ctx = { F, st, logo, recibo: !!v.recibo_simple };
   const pl = (n, s, p) => (n ? `${n} ${n === 1 ? s : p}` : '');
   const lista = Array.isArray(v.servicios) ? v.servicios : [], boletos = lista.filter(s => s.tipo === 'boleto');
