@@ -2,37 +2,15 @@
 // medido de IA, por mes. RPCs costos_digitales / guardar_suscripcion (solo admin).
 // Cada cobro entra solo a `gastos` (Balance) el día de cobro: generar_cargos_suscripciones.
 // Plan: ~/.claude/plans/quiero-que-dentro-del-cheerful-iverson.md
-const CSS = `
-.cd-mes{display:flex;align-items:center;gap:7px;margin:0 0 14px}
-.cd-mes .bal-etiqueta{min-width:130px;text-align:center;text-transform:capitalize}
-.cd-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:12px;margin-top:12px}
-.cd-fila{display:flex;align-items:center;gap:10px;width:100%;padding:9px 0;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left}
-.cd-fila:first-child{border-top:0}
-button.cd-fila{cursor:pointer}
-button.cd-fila:hover .cd-prov{color:var(--accent-ink)}
-.cd-fila>div{flex:1;min-width:0}
-.cd-prov{font-size:13px;font-weight:700}
-.cd-fila small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
-.cd-fila b{font-size:13px;white-space:nowrap}
-.cd-fila.off{opacity:.55}
-.cd-tot{display:flex;justify-content:space-between;padding-top:9px;margin-top:4px;border-top:1px solid var(--line2);font-size:12px;font-weight:700}
-.cd-cobrado{color:var(--green)}
-.cd-pend{display:flex;flex-wrap:wrap;gap:6px}
-.cd-chip{display:inline-flex;align-items:center;min-height:32px;padding:0 12px;border-radius:999px;border:1px dashed var(--line2);background:transparent;color:var(--muted);font-size:11.5px;font-weight:700}
-button.cd-chip{cursor:pointer}
-button.cd-chip:hover{border-color:var(--accent-ink);color:var(--accent-ink)}
-.cd-desc{font-size:12px;color:var(--muted)}
-.cd-vacio{padding:18px 0;text-align:center;color:var(--muted);font-size:12px}
-.cd-barra{height:8px;border-radius:999px;background:var(--line);overflow:hidden;margin:10px 0 6px}
-.cd-barra i{display:block;height:100%;background:var(--accent)}
-.cd-barra.alto i{background:var(--amber)}
-.cd-modelo{display:flex;gap:6px;margin-top:10px}
-.cd-modelo button[aria-pressed="true"]{border-color:var(--accent-ink);color:var(--accent-ink);font-weight:700}
-`;
+// Estilos en index.html (clases iar-*, compartidas con Rendimiento IA, donde vive esta tarjeta desde 2026-12-01).
+const ICO = {
+  chev: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>',
+  mas: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M6 2v8M2 6h8"/></svg>',
+};
 const GRUPOS = [
-  ['ia', 'IA y modelos', 'fa-brain'],
-  ['automatizacion', 'Automatización y mensajería', 'fa-comments'],
-  ['infraestructura', 'Infraestructura', 'fa-server'],
+  ['ia', 'IA y modelos', 'var(--amber)', 'IA'],
+  ['automatizacion', 'Automatización y mensajería', 'var(--purple)', 'Automatización'],
+  ['infraestructura', 'Infraestructura', 'var(--blue)', 'Infraestructura'],
 ];
 // Para qué sirve cada servicio, en lenguaje de negocio (pedido del dueño: que lo entienda el jefe).
 const DESC = {
@@ -56,32 +34,27 @@ const ERRORES = {
 };
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
-export function crearCostosDigitales({ sb, esc, ok, error, confirmar, pintarKPIs, hoy, rol = 'admin', raiz }) {
+export function crearCostosDigitales({ sb, esc, ok, error, confirmar, hoy, rol = 'admin', raiz, leadsMes }) {
   const admin = rol === 'admin';
-  let montado = false, off = 0, datos = null, pedido = 0, ind = null, reloj = null;
+  let montado = false, off = 0, datos = null, pedido = 0, ind = null, reloj = null, leads = null;
   const $ = sel => raiz.querySelector(sel);
   const usd = n => '$' + Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const mesIso = () => { const [y, m] = hoy().split('-').map(Number), d = new Date(Date.UTC(y, m - 1 + off, 1)); return d.toISOString().slice(0, 10); };
   const mesTxt = iso => { const [y, m] = iso.split('-').map(Number); return `${MESES[m - 1]} ${y}`; };
   const dd = iso => iso.slice(8, 10) + '/' + iso.slice(5, 7);
 
-  function css() {
-    if (document.getElementById('cd-css')) return;
-    const st = document.createElement('style'); st.id = 'cd-css'; st.textContent = CSS; document.head.appendChild(st);
-  }
-
   function marco() {
     raiz.innerHTML = `
-      <div class="pvc-cab"><div><h2>Costos digitales</h2>
-        <div class="ria-sub">Todo lo que se paga por mes en IA, automatización e infraestructura. Las suscripciones entran solas al Balance como gasto «Software» el día de cobro; el consumo de IA ya se mide por uso.</div></div>
-        ${admin ? '<button class="btn-sm lt-primario" type="button" data-cd="nueva"><i class="fas fa-plus"></i> Agregar suscripción</button>' : ''}</div>
-      <div class="cd-mes">
-        <button class="btn-sm" type="button" data-cd="ant" aria-label="Mes anterior" title="Mes anterior"><i class="fas fa-chevron-left"></i></button>
-        <span class="bal-etiqueta" id="cd-etiqueta">—</span>
-        <button class="btn-sm" type="button" data-cd="sig" aria-label="Mes siguiente" title="Mes siguiente"><i class="fas fa-chevron-right"></i></button>
+      <div class="iar-card-cab"><h2>Costos digitales</h2>
+        ${admin ? `<button class="iar-btn" type="button" data-cd="nueva">${ICO.mas} Agregar suscripción</button>` : ''}</div>
+      <div class="iar-costos">
+        <div class="iar-costo-total">
+          <div class="iar-mes"><button class="iar-icono" type="button" data-cd="ant" aria-label="Mes anterior" title="Mes anterior">${ICO.chev}</button><span id="cd-etiqueta">—</span><button class="iar-icono" type="button" data-cd="sig" aria-label="Mes siguiente" title="Mes siguiente">${ICO.chev}</button></div>
+          <div id="cd-resumen" style="display:grid;gap:12px"><div class="iar-dif">Cargando…</div></div>
+        </div>
+        <div class="iar-tb iar-subs" id="cd-cuerpo"></div>
       </div>
-      <div class="kpis" id="cd-kpis"></div>
-      <div class="cd-grid" id="cd-cuerpo"><div class="ria-card"><div class="ria-sub">Cargando...</div></div></div>`;
+      <div id="cd-ind-caja"></div>`;
     raiz.addEventListener('click', clic);
   }
 
@@ -99,22 +72,19 @@ export function crearCostosDigitales({ sb, esc, ok, error, confirmar, pintarKPIs
   // Práctica con clientes IA del modo prueba (inducción): gasto contra el tope y modelo en uso.
   // El tope (US$40) se cambia solo en app_config, con el dueño: acá no se edita.
   function tarjetaInd() {
-    if (!ind) return '';
+    if (!ind || off !== 0) return '';
     const pct = Math.min(100, Number(ind.tope) ? Number(ind.gastado) / Number(ind.tope) * 100 : 0);
-    const btn = (v, t) => `<button class="btn-sm" type="button" data-cd="modelo" data-v="${v}" aria-pressed="${ind.modelo === v}"${admin ? '' : ' disabled'}>${t}</button>`;
-    return `<div class="ria-card" id="cd-ind"><h2><i class="fas fa-user-graduate"></i> Inducción IA</h2>
-      <div class="ria-sub">Clientes simulados de la práctica de los asesores nuevos. Al llegar al tope la práctica se pausa sola.</div>
-      <div class="cd-barra${pct >= 80 ? ' alto' : ''}"><i style="width:${pct.toFixed(1)}%"></i></div>
-      <div class="cd-tot" style="border:0;margin:0;padding:0"><span>${usd(ind.gastado)} de ${usd(ind.tope)}</span><span>${pct.toFixed(1)}%</span></div>
-      <div class="cd-fila"><div><span class="cd-prov">Hoy</span><small>${Number(ind.llamadas_hoy || 0).toLocaleString('es-VE')} llamadas · ${Number(ind.llamadas || 0).toLocaleString('es-VE')} en total</small></div><b>${usd(ind.hoy)}</b></div>
-      <div class="cd-modelo">${btn('realista', 'Modelo realista')}${btn('economico', 'Modelo económico')}</div></div>`;
+    const btn = (v, t) => `<button class="iar-btn" type="button" data-cd="modelo" data-v="${v}" aria-pressed="${ind.modelo === v}"${admin ? '' : ' disabled'}>${t}</button>`;
+    return `<div class="iar-ind" id="cd-ind"><div><span>Inducción IA</span><span>${usd(ind.gastado)} de ${usd(ind.tope)} · ${pct.toFixed(1)}%</span></div>
+      <div class="iar-pila${pct >= 80 ? ' alto' : ''}" aria-hidden="true"><i style="width:${pct.toFixed(1)}%"></i></div>
+      <div>Clientes simulados de la práctica de los asesores nuevos; al llegar al tope la práctica se pausa sola. Hoy: ${usd(ind.hoy)} · ${Number(ind.llamadas_hoy || 0).toLocaleString('es-VE')} llamadas (${Number(ind.llamadas || 0).toLocaleString('es-VE')} en total).</div>
+      <div class="botones">${btn('realista', 'Modelo realista')}${btn('economico', 'Modelo económico')}</div></div>`;
   }
   async function cargarInd() {
     const { data, error: e } = await sb.rpc('prueba_ia_config');
     if (e || !data) return;
     ind = data;
-    const el = $('#cd-ind');
-    if (el) el.outerHTML = tarjetaInd(); else if (datos) render();
+    $('#cd-ind-caja').innerHTML = tarjetaInd();
   }
   async function modelo(v) {
     if (!admin || !ind || ind.modelo === v) return;
@@ -128,46 +98,58 @@ export function crearCostosDigitales({ sb, esc, ok, error, confirmar, pintarKPIs
   // las del mes que faltan quedan como «Por cobrar», sin sumar.
   const porCobrar = s => s.activa && s.vigente && !s.cargo && (s.ciclo === 'mensual' || s.mes_cobro === Number(datos.mes.slice(5, 7)));
 
-  function filaSus(s) {
-    const sub = [s.plan ? esc(s.plan) : '', s.ciclo === 'anual' ? 'Anual' : 'Mensual', `<span class="cd-cobrado">Cobrado ${dd(s.cargo.fecha)}</span>`].filter(Boolean).join(' · ');
-    const tag = admin ? 'button' : 'div';
-    return `<${tag} class="cd-fila"${admin ? ` type="button" data-cd="editar" data-id="${s.id}" title="Editar"` : ''}>
-      <div><span class="cd-prov">${esc(s.proveedor)}</span>${DESC[s.proveedor] ? `<span class="cd-desc"> — ${DESC[s.proveedor]}</span>` : ''}<small>${sub}</small></div><b>${usd(s.cargo.monto)}</b></${tag}>`;
+  const chip = g => { const x = GRUPOS.find(r => r[0] === g); return x ? `<span class="iar-chip" style="--c:${x[2]}">${x[3]}</span>` : ''; };
+  const quien = (nombre, sub) => `<span class="iar-quien"><span style="min-width:0"><b>${esc(nombre)}</b><small>${sub}</small></span></span>`;
+  function filaSus(s, pend) {
+    const meta = [s.plan ? esc(s.plan) : '', s.ciclo === 'anual' ? 'Anual' : 'Mensual',
+      pend ? `Por cobrar el día ${s.dia_cobro}` : `<span style="color:var(--green)">Cobrado ${dd(s.cargo.fecha)}</span>`].filter(Boolean).join(' · ');
+    const sub = meta + (DESC[s.proveedor] ? ` — ${DESC[s.proveedor]}` : '');
+    const celdas = `${quien(s.proveedor, sub)}<span class="c-grupo">${chip(s.grupo)}</span><span${pend ? ' class="off"' : ''}>${usd(pend ? s.monto_usd : s.cargo.monto)}</span><span class="chev">${admin ? ICO.chev : ''}</span>`;
+    return admin ? `<button class="iar-fila" type="button" data-cd="editar" data-id="${s.id}" title="Editar">${celdas}</button>` : `<div class="iar-fila">${celdas}</div>`;
   }
-  const chipPend = s => `<${admin ? `button type="button" data-cd="editar" data-id="${s.id}" title="Editar"` : 'span'} class="cd-chip">${esc(s.proveedor)}${s.plan ? ' · ' + esc(s.plan) : ''} · día ${s.dia_cobro} · ${usd(s.monto_usd)}</${admin ? 'button' : 'span'}>`;
+  function filaConsumo(c) {
+    const [base, sub] = String(c.fuente).split(':');
+    const nombre = sub ? `Tareas · ${sub}` : (FUENTES[base] || base);
+    const meta = [c.modelo, `${Number(c.llamadas || 0).toLocaleString('es-VE')} llamadas`].filter(Boolean).map(esc).join(' · ') + (DESC_FUENTE[base] ? ` — ${DESC_FUENTE[base]}` : '');
+    return `<div class="iar-fila">${quien(nombre, meta)}<span class="c-grupo"><span class="iar-chip" style="--c:var(--accent)">Por uso</span></span><span>${usd(c.usd)}</span><span></span></div>`;
+  }
+
+  function resumen() {
+    const d = datos, t = d.totales || {}, a = d.anterior || {}, fijo = Number(t.cargado || 0), cons = Number(t.consumo || 0), total = fijo + cons;
+    const dif = total - Number(a.total || 0), pct = n => total ? (n / total * 100).toFixed(1) : 0;
+    const mesAnt = mesTxt(new Date(Date.UTC(+d.mes.slice(0, 4), +d.mes.slice(5, 7) - 2, 1)).toISOString());
+    const porLead = leads == null ? '…' : leads ? '≈ ' + usd(total / leads) : '—';
+    $('#cd-resumen').innerHTML = `<div class="iar-total">${usd(total)}<small>en el mes</small></div>
+      ${Number(a.total) ? `<div class="iar-dif">${dif >= 0 ? '+' : '−'}${usd(Math.abs(dif))} vs ${mesAnt}</div>` : ''}
+      <div class="iar-pila" aria-hidden="true"><i style="width:${pct(fijo)}%;background:var(--blue)"></i><i style="width:${pct(cons)}%;background:var(--accent)"></i></div>
+      <div class="iar-ley"><div><u style="background:var(--blue)"></u>Suscripciones<b>${usd(fijo)}</b></div><div><u style="background:var(--accent)"></u>Consumo de IA por uso<b>${usd(cons)}</b></div></div>
+      <div class="iar-por-lead" title="Total del mes dividido entre los leads que trajo la IA en el mes"><span>Costo por lead de la IA${leads ? ` (${leads.toLocaleString('es-VE')} leads)` : ''}</span><b>${porLead}</b></div>`;
+  }
 
   function render() {
-    const d = datos, t = d.totales || {}, a = d.anterior || {}, total = Number(t.cargado) + Number(t.consumo);
-    const pend = d.suscripciones.filter(porCobrar);
+    const d = datos, pend = d.suscripciones.filter(porCobrar), lista = d.suscripciones.filter(s => s.cargo), cons = d.consumo || [];
     $('#cd-etiqueta').textContent = mesTxt(d.mes);
     $('[data-cd="sig"]').disabled = off >= 0;
-    const dif = total - Number(a.total || 0);
-    pintarKPIs($('#cd-kpis'), [
-      { t: 'Total del mes', v: usd(total), d: Number(a.total) ? `${dif >= 0 ? '+' : '−'}${usd(Math.abs(dif))} vs ${mesTxt(new Date(Date.UTC(+d.mes.slice(0, 4), +d.mes.slice(5, 7) - 2, 1)).toISOString())}` : 'Suscripciones + consumo de IA', i: 'fa-wallet', c: 'var(--accent)' },
-      { t: 'Suscripciones', v: usd(t.cargado), d: `${d.suscripciones.filter(s => s.cargo).length} cobradas${pend.length ? ` · ${pend.length} por cobrar (${usd(pend.reduce((n, s) => n + Number(s.monto_usd), 0))})` : ''}`, i: 'fa-repeat', c: 'var(--blue)' },
-      { t: 'Consumo de IA', v: usd(t.consumo), d: 'Medido por uso (tokens)', i: 'fa-microchip', c: 'var(--amber)' },
-    ]);
-    // Una sola tarjeta para todas las suscripciones (pedido del dueño 2026-11-02); el grupo queda como dato.
-    const lista = d.suscripciones.filter(s => s.cargo), suma = lista.reduce((n, s) => n + Number(s.cargo.monto), 0);
-    const tarjetas = [`<div class="ria-card"><h2><i class="fas fa-repeat"></i> Suscripciones</h2>
-      ${lista.length ? lista.map(filaSus).join('') + `<div class="cd-tot"><span>Cobrado en el mes</span><span>${usd(suma)}</span></div>` : `<div class="cd-vacio">Nada cobrado este mes.</div>`}
-      ${pend.length ? `<div class="ria-sub" style="margin:12px 0 6px">Por cobrar este mes (no suma hasta su día):</div><div class="cd-pend">${pend.map(chipPend).join('')}</div>` : ''}</div>`];
-    const cons = d.consumo || [];
-    tarjetas.push(`<div class="ria-card"><h2><i class="fas fa-gauge-high"></i> Consumo medido de IA</h2>
-      <div class="ria-sub">Se paga por uso (DeepSeek, OpenRouter...), estimado por tokens. Puede diferir unos centavos del panel del proveedor.</div>
-      ${cons.length ? cons.map(c => {
-        const [base, sub] = String(c.fuente).split(':');
-        const nombre = sub ? `Tareas · ${sub}` : (FUENTES[base] || base);
-        return `<div class="cd-fila"><div><span class="cd-prov">${esc(nombre)}</span>${DESC_FUENTE[base] ? `<span class="cd-desc"> — ${DESC_FUENTE[base]}</span>` : ""}<small>${[c.modelo, `${Number(c.llamadas || 0).toLocaleString('es-VE')} llamadas`].filter(Boolean).map(esc).join(' · ')}</small></div><b>${usd(c.usd)}</b></div>`;
-      }).join('') + `<div class="cd-tot"><span>Total</span><span>${usd(t.consumo)}</span></div>` : '<div class="cd-vacio">Sin consumo registrado este mes.</div>'}</div>`);
-    if (off === 0) tarjetas.push(tarjetaInd());
-    $('#cd-cuerpo').innerHTML = tarjetas.join('');
+    resumen();
+    $('#cd-cuerpo').innerHTML = `<div class="iar-fila iar-cab" style="border-top:0"><span>Suscripción</span><span class="c-grupo">Tipo</span><span>Monto</span><span></span></div>`
+      + (lista.length || pend.length ? lista.map(s => filaSus(s, false)).join('') + pend.map(s => filaSus(s, true)).join('') : '<div class="iar-vacio">Nada cobrado este mes.</div>')
+      + cons.map(filaConsumo).join('');
+    $('#cd-ind-caja').innerHTML = tarjetaInd();
+  }
+
+  // Costo por lead = total del mes ÷ leads que trajo la IA en ese mes (día de Caracas, UTC-4).
+  async function contarLeads(mes) {
+    if (!leadsMes) return;
+    const [y, m] = mes.split('-').map(Number), sig = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 10);
+    const hasta = new Date(Math.min(Date.now(), Date.parse(sig + 'T04:00:00Z'))).toISOString();
+    try { const n = await leadsMes(mes + 'T04:00:00Z', hasta); if (mes === mesIso()) { leads = Number(n) || 0; if (datos) resumen(); } } catch (e) { console.error('costo por lead', e); }
   }
 
   async function cargar() {
-    if (!montado) { css(); marco(); montado = true; }
+    if (!montado) { marco(); montado = true; }
     const n = ++pedido, mes = mesIso();
     $('#cd-etiqueta').textContent = mesTxt(mes);
+    leads = null; contarLeads(mes);
     const { data, error: e } = await sb.rpc('costos_digitales', { p_mes: mes });
     if (n !== pedido) return;
     if (e || !data) { error('No se pudieron cargar los costos digitales'); return; }

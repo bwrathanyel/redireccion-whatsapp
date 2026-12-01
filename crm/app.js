@@ -4274,7 +4274,8 @@ const marketing = () => MARKETING ||= crearMarketing({ sb, esc, ok: okToast, err
 let DOCUMENTOS_EMPRESA = null;
 const documentosEmpresa = () => DOCUMENTOS_EMPRESA ||= crearDocumentosEmpresa({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL, raiz: document.getElementById('documentos-empresa-root'), supabaseUrl: SUPABASE_URL, supabaseKey: SUPABASE_KEY });
 let COSTOS_DIGITALES = null;
-const costosDigitales = () => COSTOS_DIGITALES ||= crearCostosDigitales({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, pintarKPIs, hoy: hoyCaracas, rol: ROL, raiz: document.getElementById('costos-digitales-root') });
+const costosDigitales = () => COSTOS_DIGITALES ||= crearCostosDigitales({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, hoy: hoyCaracas, rol: ROL, raiz: document.getElementById('costos-digitales-root'),
+  leadsMes: async (desde, hasta) => { const { data, error } = await sb.rpc('panel_rendimiento_ia', { p_cliente_slug: 'lotus', p_desde: desde, p_hasta: hasta }); if (error) throw error; return data?.resumen?.leads_calificados; } });
 let FINANZAS_BANCO = null;
 const finanzasBanco = () => FINANZAS_BANCO ||= crearFinanzasBanco({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL,
   raiz: document.getElementById('finanzas-banco-root'), alCambiar: () => loadPagos(true) });
@@ -13009,8 +13010,8 @@ function riaRango(dias, fecha = null) {
   return { desde: desde.toISOString(), hasta: hasta.toISOString() };
 }
 
-// completo=false: solo la RPC general (el widget del inicio muestra 5 números y no
-// necesita el piloto ni el seguimiento, que son las dos RPC pesadas).
+// completo=false: solo la RPC general (el widget del inicio muestra 5 números). La pantalla
+// completa suma panel_reactivacion_ia, del que solo usa salud_cron para «Para revisar».
 async function riaConsultar(dias, forzar = false, completo = true, fecha = null) {
   const clave = fecha || dias;
   const guardado = RIA_CACHE.get(clave);
@@ -13019,25 +13020,19 @@ async function riaConsultar(dias, forzar = false, completo = true, fecha = null)
   // «Hoy» se compara contra el mismo día de la semana pasada: contra «ayer» cada domingo
   // parecía un desplome (el domingo siempre convierte menos que el sábado).
   const haceSemana = iso => new Date(new Date(iso).getTime() - 7 * 86400000).toISOString();
-  const [general, semana, piloto, reactivacion, modelos, abDm] = await Promise.all([
+  const [general, semana, reactivacion] = await Promise.all([
     sb.rpc('panel_rendimiento_ia', { p_cliente_slug: 'lotus', p_desde: rango.desde, p_hasta: rango.hasta }),
     dias === 1 || fecha ? sb.rpc('panel_rendimiento_ia', { p_cliente_slug: 'lotus', p_desde: haceSemana(rango.desde), p_hasta: haceSemana(rango.hasta) }) : null,
-    completo ? sb.rpc('panel_piloto_ia', { p_cliente_slug: 'lotus', p_desde: rango.desde, p_hasta: rango.hasta }) : null,
     completo ? sb.rpc('panel_reactivacion_ia', { p_desde: rango.desde, p_hasta: rango.hasta }) : null,
-    completo ? sb.rpc('panel_modelos_ia', { p_cliente_slug: 'lotus', p_desde: rango.desde, p_hasta: rango.hasta }) : null,
-    completo ? sb.rpc('panel_ab_comentarios', { p_desde: rango.desde, p_hasta: rango.hasta }) : null,
   ]);
   if (general.error) throw general.error;
   if (semana) {
     if (semana.error) console.error('panel_rendimiento_ia semana', semana.error);
     general.data = { ...general.data, anterior: semana.error ? {} : semana.data?.resumen || {} };
   }
-  if (completo && piloto.error) throw piloto.error;
-  if (completo && reactivacion.error) throw reactivacion.error;
-  // La comparativa por modelo es aditiva: si falla, el resto del panel se pinta igual.
-  if (completo && modelos.error) console.error('panel_modelos_ia', modelos.error);
-  if (completo && abDm.error) console.error('panel_ab_comentarios', abDm.error);
-  const data = completo ? { ...general.data, piloto: piloto.data, reactivacion: reactivacion.data, modelos: modelos.error ? null : modelos.data, ab_dm: abDm.error ? null : abDm.data } : general.data;
+  // La salud del cron es aditiva: si falla, el resto del panel se pinta igual.
+  if (completo && reactivacion.error) console.error('panel_reactivacion_ia', reactivacion.error);
+  const data = completo ? { ...general.data, reactivacion: reactivacion.error ? null : reactivacion.data } : general.data;
   RIA_CACHE.set(clave, { en: Date.now(), data, completo });
   return data;
 }
@@ -13046,26 +13041,12 @@ const riaNum = n => Number(n || 0);
 const riaPct = (n, total) => total ? Math.round(riaNum(n) * 1000 / riaNum(total)) / 10 : 0;
 const riaDinero = n => '$' + riaNum(n).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const riaHora = iso => iso ? new Date(iso).toLocaleString('es-VE', { dateStyle: 'short', timeStyle: 'short' }) : 'Sin actividad';
-function riaCambio(actual, anterior, ref = 'el período anterior') {
-  actual = riaNum(actual); anterior = riaNum(anterior);
-  if (!anterior) return actual ? 'Sin base comparable' : 'Sin cambios';
-  const p = Math.round((actual - anterior) * 100 / anterior);
-  return `${p >= 0 ? '+' : ''}${p}% frente a ${ref}`;
-}
 const riaFechaCorta = fecha => new Date(`${fecha}T12:00:00-04:00`).toLocaleDateString('es-VE', { weekday: 'short', day: '2-digit', month: '2-digit', year: '2-digit', timeZone: 'America/Caracas' });
 const riaRefTexto = (dias, fecha = null) => fecha ? `el ${new Date(`${fecha}T12:00:00-04:00`).toLocaleDateString('es-VE', { weekday: 'long', timeZone: 'America/Caracas' })} anterior` : dias === 1 ? `el ${new Date().toLocaleDateString('es-VE', { weekday: 'long' })} pasado a esta hora` : `los ${dias} días anteriores`;
 const riaMinTexto = m => m >= 1440 ? `${Math.floor(m / 1440)} d ${Math.floor(m % 1440 / 60)} h` : m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
-const riaIr = id => { const el = document.getElementById(id); if (!el) return; if (el.tagName === 'DETAILS') el.open = true; el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
 // Umbrales de errores técnicos (% de turnos con error del modelo) para «Para revisar».
 const RIA_UMBRAL_ERROR_ATENCION = 2, RIA_UMBRAL_ERROR_CRITICO = 5;   // % de turnos con error del modelo
-const RIA_UMBRAL_HORA = 0.5;            // fracción de errores en una sola hora del día
-const RIA_UMBRAL_CAIDA = 30;            // % de caída de conversaciones frente al período anterior
-const RIA_UMBRAL_ESPERA_MIN = 30, RIA_UMBRAL_ESPERA_CRITICA_MIN = 120;
-const RIA_UMBRAL_P95_MS = 8000, RIA_UMBRAL_CACHE = 50;
-const RIA_UMBRAL_BRECHA_LEAD = 0.25;    // teléfonos que no llegan a lead
-const RIA_MIN_MUESTRA = 30;
-const RIA_NIVELES = { critico: ['Crítico', 0], atencion: ['Atención', 1], info: ['Para saber', 2], bien: ['Bien', 3] };
 const RIA_PROVEEDORES = { desconocido: 'Sin proveedor (falló antes de elegir modelo)' };
 const RIA_ERRORES_INFO = {
   formato: { corto: 'formato inválido', nombre: 'El modelo respondió en un formato inválido', cliente: 'Desde el 16-oct recibe "se me trabó, repítame". Antes no recibía nada: la función cortaba con error 502 y el chat quedaba en silencio.', causa: 'DeepSeek Flash no devolvió la herramienta de respuesta (o la devolvió con JSON roto) en los dos intentos. Es un fallo del proveedor, no de las reglas del bot.', hacer: 'Sin acción si queda bajo 2%. Si sube y se sostiene, avisar a Sistemas para mover más tráfico a Haiku o Lite.' },
@@ -13074,58 +13055,6 @@ const RIA_ERRORES_INFO = {
   otro: { corto: 'sin clasificar', nombre: 'Error técnico sin clasificar', cliente: 'Depende del caso.', causa: 'Evento sin tipo registrado.', hacer: 'Sin acción: los eventos nuevos traen el tipo.' },
 };
 const RIA_ERRORES_MOTIVO = { sin_tool_call: 'contestó texto libre sin usar la herramienta', json_invalido: 'la herramienta llegó con JSON roto' };
-const RIA_PASOS = [['Conversaciones', 'conversaciones'], ['Destino', 'destinos'], ['Teléfono', 'telefonos'], ['Intención real', 'intenciones'], ['Lead creado', 'leads_calificados']];
-const RIA_PASO_AYUDA = {
-  'Destino': 'Muchos clientes escriben pero no dicen a dónde quieren viajar: revisar el primer mensaje del bot y la pregunta de destino.',
-  'Teléfono': 'Hay destino pero no teléfono: revisar cuándo y cómo la IA pide el WhatsApp (en WhatsApp el número ya viene del chat).',
-  'Intención real': 'Hay teléfono pero sin intención clara de compra: suelen ser curiosos; revisar la regla de intención.',
-  'Lead creado': 'El cliente cumple los requisitos pero no se crea el lead: revisar la regla de calificación y "listo para asesor".',
-};
-
-function riaDiagnostico(data, dias) {
-  const r = data.resumen || {}, ant = data.anterior || {}, op = data.operacion || {}, er = data.errores || {}, esp = data.ventas?.espera || {};
-  if (!riaNum(op.eventos)) return [];
-  const out = [], add = (nivel, titulo, porque, hacer = '') => out.push({ nivel, titulo, porque, hacer });
-  const turnos = riaNum(er.turnos_total), total = riaNum(er.total), tasa = riaPct(total, turnos), tipos = er.por_tipo || [];
-  const dom = tipos[0] ? (RIA_ERRORES_INFO[tipos[0].tipo] || RIA_ERRORES_INFO.otro) : null;
-  if (total && tasa >= RIA_UMBRAL_ERROR_ATENCION) add(tasa >= RIA_UMBRAL_ERROR_CRITICO ? 'critico' : 'atencion', `Errores técnicos altos: ${tasa}% de los turnos`, `${fmt(total)} de ${fmt(turnos)} turnos fallaron. Lo más frecuente: ${dom.nombre.toLowerCase()} (${fmt(riaNum(tipos[0].n))}).`, dom.hacer);
-  else add('bien', total ? `Errores técnicos normales: ${tasa}% de los turnos` : 'Sin errores técnicos', total ? `${fmt(total)} de ${fmt(turnos)} turnos. Bajo ${RIA_UMBRAL_ERROR_ATENCION}% es lo esperable con proveedores externos.` : `${fmt(turnos)} turnos sin fallos del modelo.`);
-  const top = (er.por_hora || []).reduce((m, h) => riaNum(h.n) > riaNum(m.n) ? h : m, { n: 0, hora: 0 });
-  if (total >= 5 && riaNum(top.n) / total > RIA_UMBRAL_HORA) {
-    const h = String(top.hora).padStart(2, '0');
-    add('atencion', `Errores concentrados entre las ${h}:00 y las ${h}:59`, `${fmt(riaNum(top.n))} de ${fmt(total)} errores (${riaPct(top.n, total)}%) cayeron en esa hora (hora de Caracas).`, 'Probable caída o saturación del proveedor en ese tramo. Si fue un solo día no requiere acción; si se repite cada día, avisar a Sistemas.');
-  }
-  const perdidos = tipos.reduce((s, t) => s + Math.max(0, riaNum(t.n) - riaNum(t.recuperados)), 0);
-  if (perdidos) add(perdidos >= 10 ? 'atencion' : 'info', `${fmt(perdidos)} conversación(es) pudieron perderse tras un error`, `${fmt(perdidos)} de ${fmt(total)} errores no tuvieron después un turno exitoso con ese contacto.`, 'No es seguro que se perdieran (algunos simplemente no volvieron a escribir), pero es el costo real de los errores.');
-  const dConv = riaNum(ant.conversaciones) ? Math.round((riaNum(r.conversaciones) - riaNum(ant.conversaciones)) * 100 / riaNum(ant.conversaciones)) : 0;
-  if (dConv <= -RIA_UMBRAL_CAIDA && tasa < RIA_UMBRAL_ERROR_ATENCION) add('atencion', `Conversaciones ${dConv}% frente a ${riaRefTexto(dias, RIA_FECHA)}`, 'Los errores técnicos están en rango normal, así que la caída viene de menos tráfico y no de la IA.', 'Revisar si hubo menos publicaciones o anuncios en redes, o si cambió algún flujo de entrada.');
-  let peor = null;
-  for (let i = 1; i < RIA_PASOS.length; i++) {
-    const prev = riaNum(r[RIA_PASOS[i - 1][1]]), cur = riaNum(r[RIA_PASOS[i][1]]);
-    if (prev >= 20 && cur < prev && (!peor || (prev - cur) / prev > peor.perdida)) peor = { i, prev, cur, perdida: (prev - cur) / prev };
-  }
-  if (peor) add('info', `Mayor pérdida del embudo: de ${RIA_PASOS[peor.i - 1][0]} a ${RIA_PASOS[peor.i][0]} (${Math.round(peor.perdida * 100)}%)`, `Pasan ${fmt(peor.cur)} de ${fmt(peor.prev)}.`, RIA_PASO_AYUDA[RIA_PASOS[peor.i][0]]);
-  const sinLead = riaNum(r.oportunidades_sin_lead), brecha = riaNum(r.telefonos) - riaNum(r.leads_calificados);
-  if (sinLead) add(sinLead >= 5 ? 'atencion' : 'info', `${fmt(sinLead)} conversación(es) completas sin lead`, 'Tienen teléfono, destino e intención pero la IA no entregó el lead al asesor.', 'Revisar la regla de calificación o "listo para asesor": no se está activando.');
-  if (riaNum(r.telefonos) >= RIA_MIN_MUESTRA && brecha / riaNum(r.telefonos) > RIA_UMBRAL_BRECHA_LEAD) add('atencion', `${fmt(brecha)} teléfonos no llegaron a lead`, `La IA consiguió el teléfono pero no creó el lead (${riaPct(brecha, r.telefonos)}% de los teléfonos).`, 'Revisar la intención y la regla de calificación: el cliente dejó su número y ningún asesor lo contactó.');
-  const nEsp = riaNum(data.ventas?.esperando_primer_contacto), viejo = riaNum(esp.mas_viejo_min), n30 = riaNum(esp.mas_de_30_min), asesor = (esp.por_asesor || [])[0];
-  if (nEsp && viejo > RIA_UMBRAL_ESPERA_MIN) add(viejo > RIA_UMBRAL_ESPERA_CRITICA_MIN ? 'critico' : 'atencion', `${fmt(n30)} lead(s) llevan más de ${RIA_UMBRAL_ESPERA_MIN} min sin primer contacto`, `El más viejo espera hace ${riaMinTexto(viejo)}.${asesor ? ` Asesor con más pendientes: ${asesor.asesor} (${fmt(riaNum(asesor.n))}).` : ''}`, 'Tocar "Esperando primer contacto" para abrir los leads Por atender y avisar a los asesores.');
-  if (riaNum(r.duplicados)) add('critico', `${fmt(riaNum(r.duplicados))} contacto(s) con leads duplicados`, 'La misma persona generó más de un lead en el período.', 'Revisar y fusionar en Clientes: dos asesores pueden estar atendiendo a la misma persona.');
-  if (riaNum(op.latencia_p95_ms) > RIA_UMBRAL_P95_MS) add('atencion', `El 5% más lento de las respuestas tarda ${(riaNum(op.latencia_p95_ms) / 1000).toFixed(1)} s`, 'Está cerca del límite de espera (8,5 s): a más lentitud, más timeouts.', 'Comparar la latencia por modelo en "Comparativa por modelo".');
-  if (riaNum(op.tokens_entrada) && riaPct(op.tokens_cache, op.tokens_entrada) < RIA_UMBRAL_CACHE) add('info', `Solo ${riaPct(op.tokens_cache, op.tokens_entrada)}% de la entrada sale de caché`, 'Se paga precio completo por texto que podría salir más barato y rápido.', 'Avisar a Sistemas: probablemente cambió el orden o el contenido fijo del prompt.');
-  const prom = riaNum(r.conversaciones) ? riaNum(r.leads_calificados) / riaNum(r.conversaciones) : 0;
-  (data.por_canal || []).filter(c => prom && riaNum(c.conversaciones) >= RIA_MIN_MUESTRA && riaNum(c.leads_calificados) / riaNum(c.conversaciones) < prom / 2).forEach(c =>
-    add('info', `${RIA_CANALES[c.canal] || c.canal} convierte ${riaPct(c.leads_calificados, c.conversaciones)}% (promedio ${Math.round(prom * 1000) / 10}%)`, `Menos de la mitad del promedio general, con ${fmt(riaNum(c.conversaciones))} conversaciones.`, 'Revisar cómo entra el cliente por ese canal y el primer mensaje del bot.'));
-  if (!out.some(h => h.nivel !== 'bien')) add('bien', 'Todo dentro de lo normal', 'Ningún indicador pasó sus umbrales en este período.');
-  return out.sort((a, b) => RIA_NIVELES[a.nivel][1] - RIA_NIVELES[b.nivel][1]);
-}
-
-function riaDiagnosticoHtml(lista) {
-  if (!lista.length) return '<div class="ria-vacio">Sin datos en este período para diagnosticar.</div>';
-  return lista.map(h => `<div class="ria-diag"><div class="ria-diag-top"><span class="ria-estado ${h.nivel === 'info' ? 'sin_datos' : h.nivel}">${RIA_NIVELES[h.nivel][0]}</span><b>${esc(h.titulo)}</b></div>`
-    + `<div class="ria-diag-txt">${esc(h.porque)}</div>${h.hacer ? `<div class="ria-diag-txt"><b>Qué hacer:</b> ${esc(h.hacer)}</div>` : ''}</div>`).join('');
-}
-
 function riaErroresHtml(data, dias) {
   const er = data.errores || {}, ea = data.errores_anterior || {}, total = riaNum(er.total), turnos = riaNum(er.turnos_total);
   if (!turnos) return '<div class="ria-vacio">Sin turnos en este período.</div>';
@@ -13180,184 +13109,123 @@ async function loadResumenIADashboard(forzar = false) {
 // migración 20261007180000_medicion_seguimiento_leads.
 const RIA_CANALES = { instagram: 'Instagram', facebook: 'Facebook', whatsapp: 'WhatsApp', web: 'Web', tiktok: 'TikTok' };
 
-function riaTendencia(porDia) {
-  if (porDia.length < 2) return '<div class="ria-vacio">La tendencia aparece cuando hay 2 o más días en el período.</div>';
-  const max = Math.max(1, ...porDia.map(d => riaNum(d.conversaciones)));
-  const cols = porDia.map(d => {
-    const c = riaNum(d.conversaciones), l = riaNum(d.leads_calificados);
-    return `<div class="ria-tend-col" title="${esc(d.dia)}: ${fmt(c)} conversaciones · ${fmt(l)} leads"><div class="ria-tend-bar"><div class="ria-tend-c" style="height:${c ? Math.max(4, c * 100 / max) : 0}%"><i class="ria-tend-l" style="height:${c ? l * 100 / c : 0}%"></i></div></div><span>${esc(String(d.dia).slice(8, 10))}</span></div>`;
-  }).join('');
-  return `<div class="ria-tend">${cols}</div><div class="ce-ayuda">Cada barra es un día (número = día del mes). La parte oscura son las conversaciones que llegaron a lead.</div>`;
-}
-function riaComparacionSeguimiento(reactivacion) {
-  const comp = reactivacion.comparacion || [], intentos = reactivacion.intentos || [];
-  if (!comp.length && !intentos.length) return '';
-  const canales = [...new Set(comp.map(c => c.canal))];
-  const filas = canales.map(canal => {
-    const g = n => comp.find(c => c.canal === canal && c.grupo === n) || {};
-    const t = g('tratamiento'), c = g('control');
-    const dv = riaPct(t.volvieron, t.asignadas) - riaPct(c.volvieron, c.asignadas);
-    const dl = riaPct(t.leads, t.asignadas) - riaPct(c.leads, c.asignadas);
-    const nt = riaNum(t.asignadas), nc = riaNum(c.asignadas);
-    const pp = d => nc ? `<b class="${d < -0.5 ? 'ria-malo' : d > 0.5 ? 'ria-bien' : ''}">${d >= 0 ? '+' : ''}${d.toFixed(1)} pp</b>` : '<b>Sin control</b>';
-    return `<div class="ria-cal-fila"><span>${esc(RIA_CANALES[canal] || canal)} · con / sin (n ${fmt(nt)} / ${fmt(nc)})</span><b>${riaPct(t.volvieron, nt)}% / ${riaPct(c.volvieron, nc)}%</b><b>${riaPct(t.leads, nt)}% / ${riaPct(c.leads, nc)}%</b></div>
-      <div class="ria-fila"><span>Efecto del seguimiento (volvieron · leads) · ventas ${riaPct(t.ventas, nt)}% vs ${riaPct(c.ventas, nc)}%${nc && nc < 30 ? ' · muestra baja' : ''}</span><span>${pp(dv)} · ${pp(dl)}</span></div>`;
-  }).join('');
-  return `<div class="ria-cal-head" style="margin-top:10px"><span>Con seguimiento vs. sin (control)</span><span>Volvieron</span><span>Lead</span></div>${filas}
-    <div class="ria-cal-head" style="margin-top:10px"><span>Por intento</span><span>Respondieron</span><span>Mediana resp.</span></div>
-    ${intentos.map(i => `<div class="ria-cal-fila"><span>${esc(RIA_CANALES[i.canal] || i.canal)} · intento ${i.intento} (${fmt(riaNum(i.enviadas))})</span><b>${riaPct(i.respondidas, i.enviadas)}%</b><b>${i.mediana_min_respuesta == null ? '—' : fmt(Math.round(riaNum(i.mediana_min_respuesta))) + ' min'}</b></div>`).join('')}`;
-}
-
 const RIA_BRAZOS = { deepseek: 'DeepSeek', haiku: 'Haiku 5.5', lite: 'Lite' };
-function riaAbComentarios(ab) {
-  if (!ab) return '<div class="ria-vacio">No se pudo cargar la prueba A/B.</div>';
-  const filas = ab.brazos || [];
-  if (!filas.length) return `<div class="ria-vacio">${ab.activo ? 'Sin comentarios en la prueba durante este período.' : 'La prueba todavía no está activa.'}</div>`;
-  const nombre = { control: 'Control · mensaje actual', micro_si: 'Micro-sí · «Respóndame SÍ»', numero: 'Número · «Cuántos viajarían»' };
-  const suma = (fs, c) => fs.reduce((t, f) => t + riaNum(f[c]), 0);
-  const linea = fs => `${riaPct(suma(fs, 'leidos'), suma(fs, 'contactos'))}% leyó · ${riaPct(suma(fs, 'respondieron'), suma(fs, 'contactos'))}% contestó · ${riaPct(suma(fs, 'telefonos'), suma(fs, 'contactos'))}% teléfono · ${riaPct(suma(fs, 'leads'), suma(fs, 'contactos'))}% lead`;
-  const redes = { instagram: 'IG', facebook: 'FB' };
-  return `<div class="ria-lista">${Object.keys(nombre).map(b => { const fs = filas.filter(f => f.variante === b); return fs.length ? `<div class="ria-fila"><span><b>${esc(nombre[b])}</b><br>${linea(fs)}${fs.map(f => `<br><small style="color:var(--muted)">${esc(redes[f.canal] || f.canal)}: ${fmt(riaNum(f.contactos))} · ${riaPct(f.respondieron, f.contactos)}% contestó</small>`).join('')}</span><b>${fmt(suma(fs, 'contactos'))}</b></div>` : ''; }).join('')}</div>`;
+const RIA_ICO = {
+  chev: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4.5 2.5 8 6l-3.5 3.5"/></svg>',
+  ext: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M5 2.5H2.5v7h7V7M7 2.5h2.5V5M9.5 2.5 5.5 6.5"/></svg>',
+  baja: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>',
+};
+const RIA_CANAL_INI = { whatsapp: ['WA', 'var(--green)'], instagram: ['IG', 'var(--pink)'], facebook: ['FB', 'var(--blue)'], web: ['W', 'var(--purple)'], tiktok: ['TT', 'var(--muted)'] };
+const riaIni = canal => { const [t, c] = RIA_CANAL_INI[canal] || [String(canal || '?').slice(0, 2).toUpperCase(), 'var(--muted)']; return `<span class="iar-ini" style="--c:${c}">${esc(t)}</span>`; };
+const riaPctEntero = (n, total) => riaNum(total) ? Math.round(riaNum(n) * 100 / riaNum(total)) : 0;
+const riaCero = n => riaNum(n) ? fmt(riaNum(n)) : '<span class="iar-cero">0</span>';
+const riaPlural = (n, uno, varios) => `${fmt(riaNum(n))} ${riaNum(n) === 1 ? uno : varios}`;
+
+// Leads por día; el día en curso va punteado porque todavía no terminó.
+function riaSpark(porDia) {
+  const dias = porDia.map(d => ({ f: String(d.dia).slice(0, 10), v: riaNum(d.leads_calificados) }));
+  if (dias.length < 2) return '';
+  const hoy = hoyCaracas(), W = 300, H = 96, pl = 4, pr = 4, pt = 18, pb = 18, max = Math.max(1, ...dias.map(d => d.v));
+  const x = i => pl + i * (W - pl - pr) / (dias.length - 1), y = v => pt + (1 - v / max) * (H - pt - pb);
+  const pts = dias.map((d, i) => [x(i), y(d.v)]);
+  const parcial = dias.at(-1).f === hoy && dias.length > 2, comp = parcial ? pts.slice(0, -1) : pts;
+  const linea = comp.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' ');
+  const area = `${linea} L${comp.at(-1)[0].toFixed(1)} ${H - pb} L${comp[0][0].toFixed(1)} ${H - pb} Z`;
+  const mi = dias.findIndex(d => d.v === max), [hx, hy] = pts.at(-1), [ux, uy] = comp.at(-1);
+  const paso = Math.ceil(dias.length / 8);
+  const etq = d => d.f === hoy ? 'hoy' : new Date(`${d.f}T12:00:00-04:00`).toLocaleDateString('es-VE', dias.length > 10 ? { day: 'numeric', timeZone: 'America/Caracas' } : { weekday: 'short', timeZone: 'America/Caracas' }).replace('.', '');
+  return `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Leads por día: ${esc(dias.map(d => `${etq(d)} ${d.v}`).join(', '))}">
+    <line x1="${pl}" x2="${W - pr}" y1="${H - pb}" y2="${H - pb}" stroke="var(--line2)" stroke-width="1"/>
+    <path d="${area}" fill="rgba(var(--accent-rgb),.16)"/>
+    <path d="${linea}" fill="none" stroke="var(--accent)" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"/>
+    ${parcial ? `<path d="M${ux.toFixed(1)} ${uy.toFixed(1)} L${hx.toFixed(1)} ${hy.toFixed(1)}" stroke="var(--accent)" stroke-width="1.5" stroke-dasharray="3 3" fill="none"/><circle cx="${hx.toFixed(1)}" cy="${hy.toFixed(1)}" r="3.5" fill="var(--panel-solid)" stroke="var(--accent)" stroke-width="1.5"/>` : ''}
+    <circle cx="${pts[mi][0].toFixed(1)}" cy="${pts[mi][1].toFixed(1)}" r="3.5" fill="var(--accent)"/>
+    <text class="val" x="${pts[mi][0].toFixed(1)}" y="${(pts[mi][1] - 8).toFixed(1)}" text-anchor="middle">${fmt(max)}</text>
+    ${dias.map((d, i) => i % paso && i !== dias.length - 1 ? '' : `<text class="eje" x="${x(i).toFixed(1)}" y="${H - 3}" text-anchor="${i === 0 ? 'start' : i === dias.length - 1 ? 'end' : 'middle'}">${esc(etq(d))}</text>`).join('')}
+  </svg>`;
 }
 
-function riaModelos(m) {
-  if (!m) return '<div class="ria-vacio">No se pudo cargar la comparativa por modelo.</div>';
-  const bz = m.brazos || [];
-  if (!bz.length) return '<div class="ria-vacio">Sin turnos con modelo identificado en este período.</div>';
-  const seg = ms => riaNum(ms) ? (riaNum(ms) / 1000).toFixed(1) + ' s' : '—';
-  const filas = [
-    ['Conversaciones', b => fmt(riaNum(b.conversaciones))],
-    ['Turnos respondidos', b => fmt(riaNum(b.turnos))],
-    ['Teléfono / conversación', b => riaPct(b.telefonos, b.conversaciones) + '%'],
-    ['Lead / conversación', b => riaPct(b.leads, b.conversaciones) + '%'],
-    ['Fallos de calidad / 100 turnos', b => (riaNum(b.fallos) * 100 / Math.max(1, riaNum(b.turnos))).toFixed(1)],
-    ['Fallos visibles / 100 turnos', b => (riaNum(b.fallos_visibles) * 100 / Math.max(1, riaNum(b.turnos))).toFixed(1)],
-    ['Largo promedio (caracteres)', b => fmt(riaNum(b.chars_promedio))],
-    ['Latencia promedio · p95', b => `${seg(b.latencia_promedio_ms)}<small style="display:block;color:var(--muted);font-weight:500">${seg(b.latencia_p95_ms)}</small>`],
-    ['Entrada por caché', b => riaPct(b.tokens_cache, b.tokens_entrada) + '%'],
-    ['Costo del modelo', b => riaDinero(b.costo_usd)],
-    ['Costo por turno', b => '$' + (riaNum(b.costo_usd) / Math.max(1, riaNum(b.turnos))).toFixed(4)],
-    ['Costo por lead', b => riaNum(b.leads) ? riaDinero(riaNum(b.costo_usd) / riaNum(b.leads)) : '—'],
-  ];
-  const muestra = bz.some(b => riaNum(b.conversaciones) < 30);
-  return `<div style="--n:${bz.length}"><div class="ria-cal-head ria-mod"><span>Métrica</span>${bz.map(b => `<span>${esc(RIA_BRAZOS[b.brazo] || b.brazo)}</span>`).join('')}</div>
-    ${filas.map(([n, f]) => `<div class="ria-cal-fila ria-mod"><span>${esc(n)}</span>${bz.map(b => `<b>${f(b)}</b>`).join('')}</div>`).join('')}</div>
-    <div class="ce-ayuda">${muestra ? 'Hay modelos con menos de 30 conversaciones: diferencias chicas todavía no son concluyentes. ' : ''}Costo estimado con las tarifas de cada proveedor (DeepSeek al doble en hora pico).${riaNum(m.errores_sin_modelo) ? ` ${fmt(riaNum(m.errores_sin_modelo))} turno(s) fallaron antes de llegar a un modelo.` : ''}</div>`;
+function riaHero(data) {
+  const r = data.resumen || {}, ant = data.anterior || {}, v = data.ventas || {}, s = data.salud || {};
+  const estado = s.estado || 'sin_datos', errores = riaNum(s.errores_tecnicos);
+  const chip = estado === 'bien' ? ['', 'Funcionando sin incidentes'] : estado === 'sin_datos' ? ['nada', 'Sin conversaciones en el período']
+    : ['aviso', `${estado === 'critico' ? 'Requiere revisión' : 'Funcionando'}${errores ? ` · ${riaPlural(errores, 'error técnico', 'errores técnicos')}` : ' · hay puntos para revisar'}`];
+  const per = RIA_FECHA ? `El ${riaFechaCorta(RIA_FECHA)}` : RIA_DIAS === 1 ? 'Hoy' : `En ${RIA_DIAS} días`;
+  const leads = riaNum(r.leads_calificados), ventas = riaNum(v.ventas_confirmadas);
+  const antL = riaNum(ant.leads_calificados), d = antL ? Math.round((leads - antL) * 100 / antL) : null;
+  const cambio = d == null ? '' : `<span class="${d < 0 ? 'baja' : 'sube'}">${d > 0 ? '+' : ''}${d}%</span> leads frente a ${esc(riaRefTexto(RIA_DIAS, RIA_FECHA))} · `;
+  const spark = riaSpark(data.por_dia || []), hero = document.getElementById('ria-hero');
+  hero.classList.toggle('sin-spark', !spark);
+  hero.innerHTML = `<div><div class="iar-salud ${chip[0]}"><i></i>${esc(chip[1])}</div>
+    <p class="iar-frase">${per} la IA trajo <b>${riaPlural(leads, 'lead', 'leads')}</b> de redes y <b>${riaPlural(ventas, 'venta', 'ventas')}</b>.</p>
+    <div class="iar-sub">${cambio}${riaDinero(v.facturacion_atribuida)} facturados</div></div>${spark ? `<div class="iar-spark">${spark}</div>` : ''}`;
+}
+
+function riaCifras(data) {
+  const r = data.resumen || {}, ant = data.anterior || {}, v = data.ventas || {};
+  const antC = riaNum(ant.conversaciones);
+  const dConv = ant.comparable === false ? 'Sin comparar con antes del 26-oct' : antC ? `${riaPctEntero(riaNum(r.conversaciones) - antC, antC) > 0 ? '+' : ''}${riaPctEntero(riaNum(r.conversaciones) - antC, antC)}% vs. anterior` : 'Sin período anterior';
+  document.getElementById('ria-cifras').innerHTML = [
+    ['Conversaciones', fmt(riaNum(r.conversaciones)), dConv],
+    ['Teléfonos', fmt(riaNum(r.telefonos)), `${riaPctEntero(r.telefonos, r.conversaciones)}% de las conversaciones`],
+    ['Leads', fmt(riaNum(r.leads_calificados)), `${riaPct(r.leads_calificados, r.conversaciones)}% de conversión`],
+    ['Ventas', fmt(riaNum(v.ventas_confirmadas)), `${riaDinero(v.facturacion_atribuida)} atribuidos`],
+  ].map(([t, n, d]) => `<div class="iar-cifra"><span>${t}</span><b>${n}</b><small>${esc(d)}</small></div>`).join('');
+}
+
+// «Para revisar»: solo lo que pide acción, de lo más urgente a lo informativo. Reemplaza
+// la banda de estado, el Diagnóstico, la tarjeta de Errores y la salud del seguimiento.
+function riaRevisar(data) {
+  const r = data.resumen || {}, v = data.ventas || {}, esp = v.espera || {}, er = data.errores || {};
+  const filas = [];
+  const nEsp = riaNum(v.esperando_primer_contacto), viejo = riaNum(esp.mas_viejo_min), quien = (esp.por_asesor || [])[0];
+  if (nEsp) filas.push({ alta: viejo > 120, titulo: `${riaPlural(nEsp, 'lead espera', 'leads esperan')} primer contacto`, detalle: [viejo ? `El más viejo lleva ${riaMinTexto(viejo)}` : '', quien ? `más pendientes: ${quien.asesor} (${fmt(riaNum(quien.n))})` : ''].filter(Boolean).join(' · '), ir: 'Abrir Por atender', accion: () => drillEstado('POR ATENDER') });
+  if (riaNum(r.duplicados)) filas.push({ alta: true, titulo: `${riaPlural(r.duplicados, 'contacto con leads duplicados', 'contactos con leads duplicados')}`, detalle: 'La misma persona generó más de un lead: dos asesores pueden estar atendiendo a la misma persona.' });
+  const total = riaNum(er.total), tasa = riaPct(total, er.turnos_total);
+  if (total) {
+    const tipos = (er.por_tipo || []).map(t => `${fmt(riaNum(t.n))} ${(RIA_ERRORES_INFO[t.tipo] || RIA_ERRORES_INFO.otro).corto}`).join(', ');
+    const rec = (er.por_tipo || []).reduce((s, t) => s + riaNum(t.recuperados), 0);
+    filas.push({ alta: tasa >= RIA_UMBRAL_ERROR_CRITICO, titulo: `${riaPlural(total, 'error técnico', 'errores técnicos')} · ${tasa}% de los turnos`, detalle: `${tipos}${rec ? ` · ${fmt(rec)} se recuperaron solos` : ''}`, ir: 'Qué pasó', desplegar: () => riaErroresHtml(data, RIA_FECHA ? 1 : RIA_DIAS) });
+  }
+  const cron = data.reactivacion?.salud_cron;
+  if (cron) {
+    const okEn = cron.ultima_corrida_ok ? new Date(cron.ultima_corrida_ok).getTime() : 0;
+    if (!okEn || Date.now() - okEn > 1800000) filas.push({ alta: true, titulo: 'El seguimiento automático no está corriendo', detalle: `Última corrida sin errores: ${okEn ? riaHora(cron.ultima_corrida_ok) : 'nunca'}${cron.ultimo_error ? ` · último error: ${cron.ultimo_error}` : ''}. Avisar a Sistemas.` });
+  }
+  const sinLead = riaNum(r.oportunidades_sin_lead);
+  if (sinLead) filas.push({ alta: sinLead >= 5, titulo: `${riaPlural(sinLead, 'conversación completa', 'conversaciones completas')} sin lead`, detalle: 'Tienen teléfono, destino e intención pero la IA no entregó el lead: revisar la regla de calificación.' });
+  if (riaNum(r.comentarios_sin_respuesta)) filas.push({ titulo: `${riaPlural(r.comentarios_sin_respuesta, 'comentario sin respuesta', 'comentarios sin respuesta')}`, detalle: `${riaPctEntero(r.comentarios_sin_respuesta, r.comentarios)}% de ${fmt(riaNum(r.comentarios))} comentarios; no cuentan como conversación`, ir: 'Ver publicaciones', accion: () => document.getElementById('ria-publicaciones')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) });
+  filas.sort((a, b) => !!b.alta - !!a.alta);
+  const box = document.getElementById('ria-revisar');
+  box.hidden = !filas.length;
+  box.innerHTML = filas.length ? '<h2>Para revisar</h2>' + filas.map((f, i) => {
+    const cuerpo = `<i></i><div><b>${esc(f.titulo)}</b>${f.detalle ? `<small>${esc(f.detalle)}</small>` : ''}</div>`;
+    if (!f.accion && !f.desplegar) return `<div class="iar-alerta${f.alta ? ' alta' : ''}" style="cursor:default">${cuerpo}<span></span></div>`;
+    return `<button type="button" class="iar-alerta${f.alta ? ' alta' : ''}" data-iar-revisar="${i}"${f.desplegar ? ` aria-expanded="false" aria-controls="ria-revisar-${i}"` : ''}>${cuerpo}<span class="ir"><span class="txt">${esc(f.ir)}</span>${f.desplegar ? RIA_ICO.baja : RIA_ICO.chev}</span></button>${f.desplegar ? `<div class="iar-detalle" id="ria-revisar-${i}" hidden></div>` : ''}`;
+  }).join('') : '';
+  box.onclick = e => {
+    const b = e.target.closest('[data-iar-revisar]'), f = b && filas[b.dataset.iarRevisar];
+    if (!f) return;
+    if (f.accion) { f.accion(); return; }
+    const det = document.getElementById(`ria-revisar-${b.dataset.iarRevisar}`), abrir = det.hidden;
+    if (abrir) det.innerHTML = f.desplegar();
+    det.hidden = !abrir; b.setAttribute('aria-expanded', String(abrir));
+  };
 }
 
 function riaPintarPanel(data) {
-  const r = data.resumen || {}, ant = data.anterior || {}, op = data.operacion || {}, ventas = data.ventas || {};
-  const salud = riaEstadoInfo(data), estado = document.getElementById('ria-estado');
-  estado.className = `ria-estado ${salud.estado}`; estado.textContent = salud.titulo;
-  document.getElementById('ria-estado-texto').innerHTML = `${esc(salud.texto)} <b>Leads: ${esc(riaCambio(r.leads_calificados, ant.leads_calificados, riaRefTexto(RIA_DIAS, RIA_FECHA)))}</b>`;
-  document.getElementById('ria-diagnostico').innerHTML = riaDiagnosticoHtml(riaDiagnostico(data, RIA_FECHA ? 1 : RIA_DIAS));
-  document.getElementById('ria-errores').innerHTML = riaErroresHtml(data, RIA_FECHA ? 1 : RIA_DIAS);
+  const r = data.resumen || {};
   document.getElementById('ria-actualizado').textContent = RIA_FECHA && RIA_FECHA !== hoyCaracas() ? `Día ${riaFechaCorta(RIA_FECHA)} completo` : 'Actualizado ' + new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit' });
-
-  const gruposPiloto = new Map((data.piloto?.grupos || []).map(g => [g.experimento_grupo, g]));
-  const control = gruposPiloto.get('control') || {}, tratamiento = gruposPiloto.get('tratamiento') || {};
-  const delta = riaNum(tratamiento.conversion_telefono_pct) - riaNum(control.conversion_telefono_pct);
-  document.getElementById('ria-piloto').innerHTML = `<div class="ria-cal-head"><span>Grupo</span><span>Contactos</span><span>Teléfono</span></div>
-    ${[['Control 80%', control], ['Tratamiento 20%', tratamiento]].map(([n,g]) => `<div class="ria-cal-fila"><span>${n}</span><b>${fmt(riaNum(g.contactos))}</b><b>${riaNum(g.conversion_telefono_pct).toFixed(2)}%</b></div>`).join('')}
-    <div class="ria-lista" style="margin-top:10px"><div class="ria-fila"><span>Diferencia tratamiento vs. control</span><b class="${delta < -0.5 ? 'ria-malo' : 'ria-bien'}">${delta >= 0 ? '+' : ''}${delta.toFixed(2)} pp</b></div>
-    <div class="ria-fila"><span>Tratamiento con CTA ausente</span><b>${fmt(riaNum(tratamiento.con_cta_ausente))}</b></div><div class="ria-fila"><span>Tratamiento con fallo visible</span><b class="${riaNum(tratamiento.con_fallo_visible) ? 'ria-malo' : 'ria-bien'}">${fmt(riaNum(tratamiento.con_fallo_visible))}</b></div></div>`;
-
-  const reactivacion = data.reactivacion || {};
-  const gruposReactivacion = new Map((reactivacion.grupos || []).map(g => [g.grupo_experimental, g]));
-  const rg = gruposReactivacion.get('tratamiento') || {};
-  const gruposFoto = new Map((reactivacion.grupos_foto || []).map(g => [g.grupo_foto, g]));
-  const conFoto = gruposFoto.get('con_foto') || {}, sinFoto = gruposFoto.get('sin_foto') || {};
-  const deltaFoto = riaPct(conFoto.respondidas, conFoto.enviadas) - riaPct(sinFoto.respondidas, sinFoto.enviadas);
-  const entrega = reactivacion.entrega || {};
-  const saludCron = reactivacion.salud_cron || {};
-  const okEn = saludCron.ultima_corrida_ok ? new Date(saludCron.ultima_corrida_ok).getTime() : 0;
-  const cronFrio = !okEn || Date.now() - okEn > 1800000;
-  document.getElementById('ria-reactivacion').innerHTML = `<div class="ria-lista">
-    <div class="ria-fila"><span>Conversaciones elegibles</span><b>${fmt(riaNum(rg.elegibles))}</b></div>
-    <div class="ria-fila"><span>Seguimientos enviados</span><b>${fmt(riaNum(rg.enviadas))}</b></div>
-    <div class="ria-fila"><span>Clientes que volvieron</span><b>${fmt(riaNum(rg.respondidas))}</b></div>
-    <div class="ria-fila"><span>Leads rescatados</span><b class="${riaNum(rg.rescatadas) ? 'ria-bien' : ''}">${fmt(riaNum(rg.rescatadas))}</b></div>
-    <div class="ria-fila"><span>Cancelados por seguridad</span><b>${fmt(riaNum(rg.canceladas))}</b></div>
-    <div class="ria-fila"><span>Personas que pidieron no contacto</span><b>${fmt(riaNum(reactivacion.no_contactar))}</b></div>
-    <div class="ria-fila"><span>Última corrida sin errores</span><b class="${cronFrio ? 'ria-malo' : 'ria-bien'}">${okEn ? riaHora(saludCron.ultima_corrida_ok) : 'Nunca'}</b></div>
-    ${saludCron.ultimo_error ? `<div class="ria-fila"><span>Último error (${esc(riaHora(saludCron.ultimo_error_en))})</span><b class="ria-malo">${esc(saludCron.ultimo_error)}</b></div>` : ''}
-    ${riaComparacionSeguimiento(reactivacion)}
-    <div class="ria-cal-head" style="margin-top:10px"><span>Prueba: foto en el 1er seguimiento</span><span>Enviados</span><span>Volvieron</span></div>
-    ${[['Con foto', conFoto], ['Sin foto', sinFoto]].map(([n, g]) => `<div class="ria-cal-fila"><span>${n}</span><b>${fmt(riaNum(g.enviadas))}</b><b>${riaPct(g.respondidas, g.enviadas)}%</b></div>`).join('')}
-    ${(riaNum(conFoto.enviadas) && riaNum(sinFoto.enviadas)) ? `<div class="ria-fila"><span>Diferencia con foto vs. sin foto</span><b class="${deltaFoto < -0.5 ? 'ria-malo' : deltaFoto > 0.5 ? 'ria-bien' : ''}">${deltaFoto >= 0 ? '+' : ''}${deltaFoto.toFixed(1)} pp</b></div>` : ''}
-  </div>`;
-  const callbackPct = riaPct(entrega.callbacks, entrega.turnos);
-  const entregaOk = !riaNum(entrega.turnos) || callbackPct >= 99.5;
-  document.getElementById('ria-entrega').innerHTML = `<div class="ria-lista">
-    <div class="ria-fila"><span>Respuestas con comprobante</span><b>${fmt(riaNum(entrega.turnos))}</b></div>
-    <div class="ria-fila"><span>Flujo confirmado</span><b class="${entregaOk ? 'ria-bien' : 'ria-malo'}">${callbackPct.toFixed(1)}%</b></div>
-    <div class="ria-fila"><span>Sin confirmación</span><b>${fmt(Math.max(0, riaNum(entrega.turnos) - riaNum(entrega.callbacks) - riaNum(entrega.reintentos) - riaNum(entrega.requieren_atencion)))}</b></div>
-    ${riaNum(entrega.reintentos) ? `<div class="ria-fila"><span>Silencios reintentados</span><b>${fmt(riaNum(entrega.reintentos))}</b></div>` : ''}
-    ${riaNum(entrega.requieren_atencion) ? `<div class="ria-fila"><span>Requieren atención humana</span><b class="ria-malo">${fmt(riaNum(entrega.requieren_atencion))}</b></div>` : ''}
-  </div><div class="ce-ayuda">${entregaOk ? 'El vigilante de silencios puede actuar: la confirmación del flujo supera 99,5%.' : 'El vigilante de silencios no actúa mientras la confirmación del flujo esté por debajo de 99,5%; así no duplica mensajes legítimos. “Sin confirmación” son turnos sin aviso de vuelta de ManyChat; no prueba por sí solo que el mensaje no llegara.'}</div>`;
-
-  const er = data.errores || {}, erTotal = riaNum(er.total), erTasa = riaPct(erTotal, er.turnos_total);
-  const erDom = er.por_tipo?.[0] ? (RIA_ERRORES_INFO[er.por_tipo[0].tipo] || RIA_ERRORES_INFO.otro) : null;
-  const irEmbudo = () => riaIr('ria-card-embudo');
-  pintarKPIs('ria-kpis', [
-    { t: 'Conversaciones', v: fmt(riaNum(r.conversaciones)), d: `${ant.comparable === false ? 'Sin comparar: antes del 26-oct los comentarios sin respuesta contaban' : riaCambio(r.conversaciones, ant.conversaciones, riaRefTexto(RIA_DIAS, RIA_FECHA))}${riaNum(r.solo_boton) ? ` · ${fmt(riaNum(r.solo_boton))} solo tocaron botón` : ''}`, i: 'fa-comments', c: 'var(--blue)', go: irEmbudo, tt: 'Ver el embudo' },
-    ...(riaNum(r.comentarios) ? [{ t: 'Comentarios sin respuesta', v: fmt(riaNum(r.comentarios_sin_respuesta)), d: `${riaPct(r.comentarios_sin_respuesta, r.comentarios)}% de ${fmt(riaNum(r.comentarios))} comentarios · no cuentan como conversación`, i: 'fa-comment-slash', c: 'var(--amber)' }] : []),
-    { t: 'Teléfonos', v: fmt(riaNum(r.telefonos)), d: `${riaPct(r.telefonos, r.conversaciones)}% de conversaciones`, i: 'fa-phone', c: 'var(--accent)', go: irEmbudo, tt: 'Ver el embudo' },
-    { t: 'Leads calificados', v: fmt(riaNum(r.leads_calificados)), d: `${riaPct(r.leads_calificados, r.conversaciones)}% de conversión`, i: 'fa-user-check', c: 'var(--green)', go: irEmbudo, tt: 'Ver el embudo' },
-    { t: 'Oportunidades sin lead', v: fmt(riaNum(r.oportunidades_sin_lead)), d: 'Teléfono + destino + intención', i: 'fa-triangle-exclamation', c: riaNum(r.oportunidades_sin_lead) ? '#ef4444' : 'var(--green)', go: () => riaIr('ria-card-diagnostico'), tt: 'Ver el diagnóstico' },
-    { t: 'Errores técnicos', v: fmt(erTotal), d: erTotal ? `${erTasa}% de los turnos · ${erDom.corto}` : 'Fallos del modelo o proveedor', i: 'fa-plug-circle-xmark', c: erTasa >= RIA_UMBRAL_ERROR_ATENCION ? '#ef4444' : erTotal ? 'var(--amber)' : 'var(--green)', go: () => riaIr('ria-card-errores'), tt: 'Ver qué falló y qué hacer' },
-  ]);
-
-  const pasos = [['Conversaciones', r.conversaciones], ['Destino', r.destinos], ['Teléfono', r.telefonos], ['Intención real', r.intenciones], ['Lead creado', r.leads_calificados]];
-  document.getElementById('ria-embudo').innerHTML = `<div class="ria-funnel">${pasos.map(([n, v]) => `<div class="ria-paso"><span>${esc(n)}</span><div class="ria-bar"><i style="width:${Math.min(100, riaPct(v, r.conversaciones))}%"></i></div><b>${fmt(riaNum(v))}</b></div>`).join('')}</div>`;
-
-  const colabs = data.colaboraciones || {};
-  const porCampania = colabs.por_campania || [];
-  const nombreColab = c => c === 'vulcanost' ? 'Posada Vulcanost' : c === 'casa_playa_sur' ? 'Casa Vacacional Playa del Sur' : c;
-  document.getElementById('ria-colaboraciones').innerHTML = `<div class="ria-lista">
-    <div class="ria-fila"><span>Escaladas directo al colaborador</span><b>${fmt(riaNum(colabs.total))}</b></div>
-    ${porCampania.map(c => `<div class="ria-fila"><span>${esc(nombreColab(c.campania))}</span><b>${fmt(riaNum(c.conversaciones))}</b></div>`).join('')}
-  </div>${porCampania.length ? '' : '<div class="ria-vacio">Sin colaboraciones en este período.</div>'}`;
-
-  const esp = ventas.espera || {}, espAsesor = (esp.por_asesor || [])[0];
-  const espTxt = riaNum(ventas.esperando_primer_contacto) && riaNum(esp.mas_viejo_min) ? `El más viejo espera hace ${riaMinTexto(riaNum(esp.mas_viejo_min))}${espAsesor ? ` · más pendientes: ${espAsesor.asesor} (${fmt(riaNum(espAsesor.n))})` : ''}` : '';
-  const ventasBox = document.getElementById('ria-ventas');
-  ventasBox.onclick = e => { if (e.target.closest('[data-ria-ir="por-atender"]')) drillEstado('POR ATENDER'); };
-  ventasBox.innerHTML = `<div class="ria-lista">
-    <div class="ria-fila"><span>Leads entregados</span><b>${fmt(riaNum(r.leads_calificados))}</b></div>
-    <button type="button" class="ria-fila ria-link" data-ria-ir="por-atender" title="Abrir los leads Por atender"><span>Esperando primer contacto${espTxt ? `<small>${esc(espTxt)}</small>` : ''}</span><b class="${riaNum(ventas.esperando_primer_contacto) ? 'ria-malo' : 'ria-bien'}">${fmt(riaNum(ventas.esperando_primer_contacto))}</b></button>
-    <div class="ria-fila"><span>Ventas confirmadas</span><b>${fmt(riaNum(ventas.ventas_confirmadas))}</b></div>
-    <div class="ria-fila"><span>Facturación atribuida</span><b>${riaDinero(ventas.facturacion_atribuida)}</b></div>
-    <div class="ria-fila"><span>Leads duplicados</span><b class="${riaNum(r.duplicados) ? 'ria-malo' : 'ria-bien'}">${fmt(riaNum(r.duplicados))}</b></div>
-  </div>`;
-
-  const cal = data.calidad || {}, modelo = cal.modelo || {}, visible = cal.visible || {};
-  const salidaMedida = riaNum(op.salidas_finales_medidas) > 0;
-  const fallos = [['Precio sin respaldo', 'precio_invalido'], ['Dato inventado', 'dato_inventado'], ['Pregunta repetida', 'pregunta_repetida'], ['Teléfono perdido', 'telefono_perdido'], ['Mala interpretación', 'mala_interpretacion'], ['Respuesta extensa', 'respuesta_extensa'], ['Escalamiento tardío', 'escalamiento_tardio']];
-  document.getElementById('ria-calidad').innerHTML = `<div class="ria-cal-head"><span>Control</span><span>Intentos</span><span>Visible</span></div>${fallos.map(([n, k]) => `<div class="ria-cal-fila"><span>${esc(n)}</span><b>${fmt(riaNum(modelo[k]))}</b><b class="${riaNum(visible[k]) ? 'ria-malo' : 'ria-bien'}">${salidaMedida ? fmt(riaNum(visible[k])) : '—'}</b></div>`).join('')}<div class="ce-ayuda">${salidaMedida ? `${fmt(op.salidas_finales_medidas)} respuestas finales medidas.` : 'La medición de salida visible comienza con esta versión; el historial anterior no se presenta como cero.'}</div>`;
-
-  document.getElementById('ria-tendencia').innerHTML = riaTendencia(data.por_dia || []);
-
+  riaHero(data);
+  riaCifras(data);
+  riaRevisar(data);
+  const pasos = [['Conversaciones', r.conversaciones], ['Con destino', r.destinos], ['Con teléfono', r.telefonos], ['Lead creado', r.leads_calificados]];
+  document.getElementById('ria-embudo').innerHTML = pasos.map(([t, n], i) => `<div class="iar-paso"><span>${t}</span><div class="iar-bar"><i style="width:${Math.min(100, riaPctEntero(n, r.conversaciones))}%"></i>${i ? `<em>${riaPctEntero(n, pasos[i - 1][1])}%</em>` : ''}</div><b>${fmt(riaNum(n))}</b></div>`).join('');
   const canales = [...(data.por_canal || [])].sort((a, b) => riaNum(b.conversaciones) - riaNum(a.conversaciones));
-  document.getElementById('ria-canales').innerHTML = canales.length ? `<div class="ria-lista">${canales.map(c => `<div class="ria-fila"><span><b>${esc(RIA_CANALES[c.canal] || c.canal)}</b><br>${fmt(riaNum(c.telefonos))} teléfonos · ${fmt(riaNum(c.leads_calificados))} leads (${riaPct(c.leads_calificados, c.conversaciones)}%)</span><b>${fmt(riaNum(c.conversaciones))}<small style="display:block;color:var(--muted);font-weight:500">${riaNum(c.latencia_promedio_ms) ? (riaNum(c.latencia_promedio_ms) / 1000).toFixed(1) + ' s' : '—'}</small></b></div>`).join('')}</div>` : '<div class="ria-vacio">Sin actividad por canal en este período.</div>';
-
-  document.getElementById('ria-modelos').innerHTML = riaModelos(data.modelos);
-  const abDm = document.getElementById('ria-ab-dm');
-  if (abDm) abDm.innerHTML = riaAbComentarios(data.ab_dm);
-  const sinCache = Math.max(0, riaNum(op.tokens_entrada) - riaNum(op.tokens_cache));
-  const costo = data.modelos?.brazos?.length ? data.modelos.brazos.reduce((s, b) => s + riaNum(b.costo_usd), 0)
-    : sinCache * RIA_COSTO_ENTRADA + riaNum(op.tokens_cache) * RIA_COSTO_CACHE + riaNum(op.tokens_salida) * RIA_COSTO_SALIDA;
-  document.getElementById('ria-operacion').innerHTML = `<div class="ria-lista">
-    <div class="ria-fila"><span>Última actividad</span><b>${esc(riaHora(op.ultima_actividad))}</b></div>
-    <div class="ria-fila"><span>Latencia promedio</span><b>${riaNum(op.latencia_promedio_ms) ? (riaNum(op.latencia_promedio_ms) / 1000).toFixed(2) + ' s' : '—'}</b></div>
-    <div class="ria-fila"><span>Latencia p95</span><b>${riaNum(op.latencia_p95_ms) ? (riaNum(op.latencia_p95_ms) / 1000).toFixed(2) + ' s' : '—'}</b></div>
-    <div class="ria-fila"><span>Tokens entrada / salida</span><b>${fmt(riaNum(op.tokens_entrada))} / ${fmt(riaNum(op.tokens_salida))}</b></div>
-    <div class="ria-fila"><span>Entrada atendida por caché</span><b>${riaPct(op.tokens_cache, op.tokens_entrada)}%</b></div>
-    <div class="ria-fila"><span>Costo estimado del modelo</span><b>${riaDinero(costo)}</b></div>
-  </div><div class="ce-ayuda">No incluye el costo fijo de ManyChat. Suma el costo de cada modelo con su propia tarifa (ver Comparativa por modelo).</div>`;
-
-  const versiones = data.versiones || [];
-  document.getElementById('ria-versiones').innerHTML = versiones.length ? `<div class="ria-lista">${versiones.map(v => `<div class="ria-fila"><span><b>${esc(v.nombre_version || 'Cerebro sin versión')}</b><br>${esc(v.motor_version)} · ${esc(v.estado_version || 'sin estado')}</span><b>${fmt(riaNum(v.conversaciones))}<small style="display:block;color:var(--muted);font-weight:500">${fmt(riaNum(v.leads_calificados))} leads</small></b></div>`).join('')}</div>` : '<div class="ria-vacio">Sin versiones con actividad en este período.</div>';
+  document.getElementById('ria-canales').innerHTML = '<h2>Leads por canal</h2>' + (canales.length
+    ? '<div class="iar-fila iar-cab"><span>Canal</span><span>Conv.</span><span class="c-tel">Teléf.</span><span>Leads</span><span>Conversión</span></div>'
+      + canales.map(c => { const p = riaPctEntero(c.leads_calificados, c.conversaciones); return `<div class="iar-fila"><span class="iar-quien">${riaIni(c.canal)}<b>${esc(RIA_CANALES[c.canal] || c.canal)}</b></span><span>${fmt(riaNum(c.conversaciones))}</span><span class="c-tel">${riaCero(c.telefonos)}</span><b>${riaCero(c.leads_calificados)}</b><span class="iar-pct" style="--p:${p}%">${p}%<i></i></span></div>`; }).join('')
+    : '<div class="iar-vacio">Sin actividad por canal en este período.</div>');
 }
 
 function riaPeriodoIso() {
@@ -13366,41 +13234,39 @@ function riaPeriodoIso() {
   return [new Date(Date.now() - RIA_DIAS * 864e5).toISOString(), new Date().toISOString()];
 }
 
-const riaTablaMod = (cols, filas, minW) => `<div style="overflow-x:auto"><div style="--n:${cols.length - 1};min-width:${minW}px">
-  <div class="ria-cal-head ria-mod">${cols.map(c => `<span>${esc(c)}</span>`).join('')}</div>
-  ${filas.map(f => `<div class="ria-cal-fila ria-mod">${f.map((c, i) => i ? `<b>${c}</b>` : `<span>${c}</span>`).join('')}</div>`).join('')}</div></div>`;
-
+// Solo publicaciones: el embudo por asesor vive en Equipo › Rendimiento (rework 01-dic).
+let RIA_PUBS_TODAS = false, RIA_PUBS = null;
 async function loadEmbudoDetalle() {
-  const boxA = document.getElementById('ria-asesores'), boxP = document.getElementById('ria-publicaciones');
-  if (!boxA || !boxP) return;
+  if (!document.getElementById('ria-publicaciones')) return;
   const [desde, hasta] = riaPeriodoIso();
-  const { data: d, error } = await sb.rpc('embudo_leads_detalle', { p_desde: desde, p_hasta: hasta });
-  if (error || !d) { boxA.innerHTML = boxP.innerHTML = '<div class="ria-vacio">No se pudo cargar.</div>'; return; }
-  const pct = (a, b) => b ? ` <small style="color:var(--muted);font-weight:500">${Math.round(100 * a / b)}%</small>` : '';
-  const malo = (v, txt) => v ? txt : `<span class="ria-malo">${txt}</span>`;
-  const ase = d.asesores || [];
-  boxA.innerHTML = ase.length ? riaTablaMod(['Asesor', 'Leads', 'Atendidos', 'Min. a atender', 'Con seguimiento', 'Cotizados', 'Ventas'],
-    ase.map(a => [esc(a.asesor), fmt(riaNum(a.leads)), fmt(riaNum(a.atendidos)), a.min_atender != null ? fmt(riaNum(a.min_atender)) : '—',
-      malo(riaNum(a.con_seguimiento), fmt(riaNum(a.con_seguimiento))) + pct(riaNum(a.con_seguimiento), riaNum(a.leads)),
-      malo(riaNum(a.cotizados), fmt(riaNum(a.cotizados))) + pct(riaNum(a.cotizados), riaNum(a.leads)), fmt(riaNum(a.ventas))]), 720)
-    + '<div class="ce-ayuda">Solo cuenta lo registrado en el CRM. Una cotización o venta hecha por WhatsApp sin cambiar el estado del lead no aparece acá.</div>'
-    : '<div class="ria-vacio">Sin leads en este período.</div>';
-  const pubs = d.publicaciones || [];
-  const fecha = s => s ? new Date(s).toLocaleDateString('es-VE', { day: '2-digit', month: 'short' }) : '';
-  const celdaPub = p => {
+  const { data, error } = await sb.rpc('embudo_leads_detalle', { p_desde: desde, p_hasta: hasta });
+  RIA_PUBS = error ? null : data;
+  riaPintarPubs();
+}
+function riaPintarPubs() {
+  const box = document.getElementById('ria-publicaciones'), d = RIA_PUBS;
+  const titulo = '<h2>Publicaciones que traen leads</h2>';
+  if (!d) { box.innerHTML = titulo + '<div class="iar-vacio">No se pudo cargar.</div>'; return; }
+  const pubs = [...(d.publicaciones || [])].sort((a, b) => riaNum(b.leads) - riaNum(a.leads) || riaNum(b.comentarios) - riaNum(a.comentarios));
+  if (!pubs.length) { box.innerHTML = titulo + '<div class="iar-vacio">Sin comentarios ni leads con publicación en este período.</div>'; return; }
+  const fecha = s => s ? new Date(s).toLocaleDateString('es-VE', { day: 'numeric', month: 'short', timeZone: 'America/Caracas' }).replace('.', '') : '';
+  const fila = p => {
     const red = p.canal === 'facebook' ? 'facebook' : 'instagram';
-    const txt = p.caption ? p.caption.replace(/\s+/g, ' ').slice(0, 70) + (p.caption.length > 70 ? '…' : '') : (p.url ? `Publicación de ${red === 'facebook' ? 'Facebook' : 'Instagram'}` : 'Buscando el enlace…');
-    const btn = p.url ? `<a class="btn-sm" href="${esc(p.url)}" target="_blank" rel="noopener" title="Abrir la publicación" style="margin-left:6px;white-space:nowrap"><i class="fas fa-arrow-up-right-from-square"></i> Ver</a>` : '';
-    return `<span style="display:flex;align-items:center;gap:6px"><i class="fab fa-${red}"></i><span style="flex:1;min-width:0" title="${esc(p.caption || '')}">${esc(txt)}${p.publicado_en ? `<small style="display:block;color:var(--muted2)">${esc(fecha(p.publicado_en))}${p.tipo ? ' · ' + esc(String(p.tipo).toLowerCase()) : ''}</small>` : ''}</span>${btn}</span>`;
+    const txt = p.caption ? p.caption.replace(/\s+/g, ' ').slice(0, 90) + (p.caption.length > 90 ? '…' : '') : (p.url ? `Publicación de ${red === 'facebook' ? 'Facebook' : 'Instagram'}` : 'Buscando el enlace…');
+    const meta = [fecha(p.publicado_en), p.tipo ? String(p.tipo).toLowerCase() : ''].filter(Boolean).join(' · ');
+    const celdas = `<span class="iar-quien">${riaIni(red)}<span style="min-width:0"><b title="${esc(p.caption || '')}">${esc(txt)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}</span></span><span class="c-com">${riaCero(p.comentarios)}</span><b>${riaCero(p.leads)}</b><span class="c-tel">${riaCero(p.con_telefono)}</span>${riaNum(p.ventas) ? `<span class="iar-venta">${fmt(riaNum(p.ventas))}</span>` : '<span class="iar-cero">0</span>'}<span class="chev">${p.url ? RIA_ICO.ext : ''}</span>`;
+    return p.url ? `<a class="iar-fila" href="${esc(p.url)}" target="_blank" rel="noopener" title="Abrir la publicación">${celdas}</a>` : `<div class="iar-fila">${celdas}</div>`;
   };
-  boxP.innerHTML = pubs.length ? riaTablaMod(['Publicación', 'Comentarios', 'Leads', 'Teléfono', 'Cotizados', 'Ventas'],
-    pubs.map(p => [celdaPub(p), fmt(riaNum(p.comentarios)), fmt(riaNum(p.leads)), fmt(riaNum(p.con_telefono)), fmt(riaNum(p.cotizados)), fmt(riaNum(p.ventas))]), 720)
-    + `<div class="ce-ayuda">${fmt(riaNum(d.leads_con_publicacion))} de ${fmt(riaNum(d.leads_total))} leads del período tienen publicación de origen; el resto escribió directo por DM o WhatsApp sin comentar antes.</div>`
-    : '<div class="ria-vacio">Sin comentarios ni leads con publicación en este período.</div>';
+  const tope = 8, visibles = RIA_PUBS_TODAS ? pubs : pubs.slice(0, tope);
+  box.innerHTML = titulo + '<div class="iar-fila iar-cab"><span>Publicación</span><span class="c-com">Coment.</span><span>Leads</span><span class="c-tel">Teléf.</span><span>Ventas</span><span></span></div>'
+    + visibles.map(fila).join('')
+    + (pubs.length > tope ? `<button type="button" class="iar-fila" data-iar-pubs><span style="color:var(--muted)">${RIA_PUBS_TODAS ? 'Ver solo las primeras' : `Ver las ${fmt(pubs.length)} publicaciones`}</span><span class="c-com"></span><span></span><span class="c-tel"></span><span></span><span class="chev">${RIA_ICO.chev}</span></button>` : '')
+    + `<div class="iar-pie">${fmt(riaNum(d.leads_con_publicacion))} de ${fmt(riaNum(d.leads_total))} leads del período llegaron desde una publicación; el resto escribió directo por DM o WhatsApp sin comentar antes.</div>`;
+  box.querySelector('[data-iar-pubs]')?.addEventListener('click', () => { RIA_PUBS_TODAS = !RIA_PUBS_TODAS; riaPintarPubs(); });
 }
 
 async function loadRendimientoIA(forzar = false) {
-  if (!esOficina() || !document.getElementById('ria-kpis')) return;
+  if (!esOficina() || !document.getElementById('ria-cifras')) return;
   document.getElementById('ria-actualizado').textContent = 'Cargando…';
   loadEmbudoDetalle().catch(e => console.error('embudo detalle', e));
   try {
@@ -13428,7 +13294,7 @@ function setupRendimientoIA() {
   const elegirPeriodo = b => {
     marcarDia(null);
     RIA_DIAS = Number(b.dataset.riaDias);
-    document.querySelectorAll('[data-ria-dias]').forEach(x => x.classList.toggle('on', x === b));
+    document.querySelectorAll('[data-ria-dias]').forEach(x => { x.classList.toggle('on', x === b); x.setAttribute('aria-pressed', x === b); });
     loadRendimientoIA();
   };
   document.getElementById('ria-periodos')?.addEventListener('click', e => {
@@ -13443,7 +13309,7 @@ function setupRendimientoIA() {
       if (!fechaInput.value) return;
       if (fechaInput.value === hoyCaracas()) { elegirPeriodo(document.querySelector('[data-ria-dias="1"]')); return; }
       marcarDia(fechaInput.value);
-      document.querySelectorAll('[data-ria-dias]').forEach(x => x.classList.remove('on'));
+      document.querySelectorAll('[data-ria-dias]').forEach(x => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); });
       loadRendimientoIA();
     });
   }
@@ -41447,6 +41313,7 @@ const SECCIONES_CARGADAS = new Set();
 // Sin esto, quien tenía guardada una de ellas como última sección abría el CRM
 // contra un id que ya no existe y reventaba en el getElementById de abajo.
 const SECCIONES_REUBICADAS = {
+  'costos-digitales': 'rendimiento-ia',
   metricas: 'gestion-personal',
   reasignaciones: 'gestion-personal',
   'leads-colaboraciones': 'leads',
@@ -41714,7 +41581,6 @@ const NAV_ITEMS = [
   { sec: 'documentos-empresa', icon: 'fas fa-folder-open', label: 'Documentos', padre: 'grp-directorio', roles: 'nav-boleteria-ok nav-modo-boleteria-ok', sub: 'RIF, registro, contratos y pólizas de la empresa' },
   { sec: 'propuestas', icon: 'fas fa-handshake', label: 'Alianzas y propuestas', padre: 'grp-directorio', roles: 'nav-admin-only nav-administrativo-no', sub: 'Quienes escriben al bot para ofrecer algo' },
   { sec: 'rendimiento-ia', icon: 'fas fa-chart-line', label: 'Rendimiento IA', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Ventas, calidad, errores y costos' },
-  { sec: 'costos-digitales', icon: 'fas fa-wallet', label: 'Costos digitales', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Suscripciones y consumo de IA, por mes' },
   { sec: 'asistente', icon: 'fas fa-robot', label: 'Asistente', padre: 'grp-ia', roles: 'nav-boleteria-ok', sub: 'Lyra: cotiza, revisa reservas, busca en la web y escribe a proveedores' },
   { sec: 'ia-atencion', icon: 'fas fa-headset', label: 'Prospectos de IA', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Posadas que quieren el asistente' },
   { sec: 'redes', icon: 'fa-brands fa-instagram', label: 'Redes', padre: 'grp-marketing', roles: 'nav-admin-only nav-marketing-ok' },
@@ -42315,7 +42181,7 @@ function cargarSeccion(sec) {
   if (sec === 'dms') loadDms();
   if (sec === 'correo') cargarCorreoSeccion();
   if (sec === 'galeria') loadGaleria();
-  if (sec === 'rendimiento-ia') loadRendimientoIA();
+  if (sec === 'rendimiento-ia') { loadRendimientoIA(); if (ROL === 'admin') { document.getElementById('costos-digitales-root').hidden = false; costosDigitales().cargar(); } }
   if (sec === 'ia-atencion') loadIaAtencion();
   if (sec === 'propuestas') loadPropuestas();
   if (sec === 'wa-bandeja') loadWaBandeja();
@@ -42328,7 +42194,6 @@ function cargarSeccion(sec) {
   if (sec === 'redes') { redesCargarMarcas(); cargarRedActual(); }
   if (sec === 'ads') adsMeta().cargar();
   if (sec === 'contenido') marketing().cargar();
-  if (sec === 'costos-digitales') costosDigitales().cargar();
   if (sec === 'documentos-empresa') documentosEmpresa().cargar();
   if (sec === 'metodos-pago') metodosPago().cargar();
   if (sec === 'tasas') tasasCalc().cargar();
@@ -45195,6 +45060,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-01', emoji: '🤖', titulo: 'Rendimiento IA en una sola pantalla', texto: 'Arriba, una frase dice cuántos leads y ventas trajo la IA en el período y si está funcionando bien. Debajo: las cifras clave, una lista «Para revisar» (leads sin contactar, comentarios sin respuesta, errores), el embudo, los leads por canal y las publicaciones que más leads traen. Costos digitales ahora vive al final de esta pantalla, con el costo por lead del mes.', donde: { sec: 'rendimiento-ia', label: 'Ir a Rendimiento IA' }, roles: ['admin'] },
   { fecha: '2026-12-01', emoji: '👥', titulo: 'Gestión de Personal renovada', texto: 'Los contadores de arriba ahora son píldoras compactas y las fichas del personal ocupan menos espacio. En Asesores eliges cada tarjeta desde un menú lateral, y Asignaciones, Carga por asesor, Reparto y WhatsApp restringido se ven como tablas limpias que entran sin hacer scroll.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-30', emoji: '🔁', titulo: 'Reparto continuo de leads', texto: 'Programa cuántos leads recibe cada asesor y cada cuánto. El modo Inteligente toma en cuenta los destinos que ha vendido cada asesor y sus pendientes. Puedes pausar el reparto y revisar la última tanda desde la misma pantalla.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-29', emoji: '📊', titulo: 'Leads nuevos en Gestión de Personal', texto: 'Consulta cuántos leads llegaron en el período de Caracas y cuántos ciclos de asignación hubo por asesor.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },

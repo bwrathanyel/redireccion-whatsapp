@@ -7065,24 +7065,12 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ria-db-m{font-size:11px;color:var(--muted)}.ria-db-m b{display:block;color:var(--txt);font-size:18px;margin-bottom:2px}
 .ria-estado{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:800;border-radius:999px;padding:4px 10px}
 .ria-estado.bien{background:rgba(34,197,94,.14);color:#86efac}.ria-estado.atencion{background:rgba(234,179,8,.14);color:#fde047}.ria-estado.critico{background:rgba(239,68,68,.14);color:#fca5a5}.ria-estado.sin_datos{background:rgba(148,163,184,.12);color:#cbd5e1}
-.ria-toolbar{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:13px}.ria-toolbar .seg-group{margin:0}
-.ria-estado-card{display:flex;align-items:center;gap:13px;flex-wrap:wrap;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--panel);margin-bottom:12px}
-.ria-estado-card .ria-texto{flex:1;min-width:180px;font-size:12.5px;color:var(--muted);line-height:1.5}.ria-estado-card .ria-texto b{color:var(--txt)}
-.ria-grid{display:grid;grid-template-columns:1.1fr .9fr;gap:12px;margin-bottom:12px}.ria-card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px}
+.ria-card{border:1px solid var(--line);border-radius:16px;background:var(--panel);padding:16px}
 .ria-card h2{font-size:14px;margin:0 0 4px}.ria-sub{font-size:11.5px;color:var(--muted);margin-bottom:14px;line-height:1.5}
-.ria-plegable>summary{cursor:pointer;list-style:none}.ria-plegable>summary::-webkit-details-marker{display:none}.ria-plegable:not([open])>summary .ria-sub{margin-bottom:0}.ria-chev{float:right;font-size:12px;color:var(--muted);margin-top:2px;transition:transform .2s}.ria-plegable[open] .ria-chev{transform:rotate(180deg)}
-.ria-funnel{display:flex;flex-direction:column;gap:8px}.ria-paso{display:grid;grid-template-columns:minmax(105px,1fr) 2.5fr 48px;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
-.ria-paso b{color:var(--txt);text-align:right}.ria-bar{height:9px;background:var(--line2);border-radius:999px;overflow:hidden}.ria-bar i{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,var(--accent),#fbbf24)}
 .ria-lista{display:flex;flex-direction:column;gap:8px}.ria-fila{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:12px;color:var(--muted)}
 .ria-fila:last-child{border-bottom:0}.ria-fila b{color:var(--txt);font-variant-numeric:tabular-nums}.ria-malo{color:#fca5a5!important}.ria-bien{color:#86efac!important}
-.ria-cal-head,.ria-cal-fila{display:grid;grid-template-columns:minmax(130px,1fr) 90px 90px;gap:8px;align-items:center}.ria-cal-head{font-size:10px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted2);padding-bottom:8px}
-.ria-cal-fila{font-size:12px;color:var(--muted);padding:8px 0;border-top:1px solid var(--line)}.ria-cal-fila b{text-align:center;color:var(--txt)}
-.ria-cal-head.ria-mod,.ria-cal-fila.ria-mod{grid-template-columns:minmax(130px,1fr) repeat(var(--n,3),84px)}.ria-cal-head.ria-mod span:not(:first-child){text-align:center}
 .ria-vacio{font-size:12.5px;color:var(--muted);padding:18px 0;text-align:center}
-.ria-diag{padding:11px 0;border-bottom:1px solid var(--line)}.ria-diag:last-child{border-bottom:0}.ria-diag-top{display:flex;align-items:center;gap:9px;flex-wrap:wrap}.ria-diag-top b{font-size:12.5px}
-.ria-diag-txt{margin:6px 0 0;font-size:12px;color:var(--muted);line-height:1.5}.ria-diag-txt b{color:var(--txt)}
 .ria-fila>span small{display:block;margin-top:3px;font-size:11px;color:var(--muted);font-weight:500;line-height:1.45}
-.ria-fila.ria-link{cursor:pointer;background:none;border:0;border-bottom:1px solid var(--line);width:100%;font:inherit;font-size:12px;color:var(--muted);text-align:left}.ria-fila.ria-link:hover>span{color:var(--txt)}
 .ria-tend{display:flex;align-items:stretch;gap:3px;height:132px}.ria-tend-col{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:4px}
 .ria-tend-bar{flex:1;width:100%;display:flex;align-items:flex-end}.ria-tend-c{display:flex;flex-direction:column;justify-content:flex-end;width:100%;border-radius:4px 4px 0 0;background:rgba(var(--accent-rgb),.3);overflow:hidden}.ria-tend-l{display:block;width:100%;background:var(--accent)}
 .ria-tend-col span{font-size:9px;color:var(--muted2);line-height:1}
@@ -7122,8 +7110,141 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .pvc-tr>div{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pvc-tr .nom b{display:block;color:var(--txt);overflow:hidden;text-overflow:ellipsis}.pvc-tr .nom small{display:block;font-size:11px;overflow:hidden;text-overflow:ellipsis}
 .pvc-tr .num{font-variant-numeric:tabular-nums}.pvc-tr .pvc-mov{display:none}
 @media(max-width:700px){.pvc-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.pvc-th{display:none}.pvc-tr{grid-template-columns:minmax(0,1fr) auto}.pvc-tr>.c-pl,.pvc-tr>.c-por,.pvc-tr>.c-fecha{display:none}.pvc-tr .pvc-mov{display:block}}
-.ria-detalles{margin-bottom:12px}.ria-detalles>summary{cursor:pointer;list-style:none;font-size:12.5px;font-weight:800;color:var(--muted);padding:10px 2px}.ria-detalles>summary::-webkit-details-marker{display:none}.ria-detalles>summary::before{content:"▸ ";display:inline-block;transition:transform .15s}.ria-detalles[open]>summary{color:var(--txt)}.ria-detalles[open]>summary::before{transform:rotate(90deg)}
-@media(max-width:760px){.ria-dashboard{grid-template-columns:repeat(2,1fr)}.ria-db-title{grid-column:1/-1}.ria-grid{grid-template-columns:1fr}.ria-paso{grid-template-columns:100px 1fr 38px}.ria-cal-head,.ria-cal-fila{grid-template-columns:minmax(115px,1fr) 62px 62px}.ria-cal-head.ria-mod,.ria-cal-fila.ria-mod{grid-template-columns:minmax(96px,1fr) repeat(var(--n,3),58px);gap:6px}}
+@media(max-width:760px){.ria-dashboard{grid-template-columns:repeat(2,1fr)}.ria-db-title{grid-column:1/-1}}
+/* Rendimiento IA (rework 01-dic): una pantalla que responde «¿la IA está vendiendo?». Prefijo iar- para no chocar con .ia-card/.chip/.tb globales. */
+.iar{display:grid;gap:14px}
+.iar-barra{display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.iar-barra .gp-pill{animation:none}
+.iar-barra .gp-pill.on{background:rgba(var(--accent-rgb),.14);border-color:rgba(var(--accent-rgb),.45);color:var(--txt);font-weight:700}
+.iar-barra .gp-pill svg{width:13px;height:13px;opacity:.75}
+.iar-vig{margin-left:auto;display:flex;align-items:center;gap:8px;color:var(--muted2);font-size:11.5px}
+.iar-icono{width:34px;height:34px;border-radius:999px;border:1px solid var(--line);background:transparent;display:grid;place-items:center;cursor:pointer;color:var(--muted);padding:0}
+.iar-icono:hover{color:var(--txt);border-color:var(--line2)}
+.iar-icono:disabled{opacity:.35;cursor:default}
+.iar-icono:focus-visible,.iar-alerta:focus-visible,.iar-fila:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.iar-icono svg{width:14px;height:14px}
+.iar-hero{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:22px;align-items:center;padding:22px 24px;border-radius:18px;background:var(--kpi-bg);border:1px solid var(--line)}
+.iar-hero.sin-spark{grid-template-columns:1fr}
+.iar-salud{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:700;color:var(--muted);margin-bottom:10px}
+.iar-salud i{width:8px;height:8px;border-radius:50%;background:var(--green);box-shadow:0 0 0 4px color-mix(in srgb,var(--green) 16%,transparent)}
+.iar-salud.aviso i{background:var(--amber);box-shadow:0 0 0 4px color-mix(in srgb,var(--amber) 16%,transparent)}
+.iar-salud.nada i{background:var(--muted2);box-shadow:none}
+.iar-frase{margin:0;font-size:30px;line-height:1.12;letter-spacing:-.04em;font-weight:600;text-wrap:balance}
+.iar-frase b{font-weight:800;color:var(--accent-ink)}
+.iar-sub{margin-top:8px;color:var(--muted);font-size:13px}
+.iar-sub .baja{color:var(--danger);font-weight:700}.iar-sub .sube{color:var(--green);font-weight:700}
+.iar-spark svg{display:block;width:100%;height:auto;overflow:visible}
+.iar-spark .eje{fill:var(--muted2);font-size:9.5px;font-weight:600}
+.iar-spark .val{fill:var(--txt);font-size:11px;font-weight:800}
+.iar-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.iar-cifra{padding:13px 16px;display:grid;gap:2px;min-width:0}
+.iar-cifra+.iar-cifra{border-left:1px solid var(--line)}
+.iar-cifra span{font-size:10px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted2)}
+.iar-cifra b{font-size:22px;letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.iar-cifra small{color:var(--muted);font-size:11.5px}
+.iar-revisar,.iar-card{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel)}
+.iar-revisar>h2,.iar-card h2{margin:0;font-size:10px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted2);padding:11px 14px 9px}
+.iar-alerta{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:12px;align-items:center;width:100%;padding:10px 14px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:left;min-height:52px;cursor:pointer;transition:background-color .16s}
+.iar-alerta:hover{background:rgba(var(--ink-rgb),.04)}
+.iar-alerta>i{width:8px;height:8px;border-radius:50%;background:var(--amber)}
+.iar-alerta.alta>i{background:var(--danger)}
+.iar-alerta b{display:block;font-size:13px}
+.iar-alerta small{color:var(--muted);font-size:11.5px}
+.iar-alerta .ir{color:var(--muted2);font-size:11.5px;font-weight:600;display:flex;align-items:center;gap:4px;opacity:.55;transition:opacity .16s,transform .16s}
+.iar-alerta:hover .ir{opacity:1;color:var(--accent-ink)}
+.iar-alerta .ir svg{width:11px;height:11px}
+.iar-alerta[aria-expanded="true"] .ir svg{transform:rotate(180deg)}
+.iar-detalle{padding:4px 14px 14px 36px;border-top:1px dashed var(--line)}
+.iar-dos{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:14px;align-items:start}
+.iar-pie{padding:9px 14px 12px;color:var(--muted2);font-size:11.5px;border-top:1px solid var(--line)}
+.iar-vacio{padding:16px 14px;color:var(--muted);font-size:12.5px;text-align:center;border-top:1px solid var(--line)}
+.iar-embudo{display:grid;gap:9px;padding:4px 14px 14px}
+.iar-paso{display:grid;grid-template-columns:92px minmax(0,1fr) 54px;gap:10px;align-items:center;font-size:12px}
+.iar-paso>span{color:var(--muted)}
+.iar-paso>b{text-align:right;font-variant-numeric:tabular-nums}
+.iar-bar{height:22px;border-radius:7px;background:rgba(var(--ink-rgb),.05);overflow:hidden;position:relative}
+.iar-bar i{position:absolute;inset:0 auto 0 0;border-radius:7px;background:linear-gradient(90deg,rgba(var(--accent-rgb),.55),rgba(var(--accent-rgb),.85))}
+.iar-bar em{position:absolute;right:7px;top:50%;transform:translateY(-50%);font-style:normal;font-size:10.5px;font-weight:700;color:var(--muted)}
+.iar-tb{--cols:minmax(0,1.5fr) repeat(3,minmax(0,.55fr)) minmax(0,.7fr) 14px}
+.iar-fila{display:grid;grid-template-columns:var(--cols);gap:10px;align-items:center;width:100%;padding:3px 14px;min-height:40px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;text-align:right;text-decoration:none;font-variant-numeric:tabular-nums}
+.iar-fila>:first-child{text-align:left;min-width:0}
+.iar-cab{min-height:30px;background:rgba(var(--ink-rgb),.04);font-size:10px;font-weight:800;letter-spacing:.09em;text-transform:uppercase;color:var(--muted2)}
+.iar-fila:not(.iar-cab):nth-child(odd){background:rgba(var(--ink-rgb),.02)}
+a.iar-fila,button.iar-fila{cursor:pointer;transition:background-color .16s}
+a.iar-fila:hover,button.iar-fila:hover{background:rgba(var(--ink-rgb),.05)}
+.iar-fila .chev{opacity:.35;color:var(--muted);transition:opacity .16s}
+.iar-fila:hover .chev{opacity:1}
+.iar-fila .chev svg{width:11px;height:11px;display:block}
+.iar-quien{display:flex;align-items:center;gap:9px;min-width:0}
+.iar-ini{flex:none;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;font-size:9.5px;font-weight:800;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--c)}
+.iar-quien b{font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.iar-quien small{display:block;color:var(--muted2);font-size:11px}
+.iar-pct{display:flex;align-items:center;justify-content:flex-end;gap:7px;font-weight:700}
+.iar-pct i{width:42px;height:5px;border-radius:999px;background:rgba(var(--ink-rgb),.07);position:relative;overflow:hidden}
+.iar-pct i::after{content:"";position:absolute;inset:0 auto 0 0;width:var(--p);background:var(--accent);border-radius:999px}
+.iar-cero{color:var(--muted2);font-weight:500}
+.iar-venta{color:var(--green);font-weight:800}
+.iar-pubs{--cols:minmax(0,2.4fr) repeat(4,minmax(0,.5fr)) 14px}
+.iar-canal{--cols:minmax(0,1.2fr) repeat(3,minmax(0,.6fr)) minmax(0,.9fr)}
+.iar-subs{--cols:minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.6fr) 14px}
+.iar-subs .off{color:var(--muted)}
+.iar-costos{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
+.iar-costo-total{padding:6px 18px 18px;display:grid;gap:12px;align-content:start;border-right:1px solid var(--line)}
+.iar-mes{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px;font-weight:600;text-transform:capitalize}
+.iar-mes .iar-icono:first-child svg{transform:scaleX(-1)}
+.iar-total{font-size:34px;font-weight:800;letter-spacing:-.04em;font-variant-numeric:tabular-nums;line-height:1}
+.iar-total small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:6px}
+.iar-dif{color:var(--muted);font-size:11.5px}
+.iar-pila{display:flex;height:10px;border-radius:999px;overflow:hidden;background:rgba(var(--ink-rgb),.06)}
+.iar-pila i{display:block}
+.iar-ley{display:grid;gap:5px;font-size:12px}
+.iar-ley div{display:flex;align-items:center;gap:8px}
+.iar-ley div b{margin-left:auto;font-variant-numeric:tabular-nums}
+.iar-ley u{width:9px;height:9px;border-radius:3px;text-decoration:none}
+.iar-por-lead{display:flex;justify-content:space-between;align-items:baseline;padding-top:10px;border-top:1px dashed var(--line2);color:var(--muted);font-size:12px}
+.iar-por-lead b{color:var(--txt);font-size:15px}
+.iar-chip{display:inline-block;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:color-mix(in srgb,var(--c) 13%,transparent);color:var(--c)}
+.iar-btn{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--txt);font:inherit;font-size:12px;font-weight:700;cursor:pointer}
+.iar-btn:hover{border-color:rgba(var(--accent-rgb),.5)}
+.iar-btn svg{width:12px;height:12px}
+.iar-btn[aria-pressed="true"]{border-color:var(--accent-ink);color:var(--accent-ink)}
+.iar-card-cab{display:flex;align-items:center;justify-content:space-between;padding-right:12px}
+.iar-ind{display:grid;gap:8px;padding:10px 14px 14px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.iar-ind .iar-pila i{background:var(--accent)}
+.iar-ind .iar-pila.alto i{background:var(--amber)}
+.iar-ind>div:first-child{display:flex;justify-content:space-between;color:var(--txt);font-weight:700}
+.iar-ind .botones{display:flex;gap:6px;flex-wrap:wrap}
+@media (max-width:760px){
+  .iar{gap:12px}
+  .iar-barra{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin-inline:-12px;padding-inline:12px}
+  .iar-vig .txt{display:none}
+  .iar-hero{grid-template-columns:1fr;padding:18px 16px;gap:14px;border-radius:16px}
+  .iar-frase{font-size:23px}
+  .iar-cifras{grid-template-columns:1fr 1fr}
+  .iar-cifra:nth-child(3){border-left:0}
+  .iar-cifra:nth-child(n+3){border-top:1px solid var(--line)}
+  .iar-cifra b{font-size:19px}
+  .iar-alerta .ir .txt{display:none}
+  .iar-detalle{padding-left:14px}
+  .iar-dos{grid-template-columns:1fr}
+  .iar-paso{grid-template-columns:78px minmax(0,1fr) 46px}
+  .iar-canal{--cols:minmax(0,1fr) repeat(2,minmax(0,3.2rem)) minmax(0,3.6rem)}
+  .iar-canal .c-tel{display:none}
+  .iar-pubs{--cols:minmax(0,1fr) minmax(0,2.6rem) minmax(0,2.8rem) 10px}
+  .iar-pubs .c-com,.iar-pubs .c-tel{display:none}
+  .iar-fila{padding-inline:12px;gap:8px}
+  .iar-costos{grid-template-columns:1fr}
+  .iar-costo-total{border-right:0;border-bottom:1px solid var(--line)}
+  .iar-subs{--cols:minmax(0,1fr) minmax(0,4.2rem) 10px}
+  .iar-subs .c-grupo{display:none}
+}
+@media (prefers-reduced-motion:no-preference){
+  .iar.entra>*{animation:iarEntra .42s cubic-bezier(.22,1,.36,1) backwards}
+  .iar.entra>*:nth-child(2){animation-delay:.04s}.iar.entra>*:nth-child(3){animation-delay:.08s}.iar.entra>*:nth-child(4){animation-delay:.12s}.iar.entra>*:nth-child(n+5){animation-delay:.16s}
+  .iar-bar i{animation:iarCrece .7s cubic-bezier(.22,1,.36,1) backwards .15s;transform-origin:left}
+}
+@keyframes iarEntra{from{opacity:.001;transform:translateY(6px)}}
+@keyframes iarCrece{from{transform:scaleX(0)}}
 /* ---------- Clientes de la IA: consumo del mes -------------------------
    Dos barras y no una: la de mensajes es lo que le vendiste, la de contactos
    es lo que te cuesta. Se ven juntas porque la segunda es la que se pasa
@@ -13353,59 +13474,32 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       </div>
     </section>
 
-    <!-- RENDIMIENTO IA: control comercial y operativo, siempre agregado y sin PII -->
+    <!-- RENDIMIENTO IA: «¿la IA está vendiendo?» en una pantalla; agregados sin PII + Costos digitales (costos-digitales.js) -->
     <section class="section" id="sec-rendimiento-ia">
-      <div class="ria-toolbar">
-        <div class="seg-group" id="ria-periodos">
-          <button class="seg on" data-ria-dias="1">Hoy</button>
-          <button class="seg" data-ria-dias="7">7 días</button>
-          <button class="seg" data-ria-dias="30">30 días</button>
-        </div>
-        <div class="drp" id="drp-ria">
-          <button type="button" class="flt drp-btn" id="drp-ria-btn"><i class="fas fa-calendar-days"></i> <span id="drp-ria-label">Elegir día</span></button>
-          <div class="drp-panel" id="drp-ria-panel">
-            <div class="drp-inputs"><label>Día <input type="date" id="ria-fecha"></label></div>
+      <div class="iar entra" id="ria-panel">
+        <div class="iar-barra" role="toolbar" aria-label="Período" id="ria-periodos">
+          <button class="gp-pill on" type="button" data-ria-dias="1" aria-pressed="true">Hoy</button>
+          <button class="gp-pill" type="button" data-ria-dias="7" aria-pressed="false">7 días</button>
+          <button class="gp-pill" type="button" data-ria-dias="30" aria-pressed="false">30 días</button>
+          <div class="drp" id="drp-ria">
+            <button type="button" class="gp-pill" id="drp-ria-btn"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg><span id="drp-ria-label">Elegir día</span></button>
+            <div class="drp-panel" id="drp-ria-panel">
+              <div class="drp-inputs"><label>Día <input type="date" id="ria-fecha"></label></div>
+            </div>
           </div>
+          <div class="iar-vig"><span class="txt" id="ria-actualizado"></span><button class="iar-icono" id="ria-recargar" type="button" aria-label="Actualizar" title="Actualizar"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9M13.5 2v3h-3"/></svg></button></div>
         </div>
-        <button class="ce-mini" id="ria-recargar"><i class="fas fa-rotate"></i> Actualizar</button>
-        <span class="ce-vig" id="ria-actualizado"></span>
-      </div>
-      <div class="ria-estado-card" id="ria-estado-card">
-        <span class="ria-estado sin_datos" id="ria-estado">Cargando</span>
-        <div class="ria-texto" id="ria-estado-texto">Consultando la telemetría privada de la IA…</div>
-      </div>
-      <details class="ria-card ria-plegable" id="ria-card-diagnostico" style="margin-bottom:12px"><summary><h2><i class="fas fa-stethoscope"></i> Diagnóstico<i class="fas fa-chevron-down ria-chev"></i></h2><div class="ria-sub">Qué está pasando, por qué y qué hacer. Reglas fijas sobre los números del período, de lo más urgente a lo informativo.</div></summary><div id="ria-diagnostico"></div></details>
-      <div class="kpis" id="ria-kpis"></div>
-      <div class="ria-grid">
-        <div class="ria-card" id="ria-card-embudo"><h2><i class="fas fa-filter"></i> Embudo comercial</h2><div class="ria-sub">En qué paso avanzan o se pierden las conversaciones.</div><div id="ria-embudo"></div></div>
-        <div class="ria-card"><h2><i class="fas fa-handshake"></i> Resultado del negocio</h2><div class="ria-sub">Leads entregados, seguimiento y ventas atribuibles a la IA.</div><div id="ria-ventas"></div></div>
-      </div>
-      <div class="ria-card" id="ria-card-asesores" style="margin-bottom:12px"><h2><i class="fas fa-user-tie"></i> Embudo por asesor</h2><div class="ria-sub">Qué pasa con los leads del período después de que la IA los entrega. «Con seguimiento» = tiene próxima acción, nota, cotización o un estado más allá de Atendido registrado en el CRM.</div><div id="ria-asesores"></div></div>
-      <div class="ria-card" id="ria-card-publicaciones" style="margin-bottom:12px"><h2><i class="fas fa-photo-film"></i> Publicaciones que traen leads</h2><div class="ria-sub">Comentarios y leads del período por publicación de Instagram y Facebook, hasta la venta. El botón abre la publicación.</div><div id="ria-publicaciones"></div></div>
-      <div class="ria-grid">
-        <div class="ria-card"><h2><i class="fas fa-chart-column"></i> Tendencia diaria</h2><div class="ria-sub">Conversaciones por día y cuántas llegaron a lead.</div><div id="ria-tendencia"></div></div>
-        <div class="ria-card"><h2><i class="fas fa-share-nodes"></i> Canales</h2><div class="ria-sub">Todos los canales con la misma definición, de mayor a menor volumen.</div><div id="ria-canales"></div></div>
-      </div>
-      <div class="ria-card" style="margin-bottom:12px"><h2><i class="fas fa-life-ring"></i> Seguimiento a conversaciones</h2><div class="ria-sub">Mensajes de seguimiento a quien dejó la conversación a medias: cuántos vuelven, cuántos se vuelven lead y qué habría pasado sin el mensaje.</div><div id="ria-reactivacion"></div></div>
-      <div class="ria-card" style="margin-bottom:12px"><h2><i class="fas fa-microchip"></i> Comparativa por modelo</h2><div class="ria-sub">Cada contacto queda con un modelo fijo (DeepSeek, Haiku o Lite de respaldo). Turnos, velocidad y costo cuentan por el modelo que respondió; conversaciones y leads, por el modelo que atendió la mayor parte del chat.</div><div id="ria-modelos"></div></div>
-      <div class="ria-card" style="margin-bottom:12px"><h2><i class="fas fa-comment-dots"></i> Mensaje a quien comenta (A/B)</h2><div class="ria-sub">Quien solo comenta recibe un único mensaje privado; si no contesta, Meta no deja escribirle de nuevo. Meta: que conteste más del 50%. Se necesitan al menos 170 contactos por brazo para declarar ganador, sin que baje el % de teléfono.</div><div id="ria-ab-dm"></div></div>
-      <div class="ria-card" id="ria-card-errores" style="margin-bottom:12px"><h2><i class="fas fa-plug-circle-xmark"></i> Errores técnicos</h2><div class="ria-sub">Turnos en los que el modelo o el proveedor fallaron: qué vio el cliente, la causa probable y qué hacer.</div><div id="ria-errores"></div></div>
-      <div class="ria-grid">
-        <div class="ria-card"><h2><i class="fas fa-shield-heart"></i> Calidad de las respuestas</h2><div class="ria-sub">Separa lo que intentó el modelo de lo que realmente recibió el cliente.</div><div id="ria-calidad"></div></div>
-        <div class="ria-card"><h2><i class="fas fa-gauge-high"></i> Funcionamiento y costo</h2><div class="ria-sub">Velocidad, errores y consumo real de tokens.</div><div id="ria-operacion"></div></div>
-      </div>
-      <div class="ria-grid">
-        <div class="ria-card"><h2><i class="fas fa-flask"></i> Piloto Instagram 20/80</h2><div class="ria-sub">Conversión a teléfono, CTA y entrega comparadas sin mover contactos entre grupos.</div><div id="ria-piloto"></div></div>
-        <div class="ria-card"><h2><i class="fas fa-handshake-angle"></i> Colaboraciones (fuera del embudo)</h2><div class="ria-sub">Conversaciones que escalan directo al WhatsApp del anfitrión, sin teléfono ni pipeline. No cuentan en el embudo global.</div><div id="ria-colaboraciones"></div></div>
-      </div>
-      <details class="ria-detalles">
-        <summary>Detalles técnicos: entrega de mensajes y versiones del cerebro</summary>
-        <div class="ria-grid">
-          <div class="ria-card"><h2><i class="fas fa-satellite-dish"></i> Entrega y silencios</h2><div class="ria-sub">Distingue lo generado de lo que realmente continuó en ManyChat.</div><div id="ria-entrega"></div></div>
-          <div class="ria-card"><h2><i class="fas fa-code-branch"></i> Versiones activas</h2><div class="ria-sub">Resultados separados por cerebro y motor para comparar cambios.</div><div id="ria-versiones"></div></div>
+        <section class="iar-hero sin-spark" id="ria-hero" aria-live="polite"><div><div class="iar-salud nada"><i></i>Cargando</div><p class="iar-frase">Consultando la telemetría de la IA…</p></div></section>
+        <div class="iar-cifras" id="ria-cifras"></div>
+        <section class="iar-revisar" id="ria-revisar" aria-label="Para revisar" hidden></section>
+        <div class="iar-dos">
+          <section class="iar-card"><h2>Embudo</h2><div class="iar-embudo" id="ria-embudo"></div><div class="iar-pie">El porcentaje de cada barra es cuántos pasan desde el paso anterior.</div></section>
+          <section class="iar-card iar-tb iar-canal" id="ria-canales"><h2>Leads por canal</h2></section>
         </div>
-      </details>
-      <div class="ce-ayuda"><i class="fas fa-lock"></i> Este panel usa agregados y hashes. No almacena ni muestra chats, teléfonos o nombres de clientes.</div>
+        <section class="iar-card iar-tb iar-pubs" id="ria-publicaciones"><h2>Publicaciones que traen leads</h2></section>
+        <section class="iar-card" id="costos-digitales-root" hidden></section>
+      </div>
+      <div class="ce-ayuda" style="margin-top:14px">Este panel usa agregados y hashes. No almacena ni muestra chats, teléfonos o nombres de clientes.</div>
     </section>
 
     <!-- PROSPECTOS DE IA: posadas que pidieron el asistente desde /posadas -->
@@ -14017,8 +14111,6 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
     <section class="section" id="sec-ads"><div id="ads-root"></div></section>
     <!-- MARKETING › CONTENIDO (marketing.js + EF marketing-zernio) -->
     <section class="section" id="sec-contenido"><div id="contenido-root"></div></section>
-    <!-- IA › COSTOS DIGITALES (costos-digitales.js + RPC costos_digitales) -->
-    <section class="section" id="sec-costos-digitales"><div id="costos-digitales-root"></div></section>
     <!-- CORPORATIVO › DOCUMENTOS (documentos-empresa.js + RPC docemp_* + Edge documentos-empresa) -->
     <section class="section" id="sec-documentos-empresa"><div id="documentos-empresa-root"></div></section>
     <!-- Métodos de pago (metodos-pago.js, 2026-11-10): copiar dato, texto o foto para el cliente. -->
