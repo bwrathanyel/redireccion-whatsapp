@@ -40313,7 +40313,9 @@ async function cbCargarSeccion() {
       const hab = e.target.closest('[data-cb-hab]');
       if (hab) { e.preventDefault(); return; }
       const op = e.target.closest('[data-cb-hotel]');
-      if (op) { e.preventDefault(); cbHotelElegir(op.closest('.cb-item'), op.dataset.cbHotel); cbTragarClickFantasma(); }
+      // En el celular la lista se desplaza con el dedo: elegir en pointerdown tomaba el hotel donde empezaba el
+      // gesto. Ahí se elige en click (solo llega si fue un toque); preventDefault mantiene el foco en el buscador.
+      if (op) { e.preventDefault(); if (cbMovil.matches) return; cbHotelElegir(op.closest('.cb-item'), op.dataset.cbHotel); cbTragarClickFantasma(); }
       const exc = e.target.closest('[data-cb-exc]');
       if (exc) { e.preventDefault(); cbExcElegir(exc.closest('.cb-item'), exc.dataset.cbExc); cbTragarClickFantasma(); }
     });
