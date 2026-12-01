@@ -21878,7 +21878,14 @@ function setupStopSales() {
   });
   const res = document.getElementById('ss-v-resultado');
   res?.addEventListener('click', ssxClick);
-  document.getElementById('ss-cal-box')?.addEventListener('toggle', ssRenderVigentes);
+  document.getElementById('ss-vistas').addEventListener('click', (e) => {
+    const boton = e.target.closest('[data-ss-vista]');
+    if (boton) ssCambiarVista(boton.dataset.ssVista);
+  });
+  document.getElementById('ss-cal-hotel').addEventListener('change', (e) => {
+    document.getElementById('ss-v-hotel').value = e.target.value;
+    ssVerificar();
+  });
   document.getElementById('ss-v-limpiar')?.addEventListener('click', () => { document.getElementById('ss-v-entrada').value = ''; document.getElementById('ss-v-salida').value = ''; ssVerificar(); });
   document.getElementById('ss-destinos')?.addEventListener('click', (e) => { const b = e.target.closest('[data-ss-destino]'); if (b && b.dataset.ssDestino !== ssDestino) ssCambiarDestino(b.dataset.ssDestino); });
   document.getElementById('ss-ver-pdf')?.addEventListener('click', ssVerPdfOriginal);
@@ -22435,6 +22442,7 @@ function ssCambiarDestino(clave) {
   ssVerifPendiente = null; SSX_ABIERTOS.clear(); SSX_VER_STOP = false;
   const hotel = document.getElementById('ss-v-hotel');
   if (hotel) hotel.value = '';
+  document.getElementById('ss-cal-hotel').value = '';
   ssAplicarDestino();
   ssRenderVigentes();
   ssPintarHotelesVerif().then(ssVerificar);
@@ -22516,18 +22524,21 @@ function ssCalendarioHtml(mes) {
   for (let d = 1; d <= diasEnMes; d++) {
     const iso = `${anio}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
     const hoteles = SS_POR_DIA.get(iso) || [];
-    const nombres = [...new Set(hoteles.map((h) => h.nombre))];
-    const nombresOk = [...new Set((SS_OK_POR_DIA.get(iso) || []).map((n) => n.nombre))];
+    const bloqueados = new Set(hoteles.filter(h => h.estado === 'stop_sale').map(h => h.nombre));
+    const pendientes = new Set(hoteles.filter(h => h.estado === 'on_request' && !bloqueados.has(h.nombre)).map(h => h.nombre));
+    const confirmados = new Set();
+    for (const n of SS_OK_POR_DIA.get(iso) || []) {
+      (ssConfirmacionVencida(n.confirmado_en) ? pendientes : confirmados).add(n.nombre);
+    }
     const clases = ['ss-dia'];
     if (iso === hoyISO) clases.push('hoy');
     if (iso === SS_DIA_ABIERTO) clases.push('sel');
     if (SS_PEDIDO && SS_PEDIDO.desde <= iso && iso < SS_PEDIDO.hasta) clases.push('pedido');
-    if (nombres.length || nombresOk.length) {
-      const soloRequest = nombres.length && hoteles.every((h) => h.estado === 'on_request');
-      clases.push('hay', !nombres.length ? 'ok' : soloRequest ? 'req' : nombres.length >= 3 ? 'n3' : nombres.length === 2 ? 'n2' : 'n1');
-      const q = n => (n === 1 ? '1 hotel' : `${n} hoteles`);
-      const partes = [nombres.length ? `${q(nombres.length)} ${soloRequest ? 'a confirmar' : 'bloqueados'}` : '', nombresOk.length ? `${q(nombresOk.length)} con cupo confirmado` : ''].filter(Boolean);
-      celdas.push(`<button type="button" class="${clases.join(' ')}" data-ss-dia="${iso}" aria-label="${d}: ${partes.join(', ')}" title="${iso === hoyISO ? 'Hoy — ' : ''}${esc([...nombres, ...nombresOk].join(', '))}"><span>${d}</span></button>`);
+    if (bloqueados.size || pendientes.size || confirmados.size) {
+      clases.push('hay', bloqueados.size ? `n${Math.min(bloqueados.size, 3)}` : pendientes.size ? 'req' : 'ok');
+      const resumen = [[bloqueados, 'sin cupo'], [pendientes, 'a confirmar'], [confirmados, 'con cupo confirmado']]
+        .filter(([grupo]) => grupo.size).map(([grupo, estado]) => `${grupo.size} ${grupo.size === 1 ? 'hotel' : 'hoteles'} ${estado}`).join(', ');
+      celdas.push(`<button type="button" class="${clases.join(' ')}" data-ss-dia="${iso}" aria-pressed="${iso === SS_DIA_ABIERTO}" aria-label="${d}: ${resumen}" title="${resumen}"><span>${d}</span></button>`);
     } else {
       celdas.push(`<div class="${clases.join(' ')}"${iso === hoyISO ? ' title="Hoy"' : ''}>${d}</div>`);
     }
@@ -22555,13 +22566,26 @@ function ssCalendarioHtml(mes) {
   </div>`;
 }
 
+function ssCambiarVista(vista) {
+  if (vista !== 'calendario' && vista !== 'fechas') return;
+  document.getElementById('ss-cal-box').hidden = vista !== 'calendario';
+  document.getElementById('ss-fechas-box').hidden = vista !== 'fechas';
+  document.querySelectorAll('#ss-vistas [data-ss-vista]').forEach((b) => {
+    const activa = b.dataset.ssVista === vista;
+    b.classList.toggle('on', activa);
+    b.setAttribute('aria-pressed', activa);
+  });
+  ssVerificar();
+}
+
 const ssRangosDe = (nombre) => (SS_VIGENTES_DATA || []).filter((f) => f.nombre === nombre);
 
 function ssPintarDetalleDia() {
   const box = document.getElementById('ss-detalle');
   if (!box) return;
   if (!SS_DIA_ABIERTO) {
-    box.innerHTML = '<div class="ss-detalle"><div class="ss-detalle-sub" style="margin:0">Toca un día marcado para ver qué hoteles están bloqueados o confirmados.</div></div>';
+    const mensaje = ssMesesConDatos().includes(SS_MES) ? 'Elige un día marcado para consultar los hoteles.' : 'Sin bloqueos ni confirmaciones para este mes.';
+    box.innerHTML = `<div class="ss-detalle">${mensaje}</div>`;
     return;
   }
   // Un hotel una sola vez por día; si ese día tiene stop sale y on request, manda el peor.
@@ -22573,16 +22597,27 @@ function ssPintarDetalleDia() {
   box.innerHTML = `<div class="ss-detalle">
     <div class="ss-detalle-t">${fmtDiaCorto(SS_DIA_ABIERTO)}</div>
     ${lista.map((h) => item(h.nombre, h.estado, `Del ${fmtDiaCorto(h.fecha_desde)} al ${fmtDiaCorto(h.fecha_hasta)} · <span class="muted">${ssTextoLibre(ssLibreDesde(ssRangosDe(h.nombre), SS_DIA_ABIERTO))}</span>`, ssProcedencia(h.nombre, SS_DIA_ABIERTO, h))).join('')}
-    ${oks.map((n) => item(n.nombre, 'disponible', '', ssLineaNoche(n))).join('')}
+    ${oks.map((n) => {
+      const vencida = ssConfirmacionVencida(n.confirmado_en);
+      return item(n.nombre, vencida ? 'on_request' : 'disponible', vencida ? 'Confirmación de hace más de 72 horas.' : '', ssLineaNoche(n));
+    }).join('')}
     <div class="ss-detalle-pie">Los hoteles que no aparecen no tienen bloqueo ni confirmación ese día${ssHotelSel ? ` (solo se muestra ${esc(ssHotelSel)})` : ''}.</div>
   </div>`;
 }
 
 async function loadStopSalesVigentes() {
-  const cont = document.getElementById('ss-v-resultado');
-  if (!SS_VIGENTES_DATA) cont.innerHTML = '<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div><div class="skel-bar"></div></div>';
+  const pintarEstado = (html) => {
+    document.getElementById('ss-v-resultado').innerHTML = html;
+    document.getElementById('ss-vigentes').innerHTML = html;
+  };
+  if (!SS_VIGENTES_DATA) pintarEstado('<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div><div class="skel-bar"></div></div>');
   const { data, error } = await sb.rpc('stop_sales_tablero');
-  if (error) { ssVerifPendiente = null; cont.innerHTML = `<div class="vig-vacio">No se pudo cargar: ${esc(error.message)}</div>`; return; }
+  if (error) {
+    ssVerifPendiente = null;
+    SS_VIGENTES_DATA = null;
+    pintarEstado(`<div class="vig-vacio" role="status">No se pudo cargar: ${esc(error.message)}</div>`);
+    return;
+  }
   const hoteles = await ssProductosHotel();
   SS_NOCHES = data?.noches || [];
   SS_FUERA = new Set(SS_NOCHES.filter(n => !n.en_tarifario).map(n => n.nombre));
@@ -22784,10 +22819,14 @@ async function ssPintarHotelesVerif() {
   const actual = ssVerifPendiente || (ssHotelSel && hs.find((h) => h.nombre === ssHotelSel)?.k) || sel.value;
   const conDato = hs.filter((h) => h.rangos.length || h.oks.length), resto = hs.filter((h) => !h.rangos.length && !h.oks.length);
   const opt = (h) => `<option value="${esc(h.k)}">${esc(h.nombre)}</option>`;
-  sel.innerHTML = `<option value="">Todos los hoteles de ${esc(ssEtiqDestino())}</option>
+  const opciones = `<option value="">Todos los hoteles de ${esc(ssEtiqDestino())}</option>
     ${conDato.length ? `<optgroup label="Con bloqueos o confirmaciones">${conDato.map(opt).join('')}</optgroup>` : ''}
     ${resto.length ? `<optgroup label="Sin bloqueos">${resto.map(opt).join('')}</optgroup>` : ''}`;
-  sel.value = hs.some((h) => h.k === actual) ? actual : '';
+  const seleccionado = hs.some((h) => h.k === actual) ? actual : '';
+  for (const campo of [sel, document.getElementById('ss-cal-hotel')]) {
+    campo.innerHTML = opciones;
+    campo.value = seleccionado;
+  }
 }
 
 function ssVerificar() {
@@ -22800,12 +22839,13 @@ function ssVerificar() {
   if (ent) desde.setDate(desde.getDate() + 1);
   salida.min = ssISO(desde);
   ssHotelSel = sel ? hs.find((h) => h.k === sel)?.nombre || null : null;
+  document.getElementById('ss-cal-hotel').value = sel;
+  if (!document.getElementById('ss-cal-box').hidden) return ssRenderVigentes();
   const pill = document.getElementById('ss-v-noches'), limpiar = document.getElementById('ss-v-limpiar');
   if (limpiar) limpiar.hidden = !ent && !sal;
   const pintar = (html, ns) => {
     if (pill) pill.textContent = ns ? (ns === 1 ? '1 noche' : `${ns} noches`) : '— noches';
     box.innerHTML = html;
-    ssRenderVigentes();
   };
   if (!ent || !sal) return pintar(ssxPanorama(hs, sel, pdf, etiq));
   if (ent < ssISO(new Date())) return pintar('<div class="ss-v-error">La entrada no puede ser antes de hoy.</div>');
@@ -22844,7 +22884,7 @@ function ssxAccion(acc, k) {
   disponibilidad().pedir({ producto: { id: Number(h.id), nombre: h.nombre, tipo: 'hotel', destino: p?.destino || ssEtiqDestino() }, ...fechas });
 }
 
-/* ---------- Calendario del mes: vista de consulta, plegada al pie; se pinta solo abierto ---------- */
+/* ---------- Calendario mensual: se pinta mientras esté visible ---------- */
 const ssFilasVisibles = () => ssDelDestino(SS_VIGENTES_DATA).filter((f) => !ssHotelSel || f.nombre === ssHotelSel);
 // Noches con cupo confirmado del destino que ningún bloqueo tapa (un PDF o una
 // carga más nueva ya las habría pisado; esto cubre un on request del PDF).
@@ -22853,12 +22893,8 @@ const ssNochesOkVisibles = () => ssNochesOk().filter((n) => !ssHotelSel || n.nom
 
 function ssRenderVigentes() {
   const cont = document.getElementById('ss-vigentes');
-  if (!cont || !SS_VIGENTES_DATA || !document.getElementById('ss-cal-box')?.open) return;
+  if (!cont || !SS_VIGENTES_DATA || document.getElementById('ss-cal-box').hidden) return;
   const filas = ssFilasVisibles(), oks = ssNochesOkVisibles();
-  if (!filas.length && !oks.length && !SS_PEDIDO) {
-    cont.innerHTML = `<div class="vig-vacio">${ssHotelSel ? `${esc(ssHotelSel)} no tiene bloqueos ni confirmaciones vigentes.` : 'Sin bloqueos ni confirmaciones vigentes.'}</div>`;
-    return;
-  }
   SS_POR_DIA = ssDiasBloqueados(filas);
   SS_OK_POR_DIA = new Map();
   for (const n of oks) { if (!SS_OK_POR_DIA.has(n.noche)) SS_OK_POR_DIA.set(n.noche, []); SS_OK_POR_DIA.get(n.noche).push(n); }
@@ -22883,6 +22919,7 @@ function ssRenderVigentes() {
   cont.querySelectorAll('[data-ss-dia]').forEach((b) => b.addEventListener('click', () => {
     SS_DIA_ABIERTO = b.dataset.ssDia;
     ssRenderVigentes();
+    cont.querySelector(`[data-ss-dia="${SS_DIA_ABIERTO}"]`)?.focus({ preventScroll: true });
     // En pantallas angostas el panel queda debajo de la grilla: llevarlo a la vista.
     const det = document.getElementById('ss-detalle'), col = cont.querySelector('.ss-cal-col');
     if (det && col && det.getBoundingClientRect().top > col.getBoundingClientRect().top + 20) det.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
@@ -38699,6 +38736,7 @@ function cbVerStopSales(it) {
   ssCambiarDestino(ssDestinoClave(cbProductoDe(it)?.destino));
   ssHotelSel = s.rangos[0]?.nombre || null; ssVerifPendiente = String(s.id);
   document.getElementById('ss-v-entrada').value = it.ida; document.getElementById('ss-v-salida').value = it.vuelta;
+  ssCambiarVista('fechas');
   activateSection('stop-sales');
 }
 // Stop Sales ↔ Disponibilidad (2026-11-30): misma RPC y regla que cotizaciones, para todos los roles.
@@ -38738,6 +38776,7 @@ function ssAbrirPedido({ producto_id, destino, check_in, check_out }) {
   SS_PEDIDO = check_in && check_out > check_in ? { desde: check_in, hasta: check_out } : null;
   SS_MES = SS_PEDIDO ? SS_PEDIDO.desde.slice(0, 7) : null; SS_DIA_ABIERTO = null;
   document.getElementById('ss-v-entrada').value = check_in || ''; document.getElementById('ss-v-salida').value = check_out || '';
+  ssCambiarVista('calendario');
   activateSection('stop-sales');
 }
 let cbCalendario = null;
@@ -45027,7 +45066,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales por fechas de viaje', texto: 'Elige entrada y salida para ver qué hoteles puedes ofrecer, cuáles requieren confirmación y cuáles están sin cupo. Puedes cotizar o pedir disponibilidad con el hotel y las fechas ya cargados. Sin fechas, verás el panorama de los próximos 45 días.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
+  { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales con dos vistas', texto: 'Calendario muestra los bloqueos y cupos por día, con filtro por hotel. Cambia a Fechas primero para consultar una estadía, ver alternativas y cotizar o pedir disponibilidad.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🤖', titulo: 'Rendimiento IA en una sola pantalla', texto: 'Arriba, una frase dice cuántos leads y ventas trajo la IA en el período y si está funcionando bien. Debajo: las cifras clave, una lista «Para revisar» (leads sin contactar, comentarios sin respuesta, errores), el embudo, los leads por canal y las publicaciones que más leads traen. Costos digitales ahora vive al final de esta pantalla, con el costo por lead del mes.', donde: { sec: 'rendimiento-ia', label: 'Ir a Rendimiento IA' }, roles: ['admin'] },
   { fecha: '2026-12-01', emoji: '👥', titulo: 'Gestión de Personal renovada', texto: 'Los contadores de arriba ahora son píldoras compactas y las fichas del personal ocupan menos espacio. En Asesores eliges cada tarjeta desde un menú lateral, y Asignaciones, Carga por asesor, Reparto y WhatsApp restringido se ven como tablas limpias que entran sin hacer scroll.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-30', emoji: '🔁', titulo: 'Reparto continuo de leads', texto: 'Programa cuántos leads recibe cada asesor y cada cuánto. El modo Inteligente toma en cuenta los destinos que ha vendido cada asesor y sus pendientes. Puedes pausar el reparto y revisar la última tanda desde la misma pantalla.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },

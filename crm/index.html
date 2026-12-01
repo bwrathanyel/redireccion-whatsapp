@@ -6813,8 +6813,6 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ssx-flecha{align-self:center;padding-top:16px;color:var(--muted2)}
 .ssx-noches{height:44px;display:grid;place-items:center;padding:0 13px;border-radius:999px;background:rgba(var(--accent-rgb),.14);color:var(--accent-ink);font-weight:800;font-size:12.5px;white-space:nowrap}
 .ssx-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:11.5px;color:var(--muted)}
-.ssx-meta .ss-fresco{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;border:0;background:none;padding:0;margin:0;font-size:11.5px}
-.ssx-meta .ss-fresco.viejo{color:var(--amber)}
 .ssx-link{border:0;background:none;padding:4px 0;font:inherit;font-weight:700;color:var(--accent-ink);cursor:pointer}
 .ssx-link:disabled{opacity:.45;cursor:default}
 .ssx-res{display:grid;gap:16px}
@@ -6867,7 +6865,12 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ssx-veredicto .ssx-tira{margin-top:6px}
 .ssx-veredicto .ssx-det{padding-top:4px}
 .ssx-veredicto .ssx-btn{margin-top:6px;min-height:40px}
-.ssx-cal{margin:0}
+#ss-cal-box[hidden],#ss-fechas-box[hidden],.ssx-meta:has(#ss-v-limpiar[hidden]){display:none}
+.ssx-vistas{margin-bottom:14px}
+.ssx-cal{margin:0;container-type:inline-size}
+.ssx-cal-cab{display:flex;flex-wrap:wrap;gap:11px 14px;align-items:center;justify-content:space-between;margin-bottom:14px}
+.ssx-cal-cab h2{margin:0}
+.ssx-cal-cab label{flex:0 1 290px}
 .ssx-dia-it{padding:9px 0;border-top:1px solid var(--line)}
 .ssx-dia-it:first-of-type{border-top:0}
 .ssx-dia-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
@@ -14083,8 +14086,22 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <button type="button" class="seg on" data-ss-destino="margarita" aria-pressed="true">Margarita</button>
         <button type="button" class="seg" data-ss-destino="los roques" aria-pressed="false">Los Roques</button>
       </div>
-      <!-- Rework 2026-12-01 «Fechas primero»: la pregunta es «¿puedo vender X en fechas Y?». -->
-      <div class="ssx">
+      <div class="seg-group ssx-vistas" id="ss-vistas" role="group" aria-label="Vista de Stop Sales">
+        <button type="button" class="seg on" data-ss-vista="calendario" aria-pressed="true" aria-controls="ss-cal-box">Calendario</button>
+        <button type="button" class="seg" data-ss-vista="fechas" aria-pressed="false" aria-controls="ss-fechas-box">Fechas primero</button>
+      </div>
+      <div class="ss-fresco" id="ss-fresco">
+        <span id="ss-pdf-meta">Buscando el último PDF de BT…</span>
+        <button class="ssx-link" id="ss-ver-pdf" type="button" disabled>Ver PDF original</button>
+      </div>
+      <div class="card ssx-cal" id="ss-cal-box">
+        <div class="ssx-cal-cab">
+          <h2>Calendario del mes</h2>
+          <label class="ssx-fld"><span>Hotel (opcional)</span><select class="ei" id="ss-cal-hotel"><option value="">Todos los hoteles</option></select></label>
+        </div>
+        <div id="ss-vigentes"></div>
+      </div>
+      <div class="ssx" id="ss-fechas-box" hidden>
         <div class="card ssx-q">
           <h2>¿Puedo vender?</h2>
           <div class="ssx-q-row">
@@ -14095,16 +14112,10 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
             <label class="ssx-fld ssx-hotel"><span>Hotel (opcional)</span><select class="ei" id="ss-v-hotel"><option value="">Todos los hoteles</option></select></label>
           </div>
           <div class="ssx-meta">
-            <div class="ss-fresco" id="ss-fresco"><span id="ss-pdf-meta">Buscando el último PDF de BT…</span>
-              <button class="ssx-link" id="ss-ver-pdf" type="button" disabled>Ver PDF original</button></div>
             <button class="ssx-link" id="ss-v-limpiar" type="button" hidden>Quitar fechas</button>
           </div>
         </div>
         <div id="ss-v-resultado" class="ssx-res" aria-live="polite"></div>
-        <details class="dsec ssx-cal" id="ss-cal-box">
-          <summary><i class="fas fa-calendar-days dsec-ic"></i> Calendario del mes <i class="fas fa-chevron-down dsec-arrow"></i></summary>
-          <div class="dsec-body"><div id="ss-vigentes"></div></div>
-        </details>
       </div>
 
       <details class="dsec ss-admin" id="ss-admin-box" style="margin-top:14px">
