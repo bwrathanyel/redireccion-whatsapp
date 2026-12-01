@@ -38738,7 +38738,7 @@ function cbStopHtml(it) {
     : `A confirmar ${s.rq.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.rq)}. Pide confirmación de cupo: no cobres ni le confirmes al cliente hasta tener la respuesta.`;
   return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="alert" style="--c:${s.stop.length ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${s.stop.length ? 'fa-ban' : 'fa-clock'}"></i><div><div class="ss-veredicto-t">${s.stop.length ? 'No vender' : 'Consultar antes de confirmar'}</div><p>${esc(texto)}</p><button type="button" class="cb-link" data-cb-ss>Ver en Stop Sales</button></div></div></div>`;
 }
-function cbPintarStop(card, it) { const n = card.querySelector('.cb-ss'); if (n) n.outerHTML = cbStopHtml(it); }
+function cbPintarStop(card, it) { const n = card.querySelector('.cb-ss'); if (n) n.outerHTML = cbStopHtml(it); cbPintarTarjeta(card, it); }
 function cbVerStopSales(it) {
   const s = cbStopDe(it); if (!s) return;
   ssCambiarDestino(ssDestinoClave(cbProductoDe(it)?.destino));
@@ -38875,6 +38875,87 @@ async function cbSugeridoAgregar(id) {
   try { await cbAplicarProducto(id); okToast('Agregado a la cotización'); }
   catch (e) { console.error('cbSugeridoAgregar', e); errToast('No se pudo agregar'); }
 }
+// Móvil (dirección A, 2026-12-01): cada servicio se ve como tarjeta corta; tocarla abre la hoja de edición.
+// El escritorio no la muestra (CSS). Solo presentación: lee el item, no cambia cálculo ni PDF.
+const cbDiaMes = iso => iso ? dtf('es-VE', { timeZone: 'UTC', day: '2-digit', month: 'short' }).format(new Date(iso.slice(0, 10) + 'T12:00:00Z')).replace('.', '') : '';
+function cbFaltaTexto(it) {
+  if (it._cargando) return 'Cargando tarifas…';
+  if (!cbTitulo(it)) return it.tipo === 'hotel' ? 'Elige el hotel' : 'Falta descripción';
+  if (it.tipo === 'hotel' && (!it.ida || !it.vuelta)) return 'Faltan fechas';
+  if (it.tipo === 'hotel' && it.producto_id && !it.hab) return 'Elige habitación';
+  return 'Falta tarifa';
+}
+function cbTarjetaHtml(it, i) {
+  const tipo = CB_TIPOS[it.tipo] ? it.tipo : 'boleto', hotel = tipo === 'hotel', p = hotel ? cbProductoDe(it) : null;
+  const foto = p && ordenarFotos(p.producto_fotos || [])[0], s = cbStopDe(it), total = cbImporte(it), n = +cbNoches(it.ida, it.vuelta) || 0;
+  const alerta = s ? `<span class="cb-tj-alerta" style="--c:${s.stop.length ? 'var(--danger)' : 'var(--amber)'}">${s.stop.length ? 'No vender · sin cupo ' + s.stop.map(cbDiaMes).join(', ') : 'Consultar cupo · ' + s.rq.map(cbDiaMes).join(', ')}</span>` : '';
+  const l1 = hotel ? [it.plan, it.hab].filter(Boolean).map(cbBonito).join(' · ') : [CB_TIPOS[tipo].nombre, cbOpcionDe(it) ? 'Opción ' + cbOpcionDe(it) : ''].filter(Boolean).join(' · ');
+  const fechas = it.ida ? cbDiaMes(it.ida) + (it.vuelta && it.vuelta !== it.ida ? ' → ' + cbDiaMes(it.vuelta) : '') : '';
+  const l2 = [fechas, hotel && n ? cbNochesTexto(n) : '', cbEsPax(it) ? cbPaxTexto(it) : Number(it.cant) > 1 ? it.cant + ' unidades' : ''].filter(Boolean).join(' · ');
+  const xNoche = cbPorHabitacion(it) ? 'hab/noche' : cbPorNoche(it) ? 'adulto/noche' : 'por persona';
+  const chips = [
+    it.garantia ? `<span class="cb-tj-chip cb-tj-am">Garantía ${esc(cbGarantiaMonto(it.garantia) || '')} al llegar</span>` : '',
+    hotel && Number(it.tarifa) > 0 && !(it.tramos?.length > 1) ? `<span class="cb-tj-chip">$${cbMonto(it.tarifa)} ${xNoche}</span>` : '',
+    hotel && it.tramos?.length > 1 ? `<span class="cb-tj-chip">${it.tramos.length} tarifas en la estadía</span>` : ''].join('');
+  const img = foto ? `<img class="cb-tj-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="54" height="54" alt="" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'cb-tj-foto',textContent:'${CB_TIPO_EMOJI[tipo]}'}))">` : `<span class="cb-tj-foto" aria-hidden="true">${CB_TIPO_EMOJI[tipo]}</span>`;
+  return `<button type="button" class="cb-tarjeta" data-cb-abrir aria-label="Editar servicio ${i + 1}: ${esc(cbTitulo(it) || CB_TIPOS[tipo].nombre)}">${alerta}<span class="cb-tj-main">${img}<span class="cb-tj-txt"><b>${esc(cbTitulo(it) || (hotel ? 'Hotel sin elegir' : CB_TIPOS[tipo].nombre))}</b>${l1 ? `<small>${esc(l1)}</small>` : ''}${l2 ? `<small>${esc(l2)}</small>` : ''}</span><span class="cb-tj-precio${total > 0 ? '' : ' cb-tj-falta'}">${total > 0 ? '$' + cbMonto(total) : cbFaltaTexto(it)}</span></span>${chips ? `<span class="cb-tj-meta">${chips}</span>` : ''}</button>`;
+}
+function cbPintarTarjeta(card, it) { const t = card.querySelector('.cb-tarjeta'); if (t && it) t.outerHTML = cbTarjetaHtml(it, +card.dataset.i); const p = card.querySelector('.cb-hoja-pie b'); if (p && it) p.textContent = cbImporte(it) > 0 ? '$' + cbMonto(cbImporte(it)) : cbFaltaTexto(it); }
+// Hoja de edición (móvil): el mismo .cb-item a pantalla completa, así la delegación de #cb-items sigue sirviendo.
+// Atrás del sistema la cierra (entrada tk-panel de NAV_STACK); sobrevive a cbRenderItems por cbHojaAbierta.
+const cbMovil = matchMedia('(max-width:720px)');
+let cbHojaAbierta = null, cbHojaNav = null;
+function cbPintarHoja() { document.querySelectorAll('#cb-items .cb-item').forEach(c => c.classList.toggle('cb-hoja-abierta', +c.dataset.i === cbHojaAbierta)); }
+function cbAbrirHoja(i) {
+  if (!cbMovil.matches || !cbItems[i]) return;
+  cbHojaAbierta = i; cbPintarHoja();
+  if (!cbHojaNav) cbHojaNav = navPush({ type: 'tk-panel', cerrar: () => { cbHojaNav = null; cbCerrarHoja(true); } });
+  const card = document.querySelector(`#cb-items .cb-item[data-i="${i}"]`);
+  card?.querySelector('.cb-item-grid')?.scrollTo(0, 0); card?.querySelector('.cb-hoja-listo')?.focus({ preventScroll: true });
+}
+function cbCerrarHoja(desdeNav) {
+  const i = cbHojaAbierta; cbHojaAbierta = null; cbPintarHoja();
+  if (!desdeNav && cbHojaNav) { const e = cbHojaNav; cbHojaNav = null; navConsume(e); }
+  if (i !== null) document.querySelector(`#cb-items .cb-item[data-i="${i}"] .cb-tarjeta`)?.focus({ preventScroll: true });
+}
+cbMovil.addEventListener('change', () => { if (!cbMovil.matches && cbHojaAbierta !== null) cbCerrarHoja(); if (!cbMovil.matches) cbEnvioCerrar(); });
+// Barra de envío (móvil): Total + «Enviar ›»; las salidas de siempre (.cb-acciones) se abren como hoja baja.
+let cbEnvioNav = null;
+window.cbEnvioAbrir = () => {
+  const col = document.querySelector('#sec-cotizacion-boletos .cb-resumen-col'); if (!cbMovil.matches || !col) return;
+  const cliente = val('cb-cliente').trim(), sinCupo = cbItems.findIndex(it => cbStopDe(it)?.stop.length);
+  document.getElementById('cb-envio-tit').textContent = cliente ? `Enviar a ${cliente}` : 'Enviar cotización';
+  document.getElementById('cb-envio-aviso').hidden = sinCupo < 0;
+  col.classList.add('cb-envio-abierto');
+  if (!cbEnvioNav) cbEnvioNav = navPush({ type: 'tk-panel', cerrar: () => { cbEnvioNav = null; cbEnvioCerrar(true); } });
+  document.querySelector('#cb-envio .cb-acciones button:not([hidden])')?.focus({ preventScroll: true });
+};
+window.cbEnvioCerrar = desdeNav => {
+  document.querySelector('#sec-cotizacion-boletos .cb-resumen-col')?.classList.remove('cb-envio-abierto');
+  if (desdeNav !== true && cbEnvioNav) { const e = cbEnvioNav; cbEnvioNav = null; navConsume(e); }
+};
+window.cbEnvioRevisar = () => { const i = cbItems.findIndex(it => cbStopDe(it)?.stop.length); cbEnvioCerrar(); if (i >= 0) setTimeout(() => cbAbrirHoja(i), 0); };
+// Condiciones largas de la tarifa: en móvil van plegadas para que la hoja no sea un muro de texto.
+// Búsqueda de hotel a pantalla completa (móvil): el mismo .cb-picker pasa a capa fija mientras su input tiene
+// el foco, así cbHotelBuscar/cbPickerTeclas/cbHotelElegir y el hotel escrito a mano siguen igual.
+let cbPickerNav = null;
+function cbPickerFull(inp, abrir) {
+  const pk = inp.closest('.cb-picker'); if (!pk || pk.classList.contains('cb-picker-full') === abrir) return;
+  pk.classList.toggle('cb-picker-full', abrir);
+  if (abrir) {
+    const p = cbProductoDe(cbItems[+inp.closest('.cb-item').dataset.i] || {}), d = p ? String(cbHotelDestinoOrden(p)) : '';
+    pk.dataset.destino = d === '2' ? '' : d;
+    pk.insertAdjacentHTML('afterbegin', `<button type="button" class="cb-pk-atras" data-cb-pk-atras aria-label="Volver a la hoja">‹</button><button type="button" class="cb-pk-limpiar" data-cb-pk-limpiar aria-label="Borrar la búsqueda">✕</button><div class="cb-pk-chips" role="radiogroup" aria-label="Destino">${[['0', 'Margarita'], ['1', 'Los Roques'], ['', 'Todos']].map(([v, t]) => `<button type="button" class="cb-chip" role="radio" data-cb-pk-destino="${v}" aria-checked="${pk.dataset.destino === v}">${t}</button>`).join('')}</div>`);
+    pk.dataset.antes = inp.value; inp.value = ''; cbHotelBuscar(inp);
+    if (!cbPickerNav) cbPickerNav = navPush({ type: 'tk-panel', cerrar: () => { cbPickerNav = null; document.querySelector('.cb-picker-full [data-busca="hotel"]')?.blur(); } });
+  } else {
+    // Sin escribir nada no se cambió el hotel: vuelve el nombre que tenía (vaciar el campo no disparó input).
+    if (!pk.dataset.tocado && !inp.value) inp.value = pk.dataset.antes || '';
+    pk.querySelectorAll('.cb-pk-atras,.cb-pk-limpiar,.cb-pk-chips').forEach(n => n.remove()); delete pk.dataset.destino; delete pk.dataset.antes; delete pk.dataset.tocado;
+    if (cbPickerNav) { const e = cbPickerNav; cbPickerNav = null; navConsume(e); }
+  }
+}
+const cbCondsHtml = conds => !conds.length ? '' : cbMovil.matches ? `<details class="cb-conds"><summary>Ver condiciones (${conds.length})</summary>${conds.join('')}</details>` : conds.join('');
 function cbItemHtml(it, i) {
   const tipo = CB_TIPOS[it.tipo] ? it.tipo : 'boleto', hotel = tipo === 'hotel', porHab = cbPorHabitacion(it);
   // Fechas: nunca antes de hoy; la vuelta tampoco antes de la ida (cbMinFecha).
@@ -38897,13 +38978,16 @@ function cbItemHtml(it, i) {
       + campos.map((c, j) => j === 0 && cbEsExc({ tipo }) ? cbExcPickerHtml(it, i) : j === 0 && CB_CON_PRODUCTO.includes(tipo) ? f(c[0], c[1], c[2] + ` list="cb-productos-${i}" autocomplete="off"`) + `<datalist id="cb-productos-${i}">${cbOpcionesProducto(it)}</datalist>` : boleto ? f(...c, { vuelta: ' cb-vuelta cb-col2', vuelta_hora: ' cb-vuelta' }[c[0]] || '') : f(...c)).join('')
       + (pax ? pax.cuentas + CB_SEP + cbExcHtml(it, i) + pax.precios + cbDesgloseHtml(it) : '')
       + (boleto ? `<div class="cb-ref cb-full">${cbRefHtml(it)}</div>` : '');
-  return `<div class="cb-item${hotel ? ' cb-servicio-hotel' : ''}${it._plegado ? ' cb-plegado' : ''}${boleto && it.viaje === 'ow' ? ' cb-ow' : ''}" data-i="${i}">
+  return `<div class="cb-item${hotel ? ' cb-servicio-hotel' : ''}${it._plegado ? ' cb-plegado' : ''}${boleto && it.viaje === 'ow' ? ' cb-ow' : ''}${i === cbHojaAbierta ? ' cb-hoja-abierta' : ''}" data-i="${i}">
+    ${cbTarjetaHtml(it, i)}
+    <div class="cb-hoja-cab"><b>${esc(CB_TIPOS[tipo].nombre)} · servicio ${i + 1}</b>${cbItems.length > 1 ? `<button type="button" class="cb-link" data-cb-hoja-quitar>Quitar</button>` : ''}</div>
     <div class="cb-item-cab"><span class="cb-item-tit"><b>${i + 1}.</b><select class="ei cb-tipo" data-k="tipo" aria-label="Tipo de servicio ${i + 1}">${opciones}</select>${cbOpcionSelectHtml(it, i)}</span><span class="cb-item-acc"><b class="cb-importe" title="Importe del servicio">${cbImporteTexto(it)}</b><button type="button" class="btn-sm cb-plegar" data-cb-plegar aria-controls="cb-item-campos-${i}" aria-expanded="${!it._plegado}">${it._plegado ? 'Editar' : 'Contraer'}</button>${cbItems.length > 1 ? `<button class="cb-item-quitar" type="button" title="Quitar servicio" aria-label="Quitar servicio ${i + 1}" onclick="cbQuitarItem(${i})"><i class="fas fa-trash"></i></button>` : ''}</span></div>
     <div class="cb-item-resumen">${esc(cbResumenServicio(it))}</div>
     <div class="cb-item-grid" id="cb-item-campos-${i}">
       ${cuerpo}
       <details class="cb-full cb-extra"${it.extra ? ' open' : ''}><summary>${cbEmo('📝')}Detalle adicional</summary>${f('extra', 'Qué incluye u observaciones', 'placeholder="Equipaje, clase, qué incluye, observaciones..."')}</details>
     </div>
+    <div class="cb-hoja-pie"><span><small>Este servicio</small><b>${cbImporte(it) > 0 ? '$' + cbMonto(cbImporte(it)) : esc(cbFaltaTexto(it))}</b></span><button type="button" class="dbtn cb-hoja-listo" data-cb-hoja-listo>Listo</button></div>
   </div>`;
 }
 function cbLimpiarItem(it) {
@@ -39058,7 +39142,7 @@ function cbDatosPdf(c) {
 const cbEsMargarita = () => cbItems.some(it => /margarita|la asuncion|porlamar|pampatar/.test(cbTarNorm(cbProductoDe(it)?.destino)));
 function cbActualizarTotal() { const bt = document.getElementById('cb-traslado-apto'); if (bt) bt.hidden = !cbEsMargarita(); const tot = document.getElementById('cb-total'), ops = cbComparar && cbOpciones(cbItems).length > 1; const bs = cbMonedaPago === 'VES' && cbTasasCompletas(cbItems, cbTasas), nota = document.getElementById('cb-tasa-nota');
   tot.textContent = bs ? cbMontoBs(cbTotalBsBase(cbItems, cbTasas, ops)) : '$' + cbMonto(ops ? cbTotalCot(cbItems) : cbTotalItems(cbItems)); if (tot.previousElementSibling) tot.previousElementSibling.textContent = (ops ? 'Desde ' : 'Total ') + (bs ? 'Bs' : 'USD');
-  if (nota) { nota.hidden = !bs; nota.textContent = bs ? `Tasa BCV ${cbTextoTasas(cbTasasDe(cbItems, cbTasas))}, cada servicio a la de su tarifa${cbItems.some(it => it.iva_en_bs) ? ' · hospedaje con 16% IVA donde BT no lo incluye' : ''}. Al generar se usa la tasa del momento.` : ''; } cbPintarResumen(); cbPintarModoOpciones(); document.querySelectorAll('#cb-items .cb-item').forEach(card => { card.querySelector('.cb-item-resumen').textContent = cbResumenServicio(cbItems[+card.dataset.i]); }); }
+  if (nota) { nota.hidden = !bs; nota.textContent = bs ? `Tasa BCV ${cbTextoTasas(cbTasasDe(cbItems, cbTasas))}, cada servicio a la de su tarifa${cbItems.some(it => it.iva_en_bs) ? ' · hospedaje con 16% IVA donde BT no lo incluye' : ''}. Al generar se usa la tasa del momento.` : ''; } cbPintarResumen(); cbPintarModoOpciones(); document.querySelectorAll('#cb-items .cb-item').forEach(card => { card.querySelector('.cb-item-resumen').textContent = cbResumenServicio(cbItems[+card.dataset.i]); cbPintarTarjeta(card, cbItems[+card.dataset.i]); }); }
 let cbRenderizando = false;
 function cbRenderItems() {
   if (cbRenderizando) return;
@@ -39069,7 +39153,10 @@ function cbRenderItems() {
     // Al quitar un input enfocado, Chrome dispara change/blur durante innerHTML.
     // Resolverlos antes evita que otro render modifique los mismos nodos.
     if (foco && lista.contains(foco)) foco.blur();
+    if (cbHojaAbierta !== null && !cbItems[cbHojaAbierta]) cbCerrarHoja();
+    const scroll = lista.querySelector('.cb-hoja-abierta .cb-item-grid')?.scrollTop;
     lista.innerHTML = cbItems.map(cbItemHtml).join(''); cbActualizarTotal();
+    if (scroll) lista.querySelector('.cb-hoja-abierta .cb-item-grid')?.scrollTo(0, scroll);
   } finally { cbRenderizando = false; }
   cbGarantiasCompletar();
 }
@@ -39141,7 +39228,7 @@ function cbAutoSincronizar() {
   document.querySelectorAll('#cb-items datalist').forEach(dl => { const it = cbItems[+dl.closest('.cb-item').dataset.i]; if (it) dl.innerHTML = cbOpcionesProducto(it); });
   cbActualizarTotal();
 }
-window.cbAgregarItem = () => { cbItems.push(cbItemVacio(cbLimpiarItem(cbItems.at(-1) || {}).tipo)); cbAutoIniciar(cbItems.at(-1)); if (cbComparar && ['hotel', 'paquete'].includes(cbItems.at(-1).tipo)) cbItems.at(-1).opcion = Math.max(0, ...cbItems.map(cbOpcionDe)) + 1; cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); };
+window.cbAgregarItem = () => { cbItems.push(cbItemVacio(cbLimpiarItem(cbItems.at(-1) || {}).tipo)); cbAutoIniciar(cbItems.at(-1)); if (cbComparar && ['hotel', 'paquete'].includes(cbItems.at(-1).tipo)) cbItems.at(-1).opcion = Math.max(0, ...cbItems.map(cbOpcionDe)) + 1; cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(cbItems.length - 1); };
 // Botón rápido (2026-11-11): traslado común aeropuerto-hotel-aeropuerto con la tarifa fija de la agencia.
 const CB_TRASLADO_APTO = { adulto: 20, nino: 12 };
 window.cbAgregarTrasladoAeropuerto = () => {
@@ -39655,8 +39742,8 @@ const cbHotelDestinoOrden = p => {
 };
 // esApto (solo Reservas): complejo de apartamentos propios del tarifario; se rotula así y no como hotel o posada.
 function cbHotelBuscar(inp, esApto) {
-  const box = inp.parentElement.querySelector('.cb-picker-lista'), q = cbTarNorm(inp.value);
-  const lista = [...cbHoteles.values()].filter(p => p.tipo === 'hotel' && cbTarNorm(p.nombre + ' ' + (p.destino || '')).includes(q))
+  const box = inp.parentElement.querySelector('.cb-picker-lista'), q = cbTarNorm(inp.value), destino = inp.closest('.cb-picker-full')?.dataset.destino;
+  const lista = [...cbHoteles.values()].filter(p => p.tipo === 'hotel' && cbTarNorm(p.nombre + ' ' + (p.destino || '')).includes(q) && (!destino || String(cbHotelDestinoOrden(p)) === destino))
     .sort((a, b) => Number(cbHotSalesOrden.has(Number(b.id))) - Number(cbHotSalesOrden.has(Number(a.id)))
       || cbHotelDestinoOrden(a) - cbHotelDestinoOrden(b)
       || (cbHotSalesOrden.get(Number(a.id)) ?? Infinity) - (cbHotSalesOrden.get(Number(b.id)) ?? Infinity)
@@ -39926,7 +40013,7 @@ function cbHotelPrecioHtml(it, i) {
     ${cbTramosHtml(it)}
     ${it.tarifa_manual && it._sugerencia?.ok ? `<button type="button" class="btn-sm" data-cb-usar>Usar tarifa del tarifario · ${it._sugerencia.tramos.map(t => '$' + cbMonto(t.tarifa)).join(' / ')}</button>` : ''}
     ${it._desactualizado ? `<button type="button" class="btn-sm" data-cb-manual>Usar $${cbMonto(it.tarifa)} por ${cbPorHabitacion(it) ? 'habitación' : 'adulto'} ${cbPorNoche(it) ? 'por noche' : 'por estadía'} para este viaje</button>` : ''}
-    ${(it.tarifa_avisos || []).filter(a => !cbTramosConds(it).has(a)).map(a => `<small class="cb-condicion">${esc(a)}</small>`).join('')}
+    ${cbCondsHtml((it.tarifa_avisos || []).filter(a => !cbTramosConds(it).has(a)).map(a => `<small class="cb-condicion">${esc(a)}</small>`))}
     ${cbRepartoTexto(it) ? `<small class="cb-condicion">🚪 ${esc(cbRepartoTexto(it))}</small>` : ''}
     ${cbPorNoche(it) && !it.tramos?.[0]?.paquete ? `<div class="cb-hotel-extras">${[['early_checkin', 'Early Check-in'], ['late_checkout', 'Late Check-out']].map(([k, l]) => `<label class="cb-check"><input type="checkbox" data-cb-extra="${k}"${it[k] ? ' checked' : ''}> ${l} <small>(+50% de una noche)</small></label>`).join('')}</div>` : ''}
     ${cbHotelExtras(it).map(x => `<small class="cb-condicion${x.aprox ? ' cb-aviso' : ''}">${esc(`${x.nombre}: ${x.texto} · $${cbMonto(x.monto)}`)}</small>`).join('')}</div>`;
@@ -40210,6 +40297,18 @@ async function cbCargarSeccion() {
     cbLista.addEventListener('focusin', e => { if (e.target.matches('.cb-ap-in')) { e.target.select(); cbApAbrir(e.target); } });
     cbLista.addEventListener('focusin', e => { if (e.target.dataset.busca === 'hotel') cbHotelBuscar(e.target); else if (e.target.dataset.busca === 'exc') cbExcBuscar(e.target); });
     cbLista.addEventListener('focusout', e => { if (e.target.dataset.busca === 'hotel' || e.target.dataset.busca === 'exc') { e.target.parentElement.querySelector('.cb-picker-lista').hidden = true; e.target.setAttribute('aria-expanded', 'false'); } });
+    document.getElementById('cb-envio')?.addEventListener('click', e => { if (e.target.closest('.cb-acciones button')) cbEnvioCerrar(); }, true);
+    cbLista.addEventListener('focusin', e => { if (e.target.dataset.busca === 'hotel' && cbMovil.matches && e.target.closest('.cb-hoja-abierta')) cbPickerFull(e.target, true); });
+    cbLista.addEventListener('focusout', e => { if (e.target.dataset.busca === 'hotel' && !e.target.closest('.cb-picker')?.contains(e.relatedTarget)) cbPickerFull(e.target, false); });
+    cbLista.addEventListener('input', e => { const pk = e.target.closest('.cb-picker-full'); if (pk) pk.dataset.tocado = '1'; }, true);
+    cbLista.addEventListener('pointerdown', e => {
+      const pk = e.target.closest('[data-cb-pk-atras],[data-cb-pk-limpiar],[data-cb-pk-destino]'); if (!pk) return;
+      e.preventDefault(); const inp = pk.closest('.cb-picker').querySelector('[data-busca="hotel"]');
+      if (pk.matches('[data-cb-pk-atras]')) { inp.blur(); return; }
+      if (pk.matches('[data-cb-pk-limpiar]')) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); cbHotelBuscar(inp); return; }
+      const box = pk.closest('.cb-picker'); box.dataset.destino = pk.dataset.cbPkDestino;
+      box.querySelectorAll('[data-cb-pk-destino]').forEach(b => b.setAttribute('aria-checked', String(b === pk))); cbHotelBuscar(inp);
+    });
     cbLista.addEventListener('pointerdown', e => {
       const hab = e.target.closest('[data-cb-hab]');
       if (hab) { e.preventDefault(); return; }
@@ -40248,6 +40347,9 @@ async function cbCargarSeccion() {
       else if (e.key === 'Escape') { cbApCerrar(inp); }
     });
     cbLista.addEventListener('click', e => {
+      const tarjeta = e.target.closest('[data-cb-abrir]'); if (tarjeta) { cbAbrirHoja(+tarjeta.closest('.cb-item').dataset.i); return; }
+      if (e.target.closest('[data-cb-hoja-listo]')) { cbCerrarHoja(); return; }
+      if (e.target.closest('[data-cb-hoja-quitar]')) { const i = cbHojaAbierta; cbCerrarHoja(); if (i !== null) cbQuitarItem(i); return; }
       const fecha = e.target.closest('[data-cb-fecha]'); if (fecha) { cbAbrirCalendario(fecha); return; }
       const iata = e.target.closest('[data-iata-agregar]');
       if (iata) { const inp = iata.closest('.cb-ap')?.querySelector('.cb-ap-in'); bolIataBoton(iata, () => { inp?.blur(); cbRefrescarRutas(); }); return; }
