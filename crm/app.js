@@ -2589,7 +2589,8 @@ async function loadGestionPersonal() {
 async function cargarResumenPersonalKPIs() {
   const { count: postSinRevisar } = await sb.from('postulaciones_empleo')
     .select('id', { count: 'exact', head: true }).eq('revisado', false);
-  document.getElementById('gp-kpi-postulaciones').textContent = postSinRevisar ?? 0;
+  pintarPildoraGP('gp-kpi-postulaciones', postSinRevisar ?? 0);
+  document.getElementById('gp-kpi-card-postulaciones')?.classList.toggle('gp-pill-pend', !!postSinRevisar);
   const badge = document.getElementById('gp-postulaciones-count');
   if (badge) { badge.textContent = postSinRevisar ?? 0; badge.style.display = postSinRevisar ? '' : 'none'; }
   pintarKPIsPersonal();
@@ -2600,10 +2601,17 @@ async function cargarResumenPersonalKPIs() {
 // podrían no coincidir (que es justo lo que pasaba antes).
 function pintarKPIsPersonal() {
   const conectados = personalCache.filter(u => u.conectado_ahora).length;
-  const kc = document.getElementById('gp-kpi-conectados');
-  const ke = document.getElementById('gp-kpi-equipo');
-  if (kc) kc.textContent = personalCache.length ? conectados : '—';
-  if (ke) ke.textContent = personalCache.length || '—';
+  pintarPildoraGP('gp-kpi-conectados', personalCache.length ? conectados : '—');
+  pintarPildoraGP('gp-kpi-equipo', personalCache.length || '—');
+  document.getElementById('gp-kpi-card-conectados')?.classList.toggle('gp-pill-nadie', !conectados);
+}
+// Cuenta solo cuando el número cambia: el refresco periódico no debe
+// reanimar una cifra que sigue igual.
+function pintarPildoraGP(id, valor) {
+  const el = document.getElementById(id);
+  if (!el || el.dataset.v === String(valor)) return;
+  el.dataset.v = String(valor);
+  if (typeof valor === 'number') contarKPI(el, String(valor)); else el.textContent = valor;
 }
 
 /* ---------- Filtro por KPI ----------
@@ -2870,7 +2878,7 @@ function avatarPersonaHtml(u, grande) {
     + (u.conectado_ahora ? '<span class="pc-online" title="Conectado ahora"></span>' : '') + '</div>';
 }
 
-function cardPersonaHtml(u) {
+function cardPersonaHtml(u, i = 0) {
   const chips = (u.es_freelancer ? '<span class="pc-chip">Freelance</span>' : '')
     + (u.bloqueado ? '<span class="pc-chip pc-chip-rojo">Bloqueado</span>' : '');
   const cargo = u.cargo ? esc(u.cargo) : '<span class="pc-cargo-vacio">Sin cargo asignado</span>';
@@ -2882,23 +2890,26 @@ function cardPersonaHtml(u) {
   const desbloquear = (u.es_freelancer && u.bloqueado)
     ? '<button class="dbtn save pc-desbloq" type="button" data-desbloquear="' + u.usuario_id + '"><i class="fas fa-unlock"></i> Desbloquear</button>' : '';
 
-  return '<div class="pc pc-click' + (u.bloqueado ? ' pc-bloq' : '') + '" data-ficha="' + u.usuario_id + '" role="button" tabindex="0" aria-label="Ver ficha de ' + esc(u.nombre || 'Sin nombre') + '">'
-    + '<div class="pc-top">'
-      + avatarPersonaHtml(u)
-      + '<div class="pc-id">'
-        + '<div class="pc-nombre">' + esc(u.nombre || 'Sin nombre') + chips + '</div>'
-        + '<div class="pc-rol">' + (ROL_LABEL_GP[rolPersonal(u)] || esc(u.rol || '')) + (u.username ? ' · @' + esc(u.username) : '') + '</div>'
-        + '<div class="pc-cargo">' + cargo + '</div>'
+  return '<div class="pc pc-click pc-v2' + (u.bloqueado ? ' pc-bloq' : '') + '" style="animation-delay:' + Math.min(i, 12) * 30 + 'ms" data-ficha="' + u.usuario_id + '" role="button" tabindex="0" aria-label="Ver ficha de ' + esc(u.nombre || 'Sin nombre') + '">'
+    + '<div class="pc-cuerpo">'
+      + '<div class="pc-top">'
+        + avatarPersonaHtml(u)
+        + '<div class="pc-id">'
+          + '<div class="pc-nombre">' + esc(u.nombre || 'Sin nombre') + chips + '</div>'
+          + '<div class="pc-rol">' + (ROL_LABEL_GP[rolPersonal(u)] || esc(u.rol || '')) + (u.username ? ' · @' + esc(u.username) : '') + '</div>'
+        + '</div>'
+        + '<button class="pc-edit" type="button" data-editar="' + u.usuario_id + '" title="Editar" aria-label="Editar a ' + esc(u.nombre || '') + '"><i class="fas fa-pen"></i></button>'
       + '</div>'
-      + '<button class="pc-edit" type="button" data-editar="' + u.usuario_id + '" title="Editar" aria-label="Editar a ' + esc(u.nombre || '') + '"><i class="fas fa-pen"></i></button>'
+      + '<div class="pc-cargo">' + cargo + '</div>'
+      + '<div class="pc-asist-row">' + asistPersonaHtml(u) + exentarBtn + '</div>'
+      + frl
+      + desbloquear
     + '</div>'
-    + '<div class="pc-asist-row">' + asistPersonaHtml(u) + exentarBtn + '</div>'
     + '<div class="pc-cifras" title="Tiempo con el CRM abierto y a la vista. No cuenta la pestaña en segundo plano ni la jornada que quedó sin cerrar.">'
-    + '<div class="pc-cifra"><span class="pc-cifra-v">' + fmtMinutos(u.minutos_hoy) + '</span><span class="pc-cifra-t">Presente hoy</span></div>'
-    + '<div class="pc-cifra"><span class="pc-cifra-v">' + fmtMinutos(u.minutos_semana) + '</span><span class="pc-cifra-t">Esta semana</span></div></div>'
-    + frl
-    + desbloquear
-    + '<div class="pc-mas"><span>' + ((u.dias || []).length ? 'Ficha y día por día' : 'Ver ficha') + '</span><i class="fas fa-chevron-right"></i></div>'
+      + '<div class="pc-cifra"><span class="pc-cifra-v">' + fmtMinutos(u.minutos_hoy) + '</span><span class="pc-cifra-t">Presente hoy</span></div>'
+      + '<div class="pc-cifra"><span class="pc-cifra-v">' + fmtMinutos(u.minutos_semana) + '</span><span class="pc-cifra-t">Esta semana</span></div>'
+      + '<i class="fas fa-chevron-right pc-ir" aria-hidden="true"></i>'
+    + '</div>'
   + '</div>';
 }
 
@@ -8393,13 +8404,22 @@ async function rvAnularDocumento(id) {
   rvTrasCambio();
 }
 
+// renderAll() repinta sin período cada vez que llegan STATS: con un rango elegido
+// se reusa lo último del período en vez de volver al histórico (bug 01-dic).
+let advPeriodo = null, genAdvPeriodo = 0;
 function renderAdvisors(datosPeriodo) {
+  if (datosPeriodo === undefined && val('ase-desde') && val('ase-hasta')) { if (!advPeriodo) return; datosPeriodo = advPeriodo; }
   const src = datosPeriodo || STATS.by_advisor;
-  const e = sortEntries(src), max = Math.max(...e.map(x => x[1]), 1);
+  const e = sortEntries(src), max = Math.max(...e.map(x => x[1]), 1), total = e.reduce((s, x) => s + x[1], 0) || 1;
   aseAbierto = null;
-  const filaHistorico = datosPeriodo ? '' : `<div class="arow" style="opacity:.6"><div class="ava" style="background:#39415c">H</div><div class="ai"><div class="an"><span>Históricos / inactivos</span><span class="anv">${fmt(STATS.historico_inactivo)} leads</span></div><div class="track"><div class="fill" style="width:100%;background:#39415c"></div></div></div></div>`;
-  document.getElementById('advList').innerHTML = e.map(([name, v], i) => { const c = ADV_COLORS[i % ADV_COLORS.length]; return `<div class="arow adv-click" data-adv="${esc(name)}"><div class="ava" style="background:${c}">${initials(name)}</div><div class="ai"><div class="an"><span>${esc(name)}</span><span class="anv">${fmt(v)} leads</span></div><div class="track"><div class="fill" style="width:${(v / max) * 100}%;background:${c}"></div></div></div><i class="fas fa-chevron-right arow-chev"></i></div>`; }).join('') + filaHistorico;
-  document.querySelectorAll('.adv-click').forEach(el => el.onclick = () => toggleAsesorLeads(el, el.dataset.adv));
+  const parte = v => { const p = 100 * v / total; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
+  const filaHistorico = datosPeriodo ? '' : `<div class="cg-row cg-hist"><span class="cg-persona"><span class="cg-ini">H</span><span class="cg-nombre">Históricos / inactivos</span></span><span class="cg-bar"></span><b class="cg-n">${fmt(STATS.historico_inactivo)}</b><span class="cg-pct"></span><span></span></div>`;
+  const filas = e.map(([name, v], i) => `<div class="cg-row cg-click" data-adv="${esc(name)}" role="button" tabindex="0" aria-expanded="false" style="--cg-c:${ADV_COLORS[i % ADV_COLORS.length]};--cg-w:${(v / max) * 100}%"><span class="cg-persona"><span class="cg-ini" aria-hidden="true">${esc(initials(name))}</span><span class="cg-nombre">${esc(name)}</span></span><span class="cg-bar" aria-hidden="true"></span><b class="cg-n">${fmt(v)}<span class="sr-only"> leads</span></b><span class="cg-pct">${parte(v)}<span class="sr-only"> del total</span></span><i class="fas fa-chevron-right cg-chev" aria-hidden="true"></i></div>`).join('');
+  document.getElementById('advList').innerHTML = e.length || filaHistorico ? `<div class="cg-tabla"><div class="cg-row cg-head" aria-hidden="true"><span>Asesor</span><span></span><span>Leads</span><span>Parte</span><span></span></div>${filas}${filaHistorico}</div>` : '<p class="muted">Sin leads en el período.</p>';
+  document.querySelectorAll('#advList .cg-click').forEach(el => {
+    el.onclick = () => { toggleAsesorLeads(el, el.dataset.adv); document.querySelectorAll('#advList .cg-click').forEach(r => r.setAttribute('aria-expanded', r.classList.contains('expanded'))); };
+    el.onkeydown = ev => { if (ev.key === 'Enter' || ev.key === ' ') { ev.preventDefault(); el.click(); } };
+  });
   document.querySelector('#advList').closest('.card').querySelector('.csub').textContent = datosPeriodo ? `Toca un asesor para ver sus leads · ${e.length} con actividad en el periodo` : `Toca un asesor para ver sus leads · ${e.length} activos`;
 }
 
@@ -8464,12 +8484,14 @@ function setupAsesoresPeriodo() {
 }
 async function loadAsesoresPeriodo() {
   const fd = val('ase-desde'), fh = val('ase-hasta');
-  if (!fd || !fh) { renderAdvisors(); }
+  const gen = ++genAdvPeriodo;
+  if (!fd || !fh) { advPeriodo = null; renderAdvisors(); }
   else {
     const [d, h] = aseRango(fd, fh);
     const { data, error } = await sb.rpc('carga_asesores', { p_desde: iso(d), p_hasta: iso(h) });
+    if (gen !== genAdvPeriodo) return;
     if (error) { console.error(error); errToast('No se pudo cargar la carga por asesor'); }
-    else renderAdvisors(data || {});
+    else renderAdvisors(advPeriodo = data || {});
   }
   cargarRendimientoAsesores();
   cargarReparto();
@@ -8486,9 +8508,14 @@ async function cargarWhatsappRestringido() {
   if (error) { box.innerHTML = '<p class="muted">No se pudo cargar esta configuración. Requiere la actualización de WhatsApp restringido en el servidor.</p>'; return; }
   box.innerHTML = (data || []).map(a => {
     const valido = /^[1-9]\d{6,14}$/.test(String(a.whatsapp || '').replace(/\D/g, ''));
-    return `<label class="ase-wa-fila"><span><strong>${esc(a.nombre)}</strong><span class="ase-wa-detalle muted">${valido ? esc(a.whatsapp) : 'Complete un WhatsApp válido antes de activar'}</span></span><span class="ase-wa-control"><span class="ase-wa-estado">${a.whatsapp_restringido ? 'Activo' : 'Apagado'}</span><input type="checkbox" role="switch" aria-label="WhatsApp restringido de ${esc(a.nombre)}" data-ase-wa="${a.id}" ${a.whatsapp_restringido ? 'checked' : ''} ${!valido && !a.whatsapp_restringido ? 'disabled' : ''}><span class="ase-wa-switch" aria-hidden="true"></span></span></label>`;
+    return `<label class="ase-wa-fila${valido ? '' : ' sin-wa'}"><span class="cg-persona"><span class="cg-ini" aria-hidden="true">${esc(initials(a.nombre))}</span><span class="ase-wa-quien"><strong>${esc(a.nombre)}</strong><span class="ase-wa-detalle">${valido ? esc(a.whatsapp) : 'Falta un WhatsApp válido para activarlo'}</span></span></span><span class="ase-wa-control"><span class="ase-wa-estado">${a.whatsapp_restringido ? 'Activo' : 'Apagado'}</span><input type="checkbox" role="switch" aria-label="WhatsApp restringido de ${esc(a.nombre)}" data-ase-wa="${a.id}" ${a.whatsapp_restringido ? 'checked' : ''} ${!valido && !a.whatsapp_restringido ? 'disabled' : ''}><span class="ase-wa-switch" aria-hidden="true"></span></span></label>`;
   }).join('') || '<p class="muted">No hay asesores activos.</p>';
   box.querySelectorAll('[data-ase-wa]').forEach(input => input.addEventListener('change', () => guardarWhatsappRestringido(input)));
+  contarWhatsappRestringido();
+}
+function contarWhatsappRestringido() {
+  const chip = document.getElementById('aseWaTotal'), n = document.querySelectorAll('#ase-contacto-restringido [data-ase-wa]:checked').length;
+  if (chip) { chip.textContent = n ? `${n} ${n === 1 ? 'activo' : 'activos'}` : 'ninguno activo'; chip.className = 'rep-total' + (n ? ' ok' : ''); }
 }
 async function guardarWhatsappRestringido(input) {
   const activo = input.checked, fila = input.closest('.ase-wa-fila'), estado = fila.querySelector('.ase-wa-estado');
@@ -8500,7 +8527,7 @@ async function guardarWhatsappRestringido(input) {
     okToast(activo ? 'Modo restringido activado para este asesor' : 'Modo restringido apagado');
   } catch (error) {
     input.checked = !activo; estado.textContent = input.checked ? 'Activo' : 'Apagado'; errToast(error.message || 'No se pudo guardar el cambio');
-  } finally { input.disabled = false; }
+  } finally { input.disabled = false; contarWhatsappRestringido(); }
 }
 async function cargarReasigCountAsesores() {
   const el = document.getElementById('ase-reasig-count');
@@ -8624,7 +8651,7 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
   const kpiLeads = (detalle = '') => `<div class="rend-kpi"><b>${leadsNuevos == null ? '—' : fmtN(leadsNuevos)}</b><span>Leads nuevos${leadsNuevos == null ? '<small>Conteo no disponible</small>' : ''}${detalle}</span></div>`;
   if (errorInforme || datos?.version !== 2 || !Array.isArray(datos.asesores)) {
     const aviso = errorInforme || 'Informe de atención no disponible: falta actualizar el servicio de datos.';
-    box.innerHTML = `<div class="rend-res">${kpiLeads()}</div><p class="muted" role="status">${esc(aviso)}</p>`;
+  box.innerHTML = `<div class="rend-res">${kpiLeads()}</div><p class="muted" role="status">${esc(aviso)}</p>`;
     return;
   }
   const entries = datos.asesores.filter(v => v.recibidas > 0);
@@ -8663,15 +8690,8 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
   const pendientes = suma('pendientes');
   const ciclos = suma('recibidas');
   const resumenCiclos = `${fmtN(ciclos)} ${ciclos === 1 ? 'ciclo' : 'ciclos'}${pendientes ? ` · ${fmtN(pendientes)} ${pendientes === 1 ? 'pendiente' : 'pendientes'}` : ''}`;
-  box.innerHTML = `<div class="rend-res">
-      ${kpiLeads(`<small>${resumenCiclos}</small>`)}
-      <div class="rend-kpi ok"><b>${fmtN(total.atendidos)}</b><span>Atención registrada</span></div>
-      <div class="rend-kpi mal"><b>${fmtN(total.perdidos)}</b><span>Reasignados${totalRe.perdidos ? '<small>Incluye consultas vencidas</small>' : ''}</span></div>
-      <div class="rend-kpi"><b>${pct(porcentaje)}</b><span>% reasignados entre evaluables</span></div>
-    </div>
-    <div class="rend-tabla">
-      <div class="rend-row rend-head" aria-hidden="true"><span>Asesor</span><span>Atención</span><span><span class="rend-head-completo">Reasignados</span><span class="rend-head-corto">Reasig.</span></span><span>Ciclos</span><span>% reasig.</span></div>
-      ${entries.map(v => {
+  // Con más de 4 asesores la tabla se parte en dos columnas para que entre sin scroll (pedido del dueño 01-dic).
+  const filas = entries.map(v => {
         const p = tasa(v);
         const color = p === null ? 'var(--muted)' : colorPctPerdido(p);
         return `<details class="rend-asesor">
@@ -8680,8 +8700,8 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
               <span class="rend-iniciales" aria-hidden="true">${esc(initials(v.asesor))}</span>
               <span class="rend-nombre">${esc(v.asesor)}</span>
             </span>
-            <span class="rend-conteo"><span class="sr-only">Atención registrada: </span>${fmtN(v.atendidos)}</span>
-            <span class="rend-conteo"><span class="sr-only">Reasignados: </span>${fmtN(v.perdidos)}</span>
+            <span class="rend-conteo${cantidad(v.atendidos) ? ' ok' : ' cero'}"><span class="sr-only">Atención registrada: </span>${fmtN(v.atendidos)}</span>
+            <span class="rend-conteo${cantidad(v.perdidos) ? ' mal' : ' cero'}"><span class="sr-only">Reasignados: </span>${fmtN(v.perdidos)}</span>
             <span class="rend-total"><span class="sr-only">Ciclos de asignación </span>${fmtN(v.recibidas)}</span>
             <span class="rend-tasa">
               ${p === null ? '' : `<span class="rend-bar" role="img" aria-label="${fmtN(v.atendidos)} con atención registrada; ${fmtN(v.perdidos)} en Reasignados" style="--rend-timeout:${p}%"></span>`}
@@ -8691,8 +8711,17 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
           </summary>
           <p class="rend-otros">${detalle(v)}</p>
         </details>`;
-      }).join('')}
+      });
+  const cab = `<div class="rend-row rend-head" aria-hidden="true"><span>Asesor</span><span>Atención</span><span><span class="rend-head-completo">Reasignados</span><span class="rend-head-corto">Reasig.</span></span><span>Ciclos</span><span>% reasig.</span></div>`;
+  const tabla = fs => `<div class="rend-tabla">${cab}${fs.join('')}</div>`;
+  const doble = filas.length > 4, mitad = Math.ceil(filas.length / 2);
+  box.innerHTML = `<div class="rend-res">
+      ${kpiLeads(`<small>${resumenCiclos}</small>`)}
+      <div class="rend-kpi ok"><b>${fmtN(total.atendidos)}</b><span>Atención registrada</span></div>
+      <div class="rend-kpi mal"><b>${fmtN(total.perdidos)}</b><span>Reasignados${totalRe.perdidos ? '<small>Incluye consultas vencidas</small>' : ''}</span></div>
+      <div class="rend-kpi"><b>${pct(porcentaje)}</b><span title="Entre los evaluables">Tasa de reasignación</span></div>
     </div>
+    <div class="rend-tablas${doble ? ' doble' : ''}">${doble ? tabla(filas.slice(0, mitad)) + tabla(filas.slice(mitad)) : tabla(filas)}</div>
     <details class="rend-info">
       <summary class="rend-disclosure"><span>Desglose y cálculo del período</span><i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i></summary>
       <p>${detalle({ manuales: suma('manuales'), automaticos: suma('automaticos'), sin_evidencia: suma('sin_evidencia'), reingresos: totalRe })}</p>
@@ -9238,12 +9267,12 @@ function renderReparto() {
   const selectAgregar = document.getElementById('repAgregar');
   if (!box) return;
   const cols = repartoColumnas();
-  box.innerHTML = repartoFilas.map((f, i) => {
+  box.innerHTML = (repartoFilas.length ? '<div class="rep-fila rep-head" aria-hidden="true"><span>Asesor</span><span>% del total</span><span>Recibiría</span><span>Destinos</span></div>' : '') + repartoFilas.map((f, i) => {
     const abierto = repartoAbiertos.has(f.nombre);
     return `<div class="rep-ase${abierto ? ' abierto' : ''}" data-i="${i}">
     <div class="rep-fila">
       <span class="rep-quien">
-        <span class="rep-dot" style="background:${ADV_COLORS[i % ADV_COLORS.length]}"></span>
+        <span class="cg-ini" style="--cg-c:${ADV_COLORS[i % ADV_COLORS.length]}" aria-hidden="true">${esc(initials(f.nombre))}</span>
         <span class="rep-nombre" title="${esc(f.nombre)}">${esc(f.nombre)}${f.pausa ? `<small class="rep-pausa-tag">Pausado · vuelve el ${repartoFecha(f.pausa)} · tenía ${f.peso}%</small>` : '<small class="rep-pausa-tag rep-extra" hidden></small>'}</span>
         <button type="button" class="rep-ico rep-pausar${f.pausa ? ' on' : ''}" data-rep-pausa title="${f.pausa ? 'Reanudar ya' : 'Pausar unos días'}" aria-label="${f.pausa ? 'Reanudar' : 'Pausar'} a ${esc(f.nombre)}"><i class="fas fa-${f.pausa ? 'play' : 'pause'}"></i></button>
         <button type="button" class="rep-ico rep-quitar" data-rep-quitar title="Quitar del reparto" aria-label="Quitar a ${esc(f.nombre)} del reparto"><i class="fas fa-xmark"></i></button>
@@ -41872,25 +41901,47 @@ function destinoDePadre(padre) {
   const ultima = PADRES_SIN_MEMORIA.includes(padre) ? null : (MI_PREFERENCIAS.ultima_hija || {})[padre];
   return vis.includes(ultima) ? ultima : (vis[0] || 'hoy');
 }
-// Equipo › Asesores: cada tarjeta se despliega tocando su título. Cerradas por defecto; las
-// abiertas se recuerdan en este navegador.
-function montarPlegablesEquipo() {
-  const clave = 'crm_asesores_abiertas';
-  let abiertas; try { abiertas = new Set(JSON.parse(localStorage.getItem(clave) || '[]')); } catch { abiertas = new Set(); }
-  const guardar = () => { try { localStorage.setItem(clave, JSON.stringify([...abiertas])); } catch {} };
-  document.querySelectorAll('[data-gp-panel="asesores"] > .card').forEach(card => {
-    const h = card.querySelector(':scope > h2'); if (!h) return;
-    const id = h.querySelector('i')?.className || h.textContent.trim();
-    card.classList.add('card-plegable');
-    h.setAttribute('role', 'button'); h.tabIndex = 0;
-    const pintar = () => { const a = abiertas.has(id); card.classList.toggle('plegada', !a); h.setAttribute('aria-expanded', String(a)); };
-    const alternar = () => { abiertas.has(id) ? abiertas.delete(id) : abiertas.add(id); guardar(); pintar(); };
-    h.addEventListener('click', alternar);
-    h.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); alternar(); } });
-    pintar();
+// Equipo › Asesores: menú agrupado a la izquierda y una sola tarjeta a la vista (pedido del
+// dueño 01-dic: los 6 plegables apilados se veían desordenados). La elegida se recuerda en
+// este navegador; una tarjeta oculta por rol (WhatsApp restringido) saca también su botón.
+function montarVistaAsesores() {
+  const menu = document.getElementById('ase-menu'); if (!menu) return;
+  const clave = 'crm_asesores_vista';
+  const oculta = c => c.style.display === 'none';
+  const items = [];
+  menu.innerHTML = '';
+  document.querySelectorAll('[data-gp-panel="asesores"] .ase-grupo').forEach(g => {
+    const tit = document.createElement('div');
+    tit.className = 'ase-menu-tit'; tit.textContent = g.querySelector('.ase-grupo-tit')?.textContent || '';
+    menu.appendChild(tit);
+    g.querySelectorAll(':scope > .card').forEach(card => {
+      const h = card.querySelector(':scope > h2'); if (!h || card.hasAttribute('data-archivada')) return;
+      const ico = h.querySelector('i')?.className || 'fas fa-circle';
+      const nombre = [...h.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'ase-menu-item';
+      b.innerHTML = `<span class="ase-menu-ico"><i class="${ico}"></i></span><span class="ase-menu-txt"><b>${esc(nombre)}</b><small>${esc(card.dataset.corto || '')}</small></span>`;
+      b.addEventListener('click', () => { try { localStorage.setItem(clave, ico); } catch {} pintar(); });
+      menu.appendChild(b);
+      items.push({ ico, card, b, g: tit });
+      new MutationObserver(() => pintar()).observe(card, { attributes: true, attributeFilter: ['style'] });
+    });
   });
+  function pintar() {
+    let elegida; try { elegida = localStorage.getItem(clave); } catch {}
+    const vis = items.filter(x => !oculta(x.card));
+    const act = vis.find(x => x.ico === elegida) || vis[0];
+    items.forEach(x => {
+      x.b.hidden = oculta(x.card);
+      const on = x === act;
+      x.b.classList.toggle('on', on); x.b.setAttribute('aria-current', on ? 'true' : 'false');
+      x.card.classList.toggle('ase-activa', on);
+    });
+    menu.querySelectorAll('.ase-menu-tit').forEach(t => { t.hidden = !items.some(x => x.g === t && !oculta(x.card)); });
+  }
+  pintar();
 }
-arrancar(montarPlegablesEquipo);
+arrancar(montarVistaAsesores);
 // El buscador de Leads no ocupa fila propia: en el celular comparte fila con el filtro y en
 // escritorio con las pestañas (que pintarPestanasNav reinserta al inicio en cada visita).
 // En el celular esa fila vive dentro de la barra de la app (pedido del dueño 23-nov: la
@@ -45111,6 +45162,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-01', emoji: '👥', titulo: 'Gestión de Personal renovada', texto: 'Los contadores de arriba ahora son píldoras compactas y las fichas del personal ocupan menos espacio. En Asesores eliges cada tarjeta desde un menú lateral, y Asignaciones, Carga por asesor, Reparto y WhatsApp restringido se ven como tablas limpias que entran sin hacer scroll.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-30', emoji: '🔁', titulo: 'Reparto continuo de leads', texto: 'Programa cuántos leads recibe cada asesor y cada cuánto. El modo Inteligente toma en cuenta los destinos que ha vendido cada asesor y sus pendientes. Puedes pausar el reparto y revisar la última tanda desde la misma pantalla.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-29', emoji: '📊', titulo: 'Leads nuevos en Gestión de Personal', texto: 'Consulta cuántos leads llegaron en el período de Caracas y cuántos ciclos de asignación hubo por asesor.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
   { fecha: '2026-11-29', emoji: '📱', titulo: 'Chat y menú móvil más fluidos', texto: 'Se optimizó el campo para escribir en Chat y WhatsApp, y el gesto de deslizar la barra lateral. En la app Android 1.2 estos cambios llegan con el botón Recargar.', roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
