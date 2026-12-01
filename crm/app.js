@@ -39051,6 +39051,7 @@ function cbLimpiarItem(it) {
     if (it.producto_id) o.producto_id = Number(it.producto_id);
     if (it.iva_en_bs) o.iva_en_bs = true;
     if (it.tasa === 'USD' || it.tasa === 'EUR') o.tasa = it.tasa;
+    if (it.garantia) o.garantia = String(it.garantia);
     if (it.tarifas_contexto) o.tarifas_contexto = it.tarifas_contexto;
     o.tarifa_manual = !!it.tarifa_manual; o.habitacion_manual = !!it.habitacion_manual;
     o.tarifa_nino_auto = it.tarifa_nino_auto === true; if (it.tarifa_nino_tramos) o.tarifa_nino_tramos = true;
@@ -39134,6 +39135,19 @@ function cbDetalleCliente(it) {
   if (it.extra) add('', it.extra);
   return d.join('\n');
 }
+// Depósito de garantía que el hotel cobra al llegar (dueño 2026-12-01): la frase de la ficha que lo dice con su monto.
+// Sin monto en $ no cuenta: «Garantía 30 %» es el abono de la reserva y «garantía de NO SHOW» es un requisito.
+function cbGarantiaDeTexto(...textos) {
+  const vistas = new Set();
+  return textos.filter(Boolean).join('\n').split(/(?<=[.!])\s+|\n+/).map(f => f.replace(/\s+/g, ' ').trim())
+    .filter(f => /garant[ií]a|dep[oó]sito/i.test(f) && /\$\s?\d|\d\s?\$|\d\s?(usd|d[oó]lares)\b/i.test(f) && !/no[\s-]*show/i.test(f))
+    .map(f => f === f.toUpperCase() ? f.charAt(0) + f.slice(1).toLowerCase() : f)
+    .filter(f => !vistas.has(f) && vistas.add(f)).join(' ');
+}
+function cbGarantiaMonto(txt) {
+  const m = String(txt || '').match(/\$\s?(\d+(?:[.,]\d+)?)|(\d+(?:[.,]\d+)?)\s?(?:\$|usd\b|d[oó]lares)/i);
+  return m ? '$' + (m[1] || m[2]) : '';
+}
 // Cotización de ventas → datos de pdfCotizacionCliente: una tabla con todos los servicios.
 function cbDatosPdf(c) {
   const items = c.items || [], fechas = items.flatMap(it => [it.ida, it.vuelta]).filter(Boolean).sort();
@@ -39145,7 +39159,9 @@ function cbDatosPdf(c) {
   const ops = cbConOpciones(items) ? cbOpciones(items) : [];
   const totalTxt = tasas ? cbMontoBs(c.total_bs ?? cbTotalBsBase(items, tasas)) : '$' + cbMonto(c.total);
   const notaBs = tasas ? `Montos en bolívares a tasa BCV del ${cbTextoTasas(tasas)}, cada servicio a la de su tarifa${items.some(it => it.iva_en_bs) ? '; el hospedaje incluye 16% de IVA donde la tarifa no lo trae' : ''}. Pagando en divisas aplica el precio en $.` : '';
+  const garantias = [...new Set(items.filter(it => it.garantia).map(it => `${cbTitulo(it)} pide ${cbGarantiaMonto(it.garantia) || 'una garantía'} al llegar. ${it.garantia}`))];
   return {
+    importante: garantias.length ? 'Depósito de garantía del hotel (no está incluido en el total):\n' + garantias.join('\n') : '',
     cliente: c.cliente, numero: cbNumero(c.numero), fecha: c.fecha, revision: c.revision || 1,
     titulo: ops.length > 1 ? `${ops.length} opciones para elegir` : principal ? cbTitulo(principal) : '',
     fechas: fechas.length ? (fechas[0] === fechas.at(-1) ? cbFechaLarga(fechas[0]) : `${cbFechaLarga(fechas[0])} al ${cbFechaLarga(fechas.at(-1))}`) : '',
@@ -39175,6 +39191,7 @@ function cbRenderItems() {
     if (foco && lista.contains(foco)) foco.blur();
     lista.innerHTML = cbItems.map(cbItemHtml).join(''); cbActualizarTotal();
   } finally { cbRenderizando = false; }
+  cbGarantiasCompletar();
 }
 // Autocompletar servicios (2026-11-06, pedido del dueño): un servicio nuevo sale con los viajeros, fechas y
 // destino de lo ya cargado y los sigue mientras nadie los edite. `auto` marca los campos aún automáticos: editar
@@ -39637,7 +39654,21 @@ async function cbPrecargarHotelDeLead(l, otroLead) {
   if (it.auto) Object.keys(datos).forEach(k => delete it.auto[k]);
   cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
 }
-const cbHoteles = new Map(), cbHotelTarifas = new Map(), cbHotelPeticiones = new Map();
+const cbHoteles = new Map(), cbHotelTarifas = new Map(), cbHotelPeticiones = new Map(), cbGarantias = new Map();
+// La descripción completa pesa ~130 KB en todo el catálogo: se pide solo la del hotel elegido.
+function cbTraerGarantia(id) {
+  if (!cbGarantias.has(id)) cbGarantias.set(id, sb.from('productos').select('descripcion,requisitos,aviso_obligatorio').eq('id', id).maybeSingle()
+    .then(({ data, error }) => { if (error) throw error; return cbGarantiaDeTexto(data?.descripcion, data?.requisitos, data?.aviso_obligatorio); })
+    .catch(e => { cbGarantias.delete(id); throw e; }));
+  return cbGarantias.get(id);
+}
+// Cotizaciones guardadas antes de 2026-12-01 no traen la garantía: se completa al abrirlas.
+function cbGarantiasCompletar() {
+  cbItems.filter(it => it.tipo === 'hotel' && it.producto_id && it.garantia == null && !it._garantiaPedida).forEach(it => {
+    it._garantiaPedida = true;
+    cbTraerGarantia(Number(it.producto_id)).then(g => { if (g && it.garantia == null && cbItems.includes(it)) { it.garantia = g; cbRenderItems(); } }).catch(() => {});
+  });
+}
 const cbHotelHabitaciones = new Map(), cbHabPeticiones = new Map(), cbFotosErrores = new Set();
 const cbHotSalesOrden = new Map();
 let cbLeadsRes = [], cbLeadTimer = null, cbLeadTk = 0;
@@ -39784,11 +39815,12 @@ function cbTragarClickFantasma() {
 async function cbHotelElegir(card, id) {
   const i = +card.dataset.i, it = cbItems[i], p = cbHoteles.get(Number(id)); if (!it || !p) return;
   const carga = (it._cargaHotel || 0) + 1;
-  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', habitacion_manual: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '' });
+  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', habitacion_manual: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '' });
   try {
     cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
-    await Promise.all([cbTraerTarifas(p.id), cbTraerHabitaciones(p.id)]);
+    const [, , garantia] = await Promise.all([cbTraerTarifas(p.id), cbTraerHabitaciones(p.id), cbTraerGarantia(p.id).catch(() => '')]);
     if (!cbItems.includes(it) || it._cargaHotel !== carga || it.producto_id !== p.id) return;
+    it.garantia = garantia;
     it.plan = cbTarOpciones(cbHotelFilas(it), 'plan')[0] || ''; cbHotelRecalcular(it);
   } catch (error) {
     console.error('cbHotelElegir', error);
@@ -40008,6 +40040,7 @@ const cbPlaceholderTarifa = it => cbMinNochesActivo(it) ? `Mín. ${it._minNoches
 function cbHotelPrecioHtml(it, i) {
   if (it.tipo !== 'hotel') return '';
   return `<div class="cb-tarifario cb-full" aria-live="polite">${it._cargando ? '<span class="cb-aviso">⏳ Buscando las tarifas del hotel…</span>' : ''}${cbMinNochesActivo(it) ? `<div class="cb-minimo" role="alert"><span>El hotel exige mínimo</span> <strong class="cb-min-n">${it._minNoches} noches</strong><small>Confirma una excepción y tarifa manual.</small></div>` : it._aviso ? `<p class="cb-aviso"><span aria-hidden="true">💡</span>${esc(it._aviso)}</p>` : ''}${cbFormaPagoHtml(it)}
+    ${it.garantia ? `<div class="cb-garantia" role="note"><span>Garantía que pide el hotel al llegar</span> <strong>${esc(cbGarantiaMonto(it.garantia) || 'Ver condición')}</strong><small>${esc(it.garantia)} Sale también en el PDF.</small></div>` : ''}
     ${it._tarifaError ? '<button type="button" class="dbtn" style="min-height:44px" data-cb-reintentar>Reintentar carga de tarifas</button>' : ''}
     ${it.producto_id && ROL !== 'marketing' && (cbHotelTarifas.get(Number(it.producto_id)) || []).some(tarDeBtTravel) ? '<button type="button" class="btn-sm cb-bt-pdf" data-cb-bt-pdf><i class="fas fa-file-pdf"></i> Ver en tarifario BT Travel</button>' : ''}
     ${cbTramosHtml(it)}
