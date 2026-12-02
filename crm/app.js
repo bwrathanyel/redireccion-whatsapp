@@ -7315,6 +7315,7 @@ const rvDestinoPorNombre = txt => bolNorm(txt) ? (RV_DESTINOS || []).find(d => b
 // con el mismo resolver_destino_id que usa el servidor al guardar. Pone el destino en el selector sin pisar una elección posterior.
 async function rvDestinoAuto(p, { soloVacio = false } = {}) {
   const txt = String(p?.destino || '').trim(); if (!txt) return;
+  if (!RV_DESTINOS) { const l = await sb.rpc('listar_destinos', { p_solo_activos: true }); if (!l.error) RV_DESTINOS = l.data || []; }
   let d = rvDestinoPorNombre(txt);
   if (!d) { const r = await sb.rpc('resolver_destino_id', { p_texto: txt }); if (!r.error && r.data) d = (RV_DESTINOS || []).find(x => x.id === Number(r.data)) || null; }
   const sel = document.getElementById('rv-s-destino');
@@ -7340,6 +7341,7 @@ function rvHotelInit(det) {
     const campo = document.querySelector('#rv-s-top .rv-hotel-campo');
     if (campo && RV_FORM?.hotel === st && st.producto_id && document.activeElement?.id !== 'cb-hotel-rv') campo.innerHTML = cbHotelHtml(st, st.i);
     rvHotelCards();
+    if (RV_FORM?.hotel === st && st.producto_id && !RV_FORM.id) rvDestinoAuto(cbHoteles.get(st.producto_id), { soloVacio: true });
     if (RV_FORM?.hotel === st && RV_FORM.hosp === 'apto' && RV_APTO_UNI.length && !document.querySelector('#rv-s-apto .cb-picker-lista:not([hidden])')) rvAptoPintar();
   });
   // Servicio guardado con un complejo de apartamentos como hotel: abre en «Apartamento propio» (si el vínculo aún no cargó, al llegar).
