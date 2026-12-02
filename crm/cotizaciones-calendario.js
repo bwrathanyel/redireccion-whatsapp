@@ -15,7 +15,8 @@ const mesLargo = iso => fecha(iso).toLocaleDateString('es', { timeZone: 'UTC', m
 const mesCorto = iso => fecha(iso).toLocaleDateString('es', { timeZone: 'UTC', month: 'short' }).replace('.', '');
 // Al elegir la salida, el calendario corre por semanas desde la de la entrada (dueño 2026-11-24): si la entrada cae a
 // fin de mes, los primeros días del mes siguiente suben en vez de obligar a cambiar de mes.
-const SEMANAS = 6;
+// Ventana de 3 semanas (dueño 2026-12-02): la mayoría de viajes no pasa de 1 semana; más largo se alcanza con › .
+const SEMANAS = 3;
 
 export function crearCalendarioRango({ raiz, obtener, aplicar, esc }) {
   const doc = raiz.ownerDocument, win = doc.defaultView;
