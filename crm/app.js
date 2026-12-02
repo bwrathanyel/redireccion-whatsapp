@@ -30,6 +30,7 @@ import { crearLlamadasPanel } from './llamadas-panel.js';
 import * as copiaOffline from './offline-cache.js';
 import { crearComisionesCortes } from './comisiones-cortes.js';
 import { crearCorreo } from './correo.js';
+window.__rum?.mark('app:eval-inicio');
 
 const SUPABASE_URL = 'https://begbjhrdbsqftbbleecb.supabase.co';
 const FOTOS_BASE = SUPABASE_URL + '/storage/v1/object/public/tarifario-fotos/';
@@ -3773,6 +3774,7 @@ function arrancar(...pasos) {
 
 async function startApp() {
   if (booted) return; booted = true;
+  window.__rum?.conectar(sb); window.__rum?.mark('arranque:inicio');
   arrancar(
     renderNavItems, renderFavoritos, fijarSolicitudesArriba, setupAvisoPagos, ocultarHeadersVaciosMenu, setupNav, setupMenuMovil, setupAppBar, setupBusquedaGlobal, setupLongPressSeleccion,
     setupTarifarioTabs, setupLightbox, setupMensajes, setupWhatsapp, setupDms, setupCorreo, setupRedes,
@@ -3780,6 +3782,7 @@ async function startApp() {
     setupDocumentosRevisiones, setupHoy, setupColaInbox, setupPausaAsesor, setupConsultorIA, setupAsistente, setupLyra, setupBoleteriaSeccion, setupMisNotas, setupContactosDirectos, setupRepartir, setupExportes, setupKpisPlegables,
     setupTareasV2, setupLlamadasWa, setupLlamadasApp, setupTecladoMovil, setupCapasMoviles, setupEstadoBody, setupBarraInf, setupSolicitudesDisp,
   );
+  window.__rum?.mark('arranque:setups1-fin');
   if (ROL === 'marketing') {
     // Voz IA se abrió a marketing (2026-08-13) -- el nav-item ya se ve
     // (nav-marketing-ok en index.html) pero setupVozIA vive en el SEGUNDO
@@ -3814,6 +3817,7 @@ async function startApp() {
     if (destino !== 'leads') loadInboxLeads();
   }
   await loadStats();
+  window.__rum?.mark('stats:fin');
   // Antes de que manejarDeepLinkSeccion pregunte si "?ir=tareas" (push de tarea nueva) está permitido.
   await tareasAsesor;
   ACTIVOS = Object.keys(STATS.by_advisor || {});
@@ -3843,6 +3847,7 @@ async function startApp() {
   renderAll();
   setupFilters();
   await loadTable();
+  window.__rum?.mark('tabla:fin');
   // No se llama loadInboxLeads() acá de nuevo -- activateSection('leads')
   // (arriba, para asesor) ya la dispara; llamarla dos veces corría 2 fetches
   // del mismo query en paralelo sin orden garantizado de resolución.
@@ -3858,6 +3863,7 @@ async function startApp() {
     cargarNotasRepaso,
     subscribeRealtime,
   );
+  window.__rum?.mark('arranque:setups2-fin');
 }
 async function renderAll() { renderKPIs(); renderPipe('pipe'); renderPipe('pipe2'); renderAdvisors(); renderTrend(); renderCanal(); }
 
@@ -11039,6 +11045,7 @@ async function drEmpresaPintar(l) {
 }
 function openDrawer(l, opciones = {}) {
   if (RV_IMPORT?.sucio) return rvImportSalir().then(ok => { if (ok) openDrawer(l, opciones); });
+  const rumDr = window.__rum?.drawer(l?.id);
   RV_IMPORT?.destruir(); RV_IMPORT = null;
   currentLead = l;
   camposSuciosLead = new Set(); conflictoLeadPendiente = false; CONFLICTO_IDS_LEAD = new Set();
@@ -11268,9 +11275,10 @@ function openDrawer(l, opciones = {}) {
     if (!document.getElementById('res-lista')) lpCargarReservas(l);
     cargarLinksPagoLead(l);
   }
-  cargarConversacionLead(l);
+  const rumConv = cargarConversacionLead(l);
   document.getElementById('drawer').classList.add('open');
   document.getElementById('drawerBg').classList.add('open');
+  rumDr?.visible(); Promise.resolve(rumConv).then(() => rumDr?.datos(), () => rumDr?.datos());
   document.getElementById('drawer').scrollTop = 0;
   navPush({ type: 'drawer' });
   if (opciones.seccion) setTimeout(() => irASeccionDrawer(opciones.seccion), 320);
@@ -42198,6 +42206,7 @@ function activateSection(sec, fromNav) {
   if (seccionRestringidaAsesor(sec)) sec = seccionInicialPermitida();
   if (sec?.startsWith('grp-')) sec = destinoDePadre(sec);
   sec = SECCIONES_REUBICADAS[sec] || sec;
+  window.__rum?.fijarSeccion(sec);
   // Mensajes ya no es una sección: es un panel flotante encima de cualquier pantalla.
   if (sec === 'mensajes') {
     cerrarMenuMovil('silencioso');
@@ -45823,3 +45832,4 @@ function setupTutorial() {
   document.getElementById('tb-skip').addEventListener('click', () => volverAlMenuTutorial());
   document.getElementById('topbar-manual-btn')?.addEventListener('click', () => activateSection('manual'));
 }
+window.__rum?.mark('app:eval-fin');
