@@ -37918,10 +37918,10 @@ function cbSupUnico(s) {
   const x = String(s.texto || ''); if (/pensi[oó]n|todo\s+incluido|desayuno|temporada|descuento/i.test(`${x} ${s.temporada || ''}`)) return null;
   const montos = [...x.matchAll(/[$€]\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*[$€](?!\s*\d)/g)].map(m => Number((m[1] || m[2]).replace(',', '.')));
   if (!montos.length) return null;
-  const nino = /\b(chd|ni[ñn]os?)\b/i.test(x), neto = /\bneto/i.test(x), precio = v => neto ? cbSupFee(v) : v;
+  const nino = /\b(chd|ni[ñn]os?)\b/i.test(x), precio = cbSupFee;
   const chd = nino && montos.length > 1 ? montos[1] : !nino && /por\s+persona/i.test(x) ? montos[0] : null;
   const nombre = (x.split(/[:.(]/)[0].replace(/suplementos?\s+(opcional(es)?\s+)?/i, '').trim() || 'Suplemento del hotel').toLowerCase();
-  return { fecha: null, nombre: nombre[0].toUpperCase() + nombre.slice(1), adt: precio(montos[0]), chd: chd === null ? null : precio(chd), neto_adt: neto ? montos[0] : null, neto_chd: neto ? chd : null, edades: chd === null ? null : cbSupEdades(x) };
+  return { fecha: null, nombre: nombre[0].toUpperCase() + nombre.slice(1), adt: precio(montos[0]), chd: chd === null ? null : precio(chd), neto_adt: montos[0], neto_chd: chd, edades: chd === null ? null : cbSupEdades(x) };
 }
 function cbTarNoches(a, b) {
   const inicio = cbTarFecha(a), fin = cbTarFecha(b), n = (fin - inicio) / 864e5;
