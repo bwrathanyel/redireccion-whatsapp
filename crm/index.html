@@ -4848,7 +4848,7 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
   .cb-hoja-abierta>.cb-item-grid,.cb-hoja-abierta.cb-plegado>.cb-item-grid{display:grid;flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;align-content:start;padding:4px 16px 20px}
   .cb-hoja-abierta .cb-ss{order:-2}.cb-hoja-abierta .cb-picker{order:-1}
   .cb-hoja-abierta>.cb-hoja-pie{display:flex;align-items:center;gap:12px;flex:none;padding:10px 16px calc(10px + var(--safe-b));border-top:1px solid var(--line);background:var(--panel-solid)}
-  .cb-hoja-pie span{flex:1;min-width:0}.cb-hoja-pie small{display:block;font-size:11px;color:var(--muted)}.cb-hoja-pie b{font-size:18px;font-variant-numeric:tabular-nums}
+  .cb-hoja-pie span{flex:1;min-width:0}.cb-hoja-pie small{display:block;font-size:11px;color:var(--muted)}.cb-hoja-pie b{display:block;font-size:18px;font-variant-numeric:tabular-nums;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   #sec-cotizacion-boletos .cb-hoja-pie .cb-hoja-listo{width:auto;min-height:44px;padding:0 26px;font-weight:700;border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
   .cb-conds summary{min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--accent-txt);cursor:pointer}
   .cb-conds .cb-condicion{display:block;margin-top:6px}
@@ -4870,6 +4870,12 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
   .cb-picker-full .cb-chip[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
   .cb-editor .cb-picker-full>.cb-picker-lista{grid-row:3;grid-column:1/-1;align-self:stretch;position:static;max-height:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:0;background:none;padding:0 0 calc(12px + var(--safe-b))}
   .cb-editor .cb-picker-full>.cb-picker-lista button{min-height:60px;border-bottom:1px solid var(--line)}
+  /* Boletos, tours, traslados y demás (fase 6): fecha y hora en una fila, pasajeros en una sola fila de tres. */
+  .cb-hoja-abierta .cb-item-tit>b{display:none}
+  #sec-cotizacion-boletos .cb-hoja-abierta:not(.cb-servicio-hotel)>.cb-item-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}
+  #sec-cotizacion-boletos .cb-hoja-abierta:not(.cb-servicio-hotel)>.cb-item-grid>*{grid-column:1/-1}
+  #sec-cotizacion-boletos .cb-hoja-abierta:not(.cb-servicio-hotel)>.cb-item-grid>:is(.field-fecha:has(+ .field>[data-k$="_hora"]),.field-fecha + .field:has(>[data-k$="_hora"]),.field-fecha:has(+ .field-fecha),.field-fecha + .field-fecha,.field:has(>[data-k="cant"]),.field:has(>[data-k="cant"]) + .field){grid-column:span 1}
+  #sec-cotizacion-boletos .cb-hoja-abierta:not(.cb-servicio-hotel) .cb-cuentas{grid-template-columns:repeat(3,minmax(0,1fr))}
   /* Envío: la barra queda en Total + «Enviar ›»; las cuatro salidas se abren como hoja baja. */
   #sec-cotizacion-boletos .cb-resumen-col{grid-template-columns:minmax(0,1fr) auto}
   #sec-cotizacion-boletos .cb-resumen-col :is(.cb-moneda,.cb-tasa-nota){grid-column:1/-1}

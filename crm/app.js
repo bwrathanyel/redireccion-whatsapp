@@ -38880,7 +38880,7 @@ async function cbSugeridoAgregar(id) {
 const cbDiaMes = iso => iso ? dtf('es-VE', { timeZone: 'UTC', day: '2-digit', month: 'short' }).format(new Date(iso.slice(0, 10) + 'T12:00:00Z')).replace('.', '') : '';
 function cbFaltaTexto(it) {
   if (it._cargando) return 'Cargando tarifas…';
-  if (!cbTitulo(it)) return it.tipo === 'hotel' ? 'Elige el hotel' : 'Falta descripción';
+  if (!cbTitulo(it)) return { hotel: 'Elige el hotel', boleto: 'Elige origen y destino', paquete: 'Elige el paquete', fullday: 'Elige la excursión', tour: 'Elige el tour', traslado: 'Falta el trayecto' }[it.tipo || 'boleto'] || 'Falta descripción';
   if (it.tipo === 'hotel' && (!it.ida || !it.vuelta)) return 'Faltan fechas';
   if (it.tipo === 'hotel' && it.producto_id && !it.hab) return 'Elige habitación';
   return 'Falta tarifa';
@@ -38939,15 +38939,17 @@ window.cbEnvioRevisar = () => { const i = cbItems.findIndex(it => cbStopDe(it)?.
 // Búsqueda de hotel a pantalla completa (móvil): el mismo .cb-picker pasa a capa fija mientras su input tiene
 // el foco, así cbHotelBuscar/cbPickerTeclas/cbHotelElegir y el hotel escrito a mano siguen igual.
 let cbPickerNav = null;
+const cbPickerBuscar = inp => inp.dataset.busca === 'exc' ? cbExcBuscar(inp) : cbHotelBuscar(inp);
 function cbPickerFull(inp, abrir) {
   const pk = inp.closest('.cb-picker'); if (!pk || pk.classList.contains('cb-picker-full') === abrir) return;
   pk.classList.toggle('cb-picker-full', abrir);
   if (abrir) {
-    const p = cbProductoDe(cbItems[+inp.closest('.cb-item').dataset.i] || {}), d = p ? String(cbHotelDestinoOrden(p)) : '';
-    pk.dataset.destino = d === '2' ? '' : d;
-    pk.insertAdjacentHTML('afterbegin', `<button type="button" class="cb-pk-atras" data-cb-pk-atras aria-label="Volver a la hoja">‹</button><button type="button" class="cb-pk-limpiar" data-cb-pk-limpiar aria-label="Borrar la búsqueda">✕</button><div class="cb-pk-chips" role="radiogroup" aria-label="Destino">${[['0', 'Margarita'], ['1', 'Los Roques'], ['', 'Todos']].map(([v, t]) => `<button type="button" class="cb-chip" role="radio" data-cb-pk-destino="${v}" aria-checked="${pk.dataset.destino === v}">${t}</button>`).join('')}</div>`);
-    pk.dataset.antes = inp.value; inp.value = ''; cbHotelBuscar(inp);
-    if (!cbPickerNav) cbPickerNav = navPush({ type: 'tk-panel', cerrar: () => { cbPickerNav = null; document.querySelector('.cb-picker-full [data-busca="hotel"]')?.blur(); } });
+    // Excursiones y tours (fase 6) usan la misma capa, sin chips: su lista ya viene agrupada por destino.
+    const hotel = inp.dataset.busca === 'hotel', p = hotel && cbProductoDe(cbItems[+inp.closest('.cb-item').dataset.i] || {}), d = p ? String(cbHotelDestinoOrden(p)) : '';
+    if (hotel) pk.dataset.destino = d === '2' ? '' : d;
+    pk.insertAdjacentHTML('afterbegin', `<button type="button" class="cb-pk-atras" data-cb-pk-atras aria-label="Volver a la hoja">‹</button><button type="button" class="cb-pk-limpiar" data-cb-pk-limpiar aria-label="Borrar la búsqueda">✕</button>${hotel ? `<div class="cb-pk-chips" role="radiogroup" aria-label="Destino">${[['0', 'Margarita'], ['1', 'Los Roques'], ['', 'Todos']].map(([v, t]) => `<button type="button" class="cb-chip" role="radio" data-cb-pk-destino="${v}" aria-checked="${pk.dataset.destino === v}">${t}</button>`).join('')}</div>` : ''}`);
+    pk.dataset.antes = inp.value; inp.value = ''; cbPickerBuscar(inp);
+    if (!cbPickerNav) cbPickerNav = navPush({ type: 'tk-panel', cerrar: () => { cbPickerNav = null; document.querySelector('.cb-picker-full [data-busca]')?.blur(); } });
   } else {
     // Sin escribir nada no se cambió el hotel: vuelve el nombre que tenía (vaciar el campo no disparó input).
     if (!pk.dataset.tocado && !inp.value) inp.value = pk.dataset.antes || '';
@@ -40298,14 +40300,14 @@ async function cbCargarSeccion() {
     cbLista.addEventListener('focusin', e => { if (e.target.dataset.busca === 'hotel') cbHotelBuscar(e.target); else if (e.target.dataset.busca === 'exc') cbExcBuscar(e.target); });
     cbLista.addEventListener('focusout', e => { if (e.target.dataset.busca === 'hotel' || e.target.dataset.busca === 'exc') { e.target.parentElement.querySelector('.cb-picker-lista').hidden = true; e.target.setAttribute('aria-expanded', 'false'); } });
     document.getElementById('cb-envio')?.addEventListener('click', e => { if (e.target.closest('.cb-acciones button')) cbEnvioCerrar(); }, true);
-    cbLista.addEventListener('focusin', e => { if (e.target.dataset.busca === 'hotel' && cbMovil.matches && e.target.closest('.cb-hoja-abierta')) cbPickerFull(e.target, true); });
-    cbLista.addEventListener('focusout', e => { if (e.target.dataset.busca === 'hotel' && !e.target.closest('.cb-picker')?.contains(e.relatedTarget)) cbPickerFull(e.target, false); });
+    cbLista.addEventListener('focusin', e => { if ((e.target.dataset.busca === 'hotel' || e.target.dataset.busca === 'exc') && cbMovil.matches && e.target.closest('.cb-hoja-abierta')) cbPickerFull(e.target, true); });
+    cbLista.addEventListener('focusout', e => { if ((e.target.dataset.busca === 'hotel' || e.target.dataset.busca === 'exc') && !e.target.closest('.cb-picker')?.contains(e.relatedTarget)) cbPickerFull(e.target, false); });
     cbLista.addEventListener('input', e => { const pk = e.target.closest('.cb-picker-full'); if (pk) pk.dataset.tocado = '1'; }, true);
     cbLista.addEventListener('pointerdown', e => {
       const pk = e.target.closest('[data-cb-pk-atras],[data-cb-pk-limpiar],[data-cb-pk-destino]'); if (!pk) return;
       e.preventDefault(); const inp = pk.closest('.cb-picker').querySelector('[data-busca="hotel"]');
       if (pk.matches('[data-cb-pk-atras]')) { inp.blur(); return; }
-      if (pk.matches('[data-cb-pk-limpiar]')) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); cbHotelBuscar(inp); return; }
+      if (pk.matches('[data-cb-pk-limpiar]')) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); cbPickerBuscar(inp); return; }
       const box = pk.closest('.cb-picker'); box.dataset.destino = pk.dataset.cbPkDestino;
       box.querySelectorAll('[data-cb-pk-destino]').forEach(b => b.setAttribute('aria-checked', String(b === pk))); cbHotelBuscar(inp);
     });
@@ -40317,7 +40319,7 @@ async function cbCargarSeccion() {
       // gesto. Ahí se elige en click (solo llega si fue un toque); preventDefault mantiene el foco en el buscador.
       if (op) { e.preventDefault(); if (cbMovil.matches) return; cbHotelElegir(op.closest('.cb-item'), op.dataset.cbHotel); cbTragarClickFantasma(); }
       const exc = e.target.closest('[data-cb-exc]');
-      if (exc) { e.preventDefault(); cbExcElegir(exc.closest('.cb-item'), exc.dataset.cbExc); cbTragarClickFantasma(); }
+      if (exc) { e.preventDefault(); if (cbMovil.matches) return; cbExcElegir(exc.closest('.cb-item'), exc.dataset.cbExc); cbTragarClickFantasma(); }
     });
     cbLista.addEventListener('keydown', e => {
       if (e.target.matches('[data-cb-hab-abrir]')) {
@@ -40360,6 +40362,7 @@ async function cbCargarSeccion() {
       if (abrir) { const lista = abrir.parentElement.querySelector('.cb-picker-lista'); lista.hidden = !lista.hidden; abrir.setAttribute('aria-expanded', String(!lista.hidden)); return; }
       const hotel = e.target.closest('[data-cb-hotel]');
       if (hotel) { cbHotelElegir(hotel.closest('.cb-item'), hotel.dataset.cbHotel); return; }
+      const exc = e.target.closest('button[data-cb-exc]'); if (exc) { cbExcElegir(exc.closest('.cb-item'), exc.dataset.cbExc); return; }
       const card = e.target.closest('.cb-item'); if (!card) return;
       const it = cbItems[+card.dataset.i], viaje = e.target.closest('[data-viaje]'), ref = e.target.closest('.cb-ref-usar');
       const paso = e.target.closest('[data-cb-step]');
