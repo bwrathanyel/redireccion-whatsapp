@@ -4887,6 +4887,16 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
   .cb-picker-full .cb-chip[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
   .cb-editor .cb-picker-full>.cb-picker-lista{grid-row:3;grid-column:1/-1;align-self:stretch;position:static;max-height:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:0;background:none;padding:0 0 calc(12px + var(--safe-b))}
   .cb-editor .cb-picker-full>.cb-picker-lista button{min-height:60px;border-bottom:1px solid var(--line)}
+  /* Reservas: mismo selector de hotel que Cotizaciones (tarjeta con foto + búsqueda a pantalla completa) */
+  #rv-s-top .cb-picker:has(>.cb-hotel-foto){position:relative;grid-template-columns:54px minmax(0,1fr);padding:8px 10px;border-radius:12px;background:var(--panel-solid)}
+  #rv-s-top .cb-picker:has(>.cb-hotel-foto)>.fl{display:none}
+  #rv-s-top .cb-picker>.cb-hotel-foto{width:54px;height:54px;border-radius:10px;object-fit:cover}
+  #rv-s-top .cb-picker:has(>.cb-hotel-foto)>.ei{border:0;background:none;padding-right:92px;font-weight:700;text-overflow:ellipsis}
+  #rv-s-top .cb-picker:has(>.cb-hotel-foto):not(.cb-picker-full)::after{content:"Cambiar";position:absolute;right:10px;top:50%;transform:translateY(-50%);pointer-events:none;padding:6px 12px;border-radius:999px;font-size:12px;font-weight:700;color:var(--accent-txt);background:var(--accent-soft)}
+  #rv-s-top .cb-picker.cb-picker-full{position:fixed;inset:0;z-index:70;margin:0;display:grid;grid-template-columns:44px minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr);gap:10px 8px;align-content:stretch;align-items:start;padding:calc(env(safe-area-inset-top,0px) + 10px) 12px 0;border-radius:0;background:var(--bg)}
+  #rv-s-top .cb-picker-full>.ei{grid-row:1;grid-column:2;min-height:44px;padding-right:48px;font-weight:400;border:1px solid var(--line2);background:var(--panel-solid)}
+  #rv-s-top .cb-picker-full>.cb-picker-lista{grid-row:3;grid-column:1/-1;align-self:stretch;position:static;max-height:none;min-height:0;overflow-y:auto;overscroll-behavior:contain;border:0;border-radius:0;background:none;padding:0 0 calc(12px + var(--safe-b))}
+  #rv-s-top .cb-picker-full>.cb-picker-lista button{min-height:60px;border-bottom:1px solid var(--line)}
   /* Boletos, tours, traslados y demás (fase 6): fecha y hora en una fila, pasajeros en una sola fila de tres. */
   .cb-hoja-abierta .cb-item-tit>b{display:none}
   #sec-cotizacion-boletos .cb-hoja-abierta:not(.cb-servicio-hotel)>.cb-item-grid{grid-template-columns:repeat(2,minmax(0,1fr));align-items:end}

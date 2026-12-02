@@ -7317,6 +7317,7 @@ async function rvDestinoAuto(p, { soloVacio = false } = {}) {
   const txt = String(p?.destino || '').trim(); if (!txt) return;
   if (!RV_DESTINOS) { const l = await sb.rpc('listar_destinos', { p_solo_activos: true }); if (!l.error) RV_DESTINOS = l.data || []; }
   let d = rvDestinoPorNombre(txt);
+  if (!d) { const n = bolNorm(txt), c = (RV_DESTINOS || []).filter(x => bolNorm(x.nombre).includes(n) || n.includes(bolNorm(x.nombre))); if (c.length === 1) d = c[0]; }
   if (!d) { const r = await sb.rpc('resolver_destino_id', { p_texto: txt }); if (!r.error && r.data) d = (RV_DESTINOS || []).find(x => x.id === Number(r.data)) || null; }
   const sel = document.getElementById('rv-s-destino');
   if (!d || !sel || (soloVacio && sel.value) || sel.value === String(d.id)) return;
@@ -7375,7 +7376,7 @@ async function rvHotelCargar(st, elegir) {
     console.error('rvHotelCargar', error);
     if (st.carga === carga) st._tarifaError = true;
   } finally {
-    if (st.carga === carga) { st._cargando = false; if (RV_FORM?.hotel === st) { rvHotelSugerir(); rvHotelPintar(); } }
+    if (st.carga === carga) { st._cargando = false; if (RV_FORM?.hotel === st) { rvHotelSugerir(); rvHotelPintar(); if (!RV_FORM.id) rvDestinoAuto(cbHoteles.get(Number(st.producto_id)), { soloVacio: true }); } }
   }
 }
 function rvHotelElegir(id) {
@@ -7383,6 +7384,7 @@ function rvHotelElegir(id) {
   Object.assign(st, { nombre: p.nombre, producto_id: Number(p.id), plan: '', hab: '', plan_libre: false, hab_libre: false, habitacion_manual: false, tarifa_variante: '', variante_auto: false,
     habitaciones: 1, habitaciones_auto: false, unidad: '', unidad_manual: false, tramos: [], tarifa: '', _sugerencia: null });
   rvDestinoAuto(p);
+  const abierto = document.querySelector('#rv-s-top .cb-picker-full [data-busca]'); if (abierto) { cbPickerFull(abierto, false); abierto.blur(); }
   if (rvHotelAComplejo(st, true)) { document.querySelector('#rv-s-hosp-modo [data-rv-hosp="apto"]')?.focus(); return; }
   rvDescAuto(p.nombre);
   rvHotelPintar(true);
@@ -7442,14 +7444,24 @@ function rvHotelEventos(top) {
   top._rvHosp = true;
   const estado = () => val('rv-s-tipo') === 'hospedaje' ? RV_FORM?.hotel || null : null;
   top.addEventListener('error', e => { if (e.target.matches?.('.cb-hotel-foto')) e.target.remove(); }, true);
-  top.addEventListener('focusin', e => { if (e.target.dataset.busca === 'hotel') cbHotelBuscar(e.target, rvEsComplejo); });
+  top.addEventListener('focusin', e => { if (e.target.dataset.busca === 'hotel') { cbHotelBuscar(e.target, rvEsComplejo); if (cbMovil.matches) cbPickerFull(e.target, true); } });
+  top.addEventListener('input', e => { const pk = e.target.closest('.cb-picker-full'); if (pk) pk.dataset.tocado = '1'; }, true);
   top.addEventListener('focusout', e => {
     if (e.target.matches?.('[data-rv-apto-abrir]') && !e.target.parentElement.contains(e.relatedTarget)) { rvAptoCerrar(e.target); return; }
     if (e.target.dataset.busca !== 'hotel') return;
     e.target.parentElement.querySelector('.cb-picker-lista').hidden = true; e.target.setAttribute('aria-expanded', 'false');
+    if (!e.target.closest('.cb-picker')?.contains(e.relatedTarget)) cbPickerFull(e.target, false);
   });
   top.addEventListener('pointerdown', e => {
     if (e.target.closest('[data-cb-hab],[data-rv-apto-comp],[data-rv-apto-uni]')) { e.preventDefault(); return; }
+    const pk = e.target.closest('[data-cb-pk-atras],[data-cb-pk-limpiar],[data-cb-pk-destino]');
+    if (pk) {
+      e.preventDefault(); const inp = pk.closest('.cb-picker').querySelector('[data-busca]');
+      if (pk.matches('[data-cb-pk-atras]')) inp.blur();
+      else if (pk.matches('[data-cb-pk-limpiar]')) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); cbHotelBuscar(inp); }
+      else { const box = pk.closest('.cb-picker'); box.dataset.destino = pk.dataset.cbPkDestino; box.querySelectorAll('[data-cb-pk-destino]').forEach(b => b.setAttribute('aria-checked', String(b === pk))); cbHotelBuscar(inp); }
+      return;
+    }
     const op = e.target.closest('[data-cb-hotel]');
     if (op) { e.preventDefault(); rvHotelElegir(op.dataset.cbHotel); cbTragarClickFantasma(); }
   });
@@ -39005,7 +39017,9 @@ function cbPickerFull(inp, abrir) {
   pk.classList.toggle('cb-picker-full', abrir);
   if (abrir) {
     // Excursiones y tours (fase 6) usan la misma capa, sin chips: su lista ya viene agrupada por destino.
-    const hotel = inp.dataset.busca === 'hotel', p = hotel && cbProductoDe(cbItems[+inp.closest('.cb-item').dataset.i] || {}), d = p ? String(cbHotelDestinoOrden(p)) : '';
+    const hotel = inp.dataset.busca === 'hotel', it = inp.closest('.cb-item'), p = hotel && (it ? cbProductoDe(cbItems[+it.dataset.i] || {}) : cbHoteles.get(Number(RV_FORM?.hotel?.producto_id))), d = p ? String(cbHotelDestinoOrden(p)) : '';
+    // En Reservas el formulario vive en el drawer (transform): la capa fija se ancla a él, así que se sube al inicio y se congela su scroll.
+    const dr = inp.closest('#rv-s-top') && document.querySelector('.drawer'); if (dr) { dr.dataset.pkScroll = dr.scrollTop; dr.scrollTop = 0; dr.style.overflow = 'hidden'; }
     if (hotel) pk.dataset.destino = d === '2' ? '' : d;
     pk.insertAdjacentHTML('afterbegin', `<button type="button" class="cb-pk-atras" data-cb-pk-atras aria-label="Volver a la hoja">‹</button><button type="button" class="cb-pk-limpiar" data-cb-pk-limpiar aria-label="Borrar la búsqueda">✕</button>${hotel ? `<div class="cb-pk-chips" role="radiogroup" aria-label="Destino">${[['0', 'Margarita'], ['1', 'Los Roques'], ['', 'Todos']].map(([v, t]) => `<button type="button" class="cb-chip" role="radio" data-cb-pk-destino="${v}" aria-checked="${pk.dataset.destino === v}">${t}</button>`).join('')}</div>` : ''}`);
     pk.dataset.antes = inp.value; inp.value = ''; cbPickerBuscar(inp);
@@ -39015,6 +39029,7 @@ function cbPickerFull(inp, abrir) {
     if (!pk.dataset.tocado && !inp.value) inp.value = pk.dataset.antes || '';
     pk.querySelectorAll('.cb-pk-atras,.cb-pk-limpiar,.cb-pk-chips').forEach(n => n.remove()); delete pk.dataset.destino; delete pk.dataset.antes; delete pk.dataset.tocado;
     if (cbPickerNav) { const e = cbPickerNav; cbPickerNav = null; navConsume(e); }
+    const dr = document.querySelector('.drawer[data-pk-scroll]'); if (dr) { dr.style.overflow = ''; dr.scrollTop = Number(dr.dataset.pkScroll) || 0; delete dr.dataset.pkScroll; }
   }
 }
 const cbCondsHtml = conds => !conds.length ? '' : cbMovil.matches ? `<details class="cb-conds"><summary>Ver condiciones (${conds.length})</summary>${conds.join('')}</details>` : conds.join('');
@@ -39804,6 +39819,7 @@ const cbHotelDestinoOrden = p => {
 };
 // esApto (solo Reservas): complejo de apartamentos propios del tarifario; se rotula así y no como hotel o posada.
 function cbHotelBuscar(inp, esApto) {
+  esApto ??= inp.closest('#rv-s-top') ? rvEsComplejo : undefined;
   const box = inp.parentElement.querySelector('.cb-picker-lista'), q = cbTarNorm(inp.value), destino = inp.closest('.cb-picker-full')?.dataset.destino;
   const lista = [...cbHoteles.values()].filter(p => p.tipo === 'hotel' && cbTarNorm(p.nombre + ' ' + (p.destino || '')).includes(q) && (!destino || String(cbHotelDestinoOrden(p)) === destino))
     .sort((a, b) => Number(cbHotSalesOrden.has(Number(b.id))) - Number(cbHotSalesOrden.has(Number(a.id)))
