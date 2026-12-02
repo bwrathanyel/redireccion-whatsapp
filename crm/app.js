@@ -11,6 +11,7 @@ import { crearMarketing } from './marketing.js';
 import { crearCostosDigitales } from './costos-digitales.js';
 import { crearDocumentosEmpresa } from './documentos-empresa.js';
 import { crearMetodosPago } from './metodos-pago.js';
+import { crearRecreo } from './recreo.js';
 import { crearTasas } from './tasas.js';
 import { crearFinanzasBanco } from './finanzas-banco.js';
 import { crearFinanzasPorPagar } from './finanzas-por-pagar.js';
@@ -4349,6 +4350,8 @@ let METODOS_PAGO = null;
 const metodosPago = () => METODOS_PAGO ||= crearMetodosPago({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL,
   raiz: document.getElementById('metodos-pago-root'), hoja: document.getElementById('mp-sheet-root'),
   abrirSheet: openSheet, cerrarSheet: closeSheet, toastCompartir: docToastCompartir, descargar: descargarArchivo });
+let RECREO = null;
+const recreo = () => RECREO ||= crearRecreo({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('recreo-root') });
 let TASAS_CALC = null;
 const tasasCalc = () => TASAS_CALC ||= crearTasas({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('tasas-root') });
 // «Datos de pago» desde un chat: el texto elegido se suma a lo que ya estaba escrito.
@@ -41691,6 +41694,8 @@ const NAV_ITEMS = [
   // Entrada propia desde 2026-10-22 (antes pestaña de Cobros): late en rojo con pagos por verificar (setupAvisoPagos).
   { sec: 'pagos', icon: 'fas fa-money-check-dollar', label: 'Pagos por verificar', padreAdmin: 'grp-cobros', padreAsesor: 'grp-cobros', roles: '', sub: 'Pagos de clientes pendientes de verificar', badge: 'nav-pagos-count', badgeDefault: '0' },
   { sec: 'metodos-pago', icon: 'fas fa-building-columns', label: 'Métodos de pago', padreAdmin: 'grp-herramientas', roles: 'nav-marketing-ok nav-boleteria-ok nav-modo-boleteria-ok', sub: 'Cuentas de la agencia para copiar o enviar al cliente en texto o foto' },
+  // Recreo Lotus (2026-12-02, recreo.js): juego diario del equipo, lunes a viernes; para todos los roles.
+  { sec: 'recreo', icon: 'fas fa-gamepad', label: 'Recreo', roles: 'nav-marketing-ok nav-boleteria-ok nav-modo-boleteria-ok', sub: 'Un juego corto al día con el equipo: ranking semanal, racha y corona' },
   { sec: 'tasas', icon: 'fas fa-calculator', label: 'Calculadora de tasas', padreAdmin: 'grp-herramientas', roles: 'nav-marketing-ok nav-boleteria-ok nav-modo-boleteria-ok', sub: 'Dólar BCV, euro y Binance: convertir, comparar, regla de 3 e historial' },
   { sec: 'comisiones', icon: 'fas fa-receipt', label: 'Comisiones', padre: 'grp-cobros', roles: '', sub: 'Se calculan solas; pagos el 5 y el 20' },
   // Finanzas Fase 1 (2026-11-14): las facturas a empresas son dinero, salen de Corporativo.
@@ -41746,6 +41751,7 @@ const NAV_PADRES = [
   { sec: 'pagos', hoja: true },
   { sec: 'metodos-pago', hoja: true },
   { sec: 'tasas', hoja: true },
+  { sec: 'recreo', hoja: true },
   { divisor: 'Gestión' },
   { sec: 'grp-equipo', icon: 'fas fa-people-group', label: 'Equipo', badge: 'nav-tareas-count', badgeDefault: '0' },
   { sec: 'grp-directorio', icon: 'fas fa-briefcase', label: 'Corporativo' },
@@ -41764,7 +41770,7 @@ const NAV_BLOQUES_ADMIN = [
   ['gestion', 'Gestión', ['grp-equipo', 'grp-ia', 'grp-marketing']],
   ['ventas', 'Ventas', ['grp-leads', 'grp-tarifario', 'disponibilidad']],
   ['hoy', 'Hoy', ['grp-inicio', 'tareas', 'correo', 'grp-bandeja', 'mensajes']],
-  ['mas', 'Más', ['grp-herramientas', 'grp-ayuda']],
+  ['mas', 'Más', ['grp-herramientas', 'recreo', 'grp-ayuda']],
 ];
 // Asesor (fase 2, mismo plan): 4 áreas; Stop Sales pasa a pestaña de Tarifario y Mis ventas/Pagos a
 // «Mis finanzas» (grp-cobros) vía `padreAsesor`. Inicio solo queda con Informe diario (si lo tiene).
@@ -41772,7 +41778,7 @@ const NAV_BLOQUES_ASESOR = [
   ['hoy', 'Hoy', ['grp-inicio', 'correo', 'tareas', 'grp-bandeja', 'mensajes']],
   ['vender', 'Vender', ['grp-leads', 'cotizacion-boletos', 'grp-tarifario', 'disponibilidad']],
   ['clientes', 'Clientes', ['grp-reservas', 'grp-cobros', 'metodos-pago', 'tasas']],
-  ['mas', 'Más', ['grp-directorio', 'grp-ia', 'grp-ayuda']],
+  ['mas', 'Más', ['grp-directorio', 'grp-ia', 'recreo', 'grp-ayuda']],
 ];
 const NAV_LABEL_ASESOR = { 'grp-cobros': 'Mis finanzas' };
 const navLayoutAdmin = () => ROL === 'admin';
@@ -42318,6 +42324,7 @@ function cargarSeccion(sec) {
   if (sec === 'documentos-empresa') documentosEmpresa().cargar();
   if (sec === 'metodos-pago') metodosPago().cargar();
   if (sec === 'tasas') tasasCalc().cargar();
+  if (sec === 'recreo') recreo().cargar();
   if (sec === 'disponibilidad') disponibilidad().cargar();
   if (sec === 'prospeccion') prospeccion().cargar();
   if (sec === 'llamadas') llamadasPanel().cargar();
@@ -45181,6 +45188,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-02', emoji: '🎮', titulo: 'Recreo Lotus: un juego corto al día', texto: 'De lunes a viernes hay un juego distinto cada día (memoria con fotos de hoteles, torre de maletas, palabra viajera, trivia…) con 1 a 3 intentos. Suma puntos por tu posición en el juego, mantén tu racha y gana la corona de la semana. Es voluntario y dura un par de minutos.', donde: { sec: 'recreo', label: 'Ir a Recreo' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales con dos vistas', texto: 'Calendario muestra los bloqueos y cupos por día, con filtro por hotel. Cambia a Fechas primero para consultar una estadía, ver alternativas y cotizar o pedir disponibilidad. Ambos selectores de hotel tienen buscador y muestran el destino debajo de cada nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🤖', titulo: 'Rendimiento IA en una sola pantalla', texto: 'Arriba, una frase dice cuántos leads y ventas trajo la IA en el período y si está funcionando bien. Debajo: las cifras clave, una lista «Para revisar» (leads sin contactar, comentarios sin respuesta, errores), el embudo, los leads por canal y las publicaciones que más leads traen. Costos digitales ahora vive al final de esta pantalla, con el costo por lead del mes.', donde: { sec: 'rendimiento-ia', label: 'Ir a Rendimiento IA' }, roles: ['admin'] },
   { fecha: '2026-12-01', emoji: '👥', titulo: 'Gestión de Personal renovada', texto: 'Los contadores de arriba ahora son píldoras compactas y las fichas del personal ocupan menos espacio. En Asesores eliges cada tarjeta desde un menú lateral, y Asignaciones, Carga por asesor, Reparto y WhatsApp restringido se ven como tablas limpias que entran sin hacer scroll.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' }, roles: ['admin'] },
