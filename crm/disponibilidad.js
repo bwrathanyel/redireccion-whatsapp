@@ -202,6 +202,36 @@ const CSS = `
 .dp-chat textarea{min-height:40px;max-height:120px;resize:none}
 .dp-wa{display:flex;flex-direction:column;gap:7px;padding:11px;border:1px solid var(--line2);border-radius:12px}
 .dp-wa pre{margin:0;padding:9px;border-radius:9px;background:var(--bg2);font:inherit;font-size:12px;white-space:pre-wrap}
+.dp-chip.morado{background:rgba(160,107,255,.15);color:var(--purple)}
+.dp-modos{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:7px}
+.dp-modo{display:flex;flex-direction:column;align-items:flex-start;gap:4px;padding:9px 11px;border:1px solid var(--line2);border-radius:11px;background:transparent;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.dp-modo b{display:flex;align-items:center;gap:7px;font-size:12px;font-weight:800}
+.dp-modo span{font-size:11px;line-height:1.35;color:var(--muted)}
+.dp-modo[aria-pressed="true"]{border-color:var(--accent);background:var(--accent-soft)}
+.dp-modo[aria-pressed="true"] b{color:var(--accent-ink)}
+.dp-ly{display:flex;gap:11px;padding:11px;border:1px solid var(--line2);border-radius:12px}
+.dp-ly-ava{flex:none;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);font-size:12px}
+.dp-ly-cu{display:flex;flex-direction:column;gap:7px;flex:1;min-width:0}
+.dp-ly-top{display:flex;flex-wrap:wrap;align-items:center;gap:7px;font-size:13px;font-weight:800}
+.dp-ly-top b{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-ly-prev{padding:7px 9px;border-radius:9px;background:var(--bg2);font-size:12px;color:var(--muted);overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
+.dp-ch-cuerpo{gap:14px}
+.dp-ch-aviso{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border-radius:10px;background:rgba(160,107,255,.12);font-size:12px;color:var(--txt)}
+.dp-ch-aviso>i{margin-top:2px;color:var(--purple)}
+.dp-ch-pide{display:flex;flex-direction:column;gap:7px}
+.dp-ch-it{display:flex;flex-direction:column;gap:2px;padding:8px 10px;border-radius:10px;background:var(--bg2);font-size:12px}
+.dp-ch-it b{font-weight:800}
+.dp-ch-it em{font-style:normal;font-size:11px;color:var(--muted)}
+.dp-ch-it em.verde{color:var(--green)}.dp-ch-it em.rojo{color:var(--danger)}.dp-ch-it em.ambar{color:var(--amber)}
+.dp-hilo{display:flex;flex-direction:column;gap:7px}
+.dp-hilo .dp-msg.mio{background:var(--accent-soft)}
+.dp-dia{align-self:center;padding:2px 9px;border-radius:999px;background:var(--line);font-size:10px;font-weight:800;letter-spacing:.06em;color:var(--muted)}
+.dp-pil{align-self:center;max-width:92%;padding:3px 10px;border-radius:999px;background:rgba(160,107,255,.12);font-size:10.5px;font-weight:700;color:var(--purple);text-align:center;overflow-wrap:anywhere}
+.dp-ch-pie{display:flex;flex-direction:column;gap:7px;flex:1}
+.dp-ch-pie form{display:flex;gap:7px;align-items:flex-end}
+.dp-ch-pie textarea{flex:1;min-height:40px;max-height:120px;resize:none}
+.dp-sug{display:flex;flex-wrap:wrap;gap:7px}
+.dp-escribe{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted)}
 @media (min-width:821px){
   .dp-col-l{max-height:68vh;overflow:auto;overscroll-behavior:contain}
 }
@@ -220,6 +250,8 @@ const CSS = `
   .dp-form{grid-template-columns:1fr}
   .dp-panel{border-left:0}
   .dp-resumen{flex-basis:100%}
+  .dp-modos{grid-template-columns:1fr}
+  .dp-ly{padding:9px}
 }
 `;
 const COLS = [['en_cola', 'En cola'], ['tomada', 'Tomada'], ['consultando', 'Consultando'], ['respondida', 'Respondida']];
@@ -250,7 +282,13 @@ const ERRORES_LYRA = {
   fechas_distintas_whatsapp: 'Por WhatsApp el primer mensaje admite una sola fecha: consulta cada fecha por separado o usa correo',
   remitente_sin_gmail: 'El correo de la empresa está desconectado del CRM: reconéctalo en Correo', sin_remitente: 'Falta el correo remitente de Lyra',
   ventana_cerrada: 'WhatsApp no deja escribir libre a ese número ahora', mensaje_largo: 'El mensaje es demasiado largo', no_activa: 'Esa consulta ya no está activa',
+  destino_ocupado: 'Ese proveedor ya tiene una consulta de Lyra en curso: termínala o espera su respuesta', prueba_invalida: 'Modo de prueba inválido', sin_texto: 'Escribe lo que diría la posada',
+  no_existe: 'Esa prueba ya no existe', no_configurado: 'Lyra no está configurada',
 };
+const MODOS_LYRA = [[null, 'De verdad', 'fa-paper-plane', 'Lyra escribe al proveedor y carga la respuesta en la solicitud.'],
+  ['posada', 'Prueba con la posada', 'fa-flask', 'El mensaje sale de verdad, pero la respuesta no toca la solicitud ni avisa al asesor.'],
+  ['simulada', 'Simulada', 'fa-vial', 'No sale nada: escribes como la posada y ves qué contesta Lyra y qué cargaría.']];
+const ESTADO_CARGA = { disponible: ['Cargaría: disponible', 'verde'], no_disponible: ['Cargaría: no disponible', 'rojo'], alternativa: ['Cargaría: alternativa', 'ambar'] };
 const DIA = 864e5;
 const hoyISO = () => new Date(Date.now() - 4 * 36e5).toISOString().slice(0, 10);
 const fCorta = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
@@ -451,7 +489,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     v.querySelector('.dp-x').focus();
     return v;
   }
-  function cerrarPanel() { document.getElementById('dp-velo')?.remove(); abierta = null; abrirTk++; }
+  let chatAbierto = null, ultD = null, chatTimer = null;
+  function cerrarPanel() { document.getElementById('dp-velo')?.remove(); abierta = null; abrirTk++; chatAbierto = null; clearInterval(chatTimer); }
 
   // ---------- Detalle ----------
   async function abrir(id, refresco, pre) {
@@ -459,6 +498,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const tk = abrirTk, d = pre || await rpc('disp_detalle', { p_id: id }, refresco);
     if (tk !== abrirTk) return;
     if (!d) { if (!refresco) cerrarPanel(); return; }
+    ultD = d;
+    if (refresco && chatAbierto && abierta === id) { pintarChatLyra(); return; }
     const s = d.solicitud, mia = s.creado_por_id === uid(), cerrada = ['respondida', 'cancelada'].includes(s.estado), mismo = abierta === id;
     if (refresco && mismo && document.querySelector('#dp-velo textarea:focus, #dp-velo input:focus')) { pintarChat(d); return; }
     const scroll = mismo ? document.querySelector('#dp-velo .dp-cuerpo')?.scrollTop : 0;
@@ -481,6 +522,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       ${(it.alternativas || []).map((a, k) => `<div class="dp-alt"><span><b>${esc(a.alojamiento || it.alojamiento)}</b>${a.check_in ? ` · ${fCorta(a.check_in)} → ${fCorta(a.check_out || s.check_out)}` : ''}${a.precio ? ` · $${esc(String(a.precio))}` : ''}${a.texto ? ` · ${esc(a.texto)}` : ''}</span>
         ${a.solicitud_id ? `<button class="btn-sm" data-ir="${a.solicitud_id}">Ver #${a.solicitud_id}</button>` : (mia || admin) ? `<button class="btn-sm" data-aceptar="${it.id}:${k}">Aceptar alternativa</button>` : ''}</div>`).join('')}
       <div class="dp-acc">${admin && s.estado !== 'cancelada' ? `<button class="btn-sm" data-responder="${ix}">${['disponible', 'no_disponible', 'alternativa'].includes(it.estado) ? 'Editar respuesta' : 'Responder'}</button>` : ''}
+        ${admin && ['pendiente', 'consultando'].includes(it.estado) && s.estado !== 'cancelada' ? `<button class="btn-sm" data-lyra-item="${ix}"><i class="fas fa-robot"></i> Que consulte Lyra</button>` : ''}
         ${it.estado === 'disponible' && it.precio_confirmado != null && (mia || admin) && aplicarCotizacion ? `<button class="btn-sm" data-aplicar="${ix}">${it.aplicado_cotizacion_en ? 'Aplicada · volver a aplicar' : s.cotizacion_id || it.cotizacion_item_idx != null ? 'Aplicar a la cotización' : 'Cotizar con esto'}</button>` : ''}</div>
       <div data-resp-form></div></div>`).join('');
     const v = panel(`#${s.id} · ${esc(s.cliente_nombre || s.destino || 'Solicitud')}`, `
@@ -512,6 +554,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       listo(); ta.disabled = false; ta.focus();
       if (r) { ta.value = ''; refrescar(id); }
     });
+    v.addEventListener('submit', e => { const f = e.target.closest('[data-sim-f]'); if (f) { e.preventDefault(); enviarSimulado(f); } });
     v.querySelector('#dp-chat-f textarea')?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
     v.addEventListener('click', async e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -528,6 +571,15 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         if (r?.ok) { ok('Lyra ya no le escribe'); await refrescar(id); }
         return;
       }
+      if (b.dataset.lyraTerminar) {
+        const listo = ocupado(b), r = await lyra({ modo: 'pausar', consulta_id: +b.dataset.lyraTerminar }); listo();
+        if (r?.ok) { ok('Prueba terminada'); await refrescar(id); }
+        return;
+      }
+      if (b.dataset.lyraItem) return lyraForm(b.closest('.dp-item').querySelector('[data-resp-form]'), [{ ...s.items[+b.dataset.lyraItem], s }], s, null);
+      if (b.dataset.lyraChat) return abrirChatLyra(+b.dataset.lyraChat);
+      if (b.dataset.volver !== undefined) { chatAbierto = null; clearInterval(chatTimer); abierta = null; abrir(id, false, ultD); return refrescar(id, true); }
+      if (b.dataset.sug) { const ta = v.querySelector('[data-sim-f] textarea'); if (ta && !ta.disabled) { ta.value = SUG_SIM[+b.dataset.sug]; ta.focus(); } return; }
       if (a === 'pasar') return pasar(s);
       if (a === 'consultar') return consultar(s.items.filter(i => ['pendiente', 'consultando'].includes(i.estado)).map(i => i.id), s);
       if (a === 'editar') return pedir({ editar: s });
@@ -649,37 +701,56 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   let proveedoresLyra = null;
   async function lyraForm(caja, g, sol, alEnviar) {
-    const ids = g.map(i => i.id), st = { canal: undefined, destino: undefined, proveedor_id: g[0].proveedor_id || null };
+    const ids = g.map(i => i.id), st = { canal: undefined, destino: undefined, proveedor_id: g[0].proveedor_id || null, prueba: null, mensaje: undefined, asunto: undefined };
+    let b = null;
+    const guardarEdicion = () => {
+      const d = caja.querySelector('[data-dest]'), m = caja.querySelector('[data-msg]'), a = caja.querySelector('[data-asunto]');
+      if (d) st.destino = d.value; if (m && !m.readOnly) st.mensaje = m.value; if (a) st.asunto = a.value;
+    };
     const cargar = async () => {
       caja.innerHTML = '<div class="dp-vacio">Lyra prepara el mensaje…</div>';
-      const b = await lyra({ modo: 'borrador', item_ids: ids, canal: st.canal, destino: st.destino, proveedor_id: st.proveedor_id });
+      b = await lyra({ modo: 'borrador', item_ids: ids, canal: st.canal, destino: st.destino, proveedor_id: st.proveedor_id });
       if (b?.error === 'sin_proveedor') return elegirProveedor();
       if (!b?.ok) { caja.innerHTML = `<div class="dp-linea">${esc(ERRORES_LYRA[b?.error] || 'No se pudo preparar')}</div>`; return; }
-      st.canal = b.canal; st.destino = b.destino; st.proveedor_id = b.proveedor.id;
-      const activa = (b.lyra_activa || []).length;
+      st.canal = b.canal; st.destino = b.destino; st.proveedor_id = b.proveedor.id; st.mensaje = undefined; st.asunto = undefined;
+      pintar();
+    };
+    const pintar = () => {
+      const activa = (b.lyra_activa || []).length, p = st.prueba;
       caja.innerHTML = `<div class="dp-cab"><span><i class="fas fa-robot"></i> Lyra consulta a ${esc(b.proveedor.nombre)}</span><small>${g.length} alojamiento${g.length > 1 ? 's' : ''}</small></div>
-        ${b.config && !b.config.envio_real ? '<div class="dp-linea"><b>Modo prueba:</b> el mensaje queda registrado pero no le llega al proveedor (salvo números de prueba).</div>' : ''}
-        ${activa ? '<div class="dp-linea">Lyra ya tiene una consulta abierta con estos alojamientos.</div>' : ''}
-        <div class="dp-acc">${['whatsapp', 'correo'].map(c => `<button type="button" class="btn-sm${b.canal === c ? ' btn-acc' : ''}" data-canal="${c}"><i class="${c === 'whatsapp' ? 'fa-brands fa-whatsapp' : 'fas fa-envelope'}"></i> ${c === 'whatsapp' ? 'WhatsApp' : 'Correo'}</button>`).join('')}</div>
-        <label class="dp-campo"><span>${b.canal === 'whatsapp' ? 'WhatsApp del proveedor' : 'Correo del proveedor'}</span><input data-dest ${b.canal === 'whatsapp' ? 'inputmode="tel" placeholder="584141234567"' : 'type="email" placeholder="reservas@hotel.com"'} value="${esc(b.destino || '')}"></label>
-        ${b.asunto != null ? `<label class="dp-campo"><span>Asunto</span><input data-asunto maxlength="200" value="${esc(b.asunto)}"></label>` : ''}
-        <label class="dp-campo"><span>Mensaje${b.editable ? '' : ' (plantilla aprobada de WhatsApp, no se edita)'}</span><textarea data-msg rows="8"${b.editable ? '' : ' readonly'}>${esc(b.mensaje)}</textarea></label>
+        <div class="dp-modos" role="group" aria-label="Modo">${MODOS_LYRA.map(([k, t, ic, d]) => `<button type="button" class="dp-modo" data-modo="${k || ''}" aria-pressed="${k === p}"><b><i class="fas ${ic}"></i> ${t}</b><span>${d}</span></button>`).join('')}</div>
+        ${!p && b.config && !b.config.envio_real ? '<div class="dp-linea"><b>Modo prueba:</b> el mensaje queda registrado pero no le llega al proveedor (salvo números de prueba).</div>' : ''}
+        ${p === 'posada' ? '<div class="dp-linea"><b>Ojo:</b> la posada recibe este mensaje de verdad y no sabe que es una prueba.</div>' : ''}
+        ${activa && !p ? '<div class="dp-linea">Lyra ya tiene una consulta abierta con estos alojamientos.</div>' : ''}
+        <div class="dp-acc">${['whatsapp', 'correo'].map(c => `<button type="button" class="btn-sm${st.canal === c ? ' btn-acc' : ''}" data-canal="${c}"><i class="${c === 'whatsapp' ? 'fa-brands fa-whatsapp' : 'fas fa-envelope'}"></i> ${c === 'whatsapp' ? 'WhatsApp' : 'Correo'}</button>`).join('')}</div>
+        <label class="dp-campo"><span>${st.canal === 'whatsapp' ? 'WhatsApp del proveedor' : 'Correo del proveedor'}${p === 'simulada' ? ' (no se le envía nada)' : ''}</span><input data-dest ${st.canal === 'whatsapp' ? 'inputmode="tel" placeholder="584141234567"' : 'type="email" placeholder="reservas@hotel.com"'} value="${esc(st.destino ?? b.destino ?? '')}"></label>
+        ${b.asunto != null ? `<label class="dp-campo"><span>Asunto</span><input data-asunto maxlength="200" value="${esc(st.asunto ?? b.asunto)}"></label>` : ''}
+        <label class="dp-campo"><span>Mensaje${b.editable ? '' : ' (plantilla aprobada de WhatsApp, no se edita)'}</span><textarea data-msg rows="8"${b.editable ? '' : ' readonly'}>${esc(b.editable ? (st.mensaje ?? b.mensaje) : b.mensaje)}</textarea></label>
         <div class="dp-linea">Lyra solo pregunta disponibilidad y tarifa. Si el proveedor pide confirmar, pagar o negociar, te avisa por Telegram.</div>
-        <div class="dp-acc"><button class="btn-acc" data-lyra-enviar><i class="fas fa-paper-plane"></i> Enviar con Lyra</button></div>`;
+        <div class="dp-acc"><button class="btn-acc" data-lyra-enviar><i class="fas ${p === 'simulada' ? 'fa-vial' : p === 'posada' ? 'fa-flask' : 'fa-paper-plane'}"></i> ${p === 'simulada' ? 'Empezar simulación' : p === 'posada' ? 'Enviar prueba a la posada' : 'Enviar con Lyra'}</button></div>`;
       caja.onclick = async e => {
+        const m = e.target.closest('[data-modo]');
+        if (m) { guardarEdicion(); st.prueba = m.dataset.modo || null; return pintar(); }
         const c = e.target.closest('[data-canal]');
         if (c && c.dataset.canal !== st.canal) { st.canal = c.dataset.canal; st.destino = undefined; return cargar(); }
         const env = e.target.closest('[data-lyra-enviar]'); if (!env) return;
         const destino = caja.querySelector('[data-dest]').value.trim();
         if (!destino) return error(st.canal === 'whatsapp' ? 'Escribe el WhatsApp del proveedor' : 'Escribe el correo del proveedor');
         const listo = ocupado(env);
-        const r = await lyra({ modo: 'enviar', item_ids: ids, canal: st.canal, destino: st.canal === 'whatsapp' ? (telWa(destino) || destino) : destino,
+        const r = await lyra({ modo: 'enviar', item_ids: ids, canal: st.canal, destino: st.canal === 'whatsapp' ? (telWa(destino) || destino) : destino, prueba: st.prueba,
           proveedor_id: st.proveedor_id, mensaje: b.editable ? caja.querySelector('[data-msg]').value : null, asunto: caja.querySelector('[data-asunto]')?.value || null });
         listo();
         if (!r?.ok) return;
+        caja.onclick = null;
+        if (r.prueba) {
+          ok(r.prueba === 'simulada' ? 'Simulación lista: escribe como la posada' : 'Prueba enviada a la posada');
+          caja.innerHTML = `<div class="dp-linea"><i class="fas fa-flask"></i> <b>${esc(b.proveedor.nombre)}</b>: prueba ${r.prueba === 'simulada' ? 'simulada' : 'con la posada'} en curso.</div>`;
+          if (!sol) return;
+          await refrescar(sol.id);
+          return abrirChatLyra(r.consulta_id);
+        }
         alEnviar?.();
         ok(r.simulado ? 'Registrado en modo prueba' : 'Lyra le escribió al proveedor');
-        caja.onclick = null;
         caja.innerHTML = `<div class="dp-linea"><i class="fas fa-robot"></i> <b>${esc(b.proveedor.nombre)}</b>: Lyra está consultando${r.simulado ? ' (prueba)' : ''}.</div>`;
         await refrescar(sol ? sol.id : null);
       };
@@ -691,28 +762,113 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     };
     await cargar();
   }
+
+  // ---------- Conversaciones de Lyra con proveedores (tarjetas + vista de chat) ----------
+  const lyraDe = d => (d?.consultas || []).filter(c => c.agente === 'lyra');
+  const consultaLyra = id => lyraDe(ultD).find(c => c.id === id);
+  const vivaLyra = c => ['esperando', 'repreguntada'].includes(c.estado_lyra);
+  const modoChip = c => c.prueba ? `<span class="dp-chip morado">${c.prueba === 'simulada' ? 'Simulada' : 'Prueba · posada real'}</span>` : '';
   function bloqueLyra(d) {
-    const cs = (d.consultas || []).filter(c => c.agente === 'lyra');
+    const cs = lyraDe(d);
     if (!admin || !cs.length) return '';
     return `<div class="dp-bloque"><h4><i class="fas fa-robot"></i> Lyra con proveedores</h4>${cs.map(c => {
       const [txt, color] = ESTADO_LYRA[c.estado_lyra] || [c.estado_lyra, ''];
-      return `<div class="dp-item" data-lyra-cons="${c.id}"><h5><span>${esc(c.proveedor_nombre || 'Proveedor')}</span><span class="dp-chip ${color}">${esc(txt)}</span></h5>
-        <div class="dp-linea">${c.canal === 'whatsapp' ? 'WhatsApp' : 'Correo'} · ${esc(c.destino || '')} · pidió ${esc(c.admin_nombre || '')} ${hace(c.enviado_en)}${c.recordatorios ? ` · ${c.recordatorios} recordatorio${c.recordatorios > 1 ? 's' : ''}` : ''}</div>
+      const toma = ['esperando', 'repreguntada', 'escalada'].includes(c.estado_lyra);
+      return `<div class="dp-ly" data-lyra-cons="${c.id}"><div class="dp-ly-ava"><i class="fas fa-robot"></i></div><div class="dp-ly-cu">
+        <div class="dp-ly-top"><b>${esc(c.proveedor_nombre || 'Proveedor')}</b>${modoChip(c)}<span class="dp-chip ${color}">${esc(txt)}</span></div>
+        <div class="dp-linea">${c.canal === 'whatsapp' ? 'WhatsApp' : 'Correo'} · ${esc(c.destino || '')} · pidió ${esc(c.admin_nombre || '')} hace ${hace(c.enviado_en)}${c.recordatorios ? ` · ${c.recordatorios} recordatorio${c.recordatorios > 1 ? 's' : ''}` : ''}</div>
         ${c.escalado_motivo && ['escalada', 'sin_respuesta'].includes(c.estado_lyra) ? `<div class="dp-linea"><b>Motivo:</b> ${esc(c.escalado_motivo)}</div>` : ''}
-        <div class="dp-msgs" data-lyra-msgs="${c.id}"><div class="dp-vacio">Cargando conversación…</div></div>
-        ${['esperando', 'repreguntada', 'escalada'].includes(c.estado_lyra) ? `<div class="dp-acc"><button class="btn-sm" data-lyra-pausar="${c.id}">Lo tomo yo</button></div>` : ''}</div>`;
+        <div class="dp-ly-prev" data-lyra-prev="${c.id}">Cargando…</div>
+        <div class="dp-acc"><button class="btn-sm" data-lyra-chat="${c.id}"><i class="fas fa-comments"></i> Ver conversación<span data-lyra-n="${c.id}"></span></button>
+          ${c.prueba ? (toma || c.estado_lyra === 'pausada' ? `<button class="btn-sm" data-lyra-terminar="${c.id}">Terminar prueba</button>` : '') : toma ? `<button class="btn-sm" data-lyra-pausar="${c.id}">Lo tomo yo</button>` : ''}</div></div></div>`;
     }).join('')}</div>`;
   }
   async function pintarLyra(v, d) {
-    const ids = (d.consultas || []).filter(c => c.agente === 'lyra').map(c => c.id);
+    const ids = lyraDe(d).map(c => c.id);
     if (!admin || !ids.length) return;
-    const { data } = await sb.from('disponibilidad_consulta_mensajes').select('consulta_id,direccion,autor,texto,simulado,creado_en').in('consulta_id', ids).order('creado_en');
+    const { data } = await sb.from('disponibilidad_consulta_mensajes').select('consulta_id,direccion,texto,creado_en').in('consulta_id', ids).order('creado_en');
     for (const id of ids) {
-      const box = v.querySelector(`[data-lyra-msgs="${id}"]`); if (!box) continue;
-      const ms = (data || []).filter(m => m.consulta_id === id);
-      box.innerHTML = ms.map(m => `<div class="dp-msg${m.direccion === 'saliente' ? ' mio' : ''}"><small>${m.direccion === 'saliente' ? 'Lyra' : 'Proveedor'} · ${hora(m.creado_en)}${m.simulado ? ' · prueba, no enviado' : ''}</small>${esc(m.texto)}</div>`).join('') || '<div class="dp-vacio">Sin mensajes.</div>';
-      box.scrollTop = box.scrollHeight;
+      const ms = (data || []).filter(m => m.consulta_id === id), u = ms[ms.length - 1];
+      const prev = v.querySelector(`[data-lyra-prev="${id}"]`), n = v.querySelector(`[data-lyra-n="${id}"]`);
+      if (prev) prev.innerHTML = u ? `<b>${u.direccion === 'saliente' ? 'Lyra' : 'Proveedor'}:</b> ${esc(u.texto)}` : 'Sin mensajes.';
+      if (n) n.textContent = ms.length ? ` (${ms.length})` : '';
     }
+  }
+
+  const SUG_SIM = ['Sí, tenemos disponibilidad para esas fechas', 'No tenemos cupo para esas fechas', 'Tenemos, son $120 la noche', '¿Para cuántas personas es?', 'Le confirmo y me pasa el abono'];
+  const diaDe = t => new Date(t).toLocaleDateString('es-VE', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'America/Caracas' });
+  let simulando = null;
+  function abrirChatLyra(cid) {
+    const v = document.getElementById('dp-velo'), c = consultaLyra(cid); if (!v || !c) return;
+    chatAbierto = cid; simulando = null;
+    v.querySelector('.dp-panel').innerHTML = `<div class="dp-pcab"><button class="dp-x" data-volver aria-label="Volver"><i class="fas fa-arrow-left"></i></button><h3>Lyra · ${esc(c.proveedor_nombre || 'Proveedor')}</h3><button class="dp-x" data-cerrar aria-label="Cerrar">✕</button></div>
+      <div class="dp-cuerpo dp-ch-cuerpo"><div class="dp-vacio">Cargando conversación…</div></div><div class="dp-ppie" hidden><div class="dp-ch-pie"></div></div>`;
+    v.querySelector('[data-volver]').focus();
+    clearInterval(chatTimer); chatTimer = setInterval(sondearChat, 6000);
+    return pintarChatLyra();
+  }
+  async function sondearChat() {
+    const c = consultaLyra(chatAbierto); if (!c || c.prueba === 'simulada' || !vivaLyra(c) || document.hidden || simulando) return;
+    const id = abierta, d = await rpc('disp_detalle', { p_id: id }, true);
+    if (d && chatAbierto && abierta === id) { ultD = d; pintarChatLyra(); }
+  }
+  const nombreItem = id => ultD?.solicitud?.items?.find(i => i.id === id)?.alojamiento || `Alojamiento #${id}`;
+  const cargaTxt = r => { const [t, col] = ESTADO_CARGA[r.estado] || [r.estado, '']; const p = r.precio != null ? ' · ' + precioTxt({ precio_confirmado: r.precio, moneda: r.moneda, precio_unidad: r.precio_unidad }).trim() : ''; return [t + p, col]; };
+  function pildora(m) {
+    const a = m.analisis; if (!a || m.direccion !== 'saliente') return '';
+    if (a.recordatorio) return 'Recordatorio automático';
+    const acc = { cerrar: 'Lyra dio la consulta por cerrada', repreguntar: 'Lyra repregunta', esperar: 'Lyra espera', escalar: 'Lyra pasa la consulta a un humano' }[a.accion];
+    const its = (a.modelo?.items || []).map(i => `${nombreItem(i.item_id)}: ${(ESTADO_ITEM[i.estado] || i.estado || '').toLowerCase()}${i.precio ? ' · ' + i.precio + (i.moneda ? ' ' + i.moneda : '') : ''}`);
+    return [acc, a.accion === 'escalar' ? a.motivo : null, ...its].filter(Boolean).join(' · ');
+  }
+  async function pintarChatLyra() {
+    const cid = chatAbierto, v = document.getElementById('dp-velo'), c = consultaLyra(cid); if (!v || !c) return;
+    const { data } = await sb.from('disponibilidad_consulta_mensajes').select('direccion,autor,texto,simulado,creado_en,analisis').eq('consulta_id', cid).order('creado_en');
+    if (chatAbierto !== cid) return;
+    const cu = v.querySelector('.dp-ch-cuerpo'), pie = v.querySelector('.dp-ppie'); if (!cu || !pie) return;
+    const sim = c.prueba === 'simulada', viva = vivaLyra(c), ms = data || [];
+    const abajo = !cu.dataset.listo || cu.scrollHeight - cu.scrollTop - cu.clientHeight < 90;
+    const itemsIds = c.prueba ? (c.prueba_items || []) : (ultD?.solicitud?.items || []).filter(i => i.consulta_id === c.id).map(i => i.id);
+    const filas = (itemsIds.length ? itemsIds : (ultD?.solicitud?.items || []).map(i => i.id)).map(id => {
+      const it = ultD?.solicitud?.items?.find(i => i.id === id) || {};
+      const [t, col] = c.prueba ? (c.prueba_resultado?.[id] ? cargaTxt(c.prueba_resultado[id]) : ['Aún sin respuesta', '']) : [ESTADO_ITEM[it.estado] || '', COLOR_ITEM[it.estado] || ''];
+      return `<div class="dp-ch-it"><b>${esc(nombreItem(id))}</b><div class="dp-linea">${[it.plan, it.habitacion].filter(Boolean).map(esc).join(' · ')}</div><em class="${col}">${esc(t)}</em></div>`;
+    }).join('');
+    let dia = '';
+    let hilo = ms.map(m => {
+      const d = diaDe(m.creado_en), sep = d !== dia ? `<div class="dp-dia">${esc(d)}</div>` : ''; dia = d;
+      const lyraDice = m.direccion === 'saliente', p = pildora(m);
+      return `${sep}<div class="dp-msg${lyraDice ? ' mio' : ''}"><small>${lyraDice ? 'Lyra' : (sim ? 'Tú, como la posada' : 'Proveedor')} · ${hora(m.creado_en)}${m.simulado && !sim ? ' · prueba, no enviado' : ''}</small>${esc(m.texto)}</div>${p ? `<div class="dp-pil">${esc(p)}</div>` : ''}`;
+    }).join('');
+    const ultEnt = [...ms].reverse().find(m => m.direccion === 'entrante');
+    if (simulando && ultEnt?.texto !== simulando) hilo += `<div class="dp-msg"><small>Tú, como la posada · ahora</small>${esc(simulando)}</div>`;
+    if (simulando) hilo += '<div class="dp-escribe"><i class="fas fa-ellipsis fa-beat-fade"></i> Lyra está escribiendo…</div>';
+    cu.innerHTML = `${c.prueba ? `<div class="dp-ch-aviso"><i class="fas fa-flask"></i><span>${sim ? '<b>Simulación.</b> A la posada no le llega nada: escribe como la posada y mira qué contesta Lyra y qué cargaría.' : '<b>Prueba con la posada.</b> El mensaje salió de verdad. Lo que conteste no toca la solicitud ni avisa al asesor.'}</span></div>` : ''}
+      <div class="dp-ch-pide"><div class="dp-cab"><span>Lo que Lyra pregunta</span>${modoChip(c)}<span class="dp-chip ${(ESTADO_LYRA[c.estado_lyra] || [])[1] || ''}" style="flex:none">${esc((ESTADO_LYRA[c.estado_lyra] || [c.estado_lyra])[0])}</span></div>${filas}</div>
+      <div class="dp-hilo">${hilo || '<div class="dp-vacio">Sin mensajes.</div>'}</div>`;
+    if (abajo) cu.scrollTop = cu.scrollHeight;
+    cu.dataset.listo = '1';
+    const key = [c.prueba, c.estado_lyra].join('|');
+    if (pie.dataset.k !== key) {
+      pie.dataset.k = key; pie.hidden = false;
+      const cabeza = sim && viva ? `<div class="dp-sug">${SUG_SIM.map((t, k) => `<button type="button" class="btn-sm" data-sug="${k}">${esc(t)}</button>`).join('')}</div>
+          <form data-sim-f><textarea rows="2" placeholder="Escribe como la posada…" aria-label="Mensaje de la posada"></textarea><button class="btn-acc" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></form>`
+        : viva ? '<div class="dp-linea"><i class="fas fa-robot"></i> Lyra contesta sola cuando el proveedor responda.</div>'
+        : `<div class="dp-linea">${c.prueba ? 'Prueba terminada.' : 'Esta consulta ya no está activa.'}</div>`;
+      const activa = ['esperando', 'repreguntada', 'escalada'].includes(c.estado_lyra), toma = !c.prueba && activa, termina = c.prueba && (activa || c.estado_lyra === 'pausada');
+      pie.innerHTML = `<div class="dp-ch-pie">${cabeza}${toma || termina ? `<div class="dp-acc">${toma ? `<button class="btn-sm" data-lyra-pausar="${c.id}">Lo tomo yo</button>` : `<button class="btn-sm" data-lyra-terminar="${c.id}">Terminar prueba</button>`}</div>` : ''}</div>`;
+      pie.querySelector('[data-sim-f] textarea')?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
+    }
+  }
+  async function enviarSimulado(f) {
+    const ta = f.querySelector('textarea'), btn = f.querySelector('[type=submit]'), txt = ta.value.trim(), cid = chatAbierto;
+    if (!txt || simulando || !cid) return;
+    simulando = txt; ta.value = ''; ta.disabled = true; btn.disabled = true; pintarChatLyra();
+    const r = await lyra({ modo: 'simular', consulta_id: cid, texto: txt });
+    simulando = null;
+    if (r?.ok && r.motivo) ok(r.motivo === 'humano_a_cargo' ? 'La simulación ya no está viva' : 'Lyra no tenía nada más que preguntar');
+    await refrescar(abierta);
+    ta.disabled = false; btn.disabled = false; if (!r?.ok) ta.value = txt; ta.focus();
   }
 
   // ---------- Formulario (nueva o editar) ----------

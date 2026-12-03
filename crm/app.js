@@ -24514,8 +24514,8 @@ function prvManejarEdicion(e) {
   if (e.target.closest('[data-prv-general]')) { prvGuardarMargenMano(fila, true); return true; }
   return fila.classList.contains('prv-edit');
 }
-function prvTarjeta(p, i) {
-  const r = prvResumen(p), color = PRV_TIPO_COLOR[(p.tipos || [])[0]] || 'var(--accent)';
+function prvTarjeta(p, r) {
+  const color = PRV_TIPO_COLOR[(p.tipos || [])[0]] || 'var(--accent)';
   const tel = String(p.telefono || '').replace(/[^\d]/g, '');
   const tipos = (p.tipos || []).map(t => { const x = PROV_TIPOS.find(y => y[0] === t); return `<span><i class="fas ${x ? x[2] : 'fa-circle-dot'}"></i>${esc(x ? x[1] : t)}</span>`; }).join('') || '<span>Sin servicios cargados</span>';
   const margen = r.secs.length ? r.secs.sort((a, b) => b.casos - a.casos).map(s => prvBloqueMargen(p, s)).join('')
@@ -24524,19 +24524,24 @@ function prvTarjeta(p, i) {
       return `<div class="prv-m prv-m-vacio"><div class="prv-m-vacio-txt"><i class="fas fa-chart-simple"></i><span>${PRV.ok ? 'Sin ventas con neto cargado todavía' : 'No se pudo calcular el margen'}</span></div>${tipoM ? prvConfFila(p, tipoM, lblM, null) : ''}</div>`;
     })();
   const quien = [p.contacto && esc(p.contacto), p.telefono && (tel.length >= 7 ? `<a href="https://wa.me/${tel}" target="_blank" rel="noopener" title="Escribir por WhatsApp"><i class="fab fa-whatsapp"></i> ${esc(p.telefono)}</a>` : esc(p.telefono))].filter(Boolean).join(' · ');
-  return `<article class="prv-card${p.activo ? '' : ' apagado'}" data-prov-id="${p.id}" tabindex="0" role="button" aria-label="Abrir ficha de ${esc(p.nombre)}" style="--i:${Math.min(i, 20)};--pc:${color}">
-    <div class="prv-top">
-      <span class="prv-ava" aria-hidden="true">${esc(prvIniciales(p.nombre))}</span>
-      <div class="prv-id"><div class="prv-nom" title="${esc(p.nombre)}">${esc(p.nombre)}</div><div class="prv-tipos">${tipos}</div></div>
-      ${p.activo ? '' : '<span class="bt-tag" style="--c:var(--muted)">Inactivo</span>'}
+  return `<article class="prv-card${p.activo ? '' : ' apagado'}" data-prov-id="${p.id}" style="--pc:${color}">
+    <div class="prv-perfil">
+      <div class="prv-top">
+        <span class="prv-ava" aria-hidden="true">${esc(prvIniciales(p.nombre))}</span>
+        <div class="prv-id">
+          <button class="prv-nom" type="button" aria-label="Abrir ficha de ${esc(p.nombre)}">${esc(p.nombre)} <i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+          <div class="prv-tipos">${tipos}</div>
+        </div>
+        ${p.activo ? '' : '<span class="bt-tag" style="--c:var(--muted)">Inactivo</span>'}
+      </div>
+      <div class="prv-datos">
+        <span class="prv-quien"><i class="fas fa-user"></i> ${quien || 'Sin contacto cargado'}</span>
+        <span class="prv-pill"><i class="fas fa-hourglass-half"></i> ${p.dias_credito ? fmt(p.dias_credito) + ' días de crédito' : 'Contado'}</span>
+        ${p.moneda_habitual ? `<span class="prv-pill"><i class="fas fa-coins"></i> ${esc(p.moneda_habitual)}</span>` : ''}
+        ${p.rif ? `<span class="prv-pill"><i class="fas fa-id-card"></i> ${esc(p.rif)}</span>` : ''}
+      </div>
     </div>
-    ${margen}
-    <div class="prv-datos">
-      <span class="prv-quien"><i class="fas fa-user"></i> ${quien || 'Sin contacto cargado'}</span>
-      <span class="prv-pill"><i class="fas fa-hourglass-half"></i> ${p.dias_credito ? fmt(p.dias_credito) + ' días de crédito' : 'Contado'}</span>
-      ${p.moneda_habitual ? `<span class="prv-pill"><i class="fas fa-coins"></i> ${esc(p.moneda_habitual)}</span>` : ''}
-      ${p.rif ? `<span class="prv-pill"><i class="fas fa-id-card"></i> ${esc(p.rif)}</span>` : ''}
-    </div>
+    <div class="prv-margenes">${margen}</div>
   </article>`;
 }
 function prvCasoFila(c) {
@@ -24687,7 +24692,7 @@ function mgEjemplo(k, v) {
   const venta = Math.round(MG.ejemplo * 100), neto = Math.round(venta * (1 - Number(v) / 100));
   return `Venta ${mgUsd(venta)}<i class="fas fa-arrow-right"></i>neto proveedor <b>${mgUsd(neto)}</b> · gana Lotus <b class="mg-gana">${mgUsd(venta - neto)}</b>`;
 }
-function mgTarjetaTipo(tipo) {
+function mgTarjetaTipo(tipo, abiertas) {
   const [lbl, ico] = RV_TIPOS[tipo] || [tipo, 'fa-circle-dot'];
   const sec = rvSeccion({ tipo }), secLbl = (RV_SECCIONES.find(s => s[0] === sec) || [])[1] || 'Otros';
   const gen = MG.margenes.find(m => m.tipo === tipo && m.proveedor_id == null && m.activo);
@@ -24707,8 +24712,12 @@ function mgTarjetaTipo(tipo) {
     <div class="mg-ej" data-ej>${mgEjemplo(k, v)}</div>
     ${sec === 'traslado' ? '<div class="mg-nota">Solo se usa si el proveedor del traslado no tiene tarifa base.</div>' : ''}
     <div class="mg-acc">${quitar}<button class="btn-sm mg-guardar" type="button" data-mg-guardar ${v !== orig ? '' : 'disabled'}><i class="fas fa-check"></i> Guardar</button></div>
-    ${excs.length || MG.nuevaExc === tipo ? `<div class="mg-exc-lista"><div class="mg-exc-tit">Margen distinto por proveedor (le gana al general)</div>${excs.map(exc).join('')}${nueva}</div>` : ''}
-    ${MG.nuevaExc === tipo || orig === '' ? '' : `<button class="mg-link" type="button" data-mg-exc-abrir="${tipo}"><i class="fas fa-plus"></i> % distinto para un proveedor</button>`}
+    ${excs.length || orig !== '' || MG.nuevaExc === tipo ? `<details class="mg-excepciones" data-mg-excepciones="${tipo}"${abiertas.has(tipo) || MG.nuevaExc === tipo ? ' open' : ''}>
+      <summary><span>Excepciones por proveedor</span><b>${fmt(excs.length)}</b><i class="fas fa-chevron-down" aria-hidden="true"></i></summary>
+      <div class="mg-exc-lista">${excs.map(exc).join('')}${nueva}
+        ${MG.nuevaExc === tipo || orig === '' ? '' : `<button class="mg-link" type="button" data-mg-exc-abrir="${tipo}"><i class="fas fa-plus"></i> Agregar excepción</button>`}
+      </div>
+    </details>` : ''}
   </div>`;
 }
 function mgTarjetaTraslado(t) {
@@ -24722,13 +24731,14 @@ function mgTarjetaTraslado(t) {
 }
 function mgRender() {
   const box = document.getElementById('prov-margenes'); if (!box) return;
+  const abiertas = new Set([...box.querySelectorAll('[data-mg-excepciones][open]')].map(el => el.dataset.mgExcepciones));
   const conFee = new Set(MG.margenes.filter(m => m.activo).map(m => m.tipo));
   const visibles = MG_TIPOS.filter(t => MG_FIJOS.includes(t) || conFee.has(t) || MG.extra.has(t));
   const resto = MG_TIPOS.filter(t => !visibles.includes(t));
-  box.innerHTML = `<div class="mg-intro"><div><b>¿Cómo se calcula el neto?</b> El margen es la parte de la venta que se queda Lotus. El CRM saca solo lo que se le paga al proveedor: <code>neto = venta × (1 − margen)</code>. Con 20%, una venta de $100 deja $80 de neto y $20 de ganancia.</div>
-      <label class="mg-prueba">Probar con una venta de <span class="mg-big sm"><span class="mg-pre">$</span><input id="mg-ejemplo" type="number" inputmode="decimal" min="0" step="1" value="${MG.ejemplo}" aria-label="Venta de ejemplo en USD"></span></label></div>
-    <h3 class="mg-sub"><i class="fas fa-percent"></i> Margen por tipo de servicio</h3>
-    <div class="mg-grid">${visibles.map(mgTarjetaTipo).join('')}</div>
+  box.innerHTML = `<div class="mg-intro"><div><code>Neto = venta × (1 − margen)</code><br>El margen propio del proveedor tiene prioridad sobre el general.</div>
+      <label class="mg-prueba">Simular una venta <span class="mg-big sm"><span class="mg-pre">$</span><input id="mg-ejemplo" type="number" inputmode="decimal" min="0" step="1" value="${MG.ejemplo}" aria-label="Venta de ejemplo en USD"></span></label></div>
+    <h3 class="mg-sub"><i class="fas fa-percent"></i> Márgenes por servicio</h3>
+    <div class="mg-grid">${visibles.map(tipo => mgTarjetaTipo(tipo, abiertas)).join('')}</div>
     ${resto.length ? `<div class="mg-agregar"><span>Agregar margen a:</span>${resto.map(t => `<button class="mg-chip" type="button" data-mg-agregar="${t}"><i class="fas ${(RV_TIPOS[t] || [])[1] || 'fa-circle-dot'}"></i>${esc((RV_TIPOS[t] || [t])[0])}</button>`).join('')}</div>` : ''}
     <h3 class="mg-sub"><i class="fas fa-van-shuttle"></i> Tarifa base de traslados</h3>
     ${MG.traslados.length ? `<div class="mg-grid">${MG.traslados.map(mgTarjetaTraslado).join('')}</div>` : '<div class="pv-empty">No hay proveedores de traslado activos. Marca "Traslado terrestre" en la ficha del proveedor.</div>'}
@@ -24840,7 +24850,7 @@ function renderProveedores() {
     { key: 'activos', t: 'Proveedores activos', v: fmt(activos.length), d: `${fmt(PROV_CACHE.length - activos.length)} inactivos`, i: 'fa-truck-field', c: 'var(--blue)' },
     { key: 'margen', t: 'Margen promedio', v: prom != null ? prvPct(prom) : '—', d: prom != null ? `${money(venta - neto)} ganados sobre ${money(venta)}` : 'sin ventas medidas', i: 'fa-chart-line', c: prvColor(prom), tt: 'Ordenar por mayor margen', go: () => { document.getElementById('prov-orden').value = 'margen'; renderProveedores(); } },
     { key: 'medidos', t: 'Con margen medido', v: `${fmt(conDato)} de ${fmt(activos.length)}`, d: `${fmt(casos)} ventas con neto en Postventa`, i: 'fa-scale-balanced', c: 'var(--green)' },
-    { key: 'revisar', t: 'Ventas a revisar', v: fmt(nRevisar), d: nRevisar ? 'no cuadran: toca para verlas' : 'todo cuadra', i: 'fa-triangle-exclamation', c: nRevisar ? 'var(--amber)' : 'var(--green)', on: PRV.revisar, tt: 'Ver las ventas que no cuadran', go: () => { PRV.revisar = !PRV.revisar; renderProveedores(); if (PRV.revisar) document.getElementById('prov-revisar').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
+    { key: 'revisar', t: 'Ventas a revisar', v: fmt(nRevisar), d: nRevisar ? 'Ver ventas con diferencias' : 'Todo cuadra', i: 'fa-triangle-exclamation', c: nRevisar ? 'var(--amber)' : 'var(--green)', on: PRV.revisar, tt: 'Ver las ventas que no cuadran', go: () => { PRV.revisar = !PRV.revisar; renderProveedores(); if (PRV.revisar) document.getElementById('prov-revisar').scrollIntoView({ behavior: 'smooth', block: 'nearest' }); } },
   ]);
   const nEst = { activos: buscadas.filter(p => p.activo).length, inactivos: buscadas.filter(p => !p.activo).length, todos: buscadas.length };
   document.getElementById('prov-estado').innerHTML = [['activos', 'Activos'], ['inactivos', 'Inactivos'], ['todos', 'Todos']]
@@ -24849,7 +24859,7 @@ function renderProveedores() {
   document.getElementById('prov-chips').innerHTML = tiposUsados.length > 1 ? tiposUsados.map(([k, l, ic]) =>
     `<button type="button" class="prv-chip${PRV.tipo === k ? ' on' : ''}" data-prv-tipo="${k}" aria-pressed="${PRV.tipo === k}"><i class="fas ${ic}"></i>${esc(l)}</button>`).join('') : '';
   prvPintarRevisar();
-  document.getElementById('prov-tbody').innerHTML = filas.map(({ p }, i) => prvTarjeta(p, i)).join('')
+  document.getElementById('prov-tbody').innerHTML = filas.map(({ p, r }) => prvTarjeta(p, r)).join('')
     || `<div class="lt-vacio"><i class="fas fa-inbox"></i> ${PROV_CACHE.length ? 'Ningún proveedor coincide con la búsqueda o el filtro' : 'Todavía no hay proveedores cargados'}</div>`;
 }
 function abrirProveedorSheet(id = null) {
@@ -25132,7 +25142,7 @@ function btAbrirHotel(id) {
   const x = BT_DATA?.hoteles.find(h => h.id === id);
   if (!x) return;
   // Un hotel bloqueado lleva a su calendario de stop sales; el resto, al tarifario.
-  if (x.hoySS || x.prox) { ssHotelSel = x.nombre; ssFiltro = 'todos'; activateSection('stop-sales'); return; }
+  if (x.hoySS || x.prox) { ssHotelSel = x.nombre; activateSection('stop-sales'); return; }
   const inp = document.getElementById('tar-search');
   if (inp) inp.value = x.nombre;
   activateSection('tarifario');
@@ -25201,10 +25211,7 @@ function setupProveedores() {
     const fila = e.target.closest('[data-prov-id]');
     if (fila) abrirProveedorSheet(Number(fila.dataset.provId));
   });
-  document.getElementById('prov-tbody').addEventListener('keydown', e => {
-    if (prvManejarEdicion(e)) return;
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.prv-card')) { e.preventDefault(); abrirProveedorSheet(Number(e.target.dataset.provId)); }
-  });
+  document.getElementById('prov-tbody').addEventListener('keydown', prvManejarEdicion);
   document.getElementById('prov-reservas-box').addEventListener('click', e => {
     if (prvManejarEdicion(e)) return;
     const usar = e.target.closest('[data-prv-usar]');
@@ -31869,7 +31876,8 @@ function tgMapaAbrir(x) {
   el.className = 'tg-mapa-ov';
   const gm = c ? `https://www.google.com/maps/search/?api=1&query=${c[0]},${c[1]}` : /^https:\/\//.test(x.ubicacion_mapa || '') ? x.ubicacion_mapa : '';
   const ruta = c ? `https://www.google.com/maps/dir/?api=1&destination=${c[0]},${c[1]}` : '';
-  const pie = [gm && `<a class="tg-mapa-ext" href="${esc(gm)}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i>Abrir en Google Maps</a>`, ruta && `<a class="tg-mapa-ext" href="${esc(ruta)}" target="_blank" rel="noopener"><i class="fas fa-route"></i>Cómo llegar</a>`].filter(Boolean).join('');
+  const earth3d = c ? `https://earth.google.com/web/@${c[0]},${c[1]},20a,500d,35y,0h,65t,0r` : '';
+  const pie = [gm && `<a class="tg-mapa-ext" href="${esc(gm)}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square"></i>Abrir en Google Maps</a>`, earth3d && `<a class="tg-mapa-ext" href="${esc(earth3d)}" target="_blank" rel="noopener"><i class="fas fa-cube"></i>Ver en 3D</a>`, ruta && `<a class="tg-mapa-ext" href="${esc(ruta)}" target="_blank" rel="noopener"><i class="fas fa-route"></i>Cómo llegar</a>`].filter(Boolean).join('');
   const embed = `<iframe class="tg-mapa-iframe" src="https://www.google.com/maps?q=${encodeURIComponent(tgMapaQuery(x))}&z=15&output=embed" referrerpolicy="no-referrer-when-downgrade" title="Mapa"></iframe>`;
   el.innerHTML = `<div class="tg-mapa-box" role="dialog" aria-modal="true" aria-label="Mapa de ${esc(x.nombre || '')}">
     <header class="tg-mapa-head"><div><b>${esc(x.nombre || '')}</b>${x.ubicacion_corta ? `<small>${esc(x.ubicacion_corta)}</small>` : ''}</div><button type="button" class="tg-mapa-x" aria-label="Cerrar"><i class="fas fa-xmark"></i></button></header>
@@ -31890,17 +31898,25 @@ function tgMapaAbrir(x) {
     mapa.attributionControl.setPrefix(false);
     const capas = {
       calle: L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '© OpenStreetMap' }),
-      sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics' }),
+      sat: L.tileLayer('https://clarity.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', { maxNativeZoom: 16, maxZoom: 19, attribution: 'Esri, Maxar, Earthstar Geographics' }),
     };
+    // Clarity = misma imagen Esri, menos comprimida. Si un tile falla, cae al servicio estándar.
+    capas.sat.on('tileerror', e => { if (!e.tile.dataset.std) { e.tile.dataset.std = 1; e.tile.src = `https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/${e.coords.z}/${e.coords.y}/${e.coords.x}`; } });
+    // Pasado el nivel nativo solo hay imagen estirada: el satélite permite 1 nivel extra y no más.
+    let satTope = 17;
+    const topeZoom = () => mapa.setMaxZoom(actual === capas.sat ? satTope : 19);
     let actual = capas.sat.addTo(mapa);
-    tgSatNativo(c).then(z => { if (z > capas.sat.options.maxNativeZoom && tgMapaInst === mapa) { capas.sat.options.maxNativeZoom = z; capas.sat.redraw(); } });
+    topeZoom();
+    tgSatNativo(c).then(z => { if (tgMapaInst !== mapa) return; satTope = z + 1; if (z > capas.sat.options.maxNativeZoom) { capas.sat.options.maxNativeZoom = z; capas.sat.redraw(); } topeZoom(); });
     el.querySelector('.tg-mapa-capas').addEventListener('click', e => {
       const b = e.target.closest('[data-capa]');
       if (!b || !capas[b.dataset.capa] || capas[b.dataset.capa] === actual) return;
-      mapa.removeLayer(actual); actual = capas[b.dataset.capa].addTo(mapa);
+      mapa.removeLayer(actual); actual = capas[b.dataset.capa].addTo(mapa); topeZoom();
       el.querySelectorAll('.tg-mapa-capas button').forEach(o => o.classList.toggle('is-on', o === b));
     });
-    L.marker(c, { title: x.nombre || '', keyboard: false, icon: L.divIcon({ className: 'tg-mapa-pin', html: '<i class="fas fa-location-dot" aria-hidden="true"></i>', iconSize: [36, 44], iconAnchor: [18, 42] }) }).addTo(mapa);
+    const fh = fotosRaw(x)[0];
+    const pin = L.marker(c, { title: x.nombre || '', keyboard: false, icon: L.divIcon({ className: 'tg-mapa-pin', html: '<i class="fas fa-location-dot" aria-hidden="true"></i>', iconSize: [36, 44], iconAnchor: [18, 42] }) }).addTo(mapa);
+    if (fh) pin.on('click', () => tgMapaFoto(el, el.dataset.fotoDe === 'hotel' ? null : { ruta: fh.storage_path, nombre: x.nombre, clave: 'hotel' }));
     tgMapaInst = mapa;
     requestAnimationFrame(() => mapa.invalidateSize());
     tgMapaPuntos(L, mapa, el, x, c);
@@ -31926,15 +31942,35 @@ async function tgSatNativo(c) {
   const ok = await Promise.all([17, 18, 19].map(hay));
   return ok[2] ? 19 : ok[1] ? 18 : ok[0] ? 17 : 16;
 }
+// Tarjeta con la foto del punto (o del hotel) en zoom lento tipo Ken Burns; null la esconde.
+// La foto sale del Worker (_d/640), nunca del original en Supabase.
+function tgMapaFoto(el, f) {
+  const frame = el.querySelector('.tg-mapa-frame');
+  let card = frame?.querySelector('.tg-mapa-foto');
+  el.dataset.fotoDe = f ? f.clave : '';
+  if (!f) { card?.classList.remove('is-on'); return; }
+  if (!card) { card = document.createElement('figure'); card.className = 'tg-mapa-foto'; frame.appendChild(card); }
+  const h = [...String(f.clave)].reduce((s, ch) => s + ch.charCodeAt(0), 0);
+  card.style.setProperty('--kb-o', `${[30, 70][h % 2]}% ${[35, 65][(h >> 1) % 2]}%`);
+  card.style.setProperty('--kb-x', `${h % 2 ? 3 : -3}%`);
+  card.style.setProperty('--kb-y', `${(h >> 1) % 2 ? 2 : -2}%`);
+  const cred = f.credito ? `<small>Foto: ${f.creditoUrl ? `<a href="${esc(f.creditoUrl)}" target="_blank" rel="noopener">${esc(f.credito)}</a>` : esc(f.credito)}</small>` : '';
+  card.classList.remove('is-on');
+  card.innerHTML = `<img alt="${esc(f.nombre || '')}" src="${esc(fotoMini(f.ruta, 640))}"><figcaption>${esc(f.nombre || '')}${cred}</figcaption>`;
+  const img = card.querySelector('img');
+  const mostrar = () => { if (el.dataset.fotoDe === String(f.clave)) card.classList.add('is-on'); };
+  img.complete ? requestAnimationFrame(mostrar) : img.addEventListener('load', mostrar, { once: true });
+  img.addEventListener('error', () => { if (el.dataset.fotoDe === String(f.clave)) tgMapaFoto(el, null); }, { once: true });
+}
 const TG_PUNTO_COLOR = { aeropuerto: '#2563eb', muelle: '#7c3aed', playa: '#d97706', restaurante: '#dc2626', comercio: '#059669' };
 const tgMapaDistTxt = m => m < 1000 ? `${Math.round(m / 10) * 10} m` : `${(m / 1000).toFixed(m < 10000 ? 1 : 0).replace('.', ',')} km`;
 async function tgMapaPuntos(L, mapa, el, x, c) {
   if (x.id == null) return;
-  const q = sb.from('producto_puntos').select('id,tipo,nombre,lat,lng,orden');
+  const q = sb.from('producto_puntos').select('id,tipo,nombre,lat,lng,orden,foto,foto_credito,foto_credito_url');
   const dest = [x.destino, x.localidad].filter(Boolean);
   let filas = [];
   try {
-    const rs = await Promise.all([q.eq('producto_id', x.id), ...(dest.length ? [sb.from('producto_puntos').select('id,tipo,nombre,lat,lng,orden').overlaps('destinos', dest)] : [])]);
+    const rs = await Promise.all([q.eq('producto_id', x.id), ...(dest.length ? [sb.from('producto_puntos').select('id,tipo,nombre,lat,lng,orden,foto,foto_credito,foto_credito_url').overlaps('destinos', dest)] : [])]);
     rs.forEach(r => { if (!r.error && r.data) filas = filas.concat(r.data); });
   } catch (_) { return; }
   if (tgMapaEl !== el || !filas.length) return;
@@ -31976,8 +32012,9 @@ async function tgMapaPuntos(L, mapa, el, x, c) {
       r.m.setTooltipContent(j === i ? `${esc(p.nombre)} · ${tgMapaDistTxt(p.d)}` : tgMapaDistTxt(p.d));
       r.m.getTooltip()?.getElement()?.classList.toggle('is-on', j === i);
     });
-    if (i === -1) { vistaGeneral(true); return; }
+    if (i === -1) { if (el.dataset.fotoDe?.startsWith('p')) tgMapaFoto(el, null); vistaGeneral(true); return; }
     const p = pts[i];
+    tgMapaFoto(el, p.foto ? { ruta: p.foto, nombre: p.nombre, credito: p.foto_credito, creditoUrl: p.foto_credito_url, clave: 'p' + p.id } : null);
     rayos[i].halo.bringToFront(); rayos[i].linea.bringToFront();
     mapa.flyToBounds(L.latLngBounds([c, [p.lat, p.lng]]), { padding: [70, 70], maxZoom: 17, duration: .5 });
     botones[i].scrollIntoView({ block: 'nearest', inline: 'center' });
@@ -39974,7 +40011,18 @@ function cbHotelRecalcular(it, aplicar = false) {
     it.tasa = s.tramos.every(t => t.moneda === 'EUR') ? 'EUR' : 'USD';
     it.tarifas_contexto = cbTarContexto(it); it.tarifa_manual = false; it._aviso = '';
     it.tarifa_avisos = s.avisos;
-  } else { it.tramos = []; it.tarifa = ''; it.tramo_salida = null; it.cenas = []; it._supOfertas = []; it._aviso = s.texto; it.tarifa_avisos = []; it.iva_en_bs = false; delete it.tasa; }
+  } else { it.tramos = []; it.tarifa = cbTarPrecioSinFechas(it, filas, cbHoy()) ?? ''; it.tramo_salida = null; it.cenas = []; it._supOfertas = []; it._aviso = s.texto; it.tarifa_avisos = []; it.iva_en_bs = false; delete it.tasa; }
+}
+// Sin check-in todavía (2026-12-01): si la variante tiene un único precio en el tarifario vigente, se muestra
+// ya en «Habitación por noche» en vez de 0. Al elegir fechas, cbTarSugerir lo reemplaza por el de esas noches.
+function cbTarPrecioSinFechas(it, filas, hoy) {
+  if (!cbPorHabitacion(it) || !it.hab || cbTarNoches(it.ida, it.vuelta).length) return null;
+  const cand = cbTarDelPlan(filas.filter(t => cbTarUtil(t, hoy)), it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(it.hab));
+  const grupos = cbRepartoGrupos(it);
+  const variante = it.tarifa_variante || (grupos.length === 1 ? cbVarianteAuto(cand, grupos[0].adultos) : '');
+  if (!variante) return null;
+  const precios = new Set(cand.map(t => cbTarPrecioHabitacion(t, variante, TAR_OCUPACION)).filter(p => p !== null));
+  return precios.size === 1 ? [...precios][0] : null;
 }
 async function cbTraerHabitaciones(id) {
   id = Number(id);
@@ -40383,7 +40431,7 @@ async function cbCargarSeccion() {
     cbLista.addEventListener('input', e => { const pk = e.target.closest('.cb-picker-full'); if (pk) pk.dataset.tocado = '1'; }, true);
     cbLista.addEventListener('pointerdown', e => {
       const pk = e.target.closest('[data-cb-pk-atras],[data-cb-pk-limpiar],[data-cb-pk-destino]'); if (!pk) return;
-      e.preventDefault(); const inp = pk.closest('.cb-picker').querySelector('[data-busca="hotel"]');
+      e.preventDefault(); const inp = pk.closest('.cb-picker').querySelector('[data-busca]');
       if (pk.matches('[data-cb-pk-atras]')) { inp.blur(); return; }
       if (pk.matches('[data-cb-pk-limpiar]')) { inp.value = ''; inp.dispatchEvent(new Event('input', { bubbles: true })); cbPickerBuscar(inp); return; }
       const box = pk.closest('.cb-picker'); box.dataset.destino = pk.dataset.cbPkDestino;
@@ -45270,6 +45318,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-03', emoji: '🗺️', titulo: 'Mapa del tarifario: fotos de los puntos cercanos', texto: 'En el mapa de cada hotel, al elegir una playa, aeropuerto o centro comercial cercano aparece su foto con zoom lento y el crédito. Tocando el pin del hotel ves la foto del hotel. El satélite ahora se ve más nítido y hay un botón «Ver en 3D» que abre Google Earth.', donde: { sec: 'tarifario', label: 'Ir a Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-02', emoji: '🎮', titulo: 'Recreo Lotus: un juego corto al día', texto: 'De lunes a viernes hay un juego distinto cada día (memoria con fotos de hoteles, torre de maletas, palabra viajera, trivia…) con 1 a 3 intentos. Suma puntos por tu posición en el juego, mantén tu racha y gana la corona de la semana. Es voluntario y dura un par de minutos.', donde: { sec: 'recreo', label: 'Ir a Recreo' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales con dos vistas', texto: 'Calendario muestra los bloqueos y cupos por día, con filtro por hotel. Cambia a Fechas primero para consultar una estadía, ver alternativas y cotizar o pedir disponibilidad. Ambos selectores de hotel tienen buscador y muestran el destino debajo de cada nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🤖', titulo: 'Rendimiento IA en una sola pantalla', texto: 'Arriba, una frase dice cuántos leads y ventas trajo la IA en el período y si está funcionando bien. Debajo: las cifras clave, una lista «Para revisar» (leads sin contactar, comentarios sin respuesta, errores), el embudo, los leads por canal y las publicaciones que más leads traen. Costos digitales ahora vive al final de esta pantalla, con el costo por lead del mes.', donde: { sec: 'rendimiento-ia', label: 'Ir a Rendimiento IA' }, roles: ['admin'] },
