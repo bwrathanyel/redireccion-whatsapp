@@ -105,7 +105,7 @@ const CTAS = [
   { v: 'MESSAGE_PAGE', t: 'Enviar mensaje por Messenger' },
 ];
 const ERRORES = {
-  no_autorizado: 'Solo administración puede ver anuncios; solo un admin puede cambiarlos.',
+  no_autorizado: 'Solo administración y marketing pueden ver anuncios; solo admin y marketing pueden cambiarlos.',
   sobre_tope: 'Supera el tope permitido desde el CRM.',
   meta_ads_sin_conectar: 'La cuenta de Meta Ads no está conectada en Zernio.',
   zernio_no_responde: 'Zernio no respondió. Prueba de nuevo en un minuto.',
@@ -129,7 +129,7 @@ const OBJETIVOS = {
 };
 
 export function crearAdsMeta({ sb, esc, ok, error, confirmar, rol = 'admin', raiz }) {
-  const admin = rol === 'admin';
+  const admin = rol === 'admin' || rol === 'marketing';
   let cuentas = [], cuenta = '', tope = 20, dias = 30, conGasto = true, busca = '', tipoFiltro = '', marcaFiltro = '', datos = null, vista = 'arbol';
   let pub = null, pubCtx = null, sugs = { geo: [], int: [] }, variantes = [], tBusca = null, nBusca = 0, tAlc = null, nAlc = 0;
   const cacheBusca = new Map();

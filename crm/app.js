@@ -41839,8 +41839,8 @@ const NAV_ITEMS = [
   { sec: 'asistente', icon: 'fas fa-robot', label: 'Asistente', padre: 'grp-ia', roles: 'nav-boleteria-ok', sub: 'Lyra: cotiza, revisa reservas, busca en la web y escribe a proveedores' },
   { sec: 'ia-atencion', icon: 'fas fa-headset', label: 'Prospectos de IA', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Posadas que quieren el asistente' },
   { sec: 'redes', icon: 'fa-brands fa-instagram', label: 'Redes', padre: 'grp-marketing', roles: 'nav-admin-only nav-marketing-ok' },
-  { sec: 'ads', icon: 'fas fa-bullhorn', label: 'Anuncios Meta', padre: 'grp-marketing', roles: 'nav-admin-only', sub: 'Gasto, leads y ventas por anuncio' },
-  { sec: 'contenido', icon: 'fas fa-layer-group', label: 'Contenido', padre: 'grp-marketing', roles: 'nav-admin-only nav-marketing-ok', sub: 'Calendario de publicaciones y marcas de clientes' },
+  { sec: 'ads', icon: 'fas fa-bullhorn', label: 'Anuncios Meta', padre: 'grp-marketing', roles: 'nav-admin-only nav-marketing-ok', sub: 'Gasto, leads y ventas por anuncio' },
+  { sec: 'contenido', icon: 'fas fa-layer-group', label: 'Grilla de Contenido', padre: 'grp-marketing', roles: 'nav-admin-only nav-marketing-ok', sub: 'Feed de Instagram, calendario y marcas de clientes' },
   { sec: 'clientes-eventos', icon: 'fas fa-gift', label: 'Clientes Eventos', padre: 'grp-marketing', roles: 'nav-admin-only', sub: 'Registrados del QR del stand y sus premios' },
   { sec: 'gestion-personal', icon: 'fas fa-people-group', label: 'Gestión de Personal', padre: 'grp-equipo', roles: 'nav-admin-only' },
   // Ranking pasa de Inicio a Equipo (2026-11-20, pedido del dueño).

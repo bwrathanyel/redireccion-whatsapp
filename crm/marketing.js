@@ -3,6 +3,8 @@
 // ver marcas = admin/administrativo/marketing; crear y sacar link de conexión = admin/administrativo.
 // Calendario (F3): programar, editar y borrar posts; ver/programar = esos 3 roles. Los medios
 // suben directo del navegador a Zernio con la URL de `presign`.
+// Grilla: feed de IG por marca (programado arriba, publicado abajo, de `comentarios`); arrastrar
+// reprograma vía post_editar (grilla: intercambia fechas; calendario: cambia el día).
 // Plan: ~/.claude/plans/plataforma-marketing-crm.md (F1 Marcas, F3 Calendario).
 const CSS = `
 .mk-lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
@@ -63,13 +65,35 @@ const CSS = `
 .mk-mas{width:28px;height:28px;border-radius:8px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:16px;line-height:1;cursor:pointer}
 .mk-mas:hover,.mk-mas:focus-visible{border-color:var(--line2);color:var(--accent-ink)}
 .mk-chip{--mk:var(--accent);display:block;width:100%;text-align:left;padding:4px 7px;border:0;border-left:3px solid var(--mk);border-radius:6px;background:color-mix(in srgb,var(--mk) 14%,transparent);color:var(--txt);font-size:11px;line-height:1.3;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-chip{display:flex;align-items:center;gap:6px}
+.mk-chip>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .mk-chip b{font-weight:800;margin-right:4px}
 .mk-chip.published{opacity:.7}
-.mk-chip.failed{outline:1px dashed var(--mk)}
+.mk-chip.failed{outline:1px dashed var(--danger)}
+.mk-chip.draft{border-left-style:dashed}
+.mk-chip[draggable=true]{cursor:grab}
+.mk-min{flex:0 0 auto;width:26px;height:26px;border-radius:5px;overflow:hidden;position:relative;background:var(--bg2);display:grid;place-items:center;font-size:10px;font-style:normal;color:var(--muted)}
+.mk-min img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mk-dia.sobre{background:var(--accent-soft)}
+.mk-grilla{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;max-width:620px}
+.mk-g{position:relative;display:block;aspect-ratio:3/4;overflow:hidden;padding:0;border:0;background:var(--bg2);color:var(--sobre-foto);cursor:pointer}
+.mk-g img,.mk-g video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.mk-g.prog{outline:2px solid var(--accent);outline-offset:-2px}
+.mk-g.prog[draggable=true]{cursor:grab}
+.mk-g.failed{outline:2px dashed var(--danger)}
+.mk-g.sobre{opacity:.5}
+.mk-g:focus-visible{outline:3px solid var(--accent-ink);outline-offset:-3px}
+.mk-g-et,.mk-g-multi{position:absolute;padding:3px 7px;border-radius:999px;background:var(--velo-foto);color:var(--sobre-foto);font-size:11px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mk-g-et{left:6px;bottom:6px;max-width:calc(100% - 12px)}
+.mk-g-multi{top:6px;right:6px}
+.mk-g-sin{position:absolute;inset:0;display:grid;place-items:center;padding:8px;font-size:11px;color:var(--muted);text-align:center}
+.mk-g-sep{grid-column:1/-1;padding:14px 2px 6px;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.mk-g-sep:first-child{padding-top:0}
 .mk-lista-dias{display:none}
 .mk-ldia{border-top:1px solid var(--line);padding:9px 0}
 .mk-ldia h3{font-size:12px;margin:0 0 7px;text-transform:capitalize}
 .mk-ldia .mk-chip{font-size:12.5px;padding:9px 11px;margin-bottom:5px;white-space:normal}
+.mk-ldia .mk-min{width:44px;height:44px}
 .mk-ed h3{font-size:18px;font-weight:800;margin:0 44px 4px 0}
 .mk-ed textarea{width:100%;min-height:140px}
 .mk-ed select,.mk-ed input[type=date],.mk-ed input[type=time]{min-height:44px}
@@ -155,7 +179,9 @@ const ACEPTA = 'image/jpeg,image/png,image/webp,video/mp4,video/quicktime';
 export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', raiz, verPdf }) {
   const oficina = rol === 'admin' || rol === 'administrativo';
   let marcas = [], errores = {}, formAbierto = false, colorNuevo = 'blue', ocupado = false, iniciado = false;
-  let pestana = 'calendario', mes = null, filtro = '', posts = [], erroresPosts = {}, pedido = 0, ed = null, fondo = null, cajon = null;
+  const grilla = { marca: null, prog: [], pubs: [], errores: [], n: 0 };
+  let arrastre = null;
+  let pestana = 'grilla', mes = null, filtro = '', posts = [], erroresPosts = {}, pedido = 0, ed = null, fondo = null, cajon = null;
   const links = new Map();
   const $ = sel => raiz.querySelector(sel);
   const horaCaracas = iso => new Date(iso).toLocaleString('es-VE', { timeZone: 'America/Caracas', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
@@ -180,10 +206,11 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
 
   function marco() {
     raiz.innerHTML = `
-      <div class="pvc-cab"><div><h2>Contenido</h2>
+      <div class="pvc-cab"><div><h2>Grilla de Contenido</h2>
         <div class="ria-sub">Publicaciones programadas de Lotus y de las marcas de clientes, y la conexión de sus cuentas.</div></div></div>
       <div class="seg-group mk-tabs" role="tablist">
-        <button class="seg on" type="button" role="tab" aria-selected="true" data-mk="tab" data-tab="calendario">Calendario</button>
+        <button class="seg on" type="button" role="tab" aria-selected="true" data-mk="tab" data-tab="grilla">Grilla</button>
+        <button class="seg" type="button" role="tab" aria-selected="false" data-mk="tab" data-tab="calendario">Calendario</button>
         <button class="seg" type="button" role="tab" aria-selected="false" data-mk="tab" data-tab="comentarios">Comentarios</button>
         <button class="seg" type="button" role="tab" aria-selected="false" data-mk="tab" data-tab="marcas">Marcas</button>
       </div>
@@ -194,7 +221,13 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
           <div class="mk-chilo" id="mk-chilo"><div class="mk-vacio">Elige una publicación.</div></div>
         </div>
       </div>
-      <div id="mk-p-calendario">
+      <div id="mk-p-grilla">
+        <div class="mk-barra"><div class="mk-filtro" id="mk-gfiltro" aria-label="Marca"></div>
+          <button class="btn-sm lt-primario" type="button" data-mk="post-nuevo">Nueva publicación</button></div>
+        <div class="mk-est" style="margin:0 0 12px">Así se ve el perfil de Instagram: arriba lo programado (como va a salir), abajo lo ya publicado. En computadora, arrastra una programada sobre otra para cambiarles el turno.</div>
+        <div id="mk-grilla"><div class="mk-vacio">Cargando…</div></div>
+      </div>
+      <div id="mk-p-calendario" hidden>
         <div class="mk-barra">
           <button class="btn-sm" type="button" data-mk="mes" data-paso="-1" aria-label="Mes anterior">‹</button>
           <span class="mk-mes" id="mk-mes"></span>
@@ -215,6 +248,11 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
         <div id="mk-cuerpo"><div class="mk-vacio">Cargando…</div></div>
       </div>`;
     raiz.addEventListener('click', clic);
+    raiz.addEventListener('dragstart', arrastrarInicio);
+    raiz.addEventListener('dragover', arrastrarSobre);
+    raiz.addEventListener('dragleave', e => e.target.closest?.('.sobre')?.classList.remove('sobre'));
+    raiz.addEventListener('drop', soltar);
+    raiz.addEventListener('dragend', () => { arrastre = null; raiz.querySelectorAll('.sobre').forEach(x => x.classList.remove('sobre')); });
     raiz.addEventListener('submit', e => {
       if (e.target.id === 'mk-nueva') { e.preventDefault(); crear(e.target); }
       if (e.target.id === 'mk-resp') { e.preventDefault(); responder(e.target); }
@@ -278,7 +316,115 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
     const { hora } = cct(p.fecha);
     const m = marcaDe(p.marca_id);
     const titulo = `${m?.nombre || ''} · ${hora} · ${ESTADOS[p.estado] || p.estado}\n${p.texto.slice(0, 140)}`;
-    return `<button class="mk-chip ${esc(p.estado)}" type="button" data-mk="post" data-post="${esc(p.id)}" data-color="${colorDe(p.marca_id)}" title="${esc(titulo)}"><b>${hora}</b>${esc(p.texto.slice(0, 60) || '(sin texto)')}</button>`;
+    const x = p.medios[0];
+    const min = !x ? '' : x.tipo === 'video' ? '▶' : `<img src="${esc(x.url)}" alt="" loading="lazy">`;
+    return `<button class="mk-chip ${esc(p.estado)}" type="button" data-mk="post" data-post="${esc(p.id)}" data-color="${colorDe(p.marca_id)}" title="${esc(titulo)}"${movible(p) ? ' draggable="true"' : ''}>${x ? `<i class="mk-min">${min}</i>` : ''}<span><b>${hora}</b>${esc(p.texto.slice(0, 60) || '(sin texto)')}</span></button>`;
+  }
+
+  const movible = p => ['scheduled', 'draft', 'failed'].includes(p.estado);
+  const etiquetaFecha = iso => { const { dia, hora } = cct(iso); return `${diaUtc(dia).toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' })} · ${hora}`; };
+
+  // ---- Grilla: el perfil de IG de una marca como se va a ver ----
+  const marcasGrilla = () => marcas.filter(m => m.activa && cuentasPost(m).some(c => c.plataforma === 'instagram'));
+
+  function pintarGFiltro() {
+    const lista = marcasGrilla();
+    if (!lista.some(m => m.id === grilla.marca)) grilla.marca = (lista.find(m => m.es_lotus) || lista[0])?.id ?? null;
+    $('#mk-gfiltro').innerHTML = lista.length
+      ? lista.map(m => `<button class="mk-fchip${m.id === grilla.marca ? ' on' : ''}" type="button" data-mk="gmarca" data-marca="${m.id}" data-color="${colorDe(m.id)}" aria-pressed="${m.id === grilla.marca}">${esc(m.nombre)}</button>`).join('')
+      : '<div class="mk-est">Ninguna marca tiene Instagram conectado todavía.</div>';
+  }
+
+  async function cargarGrilla() {
+    pintarGFiltro();
+    const n = ++grilla.n, m = marcaDe(grilla.marca);
+    if (!m) { $('#mk-grilla').innerHTML = ''; return; }
+    $('#mk-grilla').innerHTML = '<div class="mk-vacio">Cargando…</div>';
+    const hoy = hoyCct();
+    const [p, c] = await Promise.allSettled([
+      invocar({ accion: 'posts', desde: hoy, hasta: sumarDias(hoy, 60) }),
+      invocar({ accion: 'comentarios', marca_id: m.id }),
+    ]);
+    if (n !== grilla.n) return;
+    const ig = new Set(cuentasPost(m).filter(x => x.plataforma === 'instagram').map(x => x.id));
+    grilla.prog = p.status === 'fulfilled'
+      ? (p.value.posts || []).filter(x => x.marca_id === m.id && x.fecha && !['published', 'partial', 'cancelled'].includes(x.estado) && x.cuentas.some(k => ig.has(k.id))).sort((a, b) => b.fecha.localeCompare(a.fecha))
+      : [];
+    grilla.pubs = c.status === 'fulfilled'
+      ? (c.value.publicaciones || []).filter(x => x.plataforma === 'instagram').sort((a, b) => (b.fecha || '').localeCompare(a.fecha || ''))
+      : [];
+    grilla.errores = [p, c].filter(x => x.status === 'rejected').map(x => x.reason.message.split('\n')[0]);
+    pintarGrilla();
+  }
+
+  function pintarGrilla() {
+    const medio = x => !x ? '<span class="mk-g-sin">Sin foto</span>' : x.tipo === 'video'
+      ? `<video src="${esc(x.url)}#t=0.1" muted playsinline preload="metadata"></video>`
+      : `<img src="${esc(x.url)}" alt="" loading="lazy">`;
+    const prog = grilla.prog.map(p => `<button class="mk-g prog ${esc(p.estado)}" type="button" data-mk="gpost" data-post="${esc(p.id)}"${movible(p) ? ' draggable="true"' : ''} title="${esc(p.texto.slice(0, 140))}" aria-label="${esc(`${ESTADOS[p.estado] || p.estado}, ${etiquetaFecha(p.fecha)}`)}">
+        ${medio(p.medios[0])}${p.medios.length > 1 ? `<span class="mk-g-multi">1/${p.medios.length}</span>` : ''}
+        <span class="mk-g-et">${p.estado === 'scheduled' ? '' : esc(ESTADOS[p.estado] || p.estado) + ' · '}${esc(etiquetaFecha(p.fecha))}</span></button>`).join('');
+    const pubs = grilla.pubs.map(p => `<a class="mk-g" ${p.url ? `href="${esc(p.url)}" target="_blank" rel="noopener"` : ''} title="${esc((p.texto || '').slice(0, 140))}" aria-label="Publicada el ${esc(fechaCorta(p.fecha))}">
+        ${p.portada ? `<img src="${esc(p.portada)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="mk-g-sin">Sin vista previa</span>'}</a>`).join('');
+    const avisos = grilla.errores.length ? `<div class="mk-est" style="margin-bottom:9px">${esc(grilla.errores.join(' · '))}</div>` : '';
+    $('#mk-grilla').innerHTML = !prog && !pubs ? `${avisos}<div class="mk-vacio">Nada programado ni publicado para mostrar.</div>`
+      : `${avisos}<div class="mk-grilla">${prog ? `<div class="mk-g-sep">Programado (${grilla.prog.length})</div>${prog}` : ''}${pubs ? `<div class="mk-g-sep">Publicado</div>${pubs}` : ''}</div>`;
+  }
+
+  // ---- Arrastrar para reprogramar (solo escritorio: HTML5 drag no corre en táctil) ----
+  const postPorId = id => posts.find(x => x.id === id) || grilla.prog.find(x => x.id === id);
+
+  function arrastrarInicio(e) {
+    const b = e.target.closest?.('[draggable=true][data-post]');
+    if (!b) return;
+    arrastre = postPorId(b.dataset.post) || null;
+    if (arrastre) { e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', arrastre.id); }
+  }
+
+  function destinoDe(e) {
+    if (!arrastre) return null;
+    const dia = e.target.closest?.('.mk-dia[data-dia]');
+    if (dia && dia.dataset.dia !== cct(arrastre.fecha).dia) return dia;
+    const g = e.target.closest?.('.mk-g.prog[draggable=true]');
+    return g && g.dataset.post !== arrastre.id ? g : null;
+  }
+
+  function arrastrarSobre(e) {
+    const d = destinoDe(e);
+    if (!d) return;
+    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+    raiz.querySelectorAll('.sobre').forEach(x => x !== d && x.classList.remove('sobre'));
+    d.classList.add('sobre');
+  }
+
+  async function soltar(e) {
+    const d = destinoDe(e), p = arrastre;
+    arrastre = null;
+    raiz.querySelectorAll('.sobre').forEach(x => x.classList.remove('sobre'));
+    if (!d || !p || ocupado) return;
+    e.preventDefault();
+    ocupado = true;
+    try {
+      if (d.dataset.dia) {
+        await reprogramar(p, `${d.dataset.dia}T${cct(p.fecha).hora}`);
+        ok(`Movida al ${nombreDia(d.dataset.dia)}, ${cct(p.fecha).hora}`);
+      } else {
+        const q = postPorId(d.dataset.post);
+        if (!q) return;
+        const fp = cct(p.fecha), fq = cct(q.fecha);
+        await reprogramar(p, `${fq.dia}T${fq.hora}`);
+        await reprogramar(q, `${fp.dia}T${fp.hora}`);
+        ok('Turnos intercambiados');
+      }
+    } catch (err) { error(err.message.split('\n')[0]); }
+    finally { ocupado = false; recargarPosts(); }
+  }
+
+  const reprogramar = (p, fecha) => invocar({ accion: 'post_editar', post_id: p.id, marca_id: p.marca_id, cuentas: p.cuentas.map(c => c.id), contenido: p.texto, medios: p.medios.map(({ tipo, url }) => ({ tipo, url })), fecha });
+
+  function recargarPosts() {
+    cargarPosts();
+    if (grilla.marca) cargarGrilla();
   }
 
   function pintarCalendario() {
@@ -292,7 +438,7 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
     for (let d = desde; d <= hasta; d = sumarDias(d, 1)) {
       const lista = porDia.get(d) || [];
       const puede = d >= hoy && publicables().length;
-      celdas.push(`<div class="mk-dia${d.slice(0, 7) !== mesClave ? ' fuera' : ''}${d === hoy ? ' hoy' : ''}">
+      celdas.push(`<div class="mk-dia${d.slice(0, 7) !== mesClave ? ' fuera' : ''}${d === hoy ? ' hoy' : ''}"${d >= hoy ? ` data-dia="${d}"` : ''}>
         <div class="mk-dia-cab"><span class="mk-num">${Number(d.slice(8))}</span>${puede ? `<button class="mk-mas" type="button" data-mk="post-nuevo" data-dia="${d}" aria-label="Nueva publicación el ${esc(nombreDia(d))}">+</button>` : ''}</div>
         ${lista.map(chip).join('')}</div>`);
     }
@@ -304,8 +450,9 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
   }
 
   // ---- Editor de publicación ----
-  function abrirEditor(post, dia) {
-    const m = post ? marcaDe(post.marca_id) : (marcaDe(Number(filtro)) && cuentasPost(marcaDe(Number(filtro))).length ? marcaDe(Number(filtro)) : publicables()[0]);
+  function abrirEditor(post, dia, marcaPref) {
+    const pref = marcaDe(marcaPref ?? Number(filtro));
+    const m = post ? marcaDe(post.marca_id) : (pref && cuentasPost(pref).length ? pref : publicables()[0]);
     if (!m) { error('Ninguna marca tiene cuentas conectadas todavía.'); return; }
     const f = post?.fecha ? cct(post.fecha) : { dia: dia || hoyCct(), hora: '10:00' };
     ed = {
@@ -336,7 +483,8 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
         <div class="mk-est">${esc(m?.nombre || '')} · ${esc(nombreDia(cct(p.fecha).dia))}, ${cct(p.fecha).hora}</div>
         <div class="mk-medios" style="margin:14px 0">${p.medios.map(x => `<div class="mk-medio">${x.tipo === 'video' ? `<video src="${esc(x.url)}" muted preload="metadata"></video>` : `<img src="${esc(x.url)}" alt="" loading="lazy">`}</div>`).join('')}</div>
         <div class="mk-notas">${esc(p.texto)}</div>
-        <div class="mk-cuentas mk-pub" style="margin-top:14px">${p.cuentas.map(c => `<div>@${esc(c.usuario || c.id)} · ${esc(ESTADOS[c.estado] || c.estado || '')}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">Ver</a>` : ''}${c.error ? `<br><small>${esc(c.error)}</small>` : ''}</div>`).join('')}</div>`;
+        <div class="mk-cuentas mk-pub" style="margin-top:14px">${p.cuentas.map(c => `<div>@${esc(c.usuario || c.id)} · ${esc(ESTADOS[c.estado] || c.estado || '')}${c.url ? ` · <a href="${esc(c.url)}" target="_blank" rel="noopener">Ver</a>` : ''}${c.error ? `<br><small>${esc(c.error)}</small>` : ''}</div>`).join('')}</div>
+        <div class="mk-ed-pie"><button class="btn-sm" type="button" data-mk="post-duplicar">Duplicar</button></div>`;
       return;
     }
     const opciones = (ed.id ? [m] : publicables()).map(x => `<option value="${x.id}"${x.id === ed.marca ? ' selected' : ''}>${esc(x.nombre)}</option>`).join('');
@@ -360,7 +508,7 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
         </div>
         ${ed.avisos ? `<div class="mk-avisos">${esc(ed.avisos)}</div>` : ''}
         <div class="mk-ed-pie">
-          ${ed.id ? '<button class="btn-sm mk-borrar" type="button" data-mk="post-borrar">Borrar</button>' : ''}
+          ${ed.id ? '<button class="btn-sm mk-borrar" type="button" data-mk="post-borrar">Borrar</button><button class="btn-sm" type="button" data-mk="post-duplicar">Duplicar</button>' : ''}
           <button class="btn-sm" type="button" data-mk="cerrar">Cancelar</button>
           <button class="btn-sm lt-primario" type="submit"${ed.subiendo || ocupado ? ' disabled' : ''}>${ed.id ? 'Guardar cambios' : 'Programar'}</button>
         </div>
@@ -411,7 +559,7 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
       ok(sesion.id ? 'Publicación actualizada' : `Programada para el ${nombreDia(sesion.dia)}, ${sesion.hora}`);
       if (d.avisos?.length) ok(d.avisos.join(' · '));
       cerrarEditor();
-      cargarPosts();
+      recargarPosts();
     } catch (e) {
       if (ed === sesion) ed.avisos = e.message;
       error(e.message.split('\n')[0]);
@@ -428,17 +576,28 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
       await invocar({ accion: 'post_borrar', marca_id: p.marca_id, post_id: p.id });
       ok('Publicación borrada');
       cerrarEditor();
-      cargarPosts();
+      recargarPosts();
     } catch (e) { error(e.message); }
+  }
+
+  // Copia texto, cuentas y medios (ya están en Zernio) a una publicación nueva, un día después.
+  function duplicar() {
+    const p = ed, hoy = hoyCct();
+    const dia = p.dia >= hoy ? sumarDias(p.dia, 1) : sumarDias(hoy, 1);
+    ed = { id: null, estado: null, marca: p.marca, cuentas: [...p.cuentas], texto: p.texto, medios: p.medios.map(({ tipo, url }) => ({ tipo, url })), dia, hora: p.hora, clave: crypto.randomUUID(), subiendo: 0, avisos: '', pub: null };
+    pintarEditor();
+    ok('Copia lista: elige día y hora y prográmala');
   }
 
   function cambiarPestana(t) {
     pestana = t;
     raiz.querySelectorAll('[data-mk=tab]').forEach(b => { const on = b.dataset.tab === t; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+    $('#mk-p-grilla').hidden = t !== 'grilla';
     $('#mk-p-calendario').hidden = t !== 'calendario';
     $('#mk-p-comentarios').hidden = t !== 'comentarios';
     $('#mk-p-marcas').hidden = t !== 'marcas';
     if (t === 'comentarios') pintarCFiltro();
+    if (t === 'grilla' && marcas.length) cargarGrilla();
   }
 
   // ---- Comentarios: publicaciones de una marca → hilo → responder / ocultar ----
@@ -703,10 +862,11 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
       const d = await invocar({ accion: 'marcas' });
       marcas = d.marcas || []; errores = d.errores || {};
       pintar();
-      await cargarPosts();
+      await Promise.all([cargarPosts(), pestana === 'grilla' ? cargarGrilla() : null]);
     } catch (e) {
       $('#mk-cuerpo').innerHTML = `<div class="mk-vacio">${esc(e.message)}</div>`;
       $('#mk-cal').innerHTML = `<div class="mk-vacio">${esc(e.message)}</div>`;
+      $('#mk-grilla').innerHTML = `<div class="mk-vacio">${esc(e.message)}</div>`;
     }
   }
 
@@ -761,8 +921,10 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
     if (acc === 'mes') { const d = diaUtc(mes); d.setUTCMonth(d.getUTCMonth() + Number(b.dataset.paso)); mes = d.toISOString().slice(0, 8) + '01'; $('#mk-cal').innerHTML = '<div class="mk-vacio">Cargando…</div>'; cargarPosts(); }
     if (acc === 'hoy') { mes = hoyCct().slice(0, 8) + '01'; cargarPosts(); }
     if (acc === 'filtro') { filtro = b.dataset.marca; pintarCalendario(); }
-    if (acc === 'post-nuevo') abrirEditor(null, b.dataset.dia);
-    if (acc === 'post') { const p = posts.find(x => x.id === b.dataset.post); if (p) abrirEditor(p); }
+    if (acc === 'post-nuevo') abrirEditor(null, b.dataset.dia, pestana === 'grilla' ? grilla.marca : undefined);
+    if (acc === 'post' || acc === 'gpost') { const p = postPorId(b.dataset.post); if (p) abrirEditor(p); }
+    if (acc === 'gmarca') { grilla.marca = Number(b.dataset.marca); cargarGrilla(); }
+    if (acc === 'post-duplicar') duplicar();
     if (acc === 'cerrar') cerrarEditor();
     if (acc === 'medio-quitar') { const [x] = ed.medios.splice(Number(b.dataset.i), 1); if (x?.local) URL.revokeObjectURL(x.local); pintarEditor(); }
     if (acc === 'post-borrar') borrarPost();
