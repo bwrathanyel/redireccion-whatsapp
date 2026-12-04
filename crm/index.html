@@ -3058,8 +3058,7 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
 .leads-inbox-head .lih-count{background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:800;padding:1px 8px;border-radius:20px}
 .leads-inbox-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:12px}
 .inbox-card{cursor:pointer}
-.inbox-card.inbox-new{animation:inbox-pulse 1.1s ease-in-out 2}
-@keyframes inbox-pulse{0%,100%{box-shadow:none}50%{box-shadow:0 0 0 4px var(--accent-soft)}}
+.inbox-prioridad{display:none}
 .inbox-actions{display:flex;gap:6px;margin-top:10px}
 .inbox-btn{flex:1;display:flex;align-items:center;justify-content:center;gap:5px;padding:9px 6px;border-radius:9px;font-size:11.5px;font-weight:700;font-family:inherit;cursor:pointer;border:1px solid transparent;transition:filter .15s}
 .inbox-btn.atender{background:var(--green);color:#04241a}
@@ -3070,7 +3069,7 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
 .sheet-input{width:100%;box-sizing:border-box;background:rgba(10,12,28,.7);border:1.5px solid var(--line2);border-radius:9px;padding:10px 12px;color:var(--txt);font-size:16px;font-family:inherit;outline:none;color-scheme:dark;margin:10px 0}
 .sheet-input:focus{border-color:var(--accent)}
 @media(max-width:760px){.inbox-btn{min-height:44px;font-size:12px}}
-/* Cola horizontal de leads: una fila, del más antiguo al más nuevo. */
+/* Cola de leads: las consultas entrantes más recientes primero. */
 .lih-sub{flex:1;min-width:0;font-size:11.5px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .lih-nav{display:flex;gap:4px;margin-left:auto;flex:none}
 .lih-flecha{width:30px;height:30px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line2);border-radius:9px;background:transparent;color:var(--muted);cursor:pointer;transition:color .16s,border-color .16s}
@@ -3130,6 +3129,10 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
 .leads-carga-error[hidden]{display:none}
 @keyframes inbox-entra{from{transform:translateX(40px);opacity:0}to{transform:none;opacity:1}}
 .inbox-card.inbox-entra{animation:inbox-entra .3s cubic-bezier(.2,.8,.2,1)}
+.inbox-card.inbox-caliente,.rol-asesor .inbox-cola>.inbox-card.es-siguiente.inbox-caliente{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--panel-solid));animation:inbox-prioridad-pulso 1.2s ease-in-out 3}
+.inbox-card.inbox-caliente .inbox-prioridad{display:block;color:var(--danger);font-size:11px;font-weight:800;margin-bottom:8px}
+.inbox-card.inbox-caliente .inbox-orden{display:none}
+@keyframes inbox-prioridad-pulso{50%{box-shadow:inset 0 0 0 2px var(--danger);background:color-mix(in srgb,var(--danger) 16%,var(--panel-solid))}}
 @media(max-width:760px){
   .lih-nav{display:none}
   .lih-sub{font-size:11px}
@@ -3149,7 +3152,7 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
   .inbox-cola>.inbox-card .inbox-paciencia{margin-top:7px}
 }
 @media(prefers-reduced-motion:reduce){
-  .inbox-card.inbox-entra,.lih-count.late,.inbox-card.inbox-caliente{animation:none}
+  .inbox-card.inbox-entra,.lih-count.late,.inbox-card.inbox-caliente,.rol-asesor .inbox-cola>.inbox-card.es-siguiente.inbox-caliente{animation:none}
   .inbox-paciencia i{transition:none}
 }
 /* Pagos por verificar: tablero de 3 etapas (loadPagos). --etapa la pone cada columna. */

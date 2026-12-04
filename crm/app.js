@@ -1558,13 +1558,43 @@ function abrirResumenJornada() {
   openSheet('jornada-resumen-sheet');
   jornadaCargarDia();
 }
+let jornadaCierreSimplePendiente = false;
+function jornadaTextoAtendidos(resumen) {
+  const n = resumen?.atendidos;
+  return Number.isInteger(n) && n >= 0
+    ? `Total atendido hoy: ${fmt(n)} (incluye recontactos fríos).`
+    : '';
+}
+async function jornadaObtenerResumen() {
+  try {
+    const { data, error } = await sb.rpc('mi_resumen_jornada');
+    if (error) throw error;
+    return data?.ok ? data : null;
+  } catch (error) {
+    console.error('mi_resumen_jornada', error);
+    return null;
+  }
+}
 async function finalizarJornadaSinInforme() {
-  if (!await confirmarSheet({ titulo: '¿Finalizar tu jornada?', detalle: 'Puedes seguir atendiendo a tus clientes desde casa.', textoOk: 'Finalizar jornada', textoCancelar: 'Seguir trabajando' })) return;
-  const { error } = await sb.rpc('agent_check_out_sin_informe');
-  if (error) { errToast('No se pudo cerrar la jornada: ' + error.message); return; }
-  JORNADA_ACTIVA = false;
-  renderJornadaUI();
-  okToast('Jornada finalizada');
+  if (jornadaCierreSimplePendiente) return;
+  jornadaCierreSimplePendiente = true;
+  try {
+    const total = ROL === 'asesor' ? jornadaTextoAtendidos(await jornadaObtenerResumen()) : '';
+    const detalle = [
+      total || (ROL === 'asesor' ? 'No se pudo consultar tu total de leads atendidos.' : ''),
+      'Puedes seguir atendiendo a tus clientes desde casa.',
+    ].filter(Boolean).join('\n');
+    if (!await confirmarSheet({ titulo: '¿Finalizar tu jornada?', detalle, textoOk: 'Finalizar jornada', textoCancelar: 'Seguir trabajando' })) return;
+    const { error } = await sb.rpc('agent_check_out_sin_informe');
+    if (error) throw error;
+    JORNADA_ACTIVA = false;
+    renderJornadaUI();
+    okToast(total ? `Jornada finalizada. ${total}` : 'Jornada finalizada');
+  } catch (error) {
+    errToast('No se pudo cerrar la jornada: ' + error.message);
+  } finally {
+    jornadaCierreSimplePendiente = false;
+  }
 }
 // Borrador local: cerrar el aviso o la hoja no pierde lo escrito.
 const jornadaBorradorClave = () => `jornada-borrador:${MI_USUARIO_ID}:${hoyCaracas()}`;
@@ -1584,7 +1614,7 @@ function jornadaPintarDia(r) {
   const kpi = (v, t) => `<div class="jd-kpi"><b>${esc(String(v))}</b><span>${esc(t)}</span></div>`;
   const clientes = r.clientes || [], b = JORNADA_BORRADOR;
   const chips = id => `<span class="jd-chips">${[[1, 'Mañana'], [3, '3 días'], [7, '1 semana']].map(([d, t]) => `<button class="dseg-btn" type="button" data-jd-dias="${d}" data-jd-lead="${id}">${t}</button>`).join('')}</span>`;
-  box.innerHTML = `<div class="jd-kpis">${kpi(r.atendidos || 0, 'Atendidos')}${kpi(r.cotizaciones, 'Cotizaciones')}${kpi(r.cobros?.n || 0, 'Cobros')}${kpi(r.por_cerrar || 0, 'Por cerrar')}</div>`
+  box.innerHTML = `<div class="jd-kpis">${kpi(r.atendidos ?? '—', 'Atendidos · incluye fríos')}${kpi(r.cotizaciones, 'Cotizaciones')}${kpi(r.cobros?.n || 0, 'Cobros')}${kpi(r.por_cerrar || 0, 'Por cerrar')}</div>`
     + (clientes.length ? `<ul class="jd-clientes">${clientes.map(c => `<li class="${c.sin_proximo ? 'jd-pendiente' : ''}">
         <div class="jd-cli-cab">
           <button class="jd-nombre" type="button" data-jd-abrir="${c.id}"><b>${esc(c.nombre || `Lead #${c.id}`)}</b><small>${esc(niceEstado(c.estado))}${c.destino ? ` · ${esc(c.destino)}` : ''}${c.resultado ? ` · ${esc(JORNADA_RESULTADOS[c.resultado] || c.resultado)}` : ''}</small></button>
@@ -1597,8 +1627,8 @@ function jornadaPintarDia(r) {
       : '<p class="jd-vacio">Hoy no hay clientes trabajados. Puedes cerrar igual.</p>');
 }
 async function jornadaCargarDia() {
-  const { data, error } = await sb.rpc('mi_resumen_jornada');
-  if (error || !data?.ok) { console.error('mi_resumen_jornada', error); errToast('No se pudo cargar tu día'); return; }
+  const data = await jornadaObtenerResumen();
+  if (!data) { errToast('No se pudo cargar tu día'); return; }
   JORNADA_DIA = data;
   jornadaPintarDia(data);
   validarResumenJornada();
@@ -1661,7 +1691,7 @@ document.getElementById('jornada-resumen-ok')?.addEventListener('click', async (
   const btn = document.getElementById('jornada-resumen-ok');
   const cancelarBtn = document.getElementById('jornada-resumen-cancelar');
   if (!JORNADA_DIA) return;
-  const auto = Number(JORNADA_DIA.sin_proximo || 0);
+  const auto = Number(JORNADA_DIA.sin_proximo || 0), total = jornadaTextoAtendidos(JORNADA_DIA);
   btn.disabled = true; cancelarBtn.disabled = true; btn.innerHTML = 'Enviando... <i class="fas fa-spinner fa-spin"></i>';
   const { error } = await sb.rpc('agent_check_out_informe', {
     p_clientes: jornadaEnvio(JORNADA_DIA.clientes, JORNADA_BORRADOR),
@@ -1679,7 +1709,7 @@ document.getElementById('jornada-resumen-ok')?.addEventListener('click', async (
   jornadaAvisoRevisar();
   renderJornadaUI();
   closeSheet('jornada-resumen-sheet');
-  okToast(`Jornada finalizada: informe enviado.${auto ? ` ${auto === 1 ? '1 cliente quedó' : `${auto} clientes quedaron`} con seguimiento para mañana.` : ''} Puedes seguir atendiendo desde casa.`);
+  okToast(`Jornada finalizada: informe enviado.${total ? ' ' + total : ''}${auto ? ` ${auto === 1 ? '1 cliente quedó' : `${auto} clientes quedaron`} con seguimiento para mañana.` : ''} Puedes seguir atendiendo desde casa.`);
 });
 window.toggleJornada = async () => { JORNADA_ACTIVA ? abrirResumenJornada() : await handleCheckIn(); };
 function renderJornadaUI() {
@@ -10318,9 +10348,7 @@ async function loadInboxLeads() {
   pintarAvisoReingreso(currentLead);
   document.getElementById('inbox-loading').classList.remove('show');
   if (error) { console.error('inbox', error); if (aviso) aviso.hidden = false; errToast('No se pudieron actualizar las consultas por atender'); return; }
-  // Cola: el más antiguo primero. Se ordena por fecha de llegada al asesor
-  // (fechaLlegadaLead), no por fecha_creacion -- un lote o una reasignación
-  // trae fecha_creacion vieja y quedaría delante de leads que sí esperan hace rato.
+  // Las consultas entrantes más recientes encabezan la cola, también al recargar.
   INBOX_LEADS = ordenarInbox([...new Map((data || []).filter(esConsultaPorAtender).map(l => [String(l.id), l])).values()]);
   renderInbox();
   actualizarPlazosInbox();
@@ -10368,7 +10396,7 @@ async function refrescarReingresos() {
       if (card?.dataset.v !== versionTarjetaInbox(l)) rehacer = true;
       else if (card) pintarTarjetaInbox(card, l, -1, { orden: false });
     });
-    if (rehacer) { renderInbox(); renderHoyAsesor(); }
+    if (rehacer) { ordenarInbox(INBOX_LEADS); renderInbox(); renderHoyAsesor(); }
     pintarAvisoReingreso(currentLead);
   } finally { reingresosCargando = false; }
 }
@@ -10382,8 +10410,19 @@ function estadoPlazoReingreso(r, ahora) {
   if (restante <= 0) return { texto: 'Plazo vencido · cuenta fuera de tiempo', urgente: false };
   return { texto: `${Math.ceil(restante)} min para atender a tiempo`, urgente: restante <= p.limite_min * .25, ambar: restante <= p.limite_min * .5, avance: Math.max(0, Math.min(100, (1 - restante / p.limite_min) * 100)) };
 }
-const leadEnCaliente = l => !esRecontactoLead(l);
-const ordenarInbox = arr => arr.sort((a, b) => (new Date(fechaLlegadaLead(a)).getTime() || 0) - (new Date(fechaLlegadaLead(b)).getTime() || 0) || String(a.id).localeCompare(String(b.id), 'es', { numeric: true }));
+const leadEnCaliente = esConsultaPorAtender;
+function fechaPrioridadInbox(l) {
+  const llegada = Date.parse(fechaLlegadaLead(l)) || 0;
+  if (l._reingreso) return Math.max(llegada, Date.parse(l._reingreso.ultimo) || 0);
+  const contactos = l.raw?.contactos_extra;
+  return Array.isArray(contactos)
+    ? contactos.reduce((ultima, c) => Math.max(ultima, Date.parse(c?.fecha) || 0), llegada)
+    : llegada;
+}
+const ordenarInbox = arr => arr.sort((a, b) =>
+  Number(leadEnCaliente(b)) - Number(leadEnCaliente(a))
+  || fechaPrioridadInbox(b) - fechaPrioridadInbox(a)
+  || String(a.id).localeCompare(String(b.id), 'es', { numeric: true }));
 const PLAZOS_INBOX = new Map();
 let plazosCargando = false, plazosRepetir = false;
 const clavePlazoInbox = l => [l.id, l.asesor, l.fecha_asignacion_actual, l.lote_asignado_at].join('|');
@@ -10492,6 +10531,7 @@ function renderInbox(opts = {}) {
 function pintarTarjetaInbox(card, l, i, opts = {}) {
   const min = minutosEsperaInbox(l);
   if (card.parentElement?.id === 'inbox-grid') card.setAttribute('role', 'listitem');
+  if (i >= 0) card.classList.toggle('inbox-caliente', i === 0 && leadEnCaliente(l));
   if (opts.orden !== false) {
     card.classList.toggle('es-siguiente', i === 0);
     if (i === 0) card.classList.remove('abierta');
@@ -10504,7 +10544,7 @@ function pintarTarjetaInbox(card, l, i, opts = {}) {
   const textoPlazo = card.querySelector('.inbox-plazo');
   if (textoPlazo) textoPlazo.textContent = plazo.texto;
   const atender = card.querySelector('.inbox-btn.atender');
-  if (atender) atender.lastChild.textContent = plazo.urgente ? ' Atender ahora' : esRecontactoLead(l) ? ' Atender recontacto' : ' Atender consulta';
+  if (atender) atender.lastChild.textContent = plazo.urgente || card.classList.contains('inbox-caliente') ? ' Atender ahora' : esRecontactoLead(l) ? ' Atender recontacto' : ' Atender consulta';
   const reing = card.querySelector('.inbox-reingreso span');
   if (reing && l._reingreso) reing.textContent = textoReingreso(l);
   const tel = card.querySelector('.inbox-tel');
@@ -10626,6 +10666,7 @@ function inboxCardHtml(l) {
   const pc = partesConsulta(nueva ? nueva.consulta : l.destino_consulta), destino = nueva?.destino || l.destino;
   const antes = nueva?.destino && l.destino && nueva.destino !== l.destino ? ` <span class="inbox-antes">antes ${esc(l.destino)}</span>` : '';
   return `<div class="entity-card inbox-card" data-id="${l.id}" data-v="${esc(versionTarjetaInbox(l))}">
+    <div class="inbox-prioridad"><i class="fas fa-bolt" aria-hidden="true"></i> Prioridad · atender primero</div>
     <div class="ec-top"><div class="ec-ava" style="background:${av.color}22;color:${av.color}"><i class="fas ${av.icon}"></i></div><div class="ec-nombre">${esc(nombreLead(l))}${badgePrioridadIA(l)}${badgeSeguidorIG(l)}${badgeNombreDudoso(l)}</div><span class="inbox-orden"></span></div>
     ${l._reingreso ? `<div class="ec-row inbox-reingreso"><i class="fas fa-rotate-left" aria-hidden="true"></i> <span>${esc(textoReingreso(l))}</span></div>` : ''}
     <div class="ec-row"><i class="fas fa-phone"></i> <span class="inbox-tel">${esc(l.telefono) || 'Sin teléfono'}</span></div>
@@ -41418,20 +41459,17 @@ function detenerPollLeads() { clearInterval(leadsPollInterval); leadsPollInterva
 // pestaña no está en foco (no depende de la latencia del push del servidor).
 function recibirLeadNuevoInbox(lead) {
   if (!esConsultaPorAtender(lead) || lead.asesor !== MI_NOMBRE) return;
+  const primera = INBOX_LEADS[0]?.id;
   const existente = INBOX_LEADS.find(l => l.id === lead.id);
   if (existente) Object.assign(existente, lead); else INBOX_LEADS.push(lead);
   ordenarInbox(INBOX_LEADS);
   const grid = document.getElementById('inbox-grid');
-  const alFinalVisible = !grid || grid.scrollWidth - grid.scrollLeft - grid.clientWidth < 320;
   renderInbox({ entrada: existente ? null : lead.id });
+  if (currentSec === 'hoy' && (!existente || primera !== INBOX_LEADS[0]?.id)) renderHoyAsesor();
   actualizarPlazosInbox();
   if (existente) return;
-  const card = grid?.querySelector(`.inbox-card[data-id="${lead.id}"]`);
-  if (card) { card.classList.add('inbox-new'); setTimeout(() => card.classList.remove('inbox-new'), 2200); }
-  // Sin autoscroll a propósito: moverle la cola al asesor mientras atiende es
-  // peor que no avisarle. Si la tarjeta nueva quedó fuera de vista, late el
-  // contador del encabezado una vez.
-  if (!alFinalVisible) {
+  // Si el asesor está más adelante en el carrusel, avisa sin moverle el foco.
+  if (grid?.scrollLeft > 0) {
     const count = document.getElementById('inbox-count');
     if (count) { count.classList.add('late'); setTimeout(() => count.classList.remove('late'), 1200); }
   }
