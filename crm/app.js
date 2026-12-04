@@ -5247,7 +5247,7 @@ function abrirPostventa(c, accionInicial = null) {
   const docs = c.documentos || {};
   const wa = String(c.telefono || '').replace(/\D/g, '');
   document.getElementById('drawerContent').innerHTML = `
-    <div class="dhead"><div class="dava" style="background:var(--accent-soft);color:var(--accent-ink)"><i class="fas fa-handshake-angle"></i></div><div><div class="dn">${esc(c.nombre)}</div><div class="dm">${esc(c.codigo || '')}${c.principal === false ? ' (adicional)' : ''} · ${esc(c.destino || c.servicio || 'Postventa')} · ${esc(c.asesor || 'Sin asignar')}</div></div></div>
+    <div class="dhead"><div class="dava" style="background:var(--accent-soft);color:var(--accent-ink)"><i class="fas fa-handshake-angle"></i></div><div><div class="dn">${esc(c.nombre)}</div><div class="dm">${esc(c.codigo || '')}${c.principal === false ? ' (adicional)' : ''} · <span id="pv-destino-reserva">${esc(c.destino || c.servicio || 'Postventa')}</span> · ${esc(c.asesor || 'Sin asignar')}</div></div></div>
     <div class="seg-group seg-group-sm rv-tabs">${rvTabsHtml(true)}</div>
     <div id="rv-revision-ia" hidden></div>
     <div data-rv-panel="resumen"><div class="rs-wrap">
@@ -5282,7 +5282,7 @@ function abrirPostventa(c, accionInicial = null) {
       <div class="rs-grid2">
         <div><label class="rs-lbl" for="pv-e-inicio">Inicio</label><input class="ei" id="pv-e-inicio" type="date" value="${esc(c.fecha_viaje_inicio || '')}"></div>
         <div><label class="rs-lbl" for="pv-e-fin">Fin</label><input class="ei" id="pv-e-fin" type="date" value="${esc(c.fecha_viaje_fin || '')}"></div>
-        <div><label class="rs-lbl" for="pv-e-destino">Destino</label><input class="ei" id="pv-e-destino" maxlength="200" value="${esc(c.destino || '')}" placeholder="${esc(c.servicio || 'Sin definir')}" ${clienteSoloLectura ? 'readonly' : ''}></div>
+        <div><label class="rs-lbl" for="pv-e-destino">Destino</label><select class="ei" id="pv-e-destino" aria-describedby="pv-e-destino-ayuda" disabled><option>${esc(c.destino || 'Cargando destinos…')}</option></select><div class="csub" id="pv-e-destino-ayuda"></div></div>
       </div>
       <div id="pv-e-habs"></div>
       <div class="rs-sec">Cliente <span>Titular de la reserva (cambia también en su lead)</span></div>
@@ -5443,10 +5443,47 @@ async function pvGuardarEmpresa() {
   PV_EMPRESA_PREVIA = { id, ref };
   return null;
 }
-// Nombre, teléfono y destino viven en el lead: actualizar_lead ignora los vacíos (no borra).
+// Nombre y teléfono viven en el lead. El destino se guarda en su reserva.
+function pvDestinoPintar(reserva, servicios) {
+  const campo = document.getElementById('pv-e-destino');
+  if (!campo) return;
+  const id = String(reserva.destino_id ?? '');
+  const destino = reserva.destino || PV_ACTUAL?.destino || '';
+  if (PV_ACTUAL?.id === reserva.id) {
+    PV_ACTUAL.destino_id = reserva.destino_id;
+    if (reserva.destino) PV_ACTUAL.destino = reserva.destino;
+  }
+  const etiqueta = document.getElementById('pv-destino-reserva');
+  if (etiqueta) etiqueta.textContent = destino || PV_ACTUAL?.servicio || 'Postventa';
+  const ayuda = document.getElementById('pv-e-destino-ayuda');
+  if (ayuda) ayuda.textContent = servicios.some(s => s.tipo === 'hospedaje' && !s.anulado_en && !['cancelado', 'reembolsado'].includes(s.estado))
+    ? 'El destino se comparte con el hospedaje de referencia.'
+    : '';
+  if (!RV_DESTINOS) return;
+  const borrador = campo.dataset.original === id ? campo.value : id;
+  const sinCatalogo = id && !RV_DESTINOS.some(d => String(d.id) === id)
+    ? `<option value="${esc(id)}">${esc(destino || 'Destino ' + id)}</option>` : '';
+  campo.innerHTML = `<option value="" disabled>${esc(id ? 'Selecciona un destino' : destino || 'Sin destino')}</option>${sinCatalogo}`
+    + destinosPorGrupo(RV_DESTINOS).map(([g, ds]) => `<optgroup label="${esc(g)}">${ds.map(d => `<option value="${esc(d.id)}">${esc(d.nombre)}</option>`).join('')}</optgroup>`).join('');
+  campo.value = [...campo.options].some(o => o.value === borrador) ? borrador : id;
+  campo.dataset.original = id;
+  campo.disabled = !rvPuedeEditar();
+}
+async function pvGuardarDestino() {
+  const campo = document.getElementById('pv-e-destino');
+  if (!campo || campo.disabled || !campo.value || campo.value === campo.dataset.original) return null;
+  const id = campo.value;
+  const { data, error } = await sb.rpc('guardar_destino_reserva', {
+    p_reserva_id: PV_ACTUAL.id,
+    p_destino_id: Number(id),
+  });
+  if (error || !data?.ok) return rvErr(error, data);
+  campo.dataset.original = id;
+  return null;
+}
 async function pvGuardarCliente() {
   const c = PV_ACTUAL, cambio = {};
-  [['nombre', 'p_nombre'], ['telefono', 'p_telefono'], ['destino', 'p_destino']].forEach(([k, p]) => {
+  [['nombre', 'p_nombre'], ['telefono', 'p_telefono']].forEach(([k, p]) => {
     const v = val('pv-e-' + k).trim(); if (v && v !== (c[k] || '')) cambio[p] = v;
   });
   if (!Object.keys(cambio).length) return null;
@@ -5537,6 +5574,9 @@ async function guardarPostventa(marcarPagado, soloAcceso = false) {
     if (error || !data?.ok) { err.textContent = 'No se pudo guardar: ' + (errReserva(error, data) || 'error desconocido'); return; }
     const vigente = () => apertura === RV_APERTURA && btn.isConnected && document.getElementById('drawer').classList.contains('open');
     if (!vigente()) return;
+    const errDestino = await pvGuardarDestino();
+    if (!vigente()) return;
+    if (errDestino) { err.textContent = 'La reserva se guardó, pero no el destino: ' + errDestino; return; }
     const errEmpresa = await pvGuardarEmpresa();
     if (!vigente()) return;
     const errCliente = await pvGuardarCliente();
@@ -5868,6 +5908,7 @@ function rvRender() {
   const agregarServicio = document.querySelector('#drawerContent [data-pv-atajo="nuevo-servicio"]');
   if (agregarServicio) { agregarServicio.hidden = !rvPuedeEditar(); agregarServicio.disabled = !rvPuedeEditar(); }
   rvResumenTotal(reserva || {});
+  pvDestinoPintar(reserva || {}, servicios);
   rvChecklist(); pvHabPintar();
   rvRenderServicios(true); rvRenderPasajeros(true); rvRenderDocumentos(true);
 }
