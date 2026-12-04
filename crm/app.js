@@ -29029,26 +29029,29 @@ function renderTarifario() {
   const grid = document.getElementById('tar-grid');
   const tarDiferir = esMovil(); // en escritorio quedan armadas: Ctrl+F encuentra hoteles en bloques cerrados
   if (tarTab === 'hotel') {
+    tarCargarDemanda();
+    tarDestChipsPintar(baseHotel);
+  }
+  if (tarTab === 'hotel' && q) {
+    grid.innerHTML = filtered.length ? tarItemsWrapHtml(filtered, true) : '';
+  } else if (tarTab === 'hotel') {
     // Contraídas por defecto (pedido explícito) -- son ~7 destinos con
     // decenas de hoteles cada uno, todas abiertas de arranque era una
     // pantalla larguísima de scroll antes de ver nada útil. renderTarifario()
     // se llama de nuevo en cada tecla del buscador/cambio de filtro y
     // reconstruye todo el innerHTML -- sin guardar qué destinos tenía
     // abiertos el usuario, cada re-render los cerraría todos de vuelta.
-    // 2026-11-26: se abren solos los bloques con búsqueda escrita, con pocos resultados
-    // filtrados (≤24), con un solo destino a la vista o con 1-2 hoteles (abrir un
-    // acordeón para ver un hotel era un clic de más). El orden sale de la demanda.
-    tarCargarDemanda();
-    tarDestChipsPintar(baseHotel);
+    // Al explorar se abren solos los bloques con pocos resultados filtrados (≤24),
+    // con un solo destino a la vista o con 1-2 hoteles. El orden sale de la demanda.
     const porDestino = {};
     filtered.forEach(x => (porDestino[destinoDe(x) || 'Otros'] ??= []).push(x));
     const destinos = tarOrdenDestinos(Object.keys(porDestino));
     // Dentro de cada destino, los más cotizados primero; el empate conserva el alfabético.
     if (TAR_COTIZADOS) destinos.forEach(d => porDestino[d].sort((a, b) => (TAR_COTIZADOS.get(String(b.id)) || 0) - (TAR_COTIZADOS.get(String(a.id)) || 0)));
-    const firma = JSON.stringify([q, fTipo, fPrecio, fGrupo, fNinos, fVigente, fOcultas, tarFechaViaje, tarDestinoChip]);
+    const firma = JSON.stringify([fTipo, fPrecio, fGrupo, fNinos, fVigente, fOcultas, tarFechaViaje, tarDestinoChip]);
     if (firma !== tarAutoFirma) { tarAutoFirma = firma; tarDestinosCerrados.clear(); }
     const filtrando = !!(fTipo || fPrecio != null || fGrupo || fNinos || tarFechaViaje);
-    const auto = d => !!q || destinos.length === 1 || porDestino[d].length <= 2 || (filtrando && filtered.length <= 24);
+    const auto = d => destinos.length === 1 || porDestino[d].length <= 2 || (filtrando && filtered.length <= 24);
     const abierto = d => tarDestinosAbiertos.has(d) || (auto(d) && !tarDestinosCerrados.has(d));
     grid.innerHTML = destinos.map(d => `<details class="tar-destino-block" data-destino="${esc(d)}" data-auto="${auto(d) ? 1 : 0}"${abierto(d) ? ' open' : ''}>
       ${tarDestHeaderHtml(d, porDestino[d])}
@@ -29580,13 +29583,17 @@ async function paqForm(p) {
   await paqRefrescar();
 }
 
-function tarItemsWrapHtml(items) {
+function tarItemsWrapHtml(items, mostrarDestino = false) {
   if (tarTab === 'excursion') return `<div class="tar-grid-sub">${items.map(excCardHtml).join('')}</div>`;
-  const html = items.map(x => tarView === 'lista' ? tarRowHtml(x) : tarView === 'fichas' ? tarFichaHtml(x) : tarCardHtml(x)).join('');
+  const pintar = tarView === 'lista' ? tarRowHtml : tarView === 'fichas' ? tarFichaHtml : tarCardHtml;
+  const html = items.map(x => pintar(x, mostrarDestino)).join('');
   const cls = tarView === 'lista' ? 'tar-hotel-list' : tarView === 'fichas' ? 'tar-fichas-grid' : 'tar-grid-sub';
   return `<div class="${cls}">${html}</div>`;
 }
-function tarRowHtml(x) {
+function tarChipDestinoResultado(x) {
+  return `<span class="tc-chip is-sector"><i class="fas fa-location-dot" aria-hidden="true"></i>${esc(destinoDe(x) || 'Otros')}</span>`;
+}
+function tarRowHtml(x, mostrarDestino = false) {
   const esPromo = tarTab === 'promo' || tarTab === 'hotsale';
   const nombre = esPromo ? tarNombrePromo(x) : x.nombre;
   const foto = fotosRotadas(x, 256)[0];
@@ -29609,6 +29616,7 @@ function tarRowHtml(x) {
   return `<div class="tar-item tar-hotel-row" data-id="${x.id}">
     ${foto ? `<img class="thr-thumb" src="${esc(foto)}" alt="" loading="lazy" decoding="async">` : `<div class="thr-thumb thr-thumb-vacio"><i class="fas fa-${esPromo ? 'tag' : 'image'}"></i></div>`}
     <div class="thr-nombre">${tarNinosHtml(esPromo ? tarNinoGratis(x) : tarNinoGratisHotel(x), 'thr-ninos')}${esc(nombre)}</div>
+    ${mostrarDestino ? tarChipDestinoResultado(x) : ''}
     ${tags.length ? tagsHtml(tags) : '<span></span>'}
     ${promosCount ? `<div class="tc-promos"><i class="fas fa-tag"></i> ${promosCount} promo${promosCount > 1 ? 's' : ''}</div>` : ''}
     <div class="thr-precio${precioTxt == null ? ' sin-precio' : ''}">${precioTxt != null ? esc(precioTxt) : 'Consultar precio'}</div>
@@ -29742,7 +29750,7 @@ function tarChipsPromo(x) {
   if (!chips.length) return '';
   return `<div class="tc-chips">${chips.map(([ic, txt, cls]) => `<span class="tc-chip${cls ? ' ' + cls : ''}" title="${esc(txt)}"><i class="fas fa-${ic}"></i>${esc(txt)}</span>`).join('')}</div>`;
 }
-function tarCardHtml(x) {
+function tarCardHtml(x, mostrarDestino = false) {
   if (tarTab === 'promo' || tarTab === 'hotsale') {
     // resumen_ia: descripción normalizada al mismo largo por IA (la misma que
     // usa la web pública). Por diseño NUNCA contiene precios -- el precio real
@@ -29777,7 +29785,7 @@ function tarCardHtml(x) {
   const tag = precio ? tcPrecioTagHtml(tarifaPrecio) : '';
   const ubic = tcUbicHtml(x);
   return `<div class="tar-item tar-card${nino ? ' tc-con-ninos' : ''}" data-id="${x.id}">
-    ${tarCardThumbHtml(fotosDe(x, 640)[0], false, destinoDe(x), precio, tag + tcCmpBtnHtml(x) + tcHideBtnHtml(x.id, 'productos', 'activo'), precio ? tarFormaPagoHtml(tarFormaPago(tarifaPrecio, x)) : '')}
+    ${tarCardThumbHtml(fotosDe(x, 640)[0], false, destinoDe(x) || (mostrarDestino ? 'Otros' : ''), precio, tag + tcCmpBtnHtml(x) + tcHideBtnHtml(x.id, 'productos', 'activo'), precio ? tarFormaPagoHtml(tarFormaPago(tarifaPrecio, x)) : '')}
     ${tarNinosHtml(nino, 'tc-ninos')}
     <div class="tc-body">
       <div class="tc-nombre">${esc(x.nombre)}</div>
@@ -29811,7 +29819,7 @@ function tarFechaCorta(t) {
   const quedan = dias === 0 ? ' (último día)' : dias <= 7 ? ` (quedan ${dias} día${dias > 1 ? 's' : ''})` : '';
   return { txt: 'Hasta ' + txt, cls: dias <= 7 ? 'is-pronto' : '', title: `Se vende hasta el ${larga}${quedan}` };
 }
-function tarFichaHtml(x) {
+function tarFichaHtml(x, mostrarDestino = false) {
   const esPromo = tarTab === 'promo' || tarTab === 'hotsale';
   const nombre = esPromo ? tarNombrePromo(x) : x.nombre;
   const foto = fotosRotadas(x, 640)[0];
@@ -29824,7 +29832,7 @@ function tarFichaHtml(x) {
     <div class="tf-body">
       <div class="tc-nombre">${esc(nombre)}</div>
       ${tarNinosHtml(esPromo ? tarNinoGratis(x) : tarNinoGratisHotel(x), 'tc-ninos tf-ninos')}
-      ${tarLugar(x) ? `<div class="tc-destino"><i class="fas fa-location-dot"></i> ${esc(tarLugar(x))}</div>` : ''}
+      ${mostrarDestino ? `<div>${tarChipDestinoResultado(x)}</div>` : tarLugar(x) ? `<div class="tc-destino"><i class="fas fa-location-dot"></i> ${esc(tarLugar(x))}</div>` : ''}
       ${!esPromo && x.descripcion ? `<ul class="tc-resumen tc-resumen-ficha">${resumenBullets(x.descripcion).map(s => `<li>${esc(s)}</li>`).join('')}</ul>` : ''}
       ${precio ? `<div class="tc-precio">${esc(precio)}</div>` : ''}
       ${vigenciaHtml(vigencia)}
@@ -31780,6 +31788,15 @@ function tgElegir(btn) {
   tarRepintarCarpeta(x);
   document.querySelector('#drawerContent .carpeta ' + foco)?.focus({ preventScroll: true });
 }
+function tgUnidadPrecioTexto(unidad, tarifas) {
+  if (unidad === 'persona_noche') return 'por persona por noche';
+  if (unidad !== 'habitacion_noche') return '';
+  const nombres = tarifas.filter(t => tarUnidad(t).unidad === unidad)
+    .map(t => tarNombreNorm(t.habitacion)).filter(Boolean);
+  const esCabana = nombre => /^cabanas?\b/.test(nombre);
+  if (!nombres.some(esCabana)) return 'por habitación por noche';
+  return nombres.every(esCabana) ? 'por cabaña por noche' : 'por habitación o cabaña por noche';
+}
 // Cabecera del drawer cuando el hotel tiene carpeta: mosaico de fotos, nombre,
 // «Desde» (el DBL de la destacada, la que elige la base) y datos rápidos.
 // `TAR_TAB_LABEL` y la X (#dClose, fuera de #drawerContent) son los de siempre:
@@ -31797,7 +31814,7 @@ function tgCabeceraHtml(x, nombre, fotos, n) {
   const moneda = [...conteo.entries()].sort((p, q) => q[1] - p[1])[0]?.[0] || null;
   // Precio BT tal cual en $; en Bs, la tasa BCV de la moneda de la tarifa (USD dólar, EUR euro).
   const precioChip = [moneda ? `Precios en $ · en Bs: tasa BCV ${moneda === 'EUR' ? 'euro' : 'dólar'}` + (b?.iva_en_bs ? ' + 16% IVA' : '') : '',
-    unidadHotel === 'habitacion_noche' ? 'por habitación por noche' : unidadHotel === 'persona_noche' ? 'por persona por noche' : ''].filter(Boolean).join(' · ');
+    tgUnidadPrecioTexto(unidadHotel, vivas.length ? vivas : tarifas)].filter(Boolean).join(' · ');
   const chip = (ic, txt) => `<span class="tg-dato"><i class="fas ${ic}"></i>${esc(txt)}</span>`;
   const datos = [b?.check_in ? chip('fa-clock', 'Check-in ' + b.check_in) : '', b?.check_out ? chip('fa-clock-rotate-left', 'Check-out ' + b.check_out) : '',
     precioChip ? chip('fa-coins', precioChip) : '',
