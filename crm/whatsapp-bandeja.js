@@ -129,7 +129,7 @@ export function enlazarBorrar(log, alBorrar) {
     msg.classList.toggle('sel');
   });
 }
-const CSS = `
+const ESTILOS_BANDEJA = `
 .wb-badge{margin-left:auto}
 .wb-acciones{display:contents}
 .wb-ventana{font-size:11.5px;color:var(--muted)}
@@ -610,7 +610,7 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
     if (!mensajes.some(x => x.wamid === r.mensaje.wamid)) { mensajes.push(r.mensaje); pintarMensajes(true); }
   }
 
-  const alturaNativa = CSS.supports('field-sizing', 'content');
+  const alturaNativa = globalThis.CSS?.supports?.('field-sizing', 'content') ?? false;
   function autoAlto() {
     if (alturaNativa) return;
     const ta = $('wb-texto');
@@ -621,7 +621,7 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
 
   function enlazar() {
     if (!document.getElementById('wb-css')) {
-      const st = document.createElement('style'); st.id = 'wb-css'; st.textContent = CSS; document.head.appendChild(st);
+      const st = document.createElement('style'); st.id = 'wb-css'; st.textContent = ESTILOS_BANDEJA; document.head.appendChild(st);
     }
     $('wb-buscar').addEventListener('input', pintarLista);
     $('wb-recargar').addEventListener('click', cargarLista);
