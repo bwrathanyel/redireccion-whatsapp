@@ -2,6 +2,11 @@
 // la toma, consulta al proveedor por WhatsApp y responde cada alojamiento. Escritura solo por RPC disp_*.
 // Plan: ~/.claude/plans/vamos-a-crear-una-joyful-boot.md
 const CSS = `
+#dp-f [hidden]{display:none!important}
+#dp-f .dp-fechas.un-dia{grid-template-columns:minmax(0,1fr)}
+#dp-f .dp-servicio{margin-bottom:8px}
+#dp-f .dp-servicio .dp-op{min-height:40px;padding:0 16px}
+
 .dp-top{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:0 0 14px}
 .dp-tit{flex:1 1 auto;min-width:0}
 .dp-tit h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em}
@@ -259,6 +264,11 @@ const ESTADO_SOL = { en_cola: 'En cola', tomada: 'Tomada', consultando: 'Consult
 const ESTADO_ITEM = { pendiente: 'Pendiente', consultando: 'Consultando', disponible: 'Disponible', no_disponible: 'No disponible', alternativa: 'Alternativa' };
 const COLOR_ITEM = { consultando: 'azul', disponible: 'verde', no_disponible: 'rojo', alternativa: 'ambar' };
 const UNIDAD = { noche: 'por habitación / noche', persona_noche: 'por persona / noche', total: 'total de la estadía', persona_total: 'por persona (estadía)' };
+const UNIDAD_FULL_DAY = { persona_total: 'por persona', total: 'total del grupo' };
+const esFullDay = s => s.tipo_servicio === 'full_day';
+const fechaSolicitud = s => esFullDay(s) ? fCorta(s.check_in) : `${fCorta(s.check_in)} → ${fCorta(s.check_out)}`;
+const fechasConsulta = s => esFullDay(s) ? `Fecha del Full Day: ${fCorta(s.check_in)}`
+  : `Entrada ${fCorta(s.check_in)} · Salida ${fCorta(s.check_out)} (${plural(noches(s), 'noche')})`;
 const CANALES = { crm: 'CRM', cotizacion: 'Cotización', lead: 'Lead', lyra_crm: 'Lyra', lyra_telegram: 'Lyra · Telegram', lyra_whatsapp: 'Lyra · WhatsApp' };
 const ERRORES = {
   ya_pedida: 'Ya pediste ese alojamiento con esas fechas y sigue abierta', faltan_fechas: 'Faltan las fechas', fechas_invalidas: 'Fechas inválidas',
@@ -267,6 +277,8 @@ const ERRORES = {
   personas_invalidas: 'Máximo 60 personas', falta_alojamiento: 'Agrega al menos un alojamiento', demasiados_alojamientos: 'Máximo 10 alojamientos',
   destino_vacio: 'Escribe el destino', destino_ambiguo: 'Hay varios destinos con ese nombre: sé más específico', destino_sin_alojamientos: 'No hay alojamientos con tarifa vigente y sin stop sale en ese destino',
   lead_no_disponible: 'Ese lead no está disponible', cotizacion_no_existe: 'La cotización no existe', ya_cerrada: 'La solicitud ya está cerrada',
+  full_day_fecha_unica: 'El Full Day tiene una sola fecha', grupo_full_day_invalido: 'Revisa las cantidades del grupo',
+  producto_no_es_excursion: 'Elige una excursión del tarifario', producto_no_es_alojamiento: 'Elige un alojamiento',
   no_existe: 'No existe', estado_invalido: 'Elige una respuesta', precio_invalido: 'Precio inválido', falta_alternativa: 'Escribe la alternativa',
   alternativas_invalidas: 'Alternativas inválidas', moneda_invalida: 'Moneda inválida', alternativa_no_existe: 'Esa alternativa no existe',
   producto_no_existe: 'Ese alojamiento no está en el tarifario', ya_tomada: 'Otro admin ya la tomó', sin_items: 'Elige al menos un alojamiento',
@@ -283,7 +295,7 @@ const ERRORES_LYRA = {
   remitente_sin_gmail: 'El correo de la empresa está desconectado del CRM: reconéctalo en Correo', sin_remitente: 'Falta el correo remitente de Lyra',
   ventana_cerrada: 'WhatsApp no deja escribir libre a ese número ahora', mensaje_largo: 'El mensaje es demasiado largo', no_activa: 'Esa consulta ya no está activa',
   destino_ocupado: 'Ese proveedor ya tiene una consulta de Lyra en curso: termínala o espera su respuesta', prueba_invalida: 'Modo de prueba inválido', sin_texto: 'Escribe lo que diría la posada',
-  no_existe: 'Esa prueba ya no existe', no_configurado: 'Lyra no está configurada',
+  full_day_consulta_manual: 'Consulta el Full Day por WhatsApp desde esta solicitud', no_existe: 'Esa prueba ya no existe', no_configurado: 'Lyra no está configurada',
 };
 const MODOS_LYRA = [[null, 'De verdad', 'fa-paper-plane', 'Lyra escribe al proveedor y carga la respuesta en la solicitud.'],
   ['posada', 'Prueba con la posada', 'fa-flask', 'El mensaje sale de verdad, pero la respuesta no toca la solicitud ni avisa al asesor.'],
@@ -314,7 +326,7 @@ const precioCorto = it => `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ?
 const pronto = s => (new Date(s.check_in) - new Date(hoyISO())) / DIA <= 7;
 const viejo = it => it.respondida_en && ['disponible', 'alternativa'].includes(it.estado) && Date.now() - new Date(it.respondida_en) > DIA;
 const telWa = t => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '58' + d.slice(1); return d.length >= 10 ? d : ''; };
-const precioTxt = it => it.precio_confirmado != null ? `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 2 })} ${UNIDAD[it.precio_unidad] || ''}` : '';
+const precioTxt = (it, full = false) => it.precio_confirmado != null ? `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 2 })} ${(full ? UNIDAD_FULL_DAY : UNIDAD)[it.precio_unidad] || ''}` : '';
 
 export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
@@ -392,7 +404,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       : `${ava(s.tomada_por_nombre)}<span class="dp-chip ${s.estado === 'respondida' ? 'verde' : s.estado === 'cancelada' ? 'rojo' : 'azul'}">${ESTADO_SOL[s.estado]}</span>`;
     return `<article class="dp-card${s.urgente && s.estado === 'en_cola' ? ' urg' : ''}${s.estado === 'cancelada' ? ' apagada' : ''}" data-abrir="${s.id}" draggable="${admin}" tabindex="0">
       <div class="dp-cab"><span>${esc(s.cliente_nombre || s.destino || 'Solicitud')}</span><small>#${s.id}</small></div>
-      <div class="dp-meta"><span><i class="fas fa-calendar"></i><b>${fCorta(s.check_in)} → ${fCorta(s.check_out)}</b>· ${noches(s)} n</span><span><i class="fas fa-user-group"></i>${esc(paxTxt(s.habitaciones))}</span></div>
+      <div class="dp-meta"><span><i class="fas fa-calendar"></i><b>${fechaSolicitud(s)}</b> · ${esFullDay(s) ? 'Full Day' : `${noches(s)} n`}</span><span><i class="fas fa-user-group"></i>${esc(paxTxt(s.habitaciones))}</span></div>
       ${ch ? `<div class="dp-chips">${ch}</div>` : ''}
       <ul class="dp-alos">${items}</ul>
       <div class="dp-pie">${quien}<span class="dp-t">${esc(t)}</span>${admin && s.estado === 'en_cola' ? `<button class="btn-sm" data-tomar="${s.id}" data-no-abrir>Tomar</button>` : ''}</div>
@@ -513,23 +525,24 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       s.estado === 'respondida' && (mia || admin) && s.items.some(viejo) && `<button class="btn-sm" data-a="reconfirmar"><i class="fas fa-rotate"></i> Re-confirmar</button>`,
       s.lead_id && abrirLead && `<button class="btn-sm" data-a="lead">Abrir lead #${s.lead_id}</button>`,
     ].filter(Boolean).join('');
+    const full = esFullDay(s);
     const items = s.items.map((it, ix) => `<div class="dp-item${viejo(it) ? ' viejo' : ''}" data-item="${it.id}">
       <h5><span class="dp-punto ${it.estado}"></span><span>${esc(it.alojamiento)}</span><span class="dp-chip ${COLOR_ITEM[it.estado] || ''}">${ESTADO_ITEM[it.estado]}</span></h5>
-      <div class="dp-linea">${[it.plan, it.habitacion, it.proveedor_nombre].filter(Boolean).map(esc).join(' · ') || 'Sin plan ni habitación'}${it.consultado_en ? ' · consultado ' + hace(it.consultado_en) : ''}</div>
-      ${it.precio_confirmado != null ? `<div class="dp-precio">${esc(precioTxt(it))}</div>` : ''}
+      <div class="dp-linea">${[it.plan, it.habitacion, it.proveedor_nombre].filter(Boolean).map(esc).join(' · ') || (full ? 'Full Day' : 'Sin plan ni habitación')}${it.consultado_en ? ' · consultado ' + hace(it.consultado_en) : ''}</div>
+      ${it.precio_confirmado != null ? `<div class="dp-precio">${esc(precioTxt(it, full))}</div>` : ''}
       ${it.respuesta_texto ? `<div class="dp-linea">${esc(it.respuesta_texto)}</div>` : ''}
       ${viejo(it) ? '<div class="dp-linea">Respondida hace más de 24 h: puede haber cambiado.</div>' : ''}
-      ${(it.alternativas || []).map((a, k) => `<div class="dp-alt"><span><b>${esc(a.alojamiento || it.alojamiento)}</b>${a.check_in ? ` · ${fCorta(a.check_in)} → ${fCorta(a.check_out || s.check_out)}` : ''}${a.precio ? ` · $${esc(String(a.precio))}` : ''}${a.texto ? ` · ${esc(a.texto)}` : ''}</span>
+      ${(it.alternativas || []).map((a, k) => `<div class="dp-alt"><span><b>${esc(a.alojamiento || it.alojamiento)}</b>${a.check_in ? ` · ${full ? fCorta(a.check_in) : `${fCorta(a.check_in)} → ${fCorta(a.check_out || s.check_out)}`}` : ''}${a.precio ? ` · $${esc(String(a.precio))}` : ''}${a.texto ? ` · ${esc(a.texto)}` : ''}</span>
         ${a.solicitud_id ? `<button class="btn-sm" data-ir="${a.solicitud_id}">Ver #${a.solicitud_id}</button>` : (mia || admin) ? `<button class="btn-sm" data-aceptar="${it.id}:${k}">Aceptar alternativa</button>` : ''}</div>`).join('')}
       <div class="dp-acc">${admin && s.estado !== 'cancelada' ? `<button class="btn-sm" data-responder="${ix}">${['disponible', 'no_disponible', 'alternativa'].includes(it.estado) ? 'Editar respuesta' : 'Responder'}</button>` : ''}
-        ${admin && ['pendiente', 'consultando'].includes(it.estado) && s.estado !== 'cancelada' ? `<button class="btn-sm" data-lyra-item="${ix}"><i class="fas fa-robot"></i> Que consulte Lyra</button>` : ''}
+        ${!full && admin && ['pendiente', 'consultando'].includes(it.estado) && s.estado !== 'cancelada' ? `<button class="btn-sm" data-lyra-item="${ix}"><i class="fas fa-robot"></i> Que consulte Lyra</button>` : ''}
         ${it.estado === 'disponible' && it.precio_confirmado != null && (mia || admin) && aplicarCotizacion ? `<button class="btn-sm" data-aplicar="${ix}">${it.aplicado_cotizacion_en ? 'Aplicada · volver a aplicar' : s.cotizacion_id || it.cotizacion_item_idx != null ? 'Aplicar a la cotización' : 'Cotizar con esto'}</button>` : ''}</div>
       <div data-resp-form></div></div>`).join('');
     const v = panel(`#${s.id} · ${esc(s.cliente_nombre || s.destino || 'Solicitud')}`, `
       <div class="dp-bloque"><div class="dp-chips"><span class="dp-chip ${s.estado === 'respondida' ? 'verde' : s.estado === 'cancelada' ? 'rojo' : 'azul'}">${ESTADO_SOL[s.estado]}</span>${chips(s)}<span class="dp-chip">${CANALES[s.canal] || s.canal}</span></div>
         <div class="dp-datos">
-          <div><small>Fechas</small><b>${fCorta(s.check_in)} → ${fCorta(s.check_out)}</b><span>${plural(noches(s), 'noche')}</span></div>
-          <div><small>Personas</small><b>${esc(paxTxt(s.habitaciones))}</b>${(s.habitaciones || []).some(h => (h.ninos || []).length) || (s.habitaciones || []).length > 1 ? `<span>${esc(habTxt(s.habitaciones))}</span>` : ''}</div>
+          <div><small>${full ? 'Fecha del Full Day' : 'Fechas'}</small><b>${fechaSolicitud(s)}</b>${full ? '' : `<span>${plural(noches(s), 'noche')}</span>`}</div>
+          <div><small>Personas</small><b>${esc(paxTxt(s.habitaciones))}</b>${full ? (s.habitaciones[0]?.ninos?.length ? `<span>Edades: ${esc(ninosTxt(s.habitaciones[0].ninos))}</span>` : '') : ((s.habitaciones || []).some(h => (h.ninos || []).length) || (s.habitaciones || []).length > 1 ? `<span>${esc(habTxt(s.habitaciones))}</span>` : '')}</div>
           ${s.destino ? `<div><small>Destino</small><b>${esc(s.destino)}</b></div>` : ''}
           <div><small>Pidió</small><b>${esc(s.creado_por_nombre || '')}</b><span>${hora(s.creado_en)}</span></div>
           <div><small>Atiende</small><b>${esc(s.tomada_por_nombre || (s.estado === 'en_cola' ? 'En cola' : '—'))}</b>${s.estado === 'en_cola' ? `<span>puesto ${s.puesto || '—'}</span>` : ''}</div>
@@ -537,7 +550,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         ${s.estado === 'en_cola' && s.fuera_horario ? '<div class="dp-nota"><i class="fas fa-moon"></i> Llegó fuera de horario: se atenderá desde las 7:00.</div>' : ''}
         ${s.notas ? `<div class="dp-nota"><i class="fas fa-note-sticky"></i> ${esc(s.notas)}</div>` : ''}
         <div class="dp-acc">${accs}</div></div>
-      <div class="dp-bloque"><h4>Alojamientos</h4>${items}</div>
+      <div class="dp-bloque"><h4>${full ? 'Excursiones' : 'Alojamientos'}</h4>${items}</div>
       ${bloqueLyra(d)}
       <div class="dp-bloque dp-chat"><h4>Chat</h4><div class="dp-msgs" id="dp-msgs"></div>
         ${s.estado !== 'cancelada' ? '<form id="dp-chat-f"><textarea rows="1" placeholder="Escribe al ' + (admin && !mia ? 'asesor' : 'admin') + '…" aria-label="Mensaje"></textarea><button class="btn-acc" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></form>' : ''}</div>
@@ -592,15 +605,16 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   function accionTxt(ev, s) {
     const d = ev.detalle || {}, it = s.items.find(i => i.id === ev.item_id), nom = it ? ` ${it.alojamiento}` : '';
-    const campos = { check_in: 'entrada', check_out: 'salida', habitaciones: 'habitaciones', notas: 'notas', urgente: 'urgente', cliente_nombre: 'cliente', destino: 'destino' };
-    const val = (k, v) => k === 'habitaciones' ? habTxt(v) : k.startsWith('check') ? fCorta(v) : v === true ? 'sí' : v === false ? 'no' : (v ?? '—');
+    const full = esFullDay(s);
+    const campos = { check_in: full ? 'fecha' : 'entrada', check_out: 'salida', habitaciones: full ? 'grupo' : 'habitaciones', notas: 'notas', urgente: 'urgente', cliente_nombre: 'cliente', destino: 'destino' };
+    const val = (k, v) => k === 'habitaciones' ? (full ? paxTxt(v) : habTxt(v)) : k.startsWith('check') ? fCorta(v) : v === true ? 'sí' : v === false ? 'no' : (v ?? '—');
     switch (ev.accion) {
       case 'creada': return 'creó la solicitud' + (d.padre_id ? ` (alternativa de #${d.padre_id})` : '');
       case 'tomada': return 'la tomó';
       case 'soltada': return 'la devolvió a la cola';
       case 'pasada': return 'la pasó a otro admin';
       case 'consultada': return 'consultó al proveedor';
-      case 'editada': return 'editó: ' + Object.entries(d.cambios || {}).map(([k, c]) => `${campos[k] || k} ${val(k, c.antes)} → ${val(k, c.despues)}`).join('; ') + (d.reabiertos ? ` (${d.reabiertos} respuesta${d.reabiertos > 1 ? 's' : ''} vuelven a consultarse)` : '');
+      case 'editada': return 'editó: ' + Object.entries(d.cambios || {}).filter(([k]) => !full || k !== 'check_out').map(([k, c]) => `${campos[k] || k} ${val(k, c.antes)} → ${val(k, c.despues)}`).join('; ') + (d.reabiertos ? ` (${d.reabiertos} respuesta${d.reabiertos > 1 ? 's' : ''} vuelven a consultarse)` : '');
       case 'item_reabierto': return `reabrió${nom}` + (d.estado ? ` (antes: ${ESTADO_ITEM[d.estado] || d.estado}${d.precio != null ? ' ' + d.precio + ' ' + (d.moneda || '') : ''})` : '');
       case 'respondida': return `respondió${nom}: ${ESTADO_ITEM[d.estado] || d.estado}${d.precio != null ? ' ' + d.precio + ' ' + (d.moneda || '') : ''}`;
       case 'respuesta_editada': return `actualizó la respuesta de${nom}: ${ESTADO_ITEM[d.estado] || d.estado}${d.precio != null ? ' ' + d.precio + ' ' + (d.moneda || '') : ''}` + (d.antes ? ` (antes ${ESTADO_ITEM[d.antes.estado] || ''}${d.antes.precio != null ? ' ' + d.antes.precio : ''})` : '');
@@ -627,18 +641,19 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
 
   function formRespuesta(box, s, it) {
+    const full = esFullDay(s);
     const alts = (it.alternativas || []).filter(a => !a.solicitud_id);
     box.innerHTML = `<form class="dp-form">
       <label class="dp-campo"><span>Respuesta</span><select name="estado">${['disponible', 'no_disponible', 'alternativa'].map(k => `<option value="${k}"${it.estado === k ? ' selected' : ''}>${ESTADO_ITEM[k]}</option>`).join('')}</select></label>
       <label class="dp-campo"><span>Precio confirmado</span><input name="precio" type="number" min="0" step="0.01" inputmode="decimal" value="${it.precio_confirmado ?? ''}"></label>
       <label class="dp-campo"><span>Moneda</span><select name="moneda">${['USD', 'EUR', 'VES'].map(k => `<option${(it.moneda || 'USD') === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
-      <label class="dp-campo"><span>El precio es</span><select name="unidad">${Object.entries(UNIDAD).map(([k, t]) => `<option value="${k}"${(it.precio_unidad || 'noche') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="dp-campo"><span>El precio es</span><select name="unidad">${Object.entries(full ? UNIDAD_FULL_DAY : UNIDAD).map(([k, t]) => `<option value="${k}"${(it.precio_unidad || (full ? 'persona_total' : 'noche')) === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="dp-campo ancho"><span>Nota para el asesor</span><textarea name="texto" maxlength="1000">${esc(it.respuesta_texto || '')}</textarea></label>
       <div class="dp-campo ancho"><span>Alternativas</span><div data-alts></div><button type="button" class="btn-sm" data-alt-mas>+ Alternativa</button></div>
       <div class="dp-acc ancho"><button class="btn-acc" type="submit">Guardar respuesta</button><button class="btn-sec" type="button" data-cancelar>Cancelar</button></div></form>`;
     const f = box.querySelector('form'), cont = f.querySelector('[data-alts]');
-    const filaAlt = (a = {}) => { const d = document.createElement('div'); d.className = 'dp-fila'; d.innerHTML = `<label class="dp-campo grande"><span>Alojamiento</span><input data-k="alojamiento" value="${esc(a.alojamiento || '')}" placeholder="${esc(it.alojamiento)}"></label>
-      <label class="dp-campo"><span>Entrada</span><input data-k="check_in" type="date" value="${a.check_in || ''}"></label><label class="dp-campo"><span>Salida</span><input data-k="check_out" type="date" value="${a.check_out || ''}"></label>
+    const filaAlt = (a = {}) => { const d = document.createElement('div'); d.className = 'dp-fila'; d.innerHTML = `<label class="dp-campo grande"><span>${full ? 'Excursión' : 'Alojamiento'}</span><input data-k="alojamiento" value="${esc(a.alojamiento || '')}" placeholder="${esc(it.alojamiento)}"></label>
+      <label class="dp-campo"><span>${full ? 'Fecha' : 'Entrada'}</span><input data-k="check_in" type="date" value="${a.check_in || ''}"></label>${full ? '' : `<label class="dp-campo"><span>Salida</span><input data-k="check_out" type="date" value="${a.check_out || ''}"></label>`}
       <label class="dp-campo"><span>Precio</span><input data-k="precio" type="number" min="0" step="0.01" value="${a.precio ?? ''}"></label><label class="dp-campo grande"><span>Detalle</span><input data-k="texto" value="${esc(a.texto || '')}"></label>
       <button type="button" class="btn-sm" data-alt-x aria-label="Quitar alternativa">✕</button>`; cont.appendChild(d); };
     alts.forEach(filaAlt);
@@ -665,13 +680,13 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const fuente = sol ? [sol] : lista;
     const elegidos = fuente.flatMap(s => (s.items || []).filter(i => ids.includes(i.id)).map(i => ({ ...i, s })));
     const grupos = [...elegidos.reduce((m, i) => { const k = i.proveedor_id || 'sin-' + i.id; if (!m.has(k)) m.set(k, []); m.get(k).push(i); return m; }, new Map()).values()];
-    const texto = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${i.habitacion ? ' · ' + i.habitacion : ''}\n  Entrada ${fCorta(i.s.check_in)} · Salida ${fCorta(i.s.check_out)} (${noches(i.s)} noches)\n  ${habLargo(i.s.habitaciones).replace(/\n/g, '\n  ')}`).join('\n\n') + '\n\n¡Gracias!';
+    const texto = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : habLargo(i.s.habitaciones).replace(/\n/g, '\n  ')}`).join('\n\n') + '\n\n¡Gracias!';
     const v = panel(grupos.length > 1 ? `Consultar a ${grupos.length} proveedores` : 'Consultar al proveedor', grupos.map((g, k) => `<div class="dp-wa" data-g="${k}">
-      <div class="dp-cab"><span>${esc(g[0].proveedor_nombre || g[0].alojamiento)}</span><small>${g.length} alojamiento${g.length > 1 ? 's' : ''}</small></div>
+      <div class="dp-cab"><span>${esc(g[0].proveedor_nombre || g[0].alojamiento)}</span><small>${g.every(i => esFullDay(i.s)) ? plural(g.length, 'excursión', 'excursiones') : plural(g.length, 'opción', 'opciones')}</small></div>
       <label class="dp-campo"><span>WhatsApp del proveedor</span><input data-tel inputmode="tel" value="${esc(g[0].proveedor_telefono || '')}" placeholder="0414…"></label>
       ${g[0].proveedor_id && !g[0].proveedor_telefono ? '<div class="dp-linea">Sin teléfono en Proveedores: el que escribas se guarda.</div>' : ''}
       <label class="dp-campo"><span>Mensaje</span><textarea data-msg rows="8">${esc(texto(g))}</textarea></label>
-      <div class="dp-acc"><button class="btn-acc" data-enviar="${k}"><i class="fa-brands fa-whatsapp"></i> Abrir WhatsApp y marcar consultando</button><button class="btn-sm" data-solo="${k}">Solo marcar consultando</button><button class="btn-sm" data-lyra="${k}"><i class="fas fa-robot"></i> Que consulte Lyra</button></div></div>`).join(''), '', false);
+      <div class="dp-acc"><button class="btn-acc" data-enviar="${k}"><i class="fa-brands fa-whatsapp"></i> Abrir WhatsApp y marcar consultando</button><button class="btn-sm" data-solo="${k}">Solo marcar consultando</button>${g.some(i => esFullDay(i.s)) ? '' : `<button class="btn-sm" data-lyra="${k}"><i class="fas fa-robot"></i> Que consulte Lyra</button>`}</div></div>`).join(''), '', false);
     v.addEventListener('click', async e => {
       const bl = e.target.closest('[data-lyra]');
       if (bl) { const k = +bl.dataset.lyra; return lyraForm(v.querySelector(`[data-g="${k}"]`), grupos[k], sol, () => { grupos[k].forEach(i => sel.delete(i.id)); }); }
@@ -891,31 +906,39 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const lugarDe = p => [...new Set([p.localidad, p.destino].filter(Boolean))].join(' · ');
 
-  function pedir({ editar, lead, cotizacion, producto, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino } = {}) {
+  function pedir({ editar, lead, cotizacion, producto, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion } = {}) {
     if (!puedeCrear) return error('Tu rol no pide disponibilidad');
     const s = editar || {}, hoy = hoyISO();
+    let full = editar ? esFullDay(s) : tipo_servicio === 'full_day' || producto?.tipo === 'excursion';
+    const inicial = full ? 'full_day' : 'hospedaje';
     const leadSel = editar ? (s.lead_id ? { id: s.lead_id } : null) : lead || null;
-    const habs = (s.habitaciones || habitaciones || [{ adultos: lead ? paxDeLead(lead.personas) : 2, ninos: [], infantes: 0 }])
+    const habBase = (s.habitaciones || habitaciones || [{ adultos: lead ? paxDeLead(lead.personas) : 2, ninos: [], infantes: 0 }])
       .map(h => ({ adultos: Math.max(1, +h.adultos || 1), ninos: [...(h.ninos || [])], infantes: +h.infantes || 0 }));
     const alos = editar ? s.items.map(i => ({ id: i.id, producto_id: i.producto_id, alojamiento: i.alojamiento, tipo: i.tipo, plan: i.plan || '', habitacion: i.habitacion || '', cotizacion_item_idx: i.cotizacion_item_idx }))
-      : producto ? [{ producto_id: producto.id, alojamiento: producto.nombre, tipo: TIPOS.includes(producto.tipo) ? producto.tipo : 'otro', lugar: lugarDe(producto), destino: producto.destino || '', plan: '', habitacion: '' }]
+      : producto ? [{ producto_id: producto.id, alojamiento: producto.nombre, tipo: full ? 'full_day' : TIPOS.includes(producto.tipo) ? producto.tipo : 'otro', lugar: lugarDe(producto), destino: producto.destino || '', plan: '', habitacion: '' }]
       : pre?.length ? pre.map(a => ({ ...a, plan: a.plan || '', habitacion: a.habitacion || '' })) : [{}];
     const leadCi = lead?.fecha_viaje_desde >= hoy ? lead.fecha_viaje_desde : '';
-    const ci = s.check_in || check_in || leadCi, co = s.check_out || check_out || (leadCi && lead.fecha_viaje_hasta > leadCi ? lead.fecha_viaje_hasta : '');
-    let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0;
+    const ci = s.check_in || check_in || (full && pre?.length ? '' : leadCi), co = s.check_out || check_out || (leadCi && lead.fecha_viaje_hasta > leadCi ? lead.fecha_viaje_hasta : '');
+    const alosModo = { [inicial]: alos, [full ? 'hospedaje' : 'full_day']: excursiones?.length ? excursiones.map(a => ({ ...a })) : [{}] };
+    const entradaModo = { [inicial]: ci, [full ? 'hospedaje' : 'full_day']: full ? leadCi : fechaExcursion || '' };
+    const grupos = { hospedaje: habBase, full_day: [habBase.reduce((a, h) => ({ adultos: a.adultos + h.adultos, ninos: [...a.ninos, ...h.ninos], infantes: a.infantes + h.infantes }), { adultos: 0, ninos: [], infantes: 0 })] };
+    let habs = grupos[inicial];
+    let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
+    const modoBloqueado = !!editar || !!producto || !!pre?.length && !excursiones?.length;
     const v = panel(editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
       ${editar && s.estado === 'consultando' ? '<div class="dp-nota"><i class="fas fa-circle-info"></i> Ya se consultó al proveedor: si cambias fechas o personas, el admin recibe aviso y vuelve a consultar.</div>' : ''}
       ${leadSel ? `<div class="dp-nota"><i class="fas fa-user"></i><span>Para el lead <b>${esc(leadSel.nombre || '#' + leadSel.id)}</b></span></div>` : ''}
-      <section class="dp-paso"><h4><b>1</b> Alojamiento</h4><div class="dp-paso" data-alos></div><button type="button" class="dp-link" data-alo-mas>+ Otro alojamiento</button>
+      ${modoBloqueado ? '' : `<div class="dp-ops dp-servicio" role="group" aria-label="Tipo de servicio"><button type="button" class="dp-op" data-servicio="hospedaje">Hospedaje</button><button type="button" class="dp-op" data-servicio="full_day">Full Day</button></div>`}
+      <section class="dp-paso"><h4><b>1</b> <span data-servicio-titulo></span></h4><div class="dp-paso" data-alos></div><button type="button" class="dp-link" data-alo-mas></button>
         ${editar ? '' : `<button type="button" class="dp-link" data-cq><i class="fas fa-wand-magic-sparkles"></i> Sin posada específica: cualquiera del destino</button>
         <div class="dp-cq" data-cq-caja hidden><label class="dp-campo"><span>Destino</span><input data-cq-dest maxlength="120" placeholder="Los Roques" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"></label>
           <div class="dp-acc"><button type="button" class="btn-acc" data-cq-n="3">Las 3 más pedidas</button><button type="button" class="btn-sm" data-cq-n="10">Todas las que haya (hasta 10)</button></div>
           <div class="dp-linea">Solo con tarifa vigente y sin stop sale en las fechas. Puedes quitar las que no quieras.</div></div>
         <div class="dp-nota" data-cq-res hidden></div>`}</section>
       <section class="dp-paso"><h4><b>2</b> Fechas</h4>
-        <div class="dp-fechas"><label class="dp-campo"><span>Entrada</span><input name="check_in" type="date" required min="${editar ? '' : hoy}" value="${ci}"></label>
-          <label class="dp-campo"><span>Salida</span><input name="check_out" type="date" required min="${ci ? sumarDias(ci, 1) : hoy}" value="${co}"></label></div>
-        <div class="dp-ops"><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div></section>
+        <div class="dp-fechas"><label class="dp-campo"><span data-fecha-titulo></span><input name="check_in" type="date" required min="${editar ? '' : hoy}" value="${ci}"></label>
+          <label class="dp-campo" data-salida><span>Salida</span><input name="check_out" type="date" required min="${ci ? sumarDias(ci, 1) : hoy}" value="${co}"></label></div>
+        <div class="dp-ops" data-noches><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div></section>
       <section class="dp-paso"><h4><b>3</b> Personas</h4><div class="dp-paso" data-habs></div><button type="button" class="dp-link" data-hab-mas>+ Otra habitación</button></section>
       <label class="dp-check"><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}> Urgente: el cliente está en línea esperando</label>
       <details class="dp-mas-op"${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Más datos (opcional): cliente, destino, notas</summary><div class="dp-form">
@@ -923,6 +946,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         <label class="dp-campo"><span>Destino</span><input name="destino" maxlength="120" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"></label>
         <label class="dp-campo ancho"><span>Notas para el admin</span><textarea name="notas" maxlength="1000" placeholder="Vista al mar, cama matrimonial, llegada tarde…">${esc(s.notas || '')}</textarea></label></div></details>
     </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>Cancelar</button><button class="btn-acc" data-enviar>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`);
+    let opcionesActivas = alos;
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
 
     // ---------- Stop Sales (2026-11-30) ----------
@@ -944,7 +968,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return cls ? `<div class="dp-ss-v ${cls}" role="${x.stop ? 'alert' : 'status'}"><i class="fas ${ic}"></i><div><b>${t}</b><p>${esc(p)}</p><button type="button" class="dp-link" data-ss-ver="${i}">Ver en Stop Sale</button></div></div>` : '';
     }
     function calcModo() {
-      const xs = alos.filter(a => a.alojamiento).map(a => ({ a, x: verDe(a) }));
+      const xs = opcionesActivas.filter(a => a.alojamiento).map(a => ({ a, x: verDe(a) }));
       const stop = xs.find(o => o.x?.stop && !o.x.margarita);
       const marg = xs.filter(o => o.x?.margarita && (o.x.stop || !o.x.rq)); // Margarita ya resuelta por Stop Sale
       modo = stop ? { t: 'bloqueado', a: stop.a, msg: `${stop.a.alojamiento}: sin cupo en esas fechas según Stop Sale. Cambia las fechas o el alojamiento.` }
@@ -958,14 +982,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     async function evaluarStops(fresco) {
       if (!veredictoStop) return;
       const tk = ++ssTk, ci = f.check_in.value, co = f.check_out.value;
-      const activo = !!ci && co > ci && !(editar && ci === s.check_in && co === s.check_out);
-      if (activo) await Promise.all(alos.filter(a => a.producto_id && (fresco || !vers.has(claveSs(a)))).map(async a => {
+      const activo = !full && !!ci && co > ci && !(editar && ci === s.check_in && co === s.check_out);
+      if (activo) await Promise.all(opcionesActivas.filter(a => a.producto_id && (fresco || !vers.has(claveSs(a)))).map(async a => {
         const k = claveSs(a), x = await veredictoStop({ producto_id: a.producto_id, destino: a.destino, check_in: ci, check_out: co }, fresco);
         vers.set(k, x);
       }));
       if (tk !== ssTk || !v.isConnected) return;
       ssActivo = activo;
-      cAlos.querySelectorAll('[data-ss-i]').forEach(n => { n.innerHTML = ssHtml(alos[+n.dataset.ssI], +n.dataset.ssI); });
+      cAlos.querySelectorAll('[data-ss-i]').forEach(n => { n.innerHTML = ssHtml(opcionesActivas[+n.dataset.ssI], +n.dataset.ssI); });
       calcModo();
     }
     const irStopSale = a => { const datos = { producto_id: a.producto_id, destino: a.destino, check_in: f.check_in.value, check_out: f.check_out.value }; cerrarPanel(); abrirStopSale?.(datos); };
@@ -976,15 +1000,15 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return `<div class="dp-ops"><span>${titulo}</span>${['', ...vals.slice(0, 8)].map(x => `<button type="button" class="dp-op" data-op="${i}:${k}" data-v="${esc(x)}" aria-pressed="${(actual || '').toLowerCase() === x.toLowerCase()}">${x ? esc(x) : 'El que tenga'}</button>`).join('')}</div>`;
     };
     function pintarAlos() {
-      cAlos.innerHTML = alos.map((a, i) => {
-        if (!a.alojamiento) return `<div class="dp-busca"><input data-buscar="${i}" autocomplete="off" placeholder="Escribe el hotel, posada o apartamento…" aria-label="Buscar alojamiento en el tarifario"><div class="dp-sug" hidden></div></div>`;
+      cAlos.innerHTML = opcionesActivas.map((a, i) => {
+        if (!a.alojamiento) return `<div class="dp-busca"><input data-buscar="${i}" autocomplete="off" placeholder="${full ? 'Busca una excursión o Full Day…' : 'Escribe el hotel, posada o apartamento…'}" aria-label="${full ? 'Buscar excursión' : 'Buscar alojamiento'} en el tarifario"><div class="dp-sug" hidden></div></div>`;
         const inf = a.producto_id ? infoProd.get(a.producto_id) : null, libre = !a.producto_id;
         const sub = libre ? (a.id ? '' : 'Fuera del tarifario') : [a.lugar, inf?.desde ? `desde $${Math.round(inf.desde)} en el tarifario` : ''].filter(Boolean).join(' · ');
-        return `<div class="dp-elegido" data-prod="${a.producto_id || ''}" data-idx="${a.cotizacion_item_idx ?? ''}"><div class="dp-elegido-cab"><i class="fas fa-hotel"></i><div><b>${esc(a.alojamiento)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
-            ${alos.length > 1 || !a.id ? `<button type="button" class="dp-x" data-quitar="${i}" aria-label="Quitar ${esc(a.alojamiento)}">✕</button>` : ''}</div>
-          ${libre ? `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`
+        return `<div class="dp-elegido" data-prod="${a.producto_id || ''}" data-idx="${a.cotizacion_item_idx ?? ''}"><div class="dp-elegido-cab"><i class="fas ${full ? 'fa-sun' : 'fa-hotel'}"></i><div><b>${esc(a.alojamiento)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+            ${opcionesActivas.length > 1 || !a.id ? `<button type="button" class="dp-x" data-quitar="${i}" aria-label="Quitar ${esc(a.alojamiento)}">✕</button>` : ''}</div>
+          ${full ? '' : libre ? `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`
             : inf ? ops('plan', i, 'Plan', inf.planes, a.plan) + ops('habitacion', i, 'Habitación', inf.habs, a.habitacion) : '<div class="dp-linea">Buscando planes en el tarifario…</div>'}
-          ${libre ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}</div>`}</div>`;
+          ${libre || full ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}</div>`}</div>`;
       }).join('');
     }
     const paso = (i, k, titulo, sub, val, mn, mx) => `<div class="dp-step"><span>${titulo}${sub ? ` <small>${sub}</small>` : ''}</span><span class="dp-step-c">
@@ -992,26 +1016,26 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       <button type="button" data-paso="${i}:${k}:1" aria-label="Agregar ${titulo.toLowerCase()}"${val >= mx ? ' disabled' : ''}>+</button></span></div>`;
     function pintarHabs() {
       cHabs.innerHTML = habs.map((h, i) => `<div class="dp-hab">${habs.length > 1 ? `<div class="dp-hab-cab">Habitación ${i + 1}<button type="button" class="dp-link" data-hab-x="${i}">Quitar</button></div>` : ''}
-        ${paso(i, 'adultos', 'Adultos', '', h.adultos, 1, 12)}${paso(i, 'ninos', 'Niños', '', h.ninos.length, 0, 8)}
+        ${paso(i, 'adultos', 'Adultos', '', h.adultos, 1, full ? 60 : 12)}${paso(i, 'ninos', 'Niños', '', h.ninos.length, 0, full ? 59 : 8)}
         ${h.ninos.length ? `<div class="dp-edades">${h.ninos.map((e, j) => `<label>Edad ${h.ninos.length > 1 ? 'niño ' + (j + 1) : 'del niño'}<input data-edad="${i}:${j}" type="number" inputmode="numeric" min="0" max="17" value="${e ?? ''}" placeholder="años"></label>`).join('')}</div>` : ''}
-        ${paso(i, 'infantes', 'Infantes', 'bebés', h.infantes, 0, 6)}</div>`).join('');
+        ${paso(i, 'infantes', 'Infantes', 'bebés', h.infantes, 0, full ? 59 : 6)}</div>`).join('');
     }
     function resumir() {
-      const n = f.check_in.value && f.check_out.value > f.check_in.value ? Math.round((new Date(f.check_out.value) - new Date(f.check_in.value)) / DIA) : 0;
-      const na = alos.filter(a => a.alojamiento).length;
-      res.textContent = [n && plural(n, 'noche'), paxTxt(habs), na && plural(na, 'alojamiento')].filter(Boolean).join(' · ');
+      const n = !full && f.check_in.value && f.check_out.value > f.check_in.value ? Math.round((new Date(f.check_out.value) - new Date(f.check_in.value)) / DIA) : 0;
+      const na = opcionesActivas.filter(a => a.alojamiento).length;
+      res.textContent = [full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), paxTxt(habs), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · ');
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
       evaluarStops();
     }
     async function elegir(i, p) {
-      alos[i] = { producto_id: p.id, alojamiento: p.nombre, tipo: TIPOS.includes(p.tipo) ? p.tipo : 'otro', lugar: lugarDe(p), destino: p.destino || '', plan: '', habitacion: '' };
+      opcionesActivas[i] = { producto_id: p.id, alojamiento: p.nombre, tipo: full ? 'full_day' : TIPOS.includes(p.tipo) ? p.tipo : 'otro', lugar: lugarDe(p), destino: p.destino || '', plan: '', habitacion: '' };
       if (destAuto && p.destino) f.destino.value = p.destino;
       pintarAlos(); resumir();
       if (!f.check_in.value) f.check_in.focus();
       await infoProductos([p.id]); if (v.isConnected) pintarAlos();
     }
     const pintarSug = (sug, i, q, xs, info) => {
-      sug.innerHTML = xs.map((p, k) => `<button type="button" data-sug="${i}:${k}"><i class="fas fa-hotel"></i><span>${esc(p.nombre)}${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}</span>${info?.[p.id]?.desde ? `<em>desde $${Math.round(info[p.id].desde)}</em>` : ''}</button>`).join('')
+      sug.innerHTML = xs.map((p, k) => `<button type="button" data-sug="${i}:${k}"><i class="fas ${full ? 'fa-sun' : 'fa-hotel'}"></i><span>${esc(p.nombre)}${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}</span>${info?.[p.id]?.desde ? `<em>desde $${Math.round(info[p.id].desde)}</em>` : ''}</button>`).join('')
         + `<button type="button" data-libre="${i}"><i class="fas fa-pen"></i><span>Usar «${esc(q)}»<small>No está en el tarifario: el admin lo busca igual</small></span></button>`;
       sug.hidden = false;
     };
@@ -1021,11 +1045,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const inp = f.querySelector('[data-cq-dest]'), dest = inp.value.trim();
       if (dest.length < 2) { inp.focus(); return error(ERRORES.destino_vacio); }
       const listo = ocupado(b);
+      const antes = opcionesActivas;
       const r = await rpc('disp_populares', { p_destino: dest, p_cantidad: cant, p_check_in: f.check_in.value || null, p_check_out: f.check_out.value > f.check_in.value ? f.check_out.value : null });
-      listo(); if (!r) return;
-      const nuevos = r.items.filter(x => !alos.some(a => a.producto_id === x.producto_id));
-      const lista = [...alos.filter(a => a.alojamiento), ...nuevos.map(x => ({ producto_id: x.producto_id, alojamiento: x.nombre, tipo: TIPOS.includes(x.tipo) ? x.tipo : 'otro', destino: x.destino || r.destino || '', plan: '', habitacion: '' }))].slice(0, 10);
-      alos.splice(0, alos.length, ...lista);
+      listo(); if (!r || full || antes !== opcionesActivas || !v.isConnected) return;
+      const nuevos = r.items.filter(x => !opcionesActivas.some(a => a.producto_id === x.producto_id));
+      const lista = [...opcionesActivas.filter(a => a.alojamiento), ...nuevos.map(x => ({ producto_id: x.producto_id, alojamiento: x.nombre, tipo: TIPOS.includes(x.tipo) ? x.tipo : 'otro', destino: x.destino || r.destino || '', plan: '', habitacion: '' }))].slice(0, 10);
+      opcionesActivas.splice(0, opcionesActivas.length, ...lista);
       auto = { destino: r.destino, ids: new Set(r.items.map(x => x.producto_id)) };
       if (!f.destino.value.trim()) { f.destino.value = r.destino; destAuto = false; }
       const rs = f.querySelector('[data-cq-res]');
@@ -1038,13 +1063,13 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     f.addEventListener('input', async e => {
       const t = e.target;
       if (t.name === 'destino') { destAuto = false; return; }
-      if (t.dataset.campo) { const [i, k] = t.dataset.campo.split(':'); alos[+i][k] = t.value; return; }
+      if (t.dataset.campo) { const [i, k] = t.dataset.campo.split(':'); opcionesActivas[+i][k] = t.value; return; }
       if (t.dataset.edad) { const [i, j] = t.dataset.edad.split(':').map(Number); habs[i].ninos[j] = t.value === '' ? null : Math.max(0, Math.min(17, Math.trunc(+t.value))); t.classList.remove('falta'); return; }
       if (t.dataset.buscar === undefined) return;
       const i = +t.dataset.buscar, sug = t.parentElement.querySelector('.dp-sug'), q = t.value.trim(), tk = ++buscarTk;
       if (q.length < 2) { sug.hidden = true; return; }
       await new Promise(r => setTimeout(r, 220)); if (tk !== buscarTk) return;
-      const { data } = await sb.from('productos').select('id,nombre,destino,localidad,tipo').in('tipo', TIPOS).eq('activo', true).ilike('nombre', `%${q.replace(/[%_,()]/g, ' ')}%`).order('nombre').limit(8);
+      const { data } = await sb.from('productos').select('id,nombre,destino,localidad,tipo').in('tipo', full ? ['excursion'] : TIPOS).eq('activo', true).ilike('nombre', `%${q.replace(/[%_,()]/g, ' ')}%`).order('nombre').limit(8);
       if (tk !== buscarTk) return;
       const dl = (f.destino.value || '').trim().toLowerCase(), cerca = p => !!dl && String(p.destino || '').toLowerCase() === dl;
       const xs = (data || []).sort((a, b) => cerca(b) - cerca(a));
@@ -1052,7 +1077,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (xs.length) infoProductos(xs.map(p => p.id)).then(info => { if (tk === buscarTk && !sug.hidden) pintarSug(sug, i, q, xs, info); });
     });
     f.addEventListener('change', e => {
-      if (e.target.name === 'check_in' && f.check_in.value) {
+      if (!full && e.target.name === 'check_in' && f.check_in.value) {
         f.check_out.min = sumarDias(f.check_in.value, 1);
         if (!f.check_out.value || f.check_out.value <= f.check_in.value) f.check_out.value = sumarDias(f.check_in.value, ultNoches || 2);
       }
@@ -1071,19 +1096,38 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     });
     f.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.ssVer) { const a = alos[+b.dataset.ssVer]; if (a?.producto_id) irStopSale(a); return; }
+      if (b.dataset.servicio) {
+        const siguiente = b.dataset.servicio === 'full_day';
+        if (siguiente === full) return;
+        if (!full) salidaHotel = f.check_out.value;
+        entradaModo[full ? 'full_day' : 'hospedaje'] = f.check_in.value;
+        full = siguiente;
+        const tipo = full ? 'full_day' : 'hospedaje';
+        opcionesActivas = alosModo[tipo]; habs = grupos[tipo];
+        f.check_in.value = entradaModo[tipo];
+        buscarTk++; ultSug.clear(); ssActivo = false;
+        if (!full) {
+          f.check_out.min = sumarDias(f.check_in.value || hoy, 1);
+          f.check_out.value = salidaHotel >= f.check_out.min ? salidaHotel : '';
+        }
+        pintarTipo(); pintarAlos(); pintarHabs(); resumir();
+        const ids = opcionesActivas.map(a => a.producto_id).filter(Boolean);
+        if (ids.length) infoProductos(ids).then(() => { if (v.isConnected) pintarAlos(); });
+        return;
+      }
+      if (b.dataset.ssVer) { const a = opcionesActivas[+b.dataset.ssVer]; if (a?.producto_id) irStopSale(a); return; }
       if (b.dataset.cq !== undefined) { const c = f.querySelector('[data-cq-caja]'); c.hidden = !c.hidden; if (!c.hidden) c.querySelector('input').focus(); return; }
       if (b.dataset.cqN) { cualquiera(+b.dataset.cqN, b); return; }
       if (b.dataset.sug) { const [i, k] = b.dataset.sug.split(':').map(Number), p = ultSug.get(i)?.[k]; if (p) elegir(i, p); return; }
-      if (b.dataset.libre) { const i = +b.dataset.libre, q = cAlos.querySelector(`[data-buscar="${i}"]`)?.value.trim(); if (q) { alos[i] = { alojamiento: q.slice(0, 160), tipo: 'hotel', plan: '', habitacion: '' }; pintarAlos(); resumir(); } return; }
-      if (b.dataset.quitar) { const i = +b.dataset.quitar; if (alos.length > 1) alos.splice(i, 1); else alos[0] = {}; pintarAlos(); resumir(); cAlos.querySelector('[data-buscar]')?.focus(); return; }
-      if (b.dataset.op) { const [i, k] = b.dataset.op.split(':'); alos[+i][k] = b.dataset.v; pintarAlos(); return; }
-      if (b.dataset.aloMas !== undefined) { if (alos.length >= 10) return error(ERRORES.demasiados_alojamientos); alos.push({}); pintarAlos(); cAlos.querySelector(`[data-buscar="${alos.length - 1}"]`)?.focus(); return; }
+      if (b.dataset.libre) { const i = +b.dataset.libre, q = cAlos.querySelector(`[data-buscar="${i}"]`)?.value.trim(); if (q) { opcionesActivas[i] = { alojamiento: q.slice(0, 160), tipo: full ? 'full_day' : 'hotel', plan: '', habitacion: '' }; pintarAlos(); resumir(); } return; }
+      if (b.dataset.quitar) { const i = +b.dataset.quitar; if (opcionesActivas.length > 1) opcionesActivas.splice(i, 1); else opcionesActivas[0] = {}; pintarAlos(); resumir(); cAlos.querySelector('[data-buscar]')?.focus(); return; }
+      if (b.dataset.op) { const [i, k] = b.dataset.op.split(':'); opcionesActivas[+i][k] = b.dataset.v; pintarAlos(); return; }
+      if (b.dataset.aloMas !== undefined) { if (opcionesActivas.length >= 10) return error(ERRORES.demasiados_alojamientos); opcionesActivas.push({}); pintarAlos(); cAlos.querySelector(`[data-buscar="${opcionesActivas.length - 1}"]`)?.focus(); return; }
       if (b.dataset.n) { if (!f.check_in.value) { f.check_in.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +b.dataset.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
       if (b.dataset.paso) {
         const [i, k, d] = b.dataset.paso.split(':'), h = habs[+i], dd = +d;
         if (k === 'ninos') { if (dd > 0) h.ninos.push(null); else h.ninos.pop(); }
-        else h[k] = Math.max(k === 'adultos' ? 1 : 0, Math.min(k === 'adultos' ? 12 : 6, h[k] + dd));
+        else h[k] = Math.max(k === 'adultos' ? 1 : 0, Math.min(full ? (k === 'adultos' ? 60 : 59) : k === 'adultos' ? 12 : 6, h[k] + dd));
         pintarHabs(); resumir();
         if (k === 'ninos' && dd > 0) cHabs.querySelector(`[data-edad="${i}:${h.ninos.length - 1}"]`)?.focus();
         else cHabs.querySelector(`[data-paso="${b.dataset.paso}"]:not(:disabled)`)?.focus();
@@ -1094,19 +1138,20 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     });
     v.querySelector('[data-enviar]').addEventListener('click', async e => {
       const b = e.currentTarget;
-      const itemsN = alos.filter(a => a.alojamiento).map(a => ({ id: a.id, producto_id: a.producto_id || undefined, alojamiento: a.alojamiento, tipo: a.tipo || 'hotel',
+      const itemsN = opcionesActivas.filter(a => a.alojamiento).map(a => ({ id: a.id, producto_id: a.producto_id || undefined, alojamiento: a.alojamiento, tipo: a.tipo || 'hotel',
         plan: (a.plan || '').trim(), habitacion: (a.habitacion || '').trim(), cotizacion_item_idx: a.cotizacion_item_idx ?? undefined }));
-      if (!itemsN.length) { cAlos.querySelector('[data-buscar]')?.focus(); return error('Elige el alojamiento'); }
-      if (!f.check_in.value || !f.check_out.value) { (f.check_in.value ? f.check_out : f.check_in).focus(); return error(ERRORES.faltan_fechas); }
-      if (f.check_out.value <= f.check_in.value) return error(ERRORES.salida_antes_de_entrada);
+      if (!itemsN.length) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
+      if (!f.check_in.value || (!full && !f.check_out.value)) { (f.check_in.value ? f.check_out : f.check_in).focus(); return error(ERRORES.faltan_fechas); }
+      if (!full && f.check_out.value <= f.check_in.value) return error(ERRORES.salida_antes_de_entrada);
+      if (full && habs[0].adultos + habs[0].ninos.length + habs[0].infantes > 60) return error(ERRORES.personas_invalidas);
       { const listo0 = ocupado(b); await evaluarStops(true); listo0(); } // lista fresca al enviar, como cotizaciones al generar
       if (modo.t === 'margarita') return irStopSale(modo.a);
-      if (modo.t === 'bloqueado') { error(modo.msg); cAlos.querySelector(`[data-ss-i="${alos.indexOf(modo.a)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+      if (modo.t === 'bloqueado') { error(modo.msg); cAlos.querySelector(`[data-ss-i="${opcionesActivas.indexOf(modo.a)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
       const sinEdad = [...cHabs.querySelectorAll('[data-edad]')].filter(x => x.value === '');
       if (sinEdad.length) { sinEdad.forEach(x => x.classList.add('falta')); sinEdad[0].focus(); return error(sinEdad.length > 1 ? 'Escribe la edad de cada niño' : 'Escribe la edad del niño'); }
       const nAuto = auto ? itemsN.filter(i => auto.ids.has(i.producto_id)).length : 0;
       const notaAuto = nAuto ? `Sin alojamiento específico: se consultaron ${nAuto === 1 ? 'el más pedido' : `los ${nAuto} más pedidos`} de ${auto.destino}. El cliente acepta cualquiera con cupo.` : '';
-      const p = { cliente_nombre: f.cliente.value.trim(), destino: f.destino.value.trim(), check_in: f.check_in.value, check_out: f.check_out.value,
+      const p = { cliente_nombre: f.cliente.value.trim(), destino: f.destino.value.trim(), tipo_servicio: full ? 'full_day' : 'hospedaje', check_in: f.check_in.value, check_out: full ? f.check_in.value : f.check_out.value,
         habitaciones: habs.map(h => ({ adultos: h.adultos, ninos: h.ninos.map(Number), infantes: h.infantes })), urgente: f.urgente.checked, notas: [notaAuto, f.notas.value.trim()].filter(Boolean).join(' ').slice(0, 1000), items: itemsN };
       const listo = ocupado(b);
       let r;
@@ -1117,10 +1162,19 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       else ok(r.fuera_horario && !p.urgente ? 'Enviada. Llegó fuera de horario: se atenderá desde las 7:00' : `Enviada · puesto ${r.puesto} en la cola`);
       await refrescar(editar ? s.id : r.solicitud_id); listo();
     });
-    pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
-    const conProd = alos.map(a => a.producto_id).filter(Boolean);
+    function pintarTipo() {
+      f.querySelector('[data-servicio-titulo]').textContent = full ? 'Excursión' : 'Alojamiento';
+      f.querySelector('[data-alo-mas]').textContent = full ? '+ Otra excursión' : '+ Otro alojamiento';
+      f.querySelector('[data-fecha-titulo]').textContent = full ? 'Fecha del Full Day' : 'Entrada';
+      f.querySelector('.dp-fechas').classList.toggle('un-dia', full);
+      f.querySelectorAll('[data-salida],[data-noches],[data-hab-mas],[data-cq]').forEach(x => { x.hidden = full; });
+      if (full) f.querySelectorAll('[data-cq-caja],[data-cq-res]').forEach(x => { x.hidden = true; });
+      f.querySelectorAll('[data-servicio]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.servicio === 'full_day') === full)));
+    }
+    pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
+    const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
     if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) pintarAlos(); });
-    setTimeout(() => (alos.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
+    setTimeout(() => (opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
   }
 
   return { cargar, vigilar, pedir, abrir };

@@ -9957,7 +9957,7 @@ function abrirAccionesLeadSheet(l) {
     vende && !l.fecha_cotizacion_enviada && { k: 'reg-cot', t: 'Registrar cotización enviada', i: 'fa-file-circle-check', go: () => registrarCotizacionEnviada(l) },
     (ROL === 'asesor' || esOficina()) && !VENTA.includes(l.estado) && cta !== 'reserva' && { k: 'reserva', t: 'Crear reserva', i: 'fa-plus', go: () => abrirEnviarFacturacionSheet(l) },
     vende && { k: 'boleteria', t: 'Solicitud de boletería', i: 'fa-plane-departure', go: () => abrirSolicitudBoleteria(l) },
-    (vende || ROL === 'administrativo') && { k: 'disp', t: 'Pedir disponibilidad de hotel', i: 'fa-hotel', go: () => disponibilidad().pedir({ lead: l }) },
+    (vende || ROL === 'administrativo') && { k: 'disp', t: 'Pedir disponibilidad', i: 'fa-hotel', go: () => disponibilidad().pedir({ lead: l }) },
     wa && { k: 'avisar', t: 'Avisar número incorrecto', i: 'fa-flag', go: () => abrirAvisarTelefono(l) },
     // En el teléfono no hay bandeja: sin esto el asesor no puede soltar el lead. Mismas condiciones que reasignar_lead.
     esMovil() && ROL === 'asesor' && !l.no_reasignar && l.estado === 'POR ATENDER' && !l.fecha_primer_contacto && { k: 'no-puedo', t: 'No puedo: pasar a otro asesor', i: 'fa-xmark', go: async () => { if (await noPuedoInboxLead(l)) loadTable(); } },
@@ -31802,7 +31802,7 @@ function tgCabeceraHtml(x, nombre, fotos, n) {
   const datos = [b?.check_in ? chip('fa-clock', 'Check-in ' + b.check_in) : '', b?.check_out ? chip('fa-clock-rotate-left', 'Check-out ' + b.check_out) : '',
     precioChip ? chip('fa-coins', precioChip) : '',
     x.tipo === 'hotel' && vivas.some(tarDeBtTravel) && ROL !== 'marketing' ? '<button type="button" class="tg-dato tg-pdf" data-tar-pdf><i class="fas fa-file-pdf"></i>Ver en tarifario BT Travel</button>' : '',
-    ['hotel', 'posada', 'apartamento'].includes(x.tipo) && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : ''].filter(Boolean).join('');
+    ['hotel', 'posada', 'apartamento', 'excursion'].includes(x.tipo) && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : ''].filter(Boolean).join('');
   const foto = (src, i, alt) => `<div class="tg-foto" style="--bg:url('${esc(src.replace(/'/g, '%27'))}')"><img src="${esc(src)}" alt="${esc(alt)}"${i ? ' loading="lazy"' : ''} data-drawer-foto="${i}"></div>`;
   const sub = [tarLugar(x), TAR_TAB_LABEL[x.tipo] || TAR_TAB_LABEL[tarTab], vivas.length ? `${vivas.length} tarifa${vivas.length > 1 ? 's' : ''} vigente${vivas.length > 1 ? 's' : ''}` : 'Sin tarifas vigentes'].filter(Boolean).join(' · ');
   return `<div class="tg-cab">
@@ -39510,14 +39510,21 @@ async function cbDesdeLead(l) {
 // una solicitud; «Aplicar a la cotización» pone el precio confirmado como tarifa manual del ítem. Nada cambia solo.
 window.cbPedirDisponibilidad = () => {
   const hoteles = cbItems.map((it, i) => ({ it, i })).filter(({ it }) => it.tipo === 'hotel' && cbTitulo(it));
-  if (!hoteles.length) return errToast('Agrega primero un hotel a la cotización');
-  const f = hoteles.find(({ it }) => it.ida && it.vuelta)?.it || {};
+  const excursiones = cbItems.map((it, i) => ({ it, i })).filter(({ it }) => it.tipo === 'fullday' && cbTitulo(it));
+  if (!hoteles.length && !excursiones.length) return errToast('Agrega un alojamiento o un Full Day a la cotización');
+  const full = !hoteles.length;
+  const f = (full ? excursiones.find(({ it }) => it.ida) : hoteles.find(({ it }) => it.ida && it.vuelta))?.it || {};
   const ad = Math.max(1, Number(f.adultos) || 2), inf = Number(f.infantes) || 0;
-  // Sin la edad cargada en la cotización el niño viaja con edad vacía: el formulario la pide (antes salía «0 años»).
   const ninos = cbEdadesLista(f).map(v => String(v).trim() === '' ? null : Number(v));
-  disponibilidad().pedir({ lead: cbLead || null, cliente: document.getElementById('cb-cliente')?.value.trim() || cbLead?.nombre || '', check_in: f.ida || '', check_out: f.vuelta || '',
-    habitaciones: [{ adultos: ad, ninos, infantes: inf }], canal: 'cotizacion',
-    items: hoteles.map(({ it, i }) => ({ producto_id: it.producto_id ? Number(it.producto_id) : undefined, destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo: 'hotel', plan: it.plan || '', habitacion: it.hab || '', cotizacion_item_idx: i })) });
+  const fechasFull = [...new Set(excursiones.map(({ it }) => it.ida).filter(Boolean))];
+  const fechaExcursion = fechasFull.length === 1 ? fechasFull[0] : '';
+  const item = tipo => ({ it, i }) => ({ producto_id: it.producto_id ? Number(it.producto_id) : undefined,
+    destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo, plan: it.plan || '', habitacion: it.hab || '', cotizacion_item_idx: i });
+  disponibilidad().pedir({ lead: cbLead || null, cliente: document.getElementById('cb-cliente')?.value.trim() || cbLead?.nombre || '',
+    check_in: full ? fechaExcursion : f.ida || '', check_out: full ? '' : f.vuelta || '',
+    habitaciones: [{ adultos: ad, ninos, infantes: inf }], canal: 'cotizacion', tipo_servicio: full ? 'full_day' : 'hospedaje',
+    items: full ? excursiones.map(item('full_day')) : hoteles.map(item('hotel')),
+    excursiones: full ? [] : excursiones.map(item('full_day')), fechaExcursion });
 };
 async function cbDesdeDisponibilidad(s, d) {
   if (DR?.edicion('cotizacion')) { errToast('Hay una cotización en edición en Cotizaciones: guárdala o cancélala primero'); return false; }
@@ -39529,12 +39536,28 @@ async function cbDesdeDisponibilidad(s, d) {
   if (currentSec !== 'cotizacion-boletos') activateSection('cotizacion-boletos');
   if (!(await esperar(() => cbListo))) { errToast('Cotizaciones tardó demasiado en cargar'); return false; }
   const pax = (s.habitaciones || []).reduce((a, h) => ({ ad: a.ad + (h.adultos || 0), ni: a.ni + (h.ninos || []).length, inf: a.inf + (h.infantes || 0) }), { ad: 0, ni: 0, inf: 0 });
-  const mismo = it => it.tipo === 'hotel' && (d.producto_id ? Number(it.producto_id) === Number(d.producto_id) : cbTarNorm(cbTitulo(it)) === cbTarNorm(d.alojamiento));
+  const full = s.tipo_servicio === 'full_day';
+  const pasajeros = pax.ad + pax.ni + pax.inf || 1;
+  const totalGrupo = full && d.precio_unidad === 'total';
+  const tarifaFull = Number(d.precio_confirmado) / (totalGrupo ? pasajeros : 1);
+  if (totalGrupo && Math.abs(Math.round(tarifaFull * 100) / 100 * pasajeros - Number(d.precio_confirmado)) > 0.0001) {
+    errToast('El total del grupo no se divide exactamente entre los viajeros. Reparte el precio en la cotización.');
+    return false;
+  }
+  const mismo = it => it.tipo === (full ? 'fullday' : 'hotel') && (d.producto_id ? Number(it.producto_id) === Number(d.producto_id) : cbTarNorm(cbTitulo(it)) === cbTarNorm(d.alojamiento));
   let it = d.cotizacion_item_idx != null && mismo(cbItems[d.cotizacion_item_idx] || {}) ? cbItems[d.cotizacion_item_idx] : cbItems.find(mismo);
   if (!it && d.producto_id) it = await cbAplicarProducto(Number(d.producto_id), { ida: s.check_in, vuelta: s.check_out });
-  if (!it) { it = cbItems[cbItems.push(cbItemVacio('hotel')) - 1]; it.nombre = d.alojamiento; cbAutoIniciar(it); }
-  Object.assign(it, { ida: s.check_in, vuelta: s.check_out, adultos: pax.ad || it.adultos, ninos: pax.ni || '', infantes: pax.inf || '' });
+  if (!it) { it = cbItems[cbItems.push(cbItemVacio(full ? 'fullday' : 'hotel')) - 1]; it.nombre = d.alojamiento; cbAutoIniciar(it); }
+  Object.assign(it, { ida: s.check_in, vuelta: full ? '' : s.check_out, adultos: pax.ad || it.adultos, ninos: pax.ni || '', infantes: pax.inf || '' });
   if (it.auto) ['ida', 'vuelta', 'adultos', 'ninos', 'infantes'].forEach(k => delete it.auto[k]);
+  if (full) {
+    Object.assign(it, { tarifa: tarifaFull, tarifa_nino: tarifaFull, tarifa_infante: tarifaFull, _excManual: true, _excAuto: false,
+      _excNota: `Precio confirmado en disponibilidad #${s.id}.` });
+    if (d.moneda === 'EUR') it.tasa = 'EUR';
+    cbAutoTodos(); cbRenderItems(); cbActualizarTotal(); cbProgramarBorrador();
+    okToast(d.moneda === 'VES' ? 'Aplicado. El precio vino en bolívares, revísalo antes de enviar' : 'Precio aplicado a la cotización');
+    return true;
+  }
   cbHotelRecalcular(it);
   const noches = cbTarNoches(it.ida, it.vuelta).length || 1, habs = (s.habitaciones || []).length || 1;
   let precio = Number(d.precio_confirmado), unidad = { noche: 'habitacion_noche', persona_noche: 'persona_noche', persona_total: 'persona' }[d.precio_unidad];
@@ -45318,6 +45341,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-04', emoji: '☀️', titulo: 'Disponibilidad para Full Day', texto: 'Al pedir disponibilidad puedes elegir una excursión del tarifario, indicar una fecha y enviar las cantidades del grupo. También puedes iniciar la solicitud desde la ficha del Full Day o desde Cotizaciones.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' }, roles: ['admin', 'administrativo', 'asesor'] },
   { fecha: '2026-12-03', emoji: '🗺️', titulo: 'Mapa del tarifario: fotos de los puntos cercanos', texto: 'En el mapa de cada hotel, al elegir una playa, aeropuerto o centro comercial cercano aparece su foto con zoom lento y el crédito. Tocando el pin del hotel ves la foto del hotel. El satélite ahora se ve más nítido y hay un botón «Ver en 3D» que abre Google Earth.', donde: { sec: 'tarifario', label: 'Ir a Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-02', emoji: '🎮', titulo: 'Recreo Lotus: un juego corto al día', texto: 'De lunes a viernes hay un juego distinto cada día (memoria con fotos de hoteles, torre de maletas, palabra viajera, trivia…) con 1 a 3 intentos. Suma puntos por tu posición en el juego, mantén tu racha y gana la corona de la semana. Es voluntario y dura un par de minutos.', donde: { sec: 'recreo', label: 'Ir a Recreo' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-01', emoji: '🏨', titulo: 'Stop Sales con dos vistas', texto: 'Calendario muestra los bloqueos y cupos por día, con filtro por hotel. Cambia a Fechas primero para consultar una estadía, ver alternativas y cotizar o pedir disponibilidad. Ambos selectores de hotel tienen buscador y muestran el destino debajo de cada nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
