@@ -5001,8 +5001,8 @@ function pvCardHtml(c, extra = '', accesos = false) {
       ${accesos ? `<div class="pv-card-foot pv-card-accesos">
         <button class="pv-btn pv-voucher" data-pv-voucher-ver="${c.id}" type="button" aria-label="Ver el voucher más reciente"><i class="fas fa-ticket" aria-hidden="true"></i> Voucher</button>
         <button class="pv-btn" data-pv-open="${c.id}" data-pv-inicio="estado" type="button"><i class="fas fa-pen" aria-hidden="true"></i> Cambiar estado</button>
-        ${pvPuedeAbonar() ? `<button class="pv-btn" data-pv-abono="${c.id}" type="button" ${Number(c.saldo_pendiente) > 0 ? '' : 'disabled title="Sin saldo pendiente" aria-label="Registrar abono: sin saldo pendiente"'}><i class="fas fa-money-bill-wave" aria-hidden="true"></i> Registrar abono</button>` : ''}
-        <button class="pv-btn primary" data-pv-open="${c.id}" type="button">Abrir reserva</button></div>` : `<div class="pv-card-foot">${wa ? `<button class="pv-btn wa" data-pv-wa="${wa}" type="button" aria-label="WhatsApp de ${esc(c.nombre || 'cliente')}" title="Abrir WhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i></button>` : ''}${['admin','asesor','administrativo'].includes(ROL) ? `<button class="pv-btn" data-pv-abono="${c.id}" type="button" ${Number(c.saldo_pendiente) > 0 ? '' : 'disabled title="Sin saldo pendiente"'}>+ Abono</button><button class="pv-btn" data-pv-servicio="${c.id}" type="button">+ Servicio</button>` : ''}<button class="pv-btn primary" data-pv-open="${c.id}" type="button">Gestionar</button></div>`}
+        ${pvPuedeAbonar() ? `<button class="pv-btn" data-pv-abono="${c.id}" type="button"><i class="fas fa-money-bill-wave" aria-hidden="true"></i> Registrar pago</button>` : ''}
+        <button class="pv-btn primary" data-pv-open="${c.id}" type="button">Abrir reserva</button></div>` : `<div class="pv-card-foot">${wa ? `<button class="pv-btn wa" data-pv-wa="${wa}" type="button" aria-label="WhatsApp de ${esc(c.nombre || 'cliente')}" title="Abrir WhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i></button>` : ''}${['admin','asesor','administrativo'].includes(ROL) ? `<button class="pv-btn" data-pv-abono="${c.id}" type="button">+ Pago</button><button class="pv-btn" data-pv-servicio="${c.id}" type="button">+ Servicio</button>` : ''}<button class="pv-btn primary" data-pv-open="${c.id}" type="button">Gestionar</button></div>`}
     </article>`;
 }
 // Abonos de la tarjeta: siempre por reserva, sin usar reserva_principal ni registrar_abono_venta.
@@ -5262,7 +5262,7 @@ function abrirPostventa(c, accionInicial = null) {
         </div>
         <div class="pv-voucher-seccion" aria-labelledby="pv-voucher-titulo"><h3 id="pv-voucher-titulo" tabindex="-1">Vouchers de esta reserva</h3><div id="pv-voucher-lista" aria-live="polite"><p class="csub">Cargando vouchers…</p></div></div>
         <div class="pv-reserva-atajos">
-          ${pvPuedeAbonar() ? `<button class="pv-btn" data-pv-atajo="abonos" type="button" ${Number(c.saldo_pendiente) > 0 ? '' : 'disabled title="Sin saldo pendiente" aria-label="Registrar abono: sin saldo pendiente"'}>Registrar abono</button>` : ''}
+          ${pvPuedeAbonar() ? `<button class="pv-btn" data-pv-atajo="abonos" type="button">Registrar pago</button>` : ''}
           ${pvPuedeAbonar() ? '<button class="pv-btn" data-pv-atajo="nuevo-servicio" type="button" disabled>Agregar servicio</button>' : ''}
           <button class="pv-btn" data-pv-atajo="pasajeros" type="button">Ver pasajeros</button>
           ${wa ? '<button class="pv-btn wa" data-pv-atajo="whatsapp" type="button"><i class="fab fa-whatsapp" aria-hidden="true"></i> Abrir WhatsApp</button>' : ''}
@@ -5697,7 +5697,7 @@ const rvBotones = (guardar, extra = '') => `<div class="rv-pie"><div class="edit
 function rvTabsHtml(conResumen) {
   const tabs = [...(conResumen ? [['resumen', 'Resumen']] : []), ['servicios', 'Servicios'], ['pasajeros', 'Pasajeros'], ['documentos', 'Documentos']];
   // Los abonos son plata de la reserva: boletería no los ve.
-  if (['admin', 'asesor', 'administrativo'].includes(ROL)) tabs.push(['abonos', 'Abonos']);
+  if (['admin', 'asesor', 'administrativo'].includes(ROL)) tabs.push(['abonos', 'Pagos']);
   return tabs.map(([k, t]) => `<button class="seg" type="button" data-rv-tab="${k}">${t}${k === 'resumen' ? '' : ` <span class="rv-n" data-rv-n="${k}"></span>`}</button>`).join('');
 }
 function rvTab(k) {
@@ -5936,7 +5936,7 @@ async function rvChecklist() {
     <div class="rs-go-list">${lista.map(x => `<button class="rs-go" type="button" data-rv-go="${esc(x.codigo)}" data-id="${x.servicio_id || ''}"><b>${esc(x.texto)}</b><i>${esc(RV_PASOS[x.codigo]?.[1] || 'Ver')} →</i></button>`).join('')}</div></div>`;
 }
 // Orden de prioridad del «Próximo paso»: [frase del título, texto del botón].
-const RV_PASOS = { cuotas: ['cobrar las cuotas vencidas', 'Ver cuotas'], saldo: ['cobrar el saldo', 'Registrar abono'], pasajeros: ['cargar los pasajeros', 'Agregar titular'], documentos: ['completar los documentos de los pasajeros', 'Completar'], voucher: ['subir el voucher del hotel', 'Subir'], hospedaje_fecha: ['poner la fecha del hospedaje', 'Editar'], servicio: ['confirmar los servicios', 'Ver servicios'] };
+const RV_PASOS = { cuotas: ['cobrar las cuotas vencidas', 'Ver cuotas'], saldo: ['cobrar el saldo', 'Registrar pago'], pasajeros: ['cargar los pasajeros', 'Agregar titular'], documentos: ['completar los documentos de los pasajeros', 'Completar'], voucher: ['subir el voucher del hotel', 'Subir'], hospedaje_fecha: ['poner la fecha del hospedaje', 'Editar'], servicio: ['confirmar los servicios', 'Ver servicios'] };
 const rvFormAbierto = (p, suave) => suave && RV_FORM && p.querySelector('.rv-form[data-rv-form]');
 // Con servicios el total lo calcula el trigger recalcular_total_reserva y guardar_postventa ignora p_monto_total.
 function rvResumenTotal(r) {
@@ -8932,7 +8932,7 @@ function renderMisVentasCards() {
       </div>
       <div class="lt-barra" role="progressbar" aria-label="Pagado" aria-valuenow="${pct}" aria-valuemin="0" aria-valuemax="100"><i style="width:${pct}%;background:${completa ? 'var(--green)' : 'var(--amber)'}"></i></div>
       <div class="lt-card-pie">
-        ${!completa ? `<button class="btn-sm lt-primario" type="button" data-mv-abono="${r.lead_id}"><i class="fas fa-hand-holding-dollar"></i> Registrar abono</button>` : ''}
+        ${!completa ? `<button class="btn-sm lt-primario" type="button" data-mv-abono="${r.lead_id}"><i class="fas fa-hand-holding-dollar"></i> Registrar pago</button>` : ''}
         ${!completa ? `<button class="btn-sm" type="button" data-mv-completar="${r.lead_id}"><i class="fas fa-circle-check"></i> Marcar completa</button>` : ''}
       </div>
     </article>`;
@@ -11579,7 +11579,7 @@ const RES_ERRORES = {
   lead_sin_asesor: 'Asigna un asesor al lead antes de facturar',
   factura_anulada: 'La factura de esta reserva está anulada: emite una factura manual desde Facturación',
   reserva_inactiva: 'La reserva no está activa: el lead salió de espera de pago / pago realizado',
-  'pago incompleto': 'El pagado no cubre el total. Registra el saldo en la pestaña Abonos.',
+  'pago incompleto': 'El pagado no cubre el total. Registra el saldo en la pestaña Pagos.',
 };
 // guardar_postventa levanta excepciones (error.message = código); crear/cerrar_reserva devuelven {ok:false,error}.
 const errReserva = (error, data) => RES_ERRORES[error?.message] || error?.message || RES_ERRORES[data?.error] || data?.error || '';
@@ -37708,8 +37708,8 @@ function vcpDibujarVoucher(doc, v, ctx) {
   const resumen = (yR, opt) => tabla('RESUMEN DE PAGO', [
     ['TOTAL GENERAL', { content: usd(v.total_general), styles: { halign: 'right', fontStyle: st('semibold') } }],
     ['PAGADO', { content: usd(v.monto_pagado), styles: { halign: 'right', fontStyle: st('semibold') } }],
-    [{ content: 'RESTA', styles: { fillColor: vcpTinte(VCP.naranja, .9), textColor: VCP.ambarOsc, fontStyle: st('bold'), fontSize: 8.4 } },
-      { content: usd(v.resta), styles: { halign: 'right', fontStyle: st('bold'), fontSize: 13 * FZ, textColor: VCP.ambarOsc, fillColor: vcpTinte(VCP.naranja, .9) } }],
+    [{ content: Number(v.resta) < 0 ? 'SALDO A FAVOR' : 'RESTA', styles: { fillColor: vcpTinte(VCP.naranja, .9), textColor: VCP.ambarOsc, fontStyle: st('bold'), fontSize: 8.4 } },
+      { content: usd(Math.abs(Number(v.resta || 0))), styles: { halign: 'right', fontStyle: st('bold'), fontSize: 13 * FZ, textColor: VCP.ambarOsc, fillColor: vcpTinte(VCP.naranja, .9) } }],
   ], yR, { ...opt, pageBreak: 'avoid' });
   const half = (VCP_W - 16) / 2;
   if (Array.isArray(v.abonos_detalle) && v.abonos_detalle.length) {
@@ -45437,6 +45437,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-04', emoji: '💳', titulo: 'Pagos y saldo a favor en Reservas', texto: 'En Reservas, la pestaña Pagos reúne abonos y pagos completos. Si el cliente paga de más, el excedente cubre servicios que agregues a la misma reserva. Administración también puede aplicarlo a otra reserva del cliente o registrar un reembolso.', roles: ['admin', 'asesor', 'administrativo'] },
   { fecha: '2026-12-04', emoji: '☀️', titulo: 'Disponibilidad para Full Day', texto: 'Al pedir disponibilidad puedes elegir una excursión del tarifario, indicar una fecha y enviar las cantidades del grupo. También puedes iniciar la solicitud desde la ficha del Full Day o desde Cotizaciones.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' }, roles: ['admin', 'administrativo', 'asesor'] },
   { fecha: '2026-12-03', emoji: '🗺️', titulo: 'Mapa del tarifario: fotos de los puntos cercanos', texto: 'En el mapa de cada hotel, al elegir una playa, aeropuerto o centro comercial cercano aparece su foto con zoom lento y el crédito. Tocando el pin del hotel ves la foto del hotel. El satélite ahora se ve más nítido y hay un botón «Ver en 3D» que abre Google Earth.', donde: { sec: 'tarifario', label: 'Ir a Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
   { fecha: '2026-12-02', emoji: '🎮', titulo: 'Recreo Lotus: un juego corto al día', texto: 'De lunes a viernes hay un juego distinto cada día (memoria con fotos de hoteles, torre de maletas, palabra viajera, trivia…) con 1 a 3 intentos. Suma puntos por tu posición en el juego, mantén tu racha y gana la corona de la semana. Es voluntario y dura un par de minutos.', donde: { sec: 'recreo', label: 'Ir a Recreo' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },

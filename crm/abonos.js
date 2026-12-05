@@ -232,13 +232,14 @@ export function crearAbonos(c) {
       <div class="ab-kpi"><span>Total</span><b>${usd(d.monto_total)}</b></div>
       <div class="ab-kpi"><span>Pagado</span><b>${usd(d.monto_pagado)}</b></div>
       ${Number(d.monto_por_verificar) > 0 ? `<div class="ab-kpi" title="Cargado por el asesor: suma al pagado cuando administración lo verifique"><span>Por verificar</span><b>${usd(d.monto_por_verificar)}</b></div>` : ''}
-      <div class="ab-kpi ab-saldo"><span>${Number(d.monto_pagado) > Number(d.monto_total) ? 'Saldo a favor' : 'Saldo'}</span><b>${usd(Math.abs(Number(d.monto_total) - Number(d.monto_pagado)))}</b></div>
+      <div class="ab-kpi ab-saldo"><span>${Number(d.monto_pagado) > Number(d.monto_total) ? 'Saldo a favor' : 'Saldo pendiente'}</span><b>${usd(Math.abs(Number(d.monto_total) - Number(d.monto_pagado)))}</b></div>
       ${favorDe(d) > 0 && oficina() && !est.traslado ? '<button class="dbtn gh ab-nuevo" type="button" data-ab-accion="trasladar" title="Pasa el saldo a favor a otra reserva del mismo cliente"><i class="fas fa-right-left"></i> Aplicar a otra reserva</button><button class="dbtn gh ab-nuevo" type="button" data-ab-accion="reembolsar" title="El dinero se le devolvió al cliente: el saldo a favor deja de existir"><i class="fas fa-rotate-left"></i> Reembolsar</button>' : ''}
-      <button class="dbtn save ab-nuevo" type="button" data-ab-accion="nuevo"><i class="fas fa-plus"></i> Abono</button>
+      <button class="dbtn save ab-nuevo" type="button" data-ab-accion="nuevo"><i class="fas fa-plus"></i> Pago</button>
     </div>`;
   }
   // ------------------------------------------------ traslado de saldo a favor (2026-11-19)
   // Dos filas con el mismo traslado_id: «Saldo trasladado» (−) aquí y «Saldo a favor» (+) en el destino.
+  const textoSaldo = saldo => Number(saldo) < 0 ? `saldo a favor: ${usd(-Number(saldo))}` : `saldo pendiente: ${usd(saldo)}`;
   const favorDe = d => Math.round((Number(d?.monto_pagado || 0) - Number(d?.monto_total || 0)) * 100) / 100;
   function trasladoHtml(d) {
     const t = est.traslado, favor = favorDe(d);
@@ -380,7 +381,7 @@ export function crearAbonos(c) {
     const servicio = servs.length > 1 ? `<label class="fl" for="ab-servicio">Servicio que paga</label><select class="ei" id="ab-servicio">
         ${hosp && !ed ? '' : '<option value="">Toda la reserva</option>'}${servs.map(s => `<option value="${s.id}"${Number(s.id) === elegido ? ' selected' : ''}>${esc(nombreServ(s))} · ${usd(s.precio_usd)}</option>`).join('')}</select>` : '';
     return `<div class="ab-form">
-      ${ed ? `<p class="ab-fila-sub">Editando el abono de ${usd(ed.monto_usd)} del ${esc(c.fecha(ed.fecha))}. El recibo se vuelve a generar.</p>` : ''}
+      ${ed ? `<p class="ab-fila-sub">Editando el pago de ${usd(ed.monto_usd)} del ${esc(c.fecha(ed.fecha))}. El recibo se vuelve a generar.</p>` : ''}
       <div class="ab-grid">
         <div><label class="fl" for="ab-monto">Monto en dólares</label><input class="ei" id="ab-monto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="${ed ? esc(ed.moneda === 'VES' ? ed.monto_usd : ed.monto_original) : ''}"></div>
         <div><label class="fl" for="ab-moneda">Moneda</label><select class="ei" id="ab-moneda">
@@ -405,7 +406,7 @@ export function crearAbonos(c) {
       <p class="ab-ia" id="ab-ia" hidden></p>
       <p class="ab-err" id="ab-err"></p>
       <div class="ab-acciones">
-        <button class="dbtn save" type="button" data-ab-accion="guardar"><i class="fas fa-floppy-disk"></i> ${ed ? 'Guardar cambios' : 'Registrar abono'}</button>
+        <button class="dbtn save" type="button" data-ab-accion="guardar"><i class="fas fa-floppy-disk"></i> ${ed ? 'Guardar cambios' : 'Registrar pago'}</button>
         <button class="dbtn gh" type="button" data-ab-accion="cerrar">Cancelar</button>
       </div>
     </div>`;
@@ -470,7 +471,7 @@ export function crearAbonos(c) {
         <ul class="ab-lista" data-ab-orden>${filas}</ul>${est.ordenPrevio ? `<div class="ab-acciones ab-orden-pie"><span>Orden sin guardar</span>
           <button class="dbtn save" type="button" data-ab-accion="guardar-orden"><i class="fas fa-floppy-disk"></i> Guardar cambios</button>
           <button class="dbtn gh" type="button" data-ab-accion="deshacer-orden">Deshacer</button></div>` : ''}` : '') + (anulados.length ? `<ul class="ab-lista">${anulados.map(a => filaHtml(a)).join('')}</ul>` : '')
-        : '<p class="ab-vacia">Todavía no hay abonos registrados en esta reserva.</p>');
+        : '<p class="ab-vacia">Todavía no hay pagos registrados en esta reserva.</p>');
     if (est.formAbierto) actualizarTasa();
   }
   // Orden del voucher: se arrastra por el asa (puntero o dedo) o con flechas del teclado, y se guarda al soltar.
@@ -753,8 +754,8 @@ export function crearAbonos(c) {
       referencia: data.referencia, servicio_id: data.servicio_id ?? null, fecha: data.fecha || new Date().toISOString(),
     }, data.monto_pagado, data.saldo_pendiente);
     // El pago quedó guardado: nunca un toast de error, o lo vuelven a cargar (R-000133, abonos 66-68).
-    if (docs.fallo) c.ok(`Abono registrado · saldo ${usd(data.saldo_pendiente)}. Los documentos quedaron pendientes (${docs.fallo}): no lo cargues de nuevo, usa «Reintentar documentos».`);
-    else c.ok(`Abono registrado · ${docs.voucherInfo ? `Voucher ${docs.voucherInfo.numero}${docs.voucherInfo.revision ? ` rev. ${docs.voucherInfo.revision}` : ''}` : 'sin voucher'}${docs.reciboId ? ' · Recibo' : ''} · saldo ${usd(data.saldo_pendiente)}`);
+    if (docs.fallo) c.ok(`Pago registrado · ${textoSaldo(data.saldo_pendiente)}. Los documentos quedaron pendientes (${docs.fallo}): no lo cargues de nuevo, usa «Reintentar documentos».`);
+    else c.ok(`Pago registrado · ${docs.voucherInfo ? `Voucher ${docs.voucherInfo.numero}${docs.voucherInfo.revision ? ` rev. ${docs.voucherInfo.revision}` : ''}` : 'sin voucher'}${docs.reciboId ? ' · Recibo' : ''} · ${textoSaldo(data.saldo_pendiente)}`);
     est.datos = null;
     await cargar(est.reservaId);
     c.pagosCambiaron?.();
@@ -786,7 +787,7 @@ export function crearAbonos(c) {
         const tasasFecha = p.moneda === 'VES' ? await tasasDelDia(p.fecha) : null;
         const tasa = Number(tasasFecha?.[p.tasaTipo]?.tasa || 0) || tasaDe(est.datos, p.tasaTipo);
         if (p.moneda === 'VES' && !tasa) throw new Error('tasa_no_disponible');
-        // En Bs se redondea hacia abajo: un céntimo de más daría supera_saldo.
+        // En Bs se redondea hacia abajo: así el pago calculado no excede el importe del servicio.
         p = { ...p, tasasFecha, monto: p.moneda === 'VES' ? Math.floor(falta * tasa * 100) / 100 : falta };
       }
       return await registrar({ ...p, solicitud: p.solicitud || crypto.randomUUID() }, poner);
@@ -831,14 +832,14 @@ export function crearAbonos(c) {
       }
       let docs = { fallo: null };
       // Rechazado (o legado por verificar): no cuenta, sin documentos.
-      if (data.estado && data.estado !== 'verificado') { c.ok(`Abono editado${adjunto} · ${data.estado === 'por_verificar' ? 'queda por verificar' : 'sigue rechazado'}`); est.datos = null; await cargar(est.reservaId); c.pagosCambiaron?.(); return; }
+      if (data.estado && data.estado !== 'verificado') { c.ok(`Pago editado${adjunto} · ${data.estado === 'por_verificar' ? 'queda por verificar' : 'sigue rechazado'}`); est.datos = null; await cargar(est.reservaId); c.pagosCambiaron?.(); return; }
       if (data.documentos_estado !== 'listo') docs = await cadenaAbono({
         id: data.abono_id, monto_usd: data.monto_usd, monto_original: data.monto_original,
         moneda: data.moneda, tasa_usd_ves: data.tasa_usd_ves, tasa_tipo: data.tasa_tipo, metodo: data.metodo,
         referencia: data.referencia, servicio_id: data.servicio_id ?? null, fecha: data.fecha,
       }, data.monto_pagado, data.saldo_pendiente);
-      if (docs.fallo) c.ok(`Abono editado · saldo ${usd(data.saldo_pendiente)}${adjunto}. Los documentos quedaron pendientes (${docs.fallo}): usa «Reintentar documentos».`);
-      else c.ok(`Abono editado · saldo ${usd(data.saldo_pendiente)}${docs.reciboId ? ' · Recibo nuevo' : ''}${adjunto}`);
+      if (docs.fallo) c.ok(`Pago editado · ${textoSaldo(data.saldo_pendiente)}${adjunto}. Los documentos quedaron pendientes (${docs.fallo}): usa «Reintentar documentos».`);
+      else c.ok(`Pago editado · ${textoSaldo(data.saldo_pendiente)}${docs.reciboId ? ' · Recibo nuevo' : ''}${adjunto}`);
       est.datos = null;
       await cargar(est.reservaId);
       c.pagosCambiaron?.();
@@ -875,7 +876,7 @@ export function crearAbonos(c) {
         if (v) aviso = ` · voucher ${v.numero} rev. ${v.revision}`;
       } catch (e) { aviso = `. El voucher no se actualizó (${mensaje(e)}): revísalo desde Voucher`; }
     }
-    c.ok(`Abono eliminado · saldo ${usd(data.saldo_pendiente)}${aviso}`);
+    c.ok(`Abono eliminado · ${textoSaldo(data.saldo_pendiente)}${aviso}`);
     if (aviso.startsWith(' ·')) { est.datos = null; await cargar(est.reservaId); }
   }
   // ------------------------------------------------ documentos del abono (fase 3)
@@ -985,12 +986,12 @@ export function crearAbonos(c) {
     if (!doc?.pdf || !c.confirmar) return;
     const file = new File([doc.pdf], doc.nombre, { type: 'application/pdf' });
     const compartir = !!navigator.canShare?.({ files: [file] });
-    const titulo = v?.pdf ? `Voucher ${v.numero}${v.revision ? ` · revisión ${v.revision}` : ''} actualizado` : 'Recibo del abono listo';
+    const titulo = v?.pdf ? `Voucher ${v.numero}${v.revision ? ` · revisión ${v.revision}` : ''} actualizado` : 'Recibo del pago listo';
     // El chat con ventana abierta va en la misma hoja: dos hojas seguidas se pisan. La bandeja muestra la vista previa y nada sale hasta tocar Enviar.
     const chat = await Promise.resolve(c.chatDeReserva?.(est.reservaId)).catch(() => null);
     const otra = compartir ? 'Compartir con el cliente' : 'Descargar PDF';
     const ok = await c.confirmar({ titulo, textoOk: chat ? 'Continuar' : otra, textoCancelar: 'Cerrar',
-      detalle: `${v?.pdf ? 'Incluye el abono nuevo, el total abonado' : 'Esta reserva no tiene voucher para reimprimir. El recibo trae el total pagado'} y el saldo de ${usd(saldo)}.\nYa quedó adjunto en la reserva.`,
+      detalle: `${v?.pdf ? 'El voucher quedó actualizado' : 'El recibo incluye el total pagado'}. La reserva tiene ${textoSaldo(saldo)}.\nYa quedó adjunto en la reserva.`,
       campos: chat ? [{ id: 'via', label: '¿Cómo se lo mandas?', tipo: 'radio', requerido: true, valor: 'chat', opciones: [{ v: 'chat', t: 'Al chat del cliente' }, { v: 'otra', t: otra }] }] : null });
     if (!ok) return;
     if (ok.via === 'chat') { await c.pdfAlChat(chat, doc.pdf, doc.nombre); return; }
@@ -1015,7 +1016,7 @@ export function crearAbonos(c) {
     const X0 = 40, X1 = 572;
     let y = 152;
     doc.setFont('helvetica', 'bold'); doc.setFontSize(17); doc.setTextColor(20, 32, 60);
-    doc.text('RECIBO DE ABONO', X0, y);
+    doc.text('RECIBO DE PAGO', X0, y);
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(110, 110, 110);
     if (d.codigo) doc.text(`Reserva ${d.codigo}`, X1, y - 12, { align: 'right' });
     if (d.numero) doc.text(`Voucher ${d.numero} · revisión ${d.revision || 1}`, X1, y, { align: 'right' });
@@ -1036,14 +1037,14 @@ export function crearAbonos(c) {
     doc.setFillColor(245, 247, 251); doc.roundedRect(X0, y, X1 - X0, 64, 8, 8, 'F');
     doc.setFont('helvetica', 'normal'); doc.setFontSize(9); doc.setTextColor(112, 116, 124);
     doc.text('TOTAL PAGADO DE LA RESERVA', X0 + 16, y + 25);
-    doc.text('SALDO PENDIENTE', X0 + 16, y + 47);
+    doc.text(Number(d.saldo) < 0 ? 'SALDO A FAVOR' : 'SALDO PENDIENTE', X0 + 16, y + 47);
     doc.setFont('helvetica', 'bold'); doc.setFontSize(14); doc.setTextColor(20, 32, 60);
     doc.text(usd(d.total_pagado), X1 - 16, y + 27, { align: 'right' });
     doc.setFontSize(12); doc.setTextColor(172, 58, 40);
-    doc.text(usd(d.saldo), X1 - 16, y + 49, { align: 'right' });
+    doc.text(usd(Math.abs(Number(d.saldo))), X1 - 16, y + 49, { align: 'right' });
     y += 96;
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(134, 138, 144);
-    doc.text('Este recibo corresponde a un abono parcial de la reserva. El documento vigente es el voucher emitido.', X0, y, { maxWidth: X1 - X0 });
+    doc.text('Este recibo corresponde a un pago de la reserva.', X0, y, { maxWidth: X1 - X0 });
     doc.text('Destino y Eventos Lotus 360 · 0241-5144470 / 0424-4634041 · Destinoyeventoslotus360@gmail.com', X0, 806);
     return doc.output('blob');
   }
@@ -1155,8 +1156,8 @@ export function crearAbonos(c) {
       const docs = await cadenaAbono({ id, monto_usd: data.monto_usd, monto_original: data.monto_original, moneda: data.moneda,
         tasa_usd_ves: data.tasa_usd_ves, tasa_tipo: data.tasa_tipo, metodo: data.metodo, referencia: data.referencia,
         servicio_id: data.servicio_id ?? null, fecha: data.fecha }, data.monto_pagado, data.saldo_pendiente);
-      if (docs.fallo) c.ok(`Abono verificado · saldo ${usd(data.saldo_pendiente)}. Los documentos quedaron pendientes (${docs.fallo}): usa «Reintentar documentos».`);
-      else c.ok(`Abono verificado · saldo ${usd(data.saldo_pendiente)}${docs.reciboId ? ' · Recibo' : ''}`);
+      if (docs.fallo) c.ok(`Abono verificado · ${textoSaldo(data.saldo_pendiente)}. Los documentos quedaron pendientes (${docs.fallo}): usa «Reintentar documentos».`);
+      else c.ok(`Abono verificado · ${textoSaldo(data.saldo_pendiente)}${docs.reciboId ? ' · Recibo' : ''}`);
       est.datos = null; await cargar(est.reservaId);
       await ofrecerDocumento(docs, data.saldo_pendiente);
     } catch (e) { c.error(mensaje(e)); }
