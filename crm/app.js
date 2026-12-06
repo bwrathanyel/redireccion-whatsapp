@@ -38896,7 +38896,7 @@ function cbPaxHtml(it, i, tipo) {
   }).join('');
   return { cuentas: `${CB_SEP}<div class="cb-cuentas cb-full">${cuentas}</div>${hotel ? cbEdadesHtml(it, i) : ''}`, precios: `<div class="cb-precios cb-full">${precios}</div>` };
 }
-// Stop Sales ↔ Cotizaciones: misma RPC y regla que «¿Puedo vender?», noches [entrada, salida). Sin cupo no se genera; a confirmar solo avisa.
+// Stop Sales en Cotizaciones: el precio se calcula igual. El bloqueo impide emitir la cotización, no consultar el precio.
 let cbStops = null;
 async function cbCargarStops() {
   const { data, error } = await sb.rpc('stop_sales_vigentes');
@@ -38913,15 +38913,48 @@ function cbStopDe(it) {
   const stop = de('stop_sale'), rq = de('on_request').filter(n => !stop.includes(n));
   return stop.length || rq.length ? { id, rangos, noches, stop, rq } : null;
 }
+function cbStopAlternativas(it, s) {
+  if (it._cargando) return [];
+  const opciones = [], noches = s.noches.length, hoy = cbHoy();
+  const hotel = { rangos: s.rangos, oks: SS_NOCHES.filter(n => Number(n.producto_id) === s.id && n.estado === 'disponible') };
+  let ida = cbSumarDias(it.ida, 1);
+  if (ida < hoy) ida = hoy;
+  const limite = cbSumarDias(ida, 90);
+  while (ida <= limite && opciones.length < 3) {
+    const vuelta = cbSumarDias(ida, noches);
+    if (ssClasificar(hotel, cbTarNoches(ida, vuelta), true).tipo === 'ok') {
+      const prueba = { ...it, ida, vuelta, auto: undefined, tarifa_manual: false };
+      cbHotelRecalcular(prueba);
+      if (prueba._sugerencia?.ok) {
+        opciones.push({ ida, vuelta });
+        ida = vuelta;
+        continue;
+      }
+    }
+    ida = cbSumarDias(ida, 1);
+  }
+  return opciones;
+}
 function cbStopHtml(it) {
   const s = cbStopDe(it);
-  if (!s) return '<div class="cb-ss cb-full" hidden></div>';
-  const lista = xs => xs.map(fmtDiaCorto).join(', ');
-  const libre = s.stop.length ? ssLibreDesde(s.rangos, s.stop[0]) : null;
-  const texto = s.stop.length
-    ? `Sin cupo ${s.stop.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.stop)}. Propón otras fechas u otro hotel del mismo destino.${libre ? ` Disponible desde el ${ssFechaCompleta(libre)}.` : ''}`
-    : `A confirmar ${s.rq.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.rq)}. Pide confirmación de cupo: no cobres ni le confirmes al cliente hasta tener la respuesta.`;
-  return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="alert" style="--c:${s.stop.length ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${s.stop.length ? 'fa-ban' : 'fa-clock'}"></i><div><div class="ss-veredicto-t">${s.stop.length ? 'No vender' : 'Consultar antes de confirmar'}</div><p>${esc(texto)}</p><button type="button" class="cb-link" data-cb-ss>Ver en Stop Sales</button></div></div></div>`;
+  const destino = it.tipo === 'hotel' ? ssDestinoClave(cbProductoDe(it)?.destino) : '';
+  const roques = destino === 'los roques' && !!cbProductoDe(it)?.id && cbTarNoches(it.ida, it.vuelta).length;
+  if (!s && !roques) return '<div class="cb-ss cb-full" hidden></div>';
+  const stop = !!s?.stop.length, lista = xs => xs.map(fmtDiaCorto).join(', ');
+  const margarita = destino === 'margarita';
+  const alternativas = s && margarita ? cbStopAlternativas(it, s) : [];
+  const libre = stop && !margarita && !roques ? ssLibreDesde(s.rangos, s.stop[0]) : null;
+  const bloqueo = stop ? `Sin cupo ${s.stop.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.stop)}.`
+    : s?.rq.length ? `A confirmar ${s.rq.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.rq)}.` : '';
+  const recomendacion = roques ? 'Pide disponibilidad para estas fechas antes de confirmar el cupo o cobrar.'
+    : alternativas.length ? 'Estas fechas tienen tarifa y figuran sin bloqueo para el mismo alojamiento.'
+    : margarita ? 'No encontré una estadía completa con tarifa y sin bloqueo en los próximos 90 días.'
+    : stop ? `Propón otras fechas u otro hotel del mismo destino.${libre ? ` Sin bloqueo registrado desde el ${ssFechaCompleta(libre)}.` : ''}`
+    : 'Pide confirmación de cupo antes de cobrar.';
+  const fechas = alternativas.map(({ ida, vuelta }) => `<button type="button" class="btn-sm" data-cb-ss-ida="${esc(ida)}" data-cb-ss-vuelta="${esc(vuelta)}">Usar ${esc(fmtDiaCorto(ida))} → ${esc(fmtDiaCorto(vuelta))}</button>`).join(' ');
+  const pedir = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-ss-pedir>Pedir disponibilidad</button>' : '';
+  const ver = s ? '<button type="button" class="cb-link" data-cb-ss>Ver en Stop Sales</button>' : '';
+  return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="${stop ? 'alert' : 'status'}" style="--c:${stop ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${stop ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><div><div class="ss-veredicto-t">${stop ? 'Stop sale · No vender' : 'Consultar disponibilidad'}</div><p>${esc([bloqueo, recomendacion].filter(Boolean).join(' '))}</p>${fechas} ${pedir} ${ver}</div></div></div>`;
 }
 function cbPintarStop(card, it) { const n = card.querySelector('.cb-ss'); if (n) n.outerHTML = cbStopHtml(it); cbPintarTarjeta(card, it); }
 function cbVerStopSales(it) {
@@ -38946,7 +38979,8 @@ async function ssVeredictoNoches({ producto_id, destino, check_in, check_out }, 
   const rangos = cbStops.filter(r => Number(r.producto_id) === id);
   const de = estado => noches.filter(n => rangos.some(r => r.estado === estado && r.fecha_desde <= n && n <= r.fecha_hasta));
   const stop = de('stop_sale'), pendientes = new Set(de('on_request'));
-  const margarita = ssDestinoClave(prod?.destino || destino || '') === 'margarita';
+  const claveDestino = ssDestinoClave(prod?.destino || destino || '');
+  const margarita = claveDestino === 'margarita';
   if (margarita) {
     const vencidas = (filas) => filas.filter(n => Number(n.producto_id) === id && noches.includes(n.noche) && n.estado === 'disponible' && ssConfirmacionVencida(n.confirmado_en));
     let viejas = vencidas(SS_NOCHES);
@@ -38958,7 +38992,7 @@ async function ssVeredictoNoches({ producto_id, destino, check_in, check_out }, 
   }
   const rq = noches.filter(n => pendientes.has(n) && !stop.includes(n));
   const libre = stop.length ? ssLibreDesde(rangos, stop[0]) : null, lista = xs => xs.map(fmtDiaCorto).join(', ');
-  return { margarita, noches: noches.length, stop: stop.length, rq: rq.length,
+  return { margarita, roques: claveDestino === 'los roques', noches: noches.length, stop: stop.length, rq: rq.length,
     stopTxt: lista(stop), rqTxt: lista(rq), libreTxt: libre ? ssFechaCompleta(libre) : '' };
 }
 function ssAbrirPedido({ producto_id, destino, check_in, check_out }) {
@@ -38973,12 +39007,14 @@ function ssAbrirPedido({ producto_id, destino, check_in, check_out }) {
   activateSection('stop-sales');
 }
 let cbCalendario = null;
+function cbAplicarFechasHotel(it, fechas) {
+  Object.assign(it, fechas);
+  if (it.auto) { delete it.auto.ida; delete it.auto.vuelta; }
+  cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
+}
 function cbAbrirCalendario(boton) {
-  cbCalendario ||= crearCalendarioRango({ raiz: document.getElementById('cb-items'), esc, obtener: i => cbItems[i], aplicar: (i, fechas) => {
-    const it = cbItems[i]; Object.assign(it, fechas);
-    if (it.auto) { delete it.auto.ida; delete it.auto.vuelta; }
-    cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
-  } });
+  cbCalendario ||= crearCalendarioRango({ raiz: document.getElementById('cb-items'), esc, obtener: i => cbItems[i],
+    aplicar: (i, fechas) => cbAplicarFechasHotel(cbItems[i], fechas) });
   cbCalendario.abrir(boton);
 }
 function cbFechasHtml(it, i) {
@@ -39607,9 +39643,11 @@ async function cbDesdeLead(l) {
   cbLeadPendiente = { ...l, nombre: l.nombre || l.telefono || `Lead #${l.id}` }; currentSec === 'cotizacion-boletos' ? cbCargarSeccion() : activateSection('cotizacion-boletos'); }
 // Disponibilidad (disponibilidad.js, 2026-11-18): «Pedir disponibilidad» manda todos los hoteles de la cotización en
 // una solicitud; «Aplicar a la cotización» pone el precio confirmado como tarifa manual del ítem. Nada cambia solo.
-window.cbPedirDisponibilidad = () => {
-  const hoteles = cbItems.map((it, i) => ({ it, i })).filter(({ it }) => it.tipo === 'hotel' && cbTitulo(it));
-  const excursiones = cbItems.map((it, i) => ({ it, i })).filter(({ it }) => it.tipo === 'fullday' && cbTitulo(it));
+window.cbPedirDisponibilidad = () => cbPedirDisponibilidad();
+function cbPedirDisponibilidad(indice) {
+  const soloHotel = Number.isInteger(indice);
+  const hoteles = cbItems.map((it, i) => ({ it, i })).filter(({ it, i }) => it.tipo === 'hotel' && cbTitulo(it) && (!soloHotel || i === indice));
+  const excursiones = soloHotel ? [] : cbItems.map((it, i) => ({ it, i })).filter(({ it }) => it.tipo === 'fullday' && cbTitulo(it));
   if (!hoteles.length && !excursiones.length) return errToast('Agrega un alojamiento o un Full Day a la cotización');
   const full = !hoteles.length;
   const f = (full ? excursiones.find(({ it }) => it.ida) : hoteles.find(({ it }) => it.ida && it.vuelta))?.it || {};
@@ -39619,12 +39657,16 @@ window.cbPedirDisponibilidad = () => {
   const fechaExcursion = fechasFull.length === 1 ? fechasFull[0] : '';
   const item = tipo => ({ it, i }) => ({ producto_id: it.producto_id ? Number(it.producto_id) : undefined,
     destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo, plan: it.plan || '', habitacion: it.hab || '', cotizacion_item_idx: i });
+  const producto = soloHotel ? cbProductoDe(f) : null;
+  const reconfirmarRoques = producto && ssDestinoClave(producto.destino) === 'los roques'
+    ? { producto_id: producto.id, check_in: f.ida, check_out: f.vuelta } : null;
   disponibilidad().pedir({ lead: cbLead || null, cliente: document.getElementById('cb-cliente')?.value.trim() || cbLead?.nombre || '',
+    destino: producto?.destino, reconfirmarRoques,
     check_in: full ? fechaExcursion : f.ida || '', check_out: full ? '' : f.vuelta || '',
     habitaciones: [{ adultos: ad, ninos, infantes: inf }], canal: 'cotizacion', tipo_servicio: full ? 'full_day' : 'hospedaje',
     items: full ? excursiones.map(item('full_day')) : hoteles.map(item('hotel')),
     excursiones: full ? [] : excursiones.map(item('full_day')), fechaExcursion });
-};
+}
 async function cbDesdeDisponibilidad(s, d) {
   if (DR?.edicion('cotizacion')) { errToast('Hay una cotización en edición en Cotizaciones: guárdala o cancélala primero'); return false; }
   const esperar = async cond => { for (let k = 0; k < 50 && !cond(); k++) await new Promise(r => setTimeout(r, 100)); return cond(); };
@@ -40097,16 +40139,16 @@ function cbHotelRecalcular(it, aplicar = false) {
     it.hab = preferidas.find(h => {
       const prueba = { ...it, hab: h };
       cbHotelUnidad(prueba, filas);
-      return cbTarSugerir(prueba, filas, hoy, TAR_OCUPACION).ok;
+      return cbTarSugerir({ ...prueba, empate_mayor: true }, filas, hoy, TAR_OCUPACION).ok;
     }) || preferidas[0] || '';
     if (it.hab) it.hab_libre = false;
   }
   cbHotelUnidad(it, filas);
   // La habitación elegida a mano por el asesor se respeta; la automática se cambia si otra aloja al grupo.
   if (!it.habitacion_manual) cbHotelMejorHab(it, filas, cbHoy()); else delete it._habCambio;
-  const s = !it.hab && !filas.length
-    ? { ok: false, texto: 'No hay tarifas vigentes para este alojamiento. Confirma el precio antes de ingresarlo manualmente.' }
-    : cbTarSugerir(it, filas, cbHoy(), TAR_OCUPACION);
+  const s = !it.hab
+    ? { ok: false, texto: 'No hay una tarifa aplicable a este plan y alojamiento. Confirma el precio antes de ingresarlo manualmente.' }
+    : cbTarSugerir({ ...it, empate_mayor: true }, filas, cbHoy(), TAR_OCUPACION);
   it._sugerencia = s;
   it._minNoches = s.ok ? 0 : Number(/exige m[ií]nimo (\d+) noches/.exec(s.texto || '')?.[1]) || 0;
   if (Number(it.ninos) > 0) {
@@ -40690,6 +40732,13 @@ async function cbCargarSeccion() {
       if (e.target.closest('[data-cb-hab-fotos]')) { const fotos = cbHabitacionFotos(it, it.hab); if (fotos.length) openLightbox(fotos.map(f => fotoGrande(f.storage_path)), 0); return; }
       if (e.target.closest('[data-cb-fotos-reintentar]')) { cbTraerHabitaciones(it.producto_id).then(() => { if (cbItems.includes(it)) cbRenderItems(); }); return; }
       if (e.target.closest('[data-cb-reintentar]')) { cbHotelElegir(card, it.producto_id); return; }
+      if (e.target.closest('[data-cb-ss-pedir]')) { cbPedirDisponibilidad(+card.dataset.i); return; }
+      const fechaAlternativa = e.target.closest('[data-cb-ss-ida]');
+      if (fechaAlternativa) {
+        cbAplicarFechasHotel(it, { ida: fechaAlternativa.dataset.cbSsIda, vuelta: fechaAlternativa.dataset.cbSsVuelta });
+        document.querySelector(`#cb-items .cb-item[data-i="${card.dataset.i}"] [data-cb-fecha="ida"]`)?.focus({ preventScroll: true });
+        return;
+      }
       if (e.target.closest('[data-cb-ss]')) { cbVerStopSales(it); return; }
       const sug = e.target.closest('[data-cb-sugerido]'); if (sug) { cbSugeridoAgregar(Number(sug.dataset.cbSugerido)); return; }
       const sup = e.target.closest('[data-cb-sup]');
@@ -45495,6 +45544,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-06', id: '2026-12-06-cotizacion-disponibilidad', emoji: '📅', titulo: 'Precio y disponibilidad al cotizar', texto: 'El precio se mantiene visible si hay stop sale. En Margarita puedes aplicar fechas con tarifa y sin bloqueo para el mismo hotel. En Los Roques puedes pedir disponibilidad con las fechas de ese alojamiento.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-06', id: '2026-12-06-habitacion-automatica', emoji: '🏨', titulo: 'Precio automático de hospedaje', texto: 'El cotizador carga la tarifa de una habitación disponible. Si el tarifario trae un precio general, lo usa directamente. Puedes cambiar la habitación para ver su precio.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { id: '2026-12-06-avisos-tarifas', fecha: '2026-12-06', emoji: '🏨', titulo: 'Avisos de tarifas en el cotizador', texto: 'Al cotizar hospedaje, un aviso indica si faltan precios o hay tarifas en conflicto. Si el precio cambia según el día o dentro de la estadía, el aviso muestra qué monto se aplicó por noche.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-04', emoji: '💳', titulo: 'Pagos y saldo a favor en Reservas', texto: 'En Reservas, la pestaña Pagos reúne abonos y pagos completos. Si el cliente paga de más, el excedente cubre servicios que agregues a la misma reserva. Administración también puede aplicarlo a otra reserva del cliente o registrar un reembolso.', roles: ['admin', 'asesor', 'administrativo'] },

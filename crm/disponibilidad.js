@@ -906,7 +906,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const lugarDe = p => [...new Set([p.localidad, p.destino].filter(Boolean))].join(' · ');
 
-  function pedir({ editar, lead, cotizacion, producto, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion } = {}) {
+  function pedir({ editar, lead, cotizacion, producto, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
     if (!puedeCrear) return error('Tu rol no pide disponibilidad');
     const s = editar || {}, hoy = hoyISO();
     let full = editar ? esFullDay(s) : tipo_servicio === 'full_day' || producto?.tipo === 'excursion';
@@ -957,11 +957,15 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     let ssTk = 0, ssActivo = false, modo = { t: 'enviar' };
     const claveSs = a => `${a.producto_id}|${f.check_in.value}|${f.check_out.value}`;
     const verDe = a => (ssActivo && a?.producto_id && vers.get(claveSs(a))) || null;
+    // Solo la solicitud puntual que abrió el cotizador reconsulta un stop sale de Los Roques.
+    const reconfirmar = (a, x) => x?.roques && reconfirmarRoques
+      && Number(a.producto_id) === Number(reconfirmarRoques.producto_id)
+      && f.check_in.value === reconfirmarRoques.check_in && f.check_out.value === reconfirmarRoques.check_out;
     function ssHtml(a, i) {
       const x = verDe(a); if (!x) return '';
       const noche = (n, txt) => `${n === 1 ? 'la noche del' : 'las noches del'} ${txt}`;
       const [cls, ic, t, p] = x.stop ? ['rojo', 'fa-ban', x.margarita ? 'No disponible esas fechas' : 'No vender',
-          `Sin cupo ${noche(x.stop, x.stopTxt)}.${x.libreTxt ? ` Disponible desde el ${x.libreTxt}.` : ''} Propón otras fechas u otro alojamiento.`]
+          `Sin cupo ${noche(x.stop, x.stopTxt)}.${reconfirmar(a, x) ? ' Puedes consultar con el proveedor si el cupo se liberó.' : `${x.libreTxt ? ` Disponible desde el ${x.libreTxt}.` : ''} Propón otras fechas u otro alojamiento.`}`]
         : x.rq ? ['ambar', 'fa-clock', 'A confirmar', `Stop Sale marca a confirmar ${noche(x.rq, x.rqTxt)}: pide la disponibilidad antes de cobrar.`]
         : x.margarita ? ['verde', 'fa-circle-check', 'Libre esas fechas', 'Stop Sale (BT) no tiene bloqueos en esas noches: no hace falta pedir disponibilidad.']
         : [];
@@ -969,7 +973,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     }
     function calcModo() {
       const xs = opcionesActivas.filter(a => a.alojamiento).map(a => ({ a, x: verDe(a) }));
-      const stop = xs.find(o => o.x?.stop && !o.x.margarita);
+      const stop = xs.find(o => o.x?.stop && !o.x.margarita && !reconfirmar(o.a, o.x));
       const marg = xs.filter(o => o.x?.margarita && (o.x.stop || !o.x.rq)); // Margarita ya resuelta por Stop Sale
       modo = stop ? { t: 'bloqueado', a: stop.a, msg: `${stop.a.alojamiento}: sin cupo en esas fechas según Stop Sale. Cambia las fechas o el alojamiento.` }
         : marg.length && marg.length === xs.length ? { t: 'margarita', a: marg[0].a }
