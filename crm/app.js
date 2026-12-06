@@ -39875,7 +39875,11 @@ function cbGarantiasCompletar() {
 const cbHotelHabitaciones = new Map(), cbHabPeticiones = new Map(), cbFotosErrores = new Set();
 const cbHotSalesOrden = new Map();
 let cbLeadsRes = [], cbLeadTimer = null, cbLeadTk = 0;
-const cbHotelFilas = it => (cbHotelTarifas.get(Number(it.producto_id)) || []).filter(t => cbTarUtil(t, cbHoy()));
+function cbHotelFilas(it) {
+  const hoy = cbHoy();
+  return (cbHotelTarifas.get(Number(it.producto_id)) || []).filter(t => cbTarUtil(t, hoy))
+    .map(t => cbTarNorm(t.habitacion) ? t : { ...t, habitacion: 'Tarifa general' });
+}
 function cbPintarResumen() {
   const box = document.getElementById('cb-resumen'); if (!box) return;
   const linea = it => `<div class="cb-res-linea"><span><b>${esc(cbTitulo(it) || cbTipo(it).nombre)}</b><small>${esc([it.plan, cbPorHabitacion(it) ? cbHabitacionesTexto(it) + ' · por habitación/noche' : '', it.tipo === 'hotel' && cbNoches(it.ida, it.vuelta) ? cbNochesTexto(+cbNoches(it.ida, it.vuelta)) : '', cbEsPax(it) ? cbPaxTexto(it) : ''].filter(Boolean).join(' · '))}</small></span><strong>$${cbMonto(cbImporte(it))}</strong></div>`;
@@ -40086,14 +40090,24 @@ function cbHotelRecalcular(it, aplicar = false) {
   }
   const filas = cbHotelFilas(it);
   if (!it.hab || (!it.habitacion_manual && !it.tarifa_manual)) {
-    const hs = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
-    if (!cbPorHabitacion(it)) it.hab = hs.find(h => { const prueba = { ...it, hab: h }; cbHotelUnidad(prueba, filas); return cbTarSugerir(prueba, filas, cbHoy(), TAR_OCUPACION).ok; }) || it.hab || hs[0] || '';
-    else it.hab = it.hab || hs[0] || '';
+    const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+    const actual = opciones.find(h => cbTarNorm(h) === cbTarNorm(it.hab));
+    const preferidas = actual ? [actual, ...opciones.filter(h => h !== actual)] : opciones;
+    const hoy = cbHoy();
+    it.hab = preferidas.find(h => {
+      const prueba = { ...it, hab: h };
+      cbHotelUnidad(prueba, filas);
+      return cbTarSugerir(prueba, filas, hoy, TAR_OCUPACION).ok;
+    }) || preferidas[0] || '';
+    if (it.hab) it.hab_libre = false;
   }
   cbHotelUnidad(it, filas);
   // La habitación elegida a mano por el asesor se respeta; la automática se cambia si otra aloja al grupo.
   if (!it.habitacion_manual) cbHotelMejorHab(it, filas, cbHoy()); else delete it._habCambio;
-  const s = cbTarSugerir(it, filas, cbHoy(), TAR_OCUPACION); it._sugerencia = s;
+  const s = !it.hab && !filas.length
+    ? { ok: false, texto: 'No hay tarifas vigentes para este alojamiento. Confirma el precio antes de ingresarlo manualmente.' }
+    : cbTarSugerir(it, filas, cbHoy(), TAR_OCUPACION);
+  it._sugerencia = s;
   it._minNoches = s.ok ? 0 : Number(/exige m[ií]nimo (\d+) noches/.exec(s.texto || '')?.[1]) || 0;
   if (Number(it.ninos) > 0) {
     const manual = it.tarifa_nino_auto === false || (it.tarifa_nino_auto == null && cbTarNum(it.tarifa_nino) !== null);
@@ -45481,6 +45495,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-06', id: '2026-12-06-habitacion-automatica', emoji: '🏨', titulo: 'Precio automático de hospedaje', texto: 'El cotizador carga la tarifa de una habitación disponible. Si el tarifario trae un precio general, lo usa directamente. Puedes cambiar la habitación para ver su precio.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { id: '2026-12-06-avisos-tarifas', fecha: '2026-12-06', emoji: '🏨', titulo: 'Avisos de tarifas en el cotizador', texto: 'Al cotizar hospedaje, un aviso indica si faltan precios o hay tarifas en conflicto. Si el precio cambia según el día o dentro de la estadía, el aviso muestra qué monto se aplicó por noche.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-04', emoji: '💳', titulo: 'Pagos y saldo a favor en Reservas', texto: 'En Reservas, la pestaña Pagos reúne abonos y pagos completos. Si el cliente paga de más, el excedente cubre servicios que agregues a la misma reserva. Administración también puede aplicarlo a otra reserva del cliente o registrar un reembolso.', roles: ['admin', 'asesor', 'administrativo'] },
   { fecha: '2026-12-04', emoji: '☀️', titulo: 'Disponibilidad para Full Day', texto: 'Al pedir disponibilidad puedes elegir una excursión del tarifario, indicar una fecha y enviar las cantidades del grupo. También puedes iniciar la solicitud desde la ficha del Full Day o desde Cotizaciones.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' }, roles: ['admin', 'administrativo', 'asesor'] },
