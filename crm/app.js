@@ -40254,16 +40254,56 @@ function cbFormaPagoHtml(it) {
 // Sin tarifa porque las noches no alcanzan el mínimo del hotel: el campo no debe leerse como «0».
 const cbMinNochesActivo = it => it.tipo === 'hotel' && Number(it._minNoches) > 0 && !it.tarifa_manual;
 const cbPlaceholderTarifa = it => cbMinNochesActivo(it) ? `Mín. ${it._minNoches} noches` : '0.00';
+function cbHotelAvisoTarifasHtml(it) {
+  if (it._cargando) return '';
+  const avisos = (it.tarifa_avisos || []).filter(a => !cbTramosConds(it).has(a));
+  const problema = it._desactualizado || it._tarifaError || (!it.tarifa_manual && it.ida && it.vuelta);
+  const mensajes = [...new Set([...(problema && it._aviso && !cbMinNochesActivo(it) ? [it._aviso] : []), ...avisos])];
+  const nota = it._aviso && !problema ? `<p class="cb-aviso">${esc(it._aviso)}</p>` : '';
+  const alerta = mensajes.length ? `<div class="cb-aviso-tarifas cb-aviso-tarifas-alerta">
+    <strong>Revisa la tarifa de esta cotización</strong>
+    ${mensajes.map(m => `<div>${esc(m)}</div>`).join('')}
+  </div>` : '';
+
+  if (!cbPorNoche(it) || it.tarifa_manual) return alerta + nota;
+  const noches = cbTarNoches(it.ida, it.vuelta);
+  const reglas = new Map();
+  if (it.tarifa_variante && noches.length && !cbMinNochesActivo(it)) {
+    const filas = cbTarDelPlan(cbHotelFilas(it), it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(it.hab)
+      && noches.some(n => cbTarAmplitud(t, n) !== null));
+    for (const t of filas) {
+      const variante = cbTarVariantes(t, TAR_OCUPACION).find(o => o.clave === it.tarifa_variante);
+      if (!variante) continue;
+      const rango = cbTarDiasDe(t);
+      if (!rango) { reglas.clear(); break; }
+      const dias = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+      const etiqueta = `De ${dias[rango.inicio]} a ${dias[rango.dias.at(-1)]}`;
+      if (reglas.has(etiqueta) && reglas.get(etiqueta) !== variante.precio) { reglas.clear(); break; }
+      reglas.set(etiqueta, variante.precio);
+    }
+  }
+  const tramos = it.tramos || [];
+  const porDia = new Set(reglas.values()).size > 1;
+  const porFecha = new Set(tramos.map(t => t.tarifa)).size > 1;
+  if (!porDia && !porFecha) return alerta + nota;
+
+  const unidad = cbPorHabitacion(it) ? 'habitación' : 'adulto';
+  const detalle = tramos.map(t => `${cbNochesTexto(t.noches)} × USD ${cbMonto(t.tarifa)}`).join(' + ');
+  return alerta + nota + `<div class="cb-aviso-tarifas" role="note">
+    <strong>${porDia ? 'El precio cambia según el día de la semana' : 'El precio cambia durante esta estadía'}</strong>
+    ${porDia ? `<ul>${[...reglas].sort((a, b) => a[1] - b[1]).map(([dia, precio]) => `<li>${dia} · <b>USD ${cbMonto(precio)}</b> por ${unidad} y por noche</li>`).join('')}</ul>` : ''}
+    ${detalle ? `<div>En esta cotización se aplicó ${esc(detalle)} por ${unidad}.</div>` : ''}
+  </div>`;
+}
 function cbHotelPrecioHtml(it, i) {
   if (it.tipo !== 'hotel') return '';
-  return `<div class="cb-tarifario cb-full" aria-live="polite">${it._cargando ? '<span class="cb-aviso">⏳ Buscando las tarifas del hotel…</span>' : ''}${cbMinNochesActivo(it) ? `<div class="cb-minimo" role="alert"><span>El hotel exige mínimo</span> <strong class="cb-min-n">${it._minNoches} noches</strong><small>Confirma una excepción y tarifa manual.</small></div>` : it._aviso ? `<p class="cb-aviso"><span aria-hidden="true">💡</span>${esc(it._aviso)}</p>` : ''}${cbFormaPagoHtml(it)}
+  return `<div class="cb-tarifario cb-full" aria-live="polite">${it._cargando ? '<span class="cb-aviso">⏳ Buscando las tarifas del hotel…</span>' : ''}${cbMinNochesActivo(it) ? `<div class="cb-minimo" role="alert"><span>El hotel exige mínimo</span> <strong class="cb-min-n">${it._minNoches} noches</strong><small>Confirma una excepción y tarifa manual.</small></div>` : ''}${cbHotelAvisoTarifasHtml(it)}${cbFormaPagoHtml(it)}
     ${it.garantia ? `<div class="cb-garantia" role="note"><span>Garantía que pide el hotel al llegar</span> <strong>${esc(cbGarantiaMonto(it.garantia) || 'Ver condición')}</strong><small>${esc(it.garantia)} Sale también en el PDF.</small></div>` : ''}
     ${it._tarifaError ? '<button type="button" class="dbtn" style="min-height:44px" data-cb-reintentar>Reintentar carga de tarifas</button>' : ''}
     ${it.producto_id && ROL !== 'marketing' && (cbHotelTarifas.get(Number(it.producto_id)) || []).some(tarDeBtTravel) ? '<button type="button" class="btn-sm cb-bt-pdf" data-cb-bt-pdf><i class="fas fa-file-pdf"></i> Ver en tarifario BT Travel</button>' : ''}
     ${cbTramosHtml(it)}
     ${it.tarifa_manual && it._sugerencia?.ok ? `<button type="button" class="btn-sm" data-cb-usar>Usar tarifa del tarifario · ${it._sugerencia.tramos.map(t => '$' + cbMonto(t.tarifa)).join(' / ')}</button>` : ''}
     ${it._desactualizado ? `<button type="button" class="btn-sm" data-cb-manual>Usar $${cbMonto(it.tarifa)} por ${cbPorHabitacion(it) ? 'habitación' : 'adulto'} ${cbPorNoche(it) ? 'por noche' : 'por estadía'} para este viaje</button>` : ''}
-    ${cbCondsHtml((it.tarifa_avisos || []).filter(a => !cbTramosConds(it).has(a)).map(a => `<small class="cb-condicion">${esc(a)}</small>`))}
     ${cbRepartoTexto(it) ? `<small class="cb-condicion">🚪 ${esc(cbRepartoTexto(it))}</small>` : ''}
     ${cbPorNoche(it) && !it.tramos?.[0]?.paquete ? `<div class="cb-hotel-extras">${[['early_checkin', 'Early Check-in'], ['late_checkout', 'Late Check-out']].map(([k, l]) => `<label class="cb-check"><input type="checkbox" data-cb-extra="${k}"${it[k] ? ' checked' : ''}> ${l} <small>(+50% de una noche)</small></label>`).join('')}</div>` : ''}
     ${cbHotelExtras(it).filter(x => !x.cena).map(x => `<small class="cb-condicion${x.aprox ? ' cb-aviso' : ''}">${esc(`${x.nombre}: ${x.texto} · $${cbMonto(x.monto)}`)}</small>`).join('')}</div>`;
@@ -40718,6 +40758,10 @@ async function cbCargarSeccion() {
       }
       if (it.tipo === 'hotel' && k === 'tarifa_nino') {
         it.tarifa_nino_auto = false; it.tarifa_nino_tramos = false; it.tarifa_nino_contexto = cbTarContexto(it);
+      }
+      if (it.tipo === 'hotel' && k === 'tarifa') {
+        const detalle = card.querySelector('.cb-tarifario');
+        if (detalle) detalle.outerHTML = cbHotelPrecioHtml(it, +card.dataset.i);
       }
       if (it.tipo === 'hotel' && k === 'ninos') {
         if (!(Number(previo) > 0)) it.tarifa_nino_auto = true;
@@ -45437,6 +45481,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { id: '2026-12-06-avisos-tarifas', fecha: '2026-12-06', emoji: '🏨', titulo: 'Avisos de tarifas en el cotizador', texto: 'Al cotizar hospedaje, un aviso indica si faltan precios o hay tarifas en conflicto. Si el precio cambia según el día o dentro de la estadía, el aviso muestra qué monto se aplicó por noche.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-04', emoji: '💳', titulo: 'Pagos y saldo a favor en Reservas', texto: 'En Reservas, la pestaña Pagos reúne abonos y pagos completos. Si el cliente paga de más, el excedente cubre servicios que agregues a la misma reserva. Administración también puede aplicarlo a otra reserva del cliente o registrar un reembolso.', roles: ['admin', 'asesor', 'administrativo'] },
   { fecha: '2026-12-04', emoji: '☀️', titulo: 'Disponibilidad para Full Day', texto: 'Al pedir disponibilidad puedes elegir una excursión del tarifario, indicar una fecha y enviar las cantidades del grupo. También puedes iniciar la solicitud desde la ficha del Full Day o desde Cotizaciones.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' }, roles: ['admin', 'administrativo', 'asesor'] },
   { fecha: '2026-12-03', emoji: '🗺️', titulo: 'Mapa del tarifario: fotos de los puntos cercanos', texto: 'En el mapa de cada hotel, al elegir una playa, aeropuerto o centro comercial cercano aparece su foto con zoom lento y el crédito. Tocando el pin del hotel ves la foto del hotel. El satélite ahora se ve más nítido y hay un botón «Ver en 3D» que abre Google Earth.', donde: { sec: 'tarifario', label: 'Ir a Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'] },
