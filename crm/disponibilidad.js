@@ -346,6 +346,44 @@ const precioCorto = it => `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ?
 const pronto = s => (new Date(s.check_in) - new Date(hoyISO())) / DIA <= 7;
 const viejo = it => it.respondida_en && ['disponible', 'alternativa'].includes(it.estado) && Date.now() - new Date(it.respondida_en) > DIA;
 const telWa = t => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '58' + d.slice(1); return d.length >= 10 ? d : ''; };
+// Búsqueda de alojamiento por nombre (2026-12-07): el asesor escribe rápido y sale del campo sin tocar la lista.
+// Se ordena por qué tan bien calza el nombre y, si hay un ganador claro, se elige solo. Lo usan también Cotizaciones,
+// Reservas y Vouchers (app.js). Puntaje: 6 nombre exacto, 5 empieza igual, 4 frase al inicio de una palabra,
+// 3 frase en cualquier parte, 2 cada palabra empieza una palabra del nombre, 1 con un error de tipeo, 0.5 solo por destino.
+export const normAloj = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+const GENERICO_ALOJ = /^(hotel|posada|apartamentos?|apto|cabanas?|resort|hostal|villa|club|campamento|casa)\s+/;
+const unError = (a, b) => {
+  if (a === b) return true;
+  if (Math.abs(a.length - b.length) > 1) return false;
+  let i = 0; while (i < a.length && a[i] === b[i]) i++;
+  if (a.length === b.length) return a.slice(i + 1) === b.slice(i + 1) || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1);
+};
+export function puntajeAloj(nombre, q, extra = '') {
+  const n = normAloj(nombre), s = n.replace(GENERICO_ALOJ, ''), t = normAloj(q).replace(GENERICO_ALOJ, '');
+  if (!t) return 1;
+  if (n === t || s === t) return 6;
+  if (n.startsWith(t) || s.startsWith(t)) return 5;
+  if ((' ' + n).includes(' ' + t)) return 4;
+  if (n.includes(t)) return 3;
+  const ws = t.split(' '), pal = n.split(' ');
+  if (ws.every(w => pal.some(p => p.startsWith(w)))) return 2;
+  if (ws.every(w => pal.some(p => p.startsWith(w) || w.length >= 4 && (unError(w, p) || unError(w, p.slice(0, w.length)))))) return 1;
+  const todo = n + ' ' + normAloj(extra);
+  return ws.every(w => todo.includes(w)) ? 0.5 : 0;
+}
+// Devuelve [{ p, s }] de mayor a menor puntaje; a igual puntaje conserva el orden de entrada (populares, destino, nombre).
+export const rankAloj = (lista, q, extraDe = p => p.destino) => lista.map((p, k) => ({ p, k, s: puntajeAloj(p.nombre, q, extraDe(p)) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.k - b.k);
+// Ganador claro: nombre exacto único; o el único que empieza así y el resto calza mucho peor; o el único que calza por
+// nombre sin otros por destino. «hesperia» (Isla Margarita y Morrocoy) o «roques» (un destino) no se eligen solos.
+export function alojClaro(rank, q) {
+  const [a, b] = rank || [];
+  if (normAloj(q).length < 3 || !a || a.s < 1) return null;
+  const s2 = b?.s || 0;
+  if (a.s === 6) return s2 < 6 ? a.p : null;
+  if (a.s === 5) return s2 < 4 ? a.p : null;
+  return !b ? a.p : null;
+}
 const precioTxt = (it, full = false) => it.precio_confirmado != null ? `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 2 })} ${(full ? UNIDAD_FULL_DAY : UNIDAD)[it.precio_unidad] || ''}` : '';
 
 export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, veredictoStop, abrirStopSale }) {
@@ -1089,11 +1127,15 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
       evaluarStops();
     }
-    async function elegir(i, p) {
+    const asignar = (i, p) => {
       opcionesActivas[i] = { producto_id: p.id, alojamiento: p.nombre, tipo: full ? 'full_day' : TIPOS.includes(p.tipo) ? p.tipo : 'otro', lugar: lugarDe(p), destino: p.destino || '', plan: '', habitacion: '' };
       if (destAuto && p.destino) f.destino.value = p.destino;
-      pintarAlos(); resumir();
-      if (!f.check_in.value) f.check_in.focus();
+    };
+    async function elegir(i, p, mover = true) {
+      const foco = document.activeElement?.dataset?.buscar;
+      asignar(i, p); pintarAlos(); resumir();
+      if (mover && !f.check_in.value) f.check_in.focus();
+      else if (!mover && foco != null && +foco !== i) cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
       await infoProductos([p.id]); if (v.isConnected) pintarAlos();
     }
     const pintarSug = (sug, i, q, xs, info) => {
@@ -1101,6 +1143,24 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         + `<button type="button" data-libre="${i}"><i class="fas fa-pen"></i><span>Usar «${esc(q)}»<small>No está en el tarifario: el admin lo busca igual</small></span></button>`;
       sug.hidden = false;
     };
+    // El catálogo (≈200 alojamientos) se trae una vez y se filtra aquí: sin espera entre teclas y con errores de tipeo.
+    const catalogos = {};
+    const catalogo = () => {
+      const k = full ? 'full_day' : 'hospedaje';
+      return catalogos[k] ??= sb.from('productos').select('id,nombre,destino,localidad,tipo').in('tipo', full ? ['excursion'] : TIPOS).eq('activo', true).order('nombre').limit(2000)
+        .then(({ data, error: e }) => { if (e) { delete catalogos[k]; return []; } return data || []; });
+    };
+    async function sugerir(q) {
+      const dl = normAloj(f.destino.value), cerca = p => !!dl && normAloj(p.destino) === dl;
+      return rankAloj(await catalogo(), q).sort((a, b) => b.s - a.s || cerca(b.p) - cerca(a.p) || a.k - b.k).slice(0, 8);
+    }
+    // Al salir del campo (o enviar) con texto escrito y sin elegir: se toma el alojamiento si el match es claro.
+    async function autoElegir(inp) {
+      const q = inp?.value.trim() || '', i = +inp?.dataset.buscar;
+      if (q.length < 3 || opcionesActivas[i]?.alojamiento) return;
+      const p = alojClaro(await sugerir(q), q);
+      if (p && inp.isConnected && inp.value.trim() === q && !opcionesActivas[i]?.alojamiento) await elegir(i, p, false);
+    }
 
     let auto = null;
     async function cualquiera(cant, b) {
@@ -1129,14 +1189,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (t.dataset.edad) { const [i, j] = t.dataset.edad.split(':').map(Number); habs[i].ninos[j] = t.value === '' ? null : Math.max(0, Math.min(17, Math.trunc(+t.value))); t.classList.remove('falta'); return; }
       if (t.dataset.buscar === undefined) return;
       const i = +t.dataset.buscar, sug = t.parentElement.querySelector('.dp-sug'), q = t.value.trim(), tk = ++buscarTk;
-      if (q.length < 2) { sug.hidden = true; return; }
-      await new Promise(r => setTimeout(r, 220)); if (tk !== buscarTk) return;
-      const { data } = await sb.from('productos').select('id,nombre,destino,localidad,tipo').in('tipo', full ? ['excursion'] : TIPOS).eq('activo', true).ilike('nombre', `%${q.replace(/[%_,()]/g, ' ')}%`).order('nombre').limit(8);
-      if (tk !== buscarTk) return;
-      const dl = (f.destino.value || '').trim().toLowerCase(), cerca = p => !!dl && String(p.destino || '').toLowerCase() === dl;
-      const xs = (data || []).sort((a, b) => cerca(b) - cerca(a));
+      if (q.length < 2) { sug.hidden = true; ultSug.delete(i); return; }
+      const xs = (await sugerir(q)).map(x => x.p);
+      if (tk !== buscarTk || !t.isConnected) return;
       ultSug.set(i, xs); pintarSug(sug, i, q, xs);
-      if (xs.length) infoProductos(xs.map(p => p.id)).then(info => { if (tk === buscarTk && !sug.hidden) pintarSug(sug, i, q, xs, info); });
+      if (xs.length) setTimeout(() => { if (tk === buscarTk) infoProductos(xs.map(p => p.id)).then(info => { if (tk === buscarTk && !sug.hidden) pintarSug(sug, i, q, xs, info); }); }, 250);
     });
     f.addEventListener('change', e => {
       if (!full && e.target.name === 'check_in' && f.check_in.value) {
@@ -1148,13 +1205,17 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     f.addEventListener('keydown', e => {
       if (e.target.dataset?.buscar === undefined) return;
       const sug = e.target.parentElement.querySelector('.dp-sug');
-      if (e.key === 'Enter') { e.preventDefault(); if (!sug.hidden) sug.querySelector('button')?.click(); }
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        const inp = e.target, q = inp.value.trim(), i = +inp.dataset.buscar;
+        if (q.length >= 2) sugerir(q).then(r => { if (inp.isConnected && inp.value.trim() === q && !opcionesActivas[i]?.alojamiento) { if (r.length) elegir(i, r[0].p); else inp.parentElement.querySelector('[data-libre]')?.click(); } });
+      }
       else if (e.key === 'ArrowDown' && !sug.hidden) { e.preventDefault(); sug.querySelector('button')?.focus(); }
       else if (e.key === 'Escape' && !sug.hidden) { e.stopPropagation(); sug.hidden = true; }
     });
     f.addEventListener('focusout', e => {
       const caja = e.target.closest?.('.dp-busca'); if (!caja || caja.contains(e.relatedTarget)) return;
-      setTimeout(() => { if (!caja.contains(document.activeElement)) { const sg = caja.querySelector('.dp-sug'); if (sg) sg.hidden = true; } }, 180);
+      setTimeout(() => { if (!caja.contains(document.activeElement)) { const sg = caja.querySelector('.dp-sug'); if (sg) sg.hidden = true; autoElegir(caja.querySelector('[data-buscar]')); } }, 180);
     });
     f.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
@@ -1226,6 +1287,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     });
     v.querySelector('[data-enviar]').addEventListener('click', async e => {
       const b = e.currentTarget;
+      const pend = [...cAlos.querySelectorAll('[data-buscar]')].map(x => [+x.dataset.buscar, x.value.trim()]).filter(([i, q]) => q.length >= 3 && !opcionesActivas[i]?.alojamiento);
+      let solos = 0;
+      for (const [i, q] of pend) { const p = alojClaro(await sugerir(q), q); if (p && !opcionesActivas[i]?.alojamiento) { asignar(i, p); solos++; } }
+      if (solos) { pintarAlos(); resumir(); await evaluarStops(); }
       const itemsN = opcionesActivas.filter(a => a.alojamiento).map(a => ({ id: a.id, producto_id: a.producto_id || undefined, alojamiento: a.alojamiento, tipo: a.tipo || 'hotel',
         plan: (a.plan || '').trim(), habitacion: (a.habitacion || '').trim(), cotizacion_item_idx: a.cotizacion_item_idx ?? undefined }));
       if (!itemsN.length) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
