@@ -29424,19 +29424,13 @@ function tarOrdenDestinos(nombres) {
   const dem = new Map(nombres.map(d => [d, tarDemandaDe(d)]));
   return nombres.slice().sort((a, b) => (a === 'Otros') - (b === 'Otros') || dem.get(b) - dem.get(a) || fijo(a) - fijo(b) || a.localeCompare(b, 'es'));
 }
-// Chips y select de destino: una sola fuente (tarDestinoChip). El conteo es de los hoteles que SIRVEN al pedido.
+// Select de destino de la barra Pedido (los chips de destino se quitaron 2026-12-07; la portada y «Todos los destinos» hacen ese trabajo).
+// El conteo es de los hoteles que SIRVEN al pedido.
 function tarDestChipsPintar(ctx) {
-  const box = document.getElementById('tar-dest-chips');
-  if (!box) return;
   const cuenta = {};
   ctx.base.forEach(x => { const d = destinoDe(x) || 'Otros'; cuenta[d] ??= 0; if (!ctx.info.get(x).motivo) cuenta[d]++; });
   if (tarDestinoChip && !(tarDestinoChip in cuenta)) cuenta[tarDestinoChip] = 0;
-  const chip = (d, n) => {
-    const on = d === tarDestinoChip, dem = tarDemandaDe(d);
-    return `<button type="button" class="tdc-chip${on ? ' on' : ''}${n ? '' : ' vacio'}" data-dest="${esc(d)}" aria-pressed="${on}"${dem ? ` title="${fmt(dem)} consultas en los últimos 30 días"` : ''}>${d ? esc(d) : 'Todos'}<b>${fmt(n)}</b></button>`;
-  };
   const destinos = tarOrdenDestinos(Object.keys(cuenta));
-  box.innerHTML = chip('', ctx.ok.length) + destinos.map(d => chip(d, cuenta[d])).join('');
   const sel = document.getElementById('tar-p-destino');
   if (sel) {
     const sub = n => `${fmt(n)} hotel${n === 1 ? '' : 'es'}`;
@@ -29602,16 +29596,53 @@ function tpCardHtml(x, ctx, i) {
       <div class="tp-card-pie">${tpPrecioHtml(ag, motivo)}<div class="tp-acc">${tpCotizarBtn(x, motivo)}${tpCmpBtn(x)}</div></div></div>
   </article>`;
 }
+// Fotos del destino que van pasando en su tile: de hoteles distintos, en un orden al azar que cambia en cada carga de la página.
+const TP_SEMILLA = Math.floor(Math.random() * 2 ** 31);
+function tpAzar(clave) {
+  let a = (TP_SEMILLA ^ [...clave].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261)) >>> 0;
+  return () => { a = (a + 0x6D2B79F5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
+function tpFotosDestino(items, d, max = 6) {
+  const rnd = tpAzar(d), hoteles = items.map(x => fotosDe(x, 640)).filter(f => f.length);
+  for (let i = hoteles.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [hoteles[i], hoteles[j]] = [hoteles[j], hoteles[i]]; }
+  const urls = hoteles.map(f => f[0]);
+  hoteles.forEach(f => { if (urls.length < max && f[1]) urls.push(f[1]); });
+  return urls.slice(0, max);
+}
+// Tile: una foto visible y otra encima que se funde; tpFotosTick cambia la de atrás cada pocos segundos (solo tiles a la vista).
+function tpFotoRotativaHtml(urls) {
+  const varias = urls.length > 1;
+  return `<div class="tp-foto grande"${varias ? ` data-fotos="${esc(JSON.stringify(urls.slice(1)))}"` : ''}>${urls[0] ? `<img src="${esc(urls[0])}" alt="" decoding="async">` : '<i class="fas fa-hotel" aria-hidden="true"></i>'}${varias ? '<img class="tp-b" alt="" aria-hidden="true" decoding="async">' : ''}`;
+}
+const tpReducido = matchMedia('(prefers-reduced-motion: reduce)');
+function tpFotosTick() {
+  if (tarTab !== 'hotel' || document.hidden || tpReducido.matches) return;
+  const ahora = Date.now(), alto = innerHeight;
+  document.querySelectorAll('#tar-grid .tp-foto[data-fotos]').forEach(el => {
+    if (!el._tpProx) el._tpProx = ahora + 1500 + Math.random() * 3500;
+    if (ahora < el._tpProx) return;
+    const r = el.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > alto) return;
+    el._tpProx = ahora + 3800 + Math.random() * 2400;
+    const lista = JSON.parse(el.dataset.fotos), url = lista[(el._tpI = (el._tpI || 0) + 1) % lista.length], [a, b] = el.querySelectorAll('img');
+    if (!a || !b || a.src === url) return;
+    b.onload = () => {
+      b.classList.add('on');
+      setTimeout(() => { a.src = url; b.style.transition = 'none'; b.classList.remove('on'); void b.offsetWidth; b.style.transition = ''; }, 1000);
+    };
+    b.src = url;
+  });
+}
 function tpTileHtml(d, ctx) {
   const items = ctx.ok.filter(x => (destinoDe(x) || 'Otros') === d);
   const todos = ctx.base.filter(x => (destinoDe(x) || 'Otros') === d);
   const r = items.length ? tarDestResumen(d, items) : null;
-  const foto = todos.slice().sort((a, b) => tpCot(b) - tpCot(a)).map(x => fotosDe(x, 640)[0]).find(Boolean);
+  const fotos = tpFotosDestino(todos, d);
   const dem = tarDemandaDe(d);
   const plan = r?.plan ? r.plan.charAt(0).toUpperCase() + r.plan.slice(1) : tpPlanComun(items);
   const p = r?.min ? { monto: tarSimbolo(r.min.m) + tpEntero(r.min.v), unidad: tpUnidadTxt(r.min.t ? tarUnidad(r.min.t).unidad : '') } : null;
   return `<button type="button" class="tp-tile${items.length ? '' : ' apagado'}" data-tp-dest="${esc(d)}">
-    ${tpFotoHtml(foto, 'grande')}${dem ? `<span class="tp-demanda"><i class="fas fa-fire" aria-hidden="true"></i> ${fmt(dem)} consultas · 30 días</span>` : ''}
+    ${tpFotoRotativaHtml(fotos)}${dem ? `<span class="tp-demanda"><i class="fas fa-fire" aria-hidden="true"></i> ${fmt(dem)} consultas · 30 días</span>` : ''}
       <div class="tp-tile-nom"><strong>${esc(d)}</strong><small>${tpPlural(items.length, 'hotel', 'hoteles')}</small></div></div>
     <div class="tp-tile-cuerpo">
       ${p ? `<div class="tp-desde"><span class="u">desde</span><span class="m">${esc(p.monto)}</span><span class="u">${p.unidad}</span></div>` : '<div class="tp-desde"><span class="u">Ningún hotel sirve para este pedido</span></div>'}
@@ -29751,14 +29782,6 @@ function tarCmpTexto() {
 function setupTarHotelesExtras() {
   const fecha = document.getElementById('tar-f-fecha');
   if (fecha) fecha.min = hoy();
-  document.getElementById('tar-dest-chips')?.addEventListener('click', e => {
-    const b = e.target.closest('[data-dest]');
-    if (!b) return;
-    tarDestinoChip = b.dataset.dest && b.dataset.dest !== tarDestinoChip ? b.dataset.dest : '';
-    tarVerNoServen = false;
-    tarPrefsGuardar();
-    renderTarifario();
-  });
   // Barra «Pedido del cliente»: destino, steppers de noches/adultos/niños y Limpiar.
   document.getElementById('tar-p-destino')?.addEventListener('change', e => {
     tarDestinoChip = e.target.value; tarVerNoServen = false;
@@ -29778,6 +29801,7 @@ function setupTarHotelesExtras() {
     tarDestinoChip = ''; tarVerNoServen = false;
     tarPrefsGuardar(); renderTarifario();
   });
+  setInterval(tpFotosTick, 700);
   // Portada y vista de destino (delegado: el contenido se repinta en cada filtro).
   document.getElementById('tar-grid')?.addEventListener('click', e => {
     const t = e.target.closest('[data-tp-dest],[data-tp-orden],[data-tp-plan],[data-tp-verno]');
