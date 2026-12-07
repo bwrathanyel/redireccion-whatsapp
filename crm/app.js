@@ -15349,8 +15349,11 @@ async function efServiciosDeCot(cot, op) {
         it.clase ? { clase: it.clase } : {}, veh ? { vehiculo: veh } : {}, ida_vuelta && hm(it.vuelta_hora) ? { hora_regreso: hm(it.vuelta_hora) } : {});
       s.fecha_fin = ida_vuelta ? vuelta : ida; s.hora = hm(it.ida_hora);
       s.pax_adultos += Math.floor(Number(it.reducidos) || 0);
-      // producto_id: los triggers ponen proveedor (Gran Cacique) y neto (margenes_producto, migración 20261210150004).
+      // producto_id: los triggers ponen proveedor (Gran Cacique) y neto (migración 20261210150004).
+      // La composición va en el detalle para que el neto salga exacto de precios_netos (20261210150006),
+      // sin la inversa del recargo que la venta redondeada ya no devuelve.
       const prod = cbFerryTarifa(it)?.producto_id; if (prod) s.detalle.producto_id = prod;
+      Object.assign(s.detalle, { ferry_tarifa_id: Number(it.ferry_tarifa_id) || null, viaje: it.viaje === 'rt' ? 'rt' : 'ow', adultos: +it.adultos || 0, ninos: +it.ninos || 0, reducidos: +it.reducidos || 0, vehiculos: +it.vehiculos || 0 }, it.vehiculo ? { vehiculo_cat: it.vehiculo } : {});
       s.descripcion = [`Ferry ${it.ruta || ''}`.trim(), ida_vuelta ? 'ida y vuelta' : 'solo ida', veh && `con ${veh}`].filter(Boolean).join(' · ');
     } else if (tipo === 'full_day') {
       s.detalle.excursion = it.nombre || '';
@@ -38719,7 +38722,7 @@ const CB_TIPOS = {
 const cbTipo = it => CB_TIPOS[it.tipo] || CB_TIPOS.boleto;
 const cbTitulo = it => String(it[cbTipo(it).campos[0][0]] || '').trim();
 const CB_PAX_CAMPOS = [['adultos', 'tarifa', 'Adultos', 'Tarifa adulto (USD)', 1], ['ninos', 'tarifa_nino', 'Niños', 'Tarifa niño (USD)', 0], ['infantes', 'tarifa_infante', 'Infantes', 'Tarifa infante (USD)', 0]];
-const cbItemVacio = (tipo = 'boleto') => Object.fromEntries([['tipo', tipo], ...CB_TIPOS[tipo].campos.map(([k]) => [k, k === 'cant' ? 1 : '']), ...(CB_TIPOS[tipo].pax ? CB_PAX_CAMPOS.flatMap(([c, t]) => [[c, c === 'adultos' ? 1 : ''], [t, '']]) : []), ...(tipo === 'hotel' ? [['unidad', 'persona_noche'], ['habitaciones', 1], ['adultos', 2], ['infantes_gratis', true]] : []), ...(tipo === 'boleto' ? [['origen', ''], ['destino', ''], ['viaje', 'rt']] : []), ...(tipo === 'ferry' ? [['viaje', 'ow'], ['ferry_ruta', ''], ['clase', ''], ['buque', ''], ['reducidos', ''], ['tarifa_reducida', ''], ['vehiculos', 0], ['tarifa_vehiculo', ''], ['vehiculo', ''], ['vehiculo_modelo', '']] : []), ['extra', '']]);
+const cbItemVacio = (tipo = 'boleto') => Object.fromEntries([['tipo', tipo], ...CB_TIPOS[tipo].campos.map(([k]) => [k, k === 'cant' ? 1 : '']), ...(CB_TIPOS[tipo].pax ? CB_PAX_CAMPOS.flatMap(([c, t]) => [[c, c === 'adultos' ? 1 : ''], [t, '']]) : []), ...(tipo === 'hotel' ? [['unidad', 'persona_noche'], ['habitaciones', 1], ['adultos', 2], ['infantes_gratis', true]] : []), ...(tipo === 'boleto' ? [['origen', ''], ['destino', ''], ['viaje', 'rt']] : []), ...(tipo === 'ferry' ? [['viaje', 'rt'], ['ferry_ruta', ''], ['clase', ''], ['buque', ''], ['reducidos', ''], ['tarifa_reducida', ''], ['vehiculos', 0], ['tarifa_vehiculo', ''], ['vehiculo', ''], ['vehiculo_modelo', '']] : []), ['extra', '']]);
 // Boleto por ciudades (2026-10-17): origen y destino se eligen por nombre del catálogo de Boletería
 // y se muestran "Caracas (CCS)"; `ruta` se sigue guardando en IATA (CCS-PMV-CCS) y es lo que va al
 // PDF. `viaje`: 'rt' ida y vuelta, 'ow' solo ida. Las filas anteriores solo traen `ruta`: se parsea, y
