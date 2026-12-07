@@ -27404,6 +27404,25 @@ const TAR_SEL_PRODUCTOS = '*, tarifa_destacada_id, tarifas(*, tarifario_bloques(
 // Filtrar ANTES del límite del embed: sin esto 1000 históricas pueden dejar
 // fuera todas las tarifas actuales de un hotel (Venetur, Aria, Morrocoy).
 const tarConsultaProductos = q => q.eq('tarifas.vigente', true);
+// Hoteles sin ninguna tarifa vigente (retirados del último PDF, o alianza directa cuyo guard apaga las de PDF):
+// en pantalla se les cuelga su última carga aún no vencida, marcada «por confirmar». No toca la base ni el bot.
+let _tarPorConfirmar = null;
+function tarPorConfirmarMapa() {
+  if (!_tarPorConfirmar || Date.now() - _tarPorConfirmar.t > 300000) {
+    const p = (async () => { const r = await sb.rpc('tarifas_ultima_carga_sin_vigente'); if (r.error) throw r.error; return new Map((r.data || []).map(h => [Number(h.producto_id), h.tarifas])); })();
+    _tarPorConfirmar = { t: Date.now(), p };
+    p.catch(() => { if (_tarPorConfirmar?.p === p) _tarPorConfirmar = null; });
+  }
+  return _tarPorConfirmar.p;
+}
+async function tarPorConfirmarAplicar(hoteles) {
+  const vacios = hoteles.filter(x => x.tipo === 'hotel' && !(x.tarifas || []).some(t => t.vigente !== false));
+  if (!vacios.length) return;
+  try {
+    const mapa = await tarPorConfirmarMapa();
+    vacios.forEach(x => { const f = mapa.get(Number(x.id)); if (f?.length) { x.tarifas = f.map(t => ({ ...t, vigente: true, _por_confirmar: true })); x._por_confirmar = true; } });
+  } catch (e) { console.warn('tarifas_ultima_carga_sin_vigente', e); }
+}
 // Móvil: BT Travel, las acciones de admin y el selector de vista viven en el menú ⋯
 // del buscador, y el contador dentro de la caja. Se reubican al cruzar el ancho de
 // móvil (no al abrir el menú), así escritorio queda igual que siempre.
@@ -28487,6 +28506,7 @@ async function loadTarifario(silencioso) {
     q = soloVivos(sb.from('productos').select(selProductos).eq('tipo', tarTab).eq('es_boleteria', false)).order('nombre');
   }
   if (q) ({ data, error } = await q);
+  if (!error && tarTab === 'hotel') await tarPorConfirmarAplicar(data);
   if (!tarTab) { carga.fin(); return; }
   carga.fin();
   if (silencioso === true) {
@@ -29537,7 +29557,7 @@ const tpEntero = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'
 function tpPrecio(ag) {
   if (ag.precioMin == null) return null;
   const u = ag.precioMinTarifa ? tarUnidad(ag.precioMinTarifa).unidad : '';
-  return { v: ag.precioMin, monto: tarSimbolo(ag.precioMinMoneda) + tpEntero(ag.precioMin), unidad: tpUnidadTxt(u), paquete: u === 'persona' };
+  return { v: ag.precioMin, monto: tarSimbolo(ag.precioMinMoneda) + tpEntero(ag.precioMin), unidad: tpUnidadTxt(u), paquete: u === 'persona', confirmar: !!ag.precioMinTarifa?._por_confirmar };
 }
 const tpUnidadTxt = u => u === 'persona' ? 'p/p · paquete' : /_noche$/.test(u || '') ? 'p/p · noche' : 'p/p';
 // Total estimado = precio p/p × adultos × noches (el paquete no multiplica por noches). Niños: gratis o aparte según el hotel.
@@ -29545,7 +29565,7 @@ function tpTotal(ag, p) {
   const ped = tpPedido();
   const total = p.v * ped.ad * (p.paquete ? 1 : ped.noches);
   const ninos = ped.ni ? (ag.ninosMax >= ped.ni ? ' · niños gratis' : ' + niños aparte') : '';
-  return `≈ ${tarSimbolo()}${tpEntero(total)} estimado${ninos}`;
+  return `≈ ${tarSimbolo()}${tpEntero(total)} estimado${ninos}${p.confirmar ? ' · por confirmar' : ''}`;
 }
 function tpContexto(base, data, fOcultas) {
   const info = new Map(base.map(x => { const ag = agregarHotel(x); return [x, { ag, motivo: tpMotivo(ag) }]; }));
@@ -29568,7 +29588,7 @@ function tpTagsHtml(x, ag) {
 function tpPrecioHtml(ag, motivo) {
   const p = tpPrecio(ag);
   if (!p) return '<div class="tp-precio"><span class="m" style="font-size:13px">Consultar precio</span></div>';
-  return `<div class="tp-precio"><small>desde</small><span class="m">${esc(p.monto)}</span><small>${p.unidad}</small>${!motivo && tpPedido().activo ? `<span class="total">${esc(tpTotal(ag, p))}</span>` : ''}</div>`;
+  return `<div class="tp-precio"><small>desde</small><span class="m">${esc(p.monto)}</span><small>${p.unidad}</small>${p.confirmar ? '<span class="tp-confirmar" title="Tarifa de la última carga; ya no figura en el PDF vigente. Confirmar con el hotel antes de cotizar.">por confirmar</span>' : ''}${!motivo && tpPedido().activo ? `<span class="total">${esc(tpTotal(ag, p))}</span>` : ''}</div>`;
 }
 const tpCotizarBtn = (x, deshabilitado) => usuarioPuedeAbrirSeccion('cotizacion-boletos')
   ? `<button type="button" class="tp-btn" data-cotizar-producto="${x.id}"${deshabilitado ? ' disabled' : ''} title="Abrir Cotizaciones con este hotel ya elegido">Cotizar</button>` : '';
@@ -30379,6 +30399,7 @@ function tarDrawerPedirProducto(id) {
       const { data, error } = await tarConsultaProductos(sb.from('productos').select(TAR_SEL_PRODUCTOS))
         .eq('id', id).abortSignal(control.signal).maybeSingle();
       if (error || !data) throw new Error('No se pudo cargar la ficha');
+      await tarPorConfirmarAplicar([data]);
       if (tarDrawerEstado() === estado) estado.productos.set(id, data);
       return data;
     } finally {
@@ -32310,7 +32331,7 @@ function tgCabeceraHtml(x, nombre, fotos, n) {
     x.tipo === 'hotel' && vivas.some(tarDeBtTravel) && ROL !== 'marketing' ? '<button type="button" class="tg-dato tg-pdf" data-tar-pdf><i class="fas fa-file-pdf"></i>Ver en tarifario BT Travel</button>' : '',
     ['hotel', 'posada', 'apartamento', 'excursion'].includes(x.tipo) && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : ''].filter(Boolean).join('');
   const foto = (src, i, alt) => `<div class="tg-foto" style="--bg:url('${esc(src.replace(/'/g, '%27'))}')"><img src="${esc(src)}" alt="${esc(alt)}"${i ? ' loading="lazy"' : ''} data-drawer-foto="${i}"></div>`;
-  const sub = [tarLugar(x), TAR_TAB_LABEL[x.tipo] || TAR_TAB_LABEL[tarTab], vivas.length ? `${vivas.length} tarifa${vivas.length > 1 ? 's' : ''} vigente${vivas.length > 1 ? 's' : ''}` : 'Sin tarifas vigentes'].filter(Boolean).join(' · ');
+  const sub = [tarLugar(x), TAR_TAB_LABEL[x.tipo] || TAR_TAB_LABEL[tarTab], x._por_confirmar ? 'Tarifas por confirmar (última carga, ya no en el PDF vigente)' : vivas.length ? `${vivas.length} tarifa${vivas.length > 1 ? 's' : ''} vigente${vivas.length > 1 ? 's' : ''}` : 'Sin tarifas vigentes'].filter(Boolean).join(' · ');
   return `<div class="tg-cab">
     ${fotos.length ? `<div class="tg-mosaico${fotos.length > 1 ? '' : ' tg-mosaico-1'}">
       ${foto(fotos[0], 0, nombre)}
@@ -32320,7 +32341,7 @@ function tgCabeceraHtml(x, nombre, fotos, n) {
     <div class="tg-titular">
       ${fotos.length ? '' : `<div class="dava" style="background:${ADV_COLORS[0]}22;color:${ADV_COLORS[0]}"><i class="fas fa-book-open"></i></div>`}
       <div class="tg-titular-txt"><h2 class="tg-nombre">${esc(nombre)}</h2><div class="tg-lugar"><i class="fas fa-location-dot"></i>${esc(sub)}</div></div>
-      ${hero ? `<div class="tg-desde"><span class="tg-desde-k">Desde</span><span class="tg-desde-v">${esc(tgMonto(d, 'dbl'))}</span><span class="tg-desde-n">${desdeNota}</span></div>` : ''}
+      ${hero ? `<div class="tg-desde"><span class="tg-desde-k">Desde</span><span class="tg-desde-v">${esc(tgMonto(d, 'dbl'))}</span><span class="tg-desde-n">${desdeNota}</span>${x._por_confirmar ? '<span class="tp-confirmar">por confirmar</span>' : ''}</div>` : ''}
     </div>
     ${tgUbicacionHtml(x)}
     ${datos ? `<div class="tg-datos">${datos}</div>` : ''}
@@ -46149,6 +46170,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-07', id: '2026-12-07-tarifas-por-confirmar', emoji: '🏨', titulo: 'Hoteles con tarifa por confirmar', texto: 'Los hoteles que ya no figuran en el PDF vigente muestran su última tarifa cargada, marcada «por confirmar». Confirma con el hotel antes de cotizar.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-07', id: '2026-12-07-tarifario-hoteles-pedido', emoji: '🏨', titulo: 'Tarifario de hoteles por pedido del cliente', texto: 'En Hoteles indicas destino, llegada, noches, adultos y niños. Ves los destinos con foto y precio desde, y dentro de cada uno los más cotizados, qué hoteles no sirven para ese pedido y el total estimado.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-06', id: '2026-12-06-cotizacion-disponibilidad', emoji: '📅', titulo: 'Precio y disponibilidad al cotizar', texto: 'El precio se mantiene visible si hay stop sale. En Margarita puedes aplicar fechas con tarifa y sin bloqueo para el mismo hotel. En Los Roques puedes pedir disponibilidad con las fechas de ese alojamiento.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-06', id: '2026-12-06-habitacion-automatica', emoji: '🏨', titulo: 'Precio automático de hospedaje', texto: 'El cotizador carga la tarifa de una habitación disponible. Si el tarifario trae un precio general, lo usa directamente. Puedes cambiar la habitación para ver su precio.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
