@@ -178,6 +178,16 @@ const CSS = `
 .dp-fechas{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .dp-hab{display:flex;flex-direction:column;gap:2px;padding:7px 11px;border:1px solid var(--line);border-radius:12px}
 .dp-hab-cab{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;color:var(--muted)}
+.dp-aco{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
+.dp-aco>.dp-ops{flex:1 1 100%}
+.dp-aco .dp-step{min-height:38px}
+.dp-tipos{display:flex;flex-wrap:wrap;gap:5px}
+.dp-tipo{padding:2px 9px;border-radius:999px;background:var(--accent-soft);color:var(--accent-ink);font-size:11px;font-weight:700}
+.dp-tipos-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}
+.dp-tipo-step{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 8px;border:1px solid var(--line);border-radius:10px;font-size:12px;font-weight:600}
+.dp-tipo-step small{font-size:10px;font-weight:400;color:var(--muted)}
+.dp-tipo-step .dp-step-c button{width:32px;height:34px}
+.dp-tipo-step .dp-step-c output{min-width:20px;font-size:13px}
 .dp-step{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:44px}
 .dp-step>span:first-child{font-size:13px;font-weight:600}
 .dp-step small{font-size:11px;font-weight:400;color:var(--muted)}
@@ -307,10 +317,18 @@ const fCorta = d => d ? d.slice(8, 10) + '/' + d.slice(5, 7) : '';
 const noches = s => Math.round((new Date(s.check_out) - new Date(s.check_in)) / DIA);
 const hace = t => { const m = Math.max(0, Math.round((Date.now() - new Date(t)) / 6e4)); return m < 60 ? m + ' min' : m < 1440 ? Math.floor(m / 60) + ' h ' + (m % 60) + ' min' : Math.floor(m / 1440) + ' d'; };
 const hora = t => new Date(t).toLocaleString('es-VE', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', timeZone: 'America/Caracas' });
+// Habitación por tipo (2026-12-07): la cantidad de adultos define Sencilla, Doble, Triple, Cuádruple o Familiar.
+const TIPOS_HAB = [[1, 'Sencilla'], [2, 'Doble'], [3, 'Triple'], [4, 'Cuádruple'], [5, 'Familiar']];
+const tipoHab = n => TIPOS_HAB[Math.max(0, Math.min(4, (+n || 1) - 1))][1];
+const tiposHabTxt = h => {
+  const m = new Map();
+  (h || []).forEach(x => { const t = tipoHab(x.adultos); m.set(t, (m.get(t) || 0) + 1); });
+  return [...m].map(([t, n]) => `${n} ${n === 1 ? t.toLowerCase() : t === 'Familiar' ? 'familiares' : t.toLowerCase() + 's'}`).join(' + ');
+};
 // Edad vacía = el asesor no la cargó (antes salía «0 años» desde Cotizaciones).
 const ninosTxt = ns => ns.map(e => e == null || e === '' ? '?' : e).join(', ');
-const habTxt = h => (h || []).map((x, i) => `Hab ${i + 1}: ${x.adultos}A` + ((x.ninos || []).length ? `+${x.ninos.length}N (${ninosTxt(x.ninos)} años)` : '') + (x.infantes ? `+${x.infantes}inf` : '')).join(' · ');
-const habLargo = h => (h || []).map((x, i) => `Hab ${i + 1}: ${x.adultos} adulto${x.adultos > 1 ? 's' : ''}` + ((x.ninos || []).length ? ` + ${x.ninos.length} niño${x.ninos.length > 1 ? 's' : ''} (${ninosTxt(x.ninos)} años)` : '') + (x.infantes ? ` + ${x.infantes} infante${x.infantes > 1 ? 's' : ''}` : '')).join('\n');
+const habTxt = h => (h || []).map((x, i) => `Hab ${i + 1} (${tipoHab(x.adultos)}): ${x.adultos}A` + ((x.ninos || []).length ? `+${x.ninos.length}N (${ninosTxt(x.ninos)} años)` : '') + (x.infantes ? `+${x.infantes}inf` : '')).join(' · ');
+const habLargo = h => (h || []).map((x, i) => `Hab ${i + 1} (${tipoHab(x.adultos)}): ${x.adultos} adulto${x.adultos > 1 ? 's' : ''}` + ((x.ninos || []).length ? ` + ${x.ninos.length} niño${x.ninos.length > 1 ? 's' : ''} (${ninosTxt(x.ninos)} años)` : '') + (x.infantes ? ` + ${x.infantes} infante${x.infantes > 1 ? 's' : ''}` : '')).join('\n');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
 const paxTxt = h => {
   const t = (h || []).reduce((a, x) => ({ a: a.a + (+x.adultos || 0), n: a.n + (x.ninos || []).length, i: a.i + (+x.infantes || 0) }), { a: 0, n: 0, i: 0 });
@@ -923,6 +941,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const entradaModo = { [inicial]: ci, [full ? 'hospedaje' : 'full_day']: full ? leadCi : fechaExcursion || '' };
     const grupos = { hospedaje: habBase, full_day: [habBase.reduce((a, h) => ({ adultos: a.adultos + h.adultos, ninos: [...a.ninos, ...h.ninos], infantes: a.infantes + h.infantes }), { adultos: 0, ninos: [], infantes: 0 })] };
     let habs = grupos[inicial];
+    let acoAuto = !editar && !habitaciones?.length;
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
     const modoBloqueado = !!editar || !!producto || !!pre?.length && !excursiones?.length;
     const v = panel(editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
@@ -1018,16 +1037,53 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const paso = (i, k, titulo, sub, val, mn, mx) => `<div class="dp-step"><span>${titulo}${sub ? ` <small>${sub}</small>` : ''}</span><span class="dp-step-c">
       <button type="button" data-paso="${i}:${k}:-1" aria-label="Quitar ${titulo.toLowerCase()}"${val <= mn ? ' disabled' : ''}>−</button><output>${val}</output>
       <button type="button" data-paso="${i}:${k}:1" aria-label="Agregar ${titulo.toLowerCase()}"${val >= mx ? ' disabled' : ''}>+</button></span></div>`;
+    const adultosHabs = () => habs.reduce((a, h) => a + Math.max(1, +h.adultos || 1), 0);
+    // Acomodación automática (2026-12-07): dobles y una triple cuando sobra uno; desde 41 adultos, cuádruples
+    // para no pasar de las 20 habitaciones que admite la solicitud. Los niños se reparten a mano.
+    const autoReparto = n => {
+      n = Math.max(1, Math.min(60, Math.trunc(+n || 1)));
+      if (n <= 3) return [n];
+      if (n === 4) return [2, 2];
+      if (n <= 40) return n % 2 ? [...Array((n - 3) / 2).fill(2), 3] : Array(n / 2).fill(2);
+      const q = Math.floor(n / 4), r = n % 4;
+      return r === 0 ? Array(q).fill(4) : r === 1 ? [...Array(q - 1).fill(4), 3, 2] : r === 2 ? [...Array(q).fill(4), 2] : [...Array(q).fill(4), 3];
+    };
+    function cambiarHabs(total) {
+      const objetivo = autoReparto(total), sobran = habs.slice(objetivo.length);
+      const ninos = sobran.flatMap(h => h.ninos || []), infantes = sobran.reduce((a, h) => a + (+h.infantes || 0), 0);
+      const nuevos = objetivo.map((adultos, i) => ({ adultos, ninos: [...(habs[i]?.ninos || [])], infantes: +habs[i]?.infantes || 0 }));
+      if (!nuevos.length) nuevos.push({ adultos: 1, ninos: [], infantes: 0 });
+      if (ninos.length || infantes) { const fin = nuevos[nuevos.length - 1]; fin.ninos.push(...ninos); fin.infantes += infantes; }
+      habs.splice(0, habs.length, ...nuevos);
+    }
+    const cantTipo = n => habs.filter(h => n >= 5 ? Math.max(1, +h.adultos || 1) >= 5 : Math.max(1, +h.adultos || 1) === n).length;
     function pintarHabs() {
-      cHabs.innerHTML = habs.map((h, i) => `<div class="dp-hab">${habs.length > 1 ? `<div class="dp-hab-cab">Habitación ${i + 1}<button type="button" class="dp-link" data-hab-x="${i}">Quitar</button></div>` : ''}
-        ${paso(i, 'adultos', 'Adultos', '', h.adultos, 1, full ? 60 : 12)}${paso(i, 'ninos', 'Niños', '', h.ninos.length, 0, full ? 59 : 8)}
+      const total = adultosHabs();
+      const aco = full ? '' : `<div class="dp-aco">
+        <div class="dp-ops" role="group" aria-label="Acomodación"><span>Habitaciones</span>
+          <button type="button" data-aco="auto" aria-pressed="${acoAuto}">Automática</button>
+          <button type="button" data-aco="manual" aria-pressed="${!acoAuto}">A mano</button></div>
+        ${acoAuto ? `<div class="dp-step"><span>Adultos <small>total del grupo</small></span><span class="dp-step-c">
+          <button type="button" data-aco-ad="-1" aria-label="Quitar un adulto"${total <= 1 ? ' disabled' : ''}>−</button><output>${total}</output>
+          <button type="button" data-aco-ad="1" aria-label="Agregar un adulto"${total >= 60 ? ' disabled' : ''}>+</button></span></div>
+          <div class="dp-tipos">${cuentaTipos(habs).map(([t, n]) => `<span class="dp-tipo">${n} ${n === 1 ? t.toLowerCase() : t === 'Familiar' ? 'familiares' : t.toLowerCase() + 's'}</span>`).join('')}</div>
+          <div class="dp-linea">Los niños e infantes se reparten en cada habitación.</div>`
+        : `<div class="dp-tipos-grid">${TIPOS_HAB.map(([n, t]) => `<div class="dp-tipo-step"><span>${t}${n === 5 ? ' <small>5+</small>' : ''}</span><span class="dp-step-c">
+          <button type="button" data-tipo="${n}:-1" aria-label="Quitar ${t.toLowerCase()}"${!cantTipo(n) || habs.length <= 1 ? ' disabled' : ''}>−</button><output>${cantTipo(n)}</output>
+          <button type="button" data-tipo="${n}:1" aria-label="Agregar ${t.toLowerCase()}"${habs.length >= 20 ? ' disabled' : ''}>+</button></span></div>`).join('')}</div>
+          <div class="dp-linea">${plural(total, 'adulto')} en ${plural(habs.length, 'habitación', 'habitaciones')}</div>`}
+      </div>`;
+      cHabs.innerHTML = aco + habs.map((h, i) => `<div class="dp-hab"><div class="dp-hab-cab"><span>${full ? 'Grupo' : `Habitación ${i + 1} · ${tipoHab(h.adultos)}`}</span>${!full && !acoAuto && habs.length > 1 ? `<button type="button" class="dp-link" data-hab-x="${i}">Quitar</button>` : ''}</div>
+        ${full || !acoAuto ? paso(i, 'adultos', 'Adultos', '', h.adultos, 1, full ? 60 : 12) : ''}${paso(i, 'ninos', 'Niños', '', h.ninos.length, 0, full ? 59 : 8)}
         ${h.ninos.length ? `<div class="dp-edades">${h.ninos.map((e, j) => `<label>Edad ${h.ninos.length > 1 ? 'niño ' + (j + 1) : 'del niño'}<input data-edad="${i}:${j}" type="number" inputmode="numeric" min="0" max="17" value="${e ?? ''}" placeholder="años"></label>`).join('')}</div>` : ''}
         ${paso(i, 'infantes', 'Infantes', 'bebés', h.infantes, 0, full ? 59 : 6)}</div>`).join('');
+      const mas = f.querySelector('[data-hab-mas]');
+      if (mas) mas.hidden = full || acoAuto;
     }
     function resumir() {
       const n = !full && f.check_in.value && f.check_out.value > f.check_in.value ? Math.round((new Date(f.check_out.value) - new Date(f.check_in.value)) / DIA) : 0;
       const na = opcionesActivas.filter(a => a.alojamiento).length;
-      res.textContent = [full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), paxTxt(habs), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · ');
+      res.textContent = [full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), !full && habs.length ? tiposHabTxt(habs) : '', paxTxt(habs), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · ');
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
       evaluarStops();
     }
@@ -1108,6 +1164,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         full = siguiente;
         const tipo = full ? 'full_day' : 'hospedaje';
         opcionesActivas = alosModo[tipo]; habs = grupos[tipo];
+        if (!full && acoAuto) cambiarHabs(adultosHabs());
         f.check_in.value = entradaModo[tipo];
         buscarTk++; ultSug.clear(); ssActivo = false;
         if (!full) {
@@ -1128,6 +1185,27 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (b.dataset.op) { const [i, k] = b.dataset.op.split(':'); opcionesActivas[+i][k] = b.dataset.v; pintarAlos(); return; }
       if (b.dataset.aloMas !== undefined) { if (opcionesActivas.length >= 10) return error(ERRORES.demasiados_alojamientos); opcionesActivas.push({}); pintarAlos(); cAlos.querySelector(`[data-buscar="${opcionesActivas.length - 1}"]`)?.focus(); return; }
       if (b.dataset.n) { if (!f.check_in.value) { f.check_in.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +b.dataset.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
+      if (b.dataset.aco) {
+        const auto = b.dataset.aco === 'auto';
+        if (auto && !acoAuto) { acoAuto = true; cambiarHabs(adultosHabs()); }
+        else acoAuto = auto;
+        pintarHabs(); resumir(); return;
+      }
+      if (b.dataset.acoAd) { cambiarHabs(adultosHabs() + (+b.dataset.acoAd)); pintarHabs(); resumir(); return; }
+      if (b.dataset.tipo) {
+        const [n, d] = b.dataset.tipo.split(':').map(Number);
+        if (d > 0) {
+          if (habs.length >= 20) return error('Máximo 20 habitaciones');
+          habs.push({ adultos: n, ninos: [], infantes: 0 });
+        } else {
+          let i = -1;
+          habs.forEach((h, j) => { const x = Math.max(1, +h.adultos || 1); if (n >= 5 ? x >= 5 : x === n) i = j; });
+          if (i < 0 || habs.length <= 1) return;
+          const [x] = habs.splice(i, 1);
+          if ((x.ninos || []).length || x.infantes) { const fin = habs[0]; fin.ninos.push(...(x.ninos || [])); fin.infantes = (+fin.infantes || 0) + (+x.infantes || 0); }
+        }
+        acoAuto = false; pintarHabs(); resumir(); return;
+      }
       if (b.dataset.paso) {
         const [i, k, d] = b.dataset.paso.split(':'), h = habs[+i], dd = +d;
         if (k === 'ninos') { if (dd > 0) h.ninos.push(null); else h.ninos.pop(); }
@@ -1138,7 +1216,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         return;
       }
       if (b.dataset.habMas !== undefined) { habs.push({ adultos: 2, ninos: [], infantes: 0 }); pintarHabs(); resumir(); return; }
-      if (b.dataset.habX) { habs.splice(+b.dataset.habX, 1); pintarHabs(); resumir(); }
+      if (b.dataset.habX) {
+        const [x] = habs.splice(+b.dataset.habX, 1);
+        if (habs.length && ((x.ninos || []).length || x.infantes)) { const fin = habs[0]; fin.ninos.push(...(x.ninos || [])); fin.infantes = (+fin.infantes || 0) + (+x.infantes || 0); }
+        pintarHabs(); resumir();
+      }
     });
     v.querySelector('[data-enviar]').addEventListener('click', async e => {
       const b = e.currentTarget;
@@ -1175,6 +1257,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (full) f.querySelectorAll('[data-cq-caja],[data-cq-res]').forEach(x => { x.hidden = true; });
       f.querySelectorAll('[data-servicio]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.servicio === 'full_day') === full)));
     }
+    if (acoAuto && !full) cambiarHabs(adultosHabs());
     pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
     if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) pintarAlos(); });
