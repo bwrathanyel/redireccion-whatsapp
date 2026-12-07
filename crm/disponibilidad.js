@@ -320,11 +320,13 @@ const hora = t => new Date(t).toLocaleString('es-VE', { day: '2-digit', month: '
 // Habitación por tipo (2026-12-07): la cantidad de adultos define Sencilla, Doble, Triple, Cuádruple o Familiar.
 const TIPOS_HAB = [[1, 'Sencilla'], [2, 'Doble'], [3, 'Triple'], [4, 'Cuádruple'], [5, 'Familiar']];
 const tipoHab = n => TIPOS_HAB[Math.max(0, Math.min(4, (+n || 1) - 1))][1];
-const tiposHabTxt = h => {
+const cuentaTipos = h => {
   const m = new Map();
   (h || []).forEach(x => { const t = tipoHab(x.adultos); m.set(t, (m.get(t) || 0) + 1); });
-  return [...m].map(([t, n]) => `${n} ${n === 1 ? t.toLowerCase() : t === 'Familiar' ? 'familiares' : t.toLowerCase() + 's'}`).join(' + ');
+  return [...m];
 };
+const tipoPlural = (t, n) => `${n} ${n === 1 ? t.toLowerCase() : t === 'Familiar' ? 'familiares' : t.toLowerCase() + 's'}`;
+const tiposHabTxt = h => cuentaTipos(h).map(([t, n]) => tipoPlural(t, n)).join(' + ');
 // Edad vacía = el asesor no la cargó (antes salía «0 años» desde Cotizaciones).
 const ninosTxt = ns => ns.map(e => e == null || e === '' ? '?' : e).join(', ');
 const habTxt = h => (h || []).map((x, i) => `Hab ${i + 1} (${tipoHab(x.adultos)}): ${x.adultos}A` + ((x.ninos || []).length ? `+${x.ninos.length}N (${ninosTxt(x.ninos)} años)` : '') + (x.infantes ? `+${x.infantes}inf` : '')).join(' · ');
@@ -1061,12 +1063,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const total = adultosHabs();
       const aco = full ? '' : `<div class="dp-aco">
         <div class="dp-ops" role="group" aria-label="Acomodación"><span>Habitaciones</span>
-          <button type="button" data-aco="auto" aria-pressed="${acoAuto}">Automática</button>
-          <button type="button" data-aco="manual" aria-pressed="${!acoAuto}">A mano</button></div>
+          <button type="button" class="dp-op" data-aco="auto" aria-pressed="${acoAuto}">Automática</button>
+          <button type="button" class="dp-op" data-aco="manual" aria-pressed="${!acoAuto}">A mano</button></div>
         ${acoAuto ? `<div class="dp-step"><span>Adultos <small>total del grupo</small></span><span class="dp-step-c">
           <button type="button" data-aco-ad="-1" aria-label="Quitar un adulto"${total <= 1 ? ' disabled' : ''}>−</button><output>${total}</output>
           <button type="button" data-aco-ad="1" aria-label="Agregar un adulto"${total >= 60 ? ' disabled' : ''}>+</button></span></div>
-          <div class="dp-tipos">${cuentaTipos(habs).map(([t, n]) => `<span class="dp-tipo">${n} ${n === 1 ? t.toLowerCase() : t === 'Familiar' ? 'familiares' : t.toLowerCase() + 's'}</span>`).join('')}</div>
+          <div class="dp-tipos">${cuentaTipos(habs).map(([t, n]) => `<span class="dp-tipo">${tipoPlural(t, n)}</span>`).join('')}</div>
           <div class="dp-linea">Los niños e infantes se reparten en cada habitación.</div>`
         : `<div class="dp-tipos-grid">${TIPOS_HAB.map(([n, t]) => `<div class="dp-tipo-step"><span>${t}${n === 5 ? ' <small>5+</small>' : ''}</span><span class="dp-step-c">
           <button type="button" data-tipo="${n}:-1" aria-label="Quitar ${t.toLowerCase()}"${!cantTipo(n) || habs.length <= 1 ? ' disabled' : ''}>−</button><output>${cantTipo(n)}</output>
