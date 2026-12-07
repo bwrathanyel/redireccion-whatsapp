@@ -2420,6 +2420,121 @@ body.arrastrando-lead #leads-tabs .seg[data-leads-tab="facturacion"]{
 .tar-f-fecha[data-hidden]{display:none}
 .tar-f-fecha input{background:none;border:0;color:var(--txt);font-family:inherit;font-size:12.5px;padding:8px 0;outline:none}
 .tar-f-fecha:focus-within{border-color:var(--accent)}
+/* Hoteles (2026-12-07): barra «Pedido del cliente», portada de destinos y vista de destino. Maqueta: _design/tarifario-hoteles/maqueta.html */
+.tp-resumen,.tp-fila{display:block}
+.tp-resumen[data-hidden],.tp-fila[data-hidden]{display:none}
+.tp-resumen{margin:0 0 8px;font-size:10px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.tp-resumen b{color:var(--accent-ink)}
+.tp-fila-mas{display:contents}
+.tp-hotel .tp-fila-pedido{display:grid;grid-template-columns:1.4fr 1.1fr repeat(3,minmax(110px,.8fr)) auto;gap:9px;align-items:end;flex:1 1 100%}
+.tp-hotel .tp-fila-mas{display:flex;flex-wrap:wrap;align-items:center;gap:9px;flex:1 1 100%;margin-top:2px;padding-top:9px;border-top:1px solid var(--line)}
+.tp-campo{display:flex;flex-direction:column;align-items:stretch;gap:4px;min-width:0}
+.tp-campo>span{font-size:11px;color:var(--muted);font-weight:600}
+.tp-hotel .tp-campo select.flt,.tp-hotel .tar-f-fecha.tp-campo input{height:42px;width:100%;min-width:0;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);color:var(--txt);padding:0 11px;font-family:inherit;font-size:13px}
+.tp-hotel .tar-f-fecha.tp-campo{background:none;border:0;padding:0;white-space:normal}
+.tp-hotel .tar-f-fecha.tp-campo:focus-within input{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.tp-paso{display:flex;align-items:center;height:42px;border-radius:10px;border:1px solid var(--line2);background:var(--bg2);overflow:hidden}
+.tp-paso button{width:38px;height:100%;border:0;background:none;color:var(--muted);font-size:17px;font-family:inherit;cursor:pointer}
+.tp-paso button:hover{background:var(--accent-soft);color:var(--txt)}
+.tp-paso output{flex:1;text-align:center;font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+.tp-paso output.por-defecto{color:var(--muted);font-weight:600}
+.tp-limpiar{height:42px;border-radius:10px;border:1px solid var(--line2);background:none;padding:0 14px;font-family:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.tp-limpiar:hover{color:var(--txt);border-color:var(--accent)}
+.tp-hotel .tp-fila-mas>.flt{height:36px}
+.tp-hotel .tp-fila-mas>.tar-f-check{padding-block:7px}
+.sel-lotus-sub{font-size:11px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.tp-vista{grid-column:1/-1}
+.tp-sec{margin-top:22px}
+.tp-sec:first-child{margin-top:4px}
+.tp-sec-cab{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:9px;margin-bottom:11px}
+.tp-sec-cab h2{margin:0;font-size:18px;letter-spacing:-.02em}
+.tp-sec-cab p{margin:0;color:var(--muted)}
+.tp-foto{position:relative;overflow:hidden;background:linear-gradient(160deg,var(--accent-soft),var(--bg2));display:grid;place-items:center;color:var(--muted2)}
+.tp-foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.tp-foto.grande::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.62))}
+.tp-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
+.tp-tile{all:unset;box-sizing:border-box;cursor:pointer;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:var(--panel-solid);border:1px solid var(--line);transition:transform .16s,border-color .16s}
+.tp-tile:hover{transform:translateY(-2px);border-color:var(--accent)}
+.tp-tile:focus-visible,.tp-poco:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.tp-tile .tp-foto{aspect-ratio:16/9;max-width:100%}
+.tp-tile-nom{position:absolute;left:14px;bottom:11px;right:14px;z-index:1;color:#fff;display:flex;justify-content:space-between;align-items:flex-end;gap:7px}
+.tp-tile-nom strong{font-size:19px;letter-spacing:-.02em;font-weight:800;text-align:left}
+.tp-tile-nom small{font-size:11px;font-weight:700;background:rgba(0,0,0,.35);border-radius:999px;padding:3px 9px;white-space:nowrap}
+.tp-demanda{position:absolute;top:11px;left:11px;z-index:1;color:#fff;font-size:11px;font-weight:700;background:rgba(0,0,0,.38);border-radius:999px;padding:3px 9px;display:inline-flex;gap:5px;align-items:center}
+.tp-tile-cuerpo{padding:11px 14px 14px;display:flex;flex-direction:column;gap:7px}
+.tp-desde{display:flex;align-items:baseline;gap:5px;flex-wrap:wrap}
+.tp-desde .m{font-size:20px;font-weight:800;color:var(--accent-ink);letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.tp-desde .u{color:var(--muted);font-size:12px}
+.tp-tags{display:flex;gap:5px;flex-wrap:wrap}
+.tp-tag{font-size:11px;font-weight:600;border-radius:999px;padding:2px 9px;background:var(--bg2);color:var(--muted)}
+.tp-tag.ok{background:rgba(var(--accent-rgb),.12);color:var(--accent-ink)}
+.tp-tag.plan{background:var(--accent-soft);color:var(--accent-ink)}
+.tp-tile.apagado{opacity:.5}
+.tp-pocos{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:9px}
+.tp-poco{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:11px;align-items:center;padding:9px;border-radius:12px;background:var(--panel-solid);border:1px solid var(--line)}
+.tp-poco:hover{border-color:var(--accent)}
+.tp-poco .tp-foto{width:46px;height:46px;border-radius:9px;flex:none}
+.tp-poco>div:last-child{display:flex;flex-direction:column;gap:2px;min-width:0}
+.tp-poco b{font-size:13px}
+.tp-poco small{color:var(--muted)}
+.tp-volver{all:unset;cursor:pointer;color:var(--muted);font-weight:600;display:inline-flex;gap:5px;align-items:center;margin-top:4px}
+.tp-volver:hover{color:var(--txt)}
+.tp-dest-cab{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:flex-end;gap:14px;margin-top:7px}
+.tp-dest-cab h2{margin:0;font-size:28px;letter-spacing:-.03em;font-weight:800}
+.tp-dest-cab p{margin:4px 0 0;color:var(--muted)}
+.tp-seg{display:inline-flex;border:1px solid var(--line2);border-radius:10px;overflow:hidden}
+.tp-seg button{border:0;background:none;padding:8px 12px;font-family:inherit;font-weight:600;color:var(--muted);cursor:pointer}
+.tp-seg button.on{background:var(--accent-soft);color:var(--accent-ink)}
+.tp-planes{display:flex;gap:7px;flex-wrap:wrap;margin-top:14px}
+.tp-aviso{margin-top:14px;display:flex;flex-wrap:wrap;gap:9px;align-items:center;justify-content:space-between;background:var(--accent-soft);border-radius:12px;padding:9px 14px}
+.tp-aviso b{color:var(--accent-ink)}
+.tp-link{all:unset;cursor:pointer;font-weight:700;color:var(--accent-ink);text-decoration:underline;text-underline-offset:3px}
+.tp-top3{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:14px}
+.tp-card{position:relative;cursor:pointer;display:flex;flex-direction:column;border-radius:14px;overflow:hidden;background:var(--panel-solid);border:1px solid var(--line)}
+.tp-card:hover{border-color:var(--accent)}
+.tp-card .tp-foto{aspect-ratio:16/10;max-width:100%}
+.tp-rank{position:absolute;top:11px;left:11px;z-index:1;font-size:11px;font-weight:800;color:#fff;background:rgba(0,0,0,.4);border-radius:999px;padding:3px 9px}
+.tp-card-cuerpo{padding:11px 14px 14px;display:flex;flex-direction:column;gap:7px;flex:1}
+.tp-card-cuerpo h3{margin:0;font-size:15px}
+.tp-zona{color:var(--muted);font-size:12px}
+.tp-card-pie{margin-top:auto;display:flex;justify-content:space-between;align-items:flex-end;gap:9px;padding-top:7px}
+.tp-lista{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;overflow:hidden;background:var(--panel-solid)}
+.tp-fila-h{position:relative;cursor:pointer;display:grid;grid-template-columns:64px minmax(0,1fr) auto auto;gap:14px;align-items:center;padding:9px 14px 9px 9px;border-top:1px solid var(--line)}
+.tp-fila-h:first-child{border-top:0}
+.tp-fila-h:hover{background:var(--bg2)}
+.tp-fila-h .tp-foto{width:64px;height:48px;border-radius:9px}
+.tp-fila-info{display:flex;flex-direction:column;gap:4px;min-width:0}
+.tp-fila-info b{font-size:14px}
+.tp-precio{text-align:right;display:flex;flex-direction:column;gap:2px;min-width:112px}
+.tp-precio .m{font-size:17px;font-weight:800;color:var(--accent-ink);font-variant-numeric:tabular-nums}
+.tp-precio small{color:var(--muted);font-size:11px}
+.tp-precio .total{color:var(--txt);font-weight:700;font-size:12px}
+.tp-card .tp-precio{text-align:left;min-width:0}
+.tp-acc{display:flex;gap:5px;align-items:center}
+.tp-btn{height:34px;border-radius:9px;border:0;padding:0 12px;font-family:inherit;font-weight:800;background:var(--accent);color:var(--on-accent);cursor:pointer}
+.tp-btn:hover{filter:brightness(1.08)}
+.tp-ico{width:34px;height:34px;border-radius:9px;border:1px solid var(--line2);background:none;display:inline-grid;place-items:center;color:var(--muted);cursor:pointer}
+.tp-ico:hover{color:var(--txt);border-color:var(--accent)}
+.tp-ico.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
+.tp-fila-h.no{opacity:.55}
+.tp-motivo{color:var(--accent-ink);font-weight:700;font-size:12px}
+.tp-vacio{padding:28px;text-align:center;color:var(--muted);border:1px dashed var(--line2);border-radius:14px}
+@media (min-width:761px){
+  .tar-toolbar.tp-hotel{display:flex;flex-wrap:wrap;background:var(--panel-solid);border:1px solid var(--line2);border-radius:14px;padding:11px 14px}
+  .tp-resumen{margin-top:2px}
+}
+@media (max-width:900px){
+  .tp-hotel .tp-fila-pedido{grid-template-columns:1fr 1fr 1fr}
+  .tp-hotel .tp-c-dest,.tp-hotel .tp-c-fecha,.tp-limpiar{grid-column:span 3}
+}
+@media (max-width:640px){
+  .tp-fila-h{grid-template-columns:52px minmax(0,1fr);row-gap:9px}
+  .tp-fila-h .tp-foto{width:52px;height:44px}
+  .tp-fila-h .tp-precio,.tp-fila-h .tp-acc{grid-column:2;text-align:left;min-width:0}
+  .tp-dest-cab h2{font-size:24px}
+  .tp-hotel .tp-fila-mas>*{flex:1 1 100%}
+}
+@media (prefers-reduced-motion:reduce){.tp-tile{transition:none}.tp-tile:hover{transform:none}}
 .tc-cmp{height:30px;min-width:30px;display:inline-flex;align-items:center;justify-content:center;padding:0;background:rgba(6,10,18,.84);border:1px solid rgba(255,255,255,.14);color:#fff;border-radius:9px;cursor:pointer;font-size:12px;opacity:0;transition:opacity .15s,background .15s,border-color .15s}
 .tar-card:hover .tc-cmp,.tar-ficha:hover .tc-cmp,.tc-cmp:focus-visible,.tc-cmp.on{opacity:1}
 .tc-cmp:hover{border-color:var(--accent)}
@@ -6098,6 +6213,17 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .rv-fila>*{min-width:0}
 .rv-fila>.rv-ancho{grid-column:1/-1}
 #rv-s-calc:empty{display:none}
+.rv-editor-titulo{display:flex;align-items:center;gap:10px;margin-bottom:10px;color:var(--muted)}
+.rv-editor-titulo>i{display:grid;place-items:center;width:40px;height:40px;flex:none;border-radius:10px;background:var(--accent-soft);color:var(--accent-ink)}
+.rv-editor-titulo h2{margin:0;font-size:18px;line-height:1.2;color:var(--txt)}
+.rv-editor-titulo span{display:block;margin-top:3px;font-size:12px;overflow-wrap:anywhere}
+.rv-editor-bloque{padding:12px;margin-top:10px;min-width:0;border:1px solid var(--line2);border-radius:12px;background:var(--panel-solid)}
+.rv-editor-bloque:empty{display:none}
+.rv-editor-sub{display:flex;align-items:center;gap:7px;margin:0;font-size:13px;font-weight:700;color:var(--txt)}
+.rv-editor-sub i{color:var(--accent-ink)}
+.rv-editor-linea{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
+.rv-editor-linea .btn-sm{min-height:34px;text-align:left;white-space:normal}
+.rv-editor-bloque>.rv-sec:first-child{margin:0;padding:0;border:0;justify-content:flex-start;text-transform:none;letter-spacing:0;font-size:13px;color:var(--txt)}
 .rv-sf .fl{margin:9px 0 4px}
 .rv-sf .fl span{font-weight:400;color:var(--muted2)}
 .rv-sf .ei{min-height:40px;padding-block:8px;font-size:14px}
@@ -6118,6 +6244,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .rv-hotel-ph{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,13rem),1fr));gap:0 10px;align-items:start}
 .rv-hotel-ph>.btn-sm{justify-self:start;margin-top:8px}
 .rv-sf .cb-hab-ver{margin-top:6px}
+.rv-hosp-ocupacion{display:grid;grid-template-columns:minmax(8rem,11rem) minmax(0,1fr);align-items:end;gap:10px;margin-top:8px}
+.rv-hosp-ocupacion input{width:100%}
+#rv-s-capacidad{padding-bottom:8px;color:var(--muted);font-size:12px;line-height:1.35}
+#rv-s-capacidad.rv-capacidad-aviso{color:var(--amber)}
+.rv-unidades-grupo>b{display:block;padding:7px 10px 3px;color:var(--muted);font-size:11px}
+.rv-unidades-grupo button{width:100%}
+.rv-hotel-ph .cb-picker-lista button span small{display:block;margin-top:3px;color:var(--muted)}
+@media(max-width:420px){.rv-hosp-ocupacion{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
 .rv-hotel-sug{margin:10px 0 2px;padding:8px 10px;border-radius:10px;background:rgba(var(--ink-rgb),.04);font-size:12px;line-height:1.4;color:var(--muted)}
 .rv-hotel-sug:empty,#rv-s-apto:empty{display:none}
 .rv-hotel-sug.ok{color:var(--txt)}
@@ -6223,7 +6357,37 @@ button.pv-falta-i{border:0;font-family:inherit;line-height:inherit;cursor:pointe
 button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparent)}
 .pv-falta.ok{background:color-mix(in srgb,var(--green) 8%,transparent);border-color:color-mix(in srgb,var(--green) 22%,transparent);color:var(--green);font-weight:600;font-size:12px}
 /* Drawer de reserva, pestaña Resumen (Fase 3). Prefijo rs- a propósito: no chocar con .rv-* de servicios. */
-.rs-wrap{display:flex;flex-direction:column}
+.rs-wrap{display:flex;flex-direction:column;gap:12px}
+.rs-cabecera .dn{overflow-wrap:anywhere}
+.rs-navegacion{max-width:100%;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start}
+.rs-navegacion .seg{flex:none;white-space:nowrap}
+.rs-panel{padding:14px;background:var(--panel-solid);border:1px solid var(--line2);border-radius:14px;min-width:0}
+.rs-panel>.rs-sec{margin:0 0 11px}
+.rs-panel>.rs-sec strong{display:flex;align-items:center;gap:8px;font-size:14px;color:var(--txt);text-transform:none;letter-spacing:0}
+.rs-panel>.rs-sec i{color:var(--accent-ink)}
+.rs-dinero .rs-stat{background:var(--bg2)}
+.rs-wrap .pv-reserva-accesos{background:var(--panel-solid);margin:0}
+.rs-wrap .pv-reserva-atajos{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
+.rs-wrap .pv-voucher-seccion{border-bottom:0;padding-bottom:0;margin-top:10px}
+.rs-asesor{margin-top:12px;padding-block:7px;min-width:0;flex-wrap:wrap}
+.rs-asesor .rs-lbl{margin-bottom:2px}
+.rs-wrap #pv-e-otras:not(:empty){margin-top:8px}
+.rs-wrap #pv-e-otras .rv-check{margin-bottom:0}
+.rs-alertas:empty,.rs-wrap>.edit-err:empty{display:none}
+.rs-wrap .rs-next,.rs-alertas .rv-check{margin:0}
+.rs-wrap>.rs-mas{margin-top:0}
+.rs-wrap>.rs-foot{margin-top:0}
+.rs-wrap .rs-chk-box{background:transparent;border:0;border-radius:0;padding:0}
+.rs-chk .csub{margin:2px 0 0}
+.rs-tag.pendiente{color:var(--amber)}
+.rs-ancho{grid-column:1/-1}
+.rs-alojamientos{margin-top:10px}
+.rs-alojamientos .rs-lbl{overflow-wrap:anywhere}
+@media(max-width:420px){
+  .rs-panel{padding:10px}.rs-stat{padding:9px}.rs-stat b{font-size:16px}
+  .rs-panel .rs-chk{grid-template-columns:24px minmax(0,1fr) auto;gap:6px}
+  .rs-panel .rs-chk .rs-q{grid-column:2/-1;justify-self:start}
+}
 .rs-sec{font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:24px 0 10px;display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .rs-sec span{font-size:11px;font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted2);text-align:right}
 .rs-lbl{display:block;font-size:10px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted2);margin:0 0 6px}
@@ -11744,8 +11908,19 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         </div>
         <div class="tar-ia-resultados" id="tar-ia-resultados"></div>
       </div>
+      <div class="tp-resumen" id="tar-pedido-res" data-tabs="hotel" aria-live="polite"></div>
       <div class="tar-toolbar mfs" id="tar-toolbar">
-        <!-- En Hoteles el destino se elige con los chips de #tar-dest-chips (2026-11-26). -->
+        <!-- Hoteles (2026-12-07): barra «Pedido del cliente». Destino y chips son una sola fuente (tarDestinoChip);
+             noches/adultos/niños viven en inputs ocultos (vacío = valor por defecto 3/2/0) y se mueven con los steppers. -->
+        <div class="tp-fila tp-fila-pedido" data-tabs="hotel">
+          <label class="tp-campo tp-c-dest"><span>Destino</span><select class="flt" id="tar-p-destino" aria-label="Destino"></select></label>
+          <label class="tar-f-fecha tp-campo tp-c-fecha" title="Día de llegada: solo hoteles con tarifa para esa fecha, y el «Desde» de ese día"><span>Llegada</span><input type="date" class="tar-f" id="tar-f-fecha"></label>
+          <div class="tp-campo"><span>Noches</span><div class="tp-paso" data-paso="noches"><button type="button" data-d="-1" aria-label="Menos noches">−</button><output id="tar-o-noches"></output><button type="button" data-d="1" aria-label="Más noches">+</button></div><input type="hidden" class="tar-f" id="tar-f-noches"></div>
+          <div class="tp-campo"><span>Adultos</span><div class="tp-paso" data-paso="grupo"><button type="button" data-d="-1" aria-label="Menos adultos">−</button><output id="tar-o-grupo"></output><button type="button" data-d="1" aria-label="Más adultos">+</button></div><input type="hidden" class="tar-f" id="tar-f-grupo"></div>
+          <div class="tp-campo"><span>Niños</span><div class="tp-paso" data-paso="ni"><button type="button" data-d="-1" aria-label="Menos niños">−</button><output id="tar-o-ni"></output><button type="button" data-d="1" aria-label="Más niños">+</button></div><input type="hidden" class="tar-f" id="tar-f-ni"></div>
+          <button type="button" class="tp-limpiar" id="tar-p-limpiar">Limpiar</button>
+        </div>
+        <div class="tp-fila-mas">
         <select class="flt tar-f" id="tar-f-destino" data-tabs="promo,paquete,hotsale,excursion,traslado"><option value="">Todos los destinos</option></select>
         <select class="flt tar-f" id="tar-f-tipo" data-tabs="hotel,promo">
           <option value="">Cualquier plan</option>
@@ -11758,12 +11933,9 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         </select>
         <select class="flt tar-f" id="tar-f-mes" data-tabs="promo"><option value="">Cualquier mes</option></select>
         <input class="flt tar-f" id="tar-f-precio" data-tabs="hotel,promo,excursion,paquete" type="number" min="0" placeholder="Precio máx. USD">
-        <!-- Fase 4. Solo en Hoteles: la capacidad vendible sale de las claves de
-             `precios` de cada tarifa, y las otras pestañas no las tienen. -->
-        <input class="flt tar-f" id="tar-f-grupo" data-tabs="hotel" type="number" min="1" step="1" placeholder="Somos... (adultos)">
-        <label class="tar-f-fecha" data-tabs="hotel" title="Día de llegada: solo hoteles con tarifa para esa fecha, y el «Desde» de ese día"><span>Viaja el</span><input type="date" class="tar-f" id="tar-f-fecha"></label>
         <label class="tar-f-check" id="tar-f-ninos-wrap" data-tabs="hotel,promo"><input type="checkbox" class="tar-f" id="tar-f-ninos"> Con niños gratis</label>
         <label class="tar-f-check" id="tar-f-vigente-wrap" data-tabs="hotel,promo,hotsale"><input type="checkbox" class="tar-f" id="tar-f-vigente" checked> Solo vigentes</label>
+        </div>
         <button class="mfs-done" data-mfs="tar-toolbar" type="button">Listo</button>
       </div>
       <div class="tar-dest-chips" id="tar-dest-chips" data-tabs="hotel" role="group" aria-label="Destino"></div>
@@ -12891,6 +13063,11 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 
         <div class="edit-err" id="prov-err"></div>
 
+        <section id="prov-tarifas-comisionables" aria-labelledby="prov-tarifas-comisionables-titulo" hidden>
+          <h3 class="fl" id="prov-tarifas-comisionables-titulo">Tarifa comisionable del proveedor</h3>
+          <div id="prov-tarifas-comisionables-lista" class="prv-ficha-m"></div>
+        </section>
+
         <div id="prov-margen-tarifas-wrap" hidden style="margin-top:10px">
           <label class="fl">Margen por habitación y tarifa (venta − costo del proveedor)</label>
           <div id="prov-margen-tarifas"></div>
@@ -13619,7 +13796,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         </div>
         </details>
         <div id="cb-items" class="cb-items"></div>
-        <div class="cb-add-barra"><button class="dbtn cb-add" type="button" onclick="cbAgregarItem()"><i class="fas fa-plus"></i> Agregar servicio</button><button id="cb-traslado-apto" class="dbtn cb-add" type="button" hidden onclick="cbAgregarTrasladoAeropuerto()" title="Traslado común ida y vuelta: $20 por adulto, $12 por niño"><i class="fas fa-van-shuttle"></i> Traslado aeropuerto</button><button id="cb-pedir-disp" class="dbtn cb-add" type="button" onclick="cbPedirDisponibilidad()" title="Manda los hoteles de esta cotización a un admin para que confirme disponibilidad y precio"><i class="fas fa-hotel"></i> Pedir disponibilidad</button><label class="cb-opc-switch" title="Cada hotel o paquete es una opción con su propio total y no se suman. Lo marcado «En todas» (vuelo, traslado) entra en cada opción."><input type="checkbox" role="switch" id="cb-opciones" onchange="cbAlternarOpciones(this.checked)"> Opciones para elegir</label></div>
+        <div class="cb-add-barra"><button class="dbtn cb-add" type="button" onclick="cbAgregarItem()"><i class="fas fa-plus"></i> Agregar servicio</button><button id="cb-traslado-apto" class="dbtn cb-add" type="button" hidden onclick="cbAgregarTrasladoAeropuerto()" title="Traslado común ida y vuelta: $20 por adulto, $12 por niño"><i class="fas fa-van-shuttle"></i> Traslado aeropuerto</button><button class="dbtn cb-add" type="button" onclick="cbAgregarFerry()" title="Ferry Gran Cacique: Puerto La Cruz o Cumaná ⇄ Margarita"><i class="fas fa-ship"></i> Ferry Margarita</button><button id="cb-pedir-disp" class="dbtn cb-add" type="button" onclick="cbPedirDisponibilidad()" title="Manda los hoteles de esta cotización a un admin para que confirme disponibilidad y precio"><i class="fas fa-hotel"></i> Pedir disponibilidad</button><label class="cb-opc-switch" title="Cada hotel o paquete es una opción con su propio total y no se suman. Lo marcado «En todas» (vuelo, traslado) entra en cada opción."><input type="checkbox" role="switch" id="cb-opciones" onchange="cbAlternarOpciones(this.checked)"> Opciones para elegir</label></div>
         <div id="cb-opc-elegir" class="cb-opc-elegir" hidden></div>
         <details class="cb-textos">
           <summary>Notas y términos del PDF</summary>

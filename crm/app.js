@@ -39524,6 +39524,8 @@ function cbAutoSincronizar() {
   cbActualizarTotal();
 }
 window.cbAgregarItem = () => { cbItems.push(cbItemVacio(cbLimpiarItem(cbItems.at(-1) || {}).tipo)); cbAutoIniciar(cbItems.at(-1)); if (cbComparar && ['hotel', 'paquete'].includes(cbItems.at(-1).tipo)) cbItems.at(-1).opcion = Math.max(0, ...cbItems.map(cbOpcionDe)) + 1; cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(cbItems.length - 1); };
+// Ferry directo (dueño 2026-12-07): botón en la barra que ya agrega el servicio con Puerto La Cruz, ida y vuelta y Turístico.
+window.cbAgregarFerry = () => { const it = cbItemVacio('ferry'); if (cbFerryTarifas) cbFerryClic(it, 'ruta', 'PLC-PDP'); else it.ferry_ruta = 'PLC-PDP'; cbItems.push(it); cbAutoIniciar(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(cbItems.length - 1); };
 // Botón rápido (2026-11-11): traslado común aeropuerto-hotel-aeropuerto con la tarifa fija de la agencia.
 const CB_TRASLADO_APTO = { adulto: 20, nino: 12 };
 window.cbAgregarTrasladoAeropuerto = () => {
@@ -39748,7 +39750,7 @@ function cbFerryVehElegir(card, k) {
 const cbFerryChip = (campo, v, txt, on) => `<button type="button" class="cb-chip" role="radio" aria-checked="${!!on}" data-cb-ferry="${campo}:${esc(String(v))}">${txt}</button>`;
 const cbFerryAvisoHtml = it => Number(it.vehiculos) && !(cbPax(it).a + cbPax(it).r) ? '<span class="cb-aviso cb-ferry-falta">⚠️ Falta el chofer: súmalo en pasajeros.</span>' : '';
 function cbFerryHtml(it, i, f) {
-  if (!cbFerryTarifas && !cbFerryCarga) cbFerryPrecargar().then(cbRenderItems, e => { console.error('cbFerryPrecargar', e); cbRenderItems(); });
+  if (!cbFerryTarifas && !cbFerryCarga) cbFerryPrecargar().then(() => { cbItems.forEach(it => { if (it.tipo === 'ferry' && it.ferry_ruta && !Number(it.ferry_tarifa_id)) cbFerryClic(it, 'ruta', it.ferry_ruta); }); cbRenderItems(); }, e => { console.error('cbFerryPrecargar', e); cbRenderItems(); });
   const grupo = (id, emo, label, chips, extra = '') => `<div class="field cb-full cb-ferry-fila"><span class="fl" id="cb-ferry-${id}-${i}">${cbEmo(emo)}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="cb-ferry-${id}-${i}">${chips}</div>${extra}</div>`;
   const ts = (cbFerryTarifas || []).filter(t => t.precios.ruta === it.ferry_ruta), plc = it.ferry_ruta === 'PLC-PDP', rt = it.viaje === 'rt', p = cbPax(it);
   const ruta = grupo('ruta', '⛴️', 'Ruta', CB_FERRY_RUTAS.map(([v, t]) => cbFerryChip('ruta', v, esc(t), it.ferry_ruta === v)).join(''));
@@ -41010,7 +41012,7 @@ async function cbCargarSeccion() {
         }
       }
       if (k === 'ida') { const vuelta = card.querySelector('[data-k="vuelta"]'); if (vuelta) vuelta.min = cbMinFecha('vuelta', it.ida); }
-      if (k === 'tipo') { cbItems[+card.dataset.i] = Object.assign(cbItemVacio(it.tipo), cbOpcionDe(it) ? { opcion: cbOpcionDe(it) } : {}); cbAutoIniciar(cbItems[+card.dataset.i]); cbAutoTodos(); cbRenderItems(); return; }
+      if (k === 'tipo') { const nuevo = Object.assign(cbItemVacio(it.tipo), cbOpcionDe(it) ? { opcion: cbOpcionDe(it) } : {}); if (nuevo.tipo === 'ferry') { if (cbFerryTarifas) cbFerryClic(nuevo, 'ruta', 'PLC-PDP'); else nuevo.ferry_ruta = 'PLC-PDP'; } cbItems[+card.dataset.i] = nuevo; cbAutoIniciar(cbItems[+card.dataset.i]); cbAutoTodos(); cbRenderItems(); return; }
       if (k === 'ida' || k === 'vuelta' || k === 'nombre') cbPintarStop(card, it);
       card.querySelector('.cb-importe').textContent = cbImporteTexto(it);
       if (k === 'ninos' || k === 'infantes' || k === 'reducidos') card.querySelector(`[data-pax-precio="${k}"]`)?.classList.toggle('cb-oculto', !(Number(it[k]) > 0) || (it.tipo === 'hotel' && (k === 'infantes' ? it.infantes_gratis : it.tramos?.length > 1)));
