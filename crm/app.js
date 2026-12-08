@@ -43598,23 +43598,24 @@ function activateSection(sec, fromNav) {
   if (DASH_SUCIO && SECS_DASH.has(sec)) { DASH_SUCIO = false; requestAnimationFrame(() => { renderAll(); loadDestPeriodo(); }); }
   // La cola de boletería es un solo DOM: se ubica antes del corte por frescura, que no vuelve a llamar a cargarSeccion.
   bolMoverCola(sec === 'bol-solicitudes' ? 'bol-cola-host-sec' : 'bol-cola-host-leads');
-  if (!CARGA_SIEMPRE.has(sec) && Date.now() - (ULTIMA_CARGA[sec] || 0) < CARGA_FRESCA_MS) return;
+  // Toda visita recarga: abrir una sección muestra siempre lo último, sin tocar «Recargar».
+  const cargaPrevia = ULTIMA_CARGA[sec] || 0;
   requestAnimationFrame(() => setTimeout(() => {
     if (currentSec !== sec) return;
     ULTIMA_CARGA[sec] = Date.now();
-    cargarSeccion(sec);
+    cargarSeccion(sec, yaVista, cargaPrevia);
   }));
 }
-const CARGA_FRESCA_MS = 30000;
+// El tarifario pesa varios MB (incidente de egress 2026-08-05): al volver se refresca
+// en segundo plano solo si la copia en memoria tiene más de 2 min.
+const TAR_REFRESCO_MS = 120000;
 const ULTIMA_CARGA = {};
 const SCROLL_SECCION = {};
 let DASH_SUCIO = false;
 const SECS_DASH = new Set(['dashboard', 'pipeline', 'gestion-personal']);
 // Con esas secciones ocultas no se reconstruyen sus charts a cada lead nuevo; se pintan al entrar.
 function renderAllSiVisible() { if (SECS_DASH.has(currentSec)) { renderAll(); loadDestPeriodo(); } else DASH_SUCIO = true; }
-// Datos vivos propios (poll, chat, Realtime): cargan en cada visita.
-const CARGA_SIEMPRE = new Set(['hoy', 'leads', 'bol-solicitudes', 'mensajes', 'whatsapp', 'dms', 'correo', 'asistente', 'repartir']);
-function cargarSeccion(sec) {
+function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'ranking') loadRanking();
   if (sec === 'mis-ventas') loadMisVentasSeccion();
   if (sec === 'balance') loadBalance();
@@ -43636,7 +43637,7 @@ function cargarSeccion(sec) {
   if (sec === 'leads') { loadTable(true); if (ROL === 'asesor') { loadInboxLeads(); loadClientesFrios(); } iniciarPollLeads(); }
   if (sec === 'clientes-asignados') loadClientesAsignados();
   if (sec === 'mis-notas') loadMisNotas();
-  if (sec === 'tarifario') loadTarifario();
+  if (sec === 'tarifario') loadTarifario(yaVista && Date.now() - cargaPrevia > TAR_REFRESCO_MS);
   if (sec === 'whatsapp') loadWhatsapp();
   if (sec === 'dms') loadDms();
   if (sec === 'correo') cargarCorreoSeccion();
@@ -46523,7 +46524,7 @@ const ACTUALIZACIONES_LOG = [
   { fecha: '2026-12-08', id: '2026-12-08-cotizar-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Ver la ficha del hotel desde la cotización', texto: 'En Cotizaciones, al elegir el hotel aparece «Ver ficha»: abre la ficha del tarifario encima, sin salir de la cotización.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-sin-tarifa', roles: ['admin', 'administrativo', 'asesor'], emoji: '📭', titulo: 'Hotel sin tarifa: qué hacer', texto: 'Si un hotel no tiene ningún precio cargado (ni vigente ni por confirmar), su ficha ya no muestra una tabla vacía: dice que no se puede cotizar todavía, desde cuándo venció la última tarifa si se sabe, y trae los botones «Pedir tarifa y disponibilidad», «Buscar en tarifario BT Travel» y «Cotizar a mano».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-min-noches', roles: ['admin', 'administrativo', 'asesor'], emoji: '🌙', titulo: 'Mínimo de noches en su columna', texto: 'En la tabla de precios por temporada del hotel, el mínimo de noches sale en una columna al final: Navidad 3, Fin de Año 4, «—» si esa temporada no exige mínimo. Si cambia según la habitación, sale el rango (por ejemplo «2–3»).', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
-  { fecha: '2026-12-08', id: '2026-12-08-leads-autorecarga', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔄', titulo: 'Leads siempre al día', texto: 'Al entrar en Leads la lista se actualiza sola, como si tocaras «Recargar». Ya no hace falta tocarlo para ver los últimos cambios.', donde: { sec: 'leads', label: 'Ir a Leads' } },
+  { fecha: '2026-12-08', id: '2026-12-08-leads-autorecarga', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔄', titulo: 'Cada sección siempre al día', texto: 'Al abrir cualquier sección (Leads, Reservas, Finanzas, Boletería…) se cargan los datos más nuevos solos, como si tocaras «Recargar». El Tarifario se refresca en segundo plano si pasaron más de 2 minutos.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-dias', roles: ['admin', 'administrativo', 'asesor'], emoji: '📅', titulo: 'Precio entre semana y fin de semana', texto: 'En las posadas que cobran distinto según el día (Caracol, Casamani, Paradise Gran Roque…) cada habitación sale una sola vez y su celda trae los dos precios: «dom a jue» y «vie y sáb». Arriba, «Para cotizar hoy» usa el precio del día de hoy y muestra el del otro tramo.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-salidas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🗓️', titulo: 'Paquetes por salida en el Tarifario', texto: 'En hoteles que venden paquetes de varios días (Waka Wená, Campamento Morichal, Hotel Caribana…) la ficha ahora es una lista de salidas: fecha, duración, cuándo vuelve y el precio por persona del paquete completo, con selector Doble / Sencilla / Niño. Además, tocar «Tarifario» o «Hoteles» vuelve a la portada de destinos y buscar por nombre busca en todos los destinos.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-traslado-puerto', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'Traslado puerto - hotel - puerto', texto: 'Al agregar un ferry en la cotización se suma solo el traslado puerto (Punta de Piedras) - hotel - puerto: $30 por adulto y $20 por niño, ida y vuelta. Si no lo necesita, quítalo. También está en el Tarifario, en Traslados.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' } },
