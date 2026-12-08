@@ -65,6 +65,8 @@ const TIPO_SERV = { hospedaje: 'Hospedaje', boleto_aereo: 'Boleto aéreo', trasl
 // El abono en Bs se cobra a la tasa que se elija (pedido del dueño 30-oct); USDT es Binance P2P.
 const TASAS = { USD: 'BCV dólar', EUR: 'BCV euro', USDT: 'USDT' };
 const METODOS = ['Pago móvil', 'Zelle', 'Efectivo', 'Transferencia', 'TDC', 'Binance'];
+// Recargo que cobra el procesador y paga el cliente (dueño 8-dic). Espejo de recargo_metodo_pct en la base.
+const recargoPct = (metodo, moneda) => metodo === 'TDC' ? 3.5 : metodo === 'Binance' ? 2 : metodo === 'Transferencia' && moneda === 'USD' ? 3 : 0;
 const CSS = `
 .ab-top{display:flex;flex-wrap:wrap;gap:7px;align-items:stretch;margin:0 0 14px}
 .ab-kpi{flex:1 1 92px;min-width:92px;padding:9px 11px;border:1px solid var(--line2);border-radius:10px;background:var(--panel)}
@@ -201,6 +203,7 @@ export function crearAbonos(c) {
         if (est.metodo === 'Pago móvil' && mon) { if (mon.value !== 'VES') est.fuente = 'USD'; mon.value = 'VES'; est.moneda = 'VES'; actualizarTasa(); }
         // Los métodos en divisas cobran en dólares: pasar a USD (pedido del dueño 4-nov).
         else if (['Zelle', 'Binance'].includes(est.metodo) && mon && mon.value !== 'USD') { mon.value = 'USD'; est.moneda = 'USD'; actualizarTasa(); }
+        actualizarRecargo();
       }
       else if (a === 'tasa') {
         est.tasaTipo = b.dataset.tasa;
@@ -224,6 +227,7 @@ export function crearAbonos(c) {
     p.onchange = e => {
       if (e.target.id === 'ab-file') { est.archivo = e.target.files?.[0] || null; if (est.archivo) leerComprobante(est.archivo); }
       else if (e.target.id === 'ab-fecha') cambiarFecha(e.target.value);
+      else if (e.target.id === 'ab-recargo') actualizarRecargo();
     };
     return true;
   }
@@ -397,6 +401,9 @@ export function crearAbonos(c) {
         </div></div>
       <label class="fl">Método de pago</label>
       <div class="ab-chips">${chips}</div>
+      <div class="ab-tasa" id="ab-recargo-box" hidden>
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="ab-recargo"${!ed || Number(ed.recargo_usd) > 0 ? ' checked' : ''}> <span>El monto incluye el recargo <b id="ab-recargo-pct"></b></span></label>
+        <div id="ab-recargo-det" style="margin-top:5px"></div></div>
       ${servicio}
       <label class="fl" for="ab-ref">Referencia</label><input class="ei" id="ab-ref" maxlength="120" placeholder="Número de operación" value="${ed ? esc(ed.referencia || '') : ''}">
       <label class="fl" for="ab-fecha">Fecha del pago</label><input class="ei" id="ab-fecha" type="date" min="2020-01-01" max="${diaIso(new Date())}" value="${ed ? diaIso(ed.fecha) : diaIso(new Date())}">
@@ -425,7 +432,7 @@ export function crearAbonos(c) {
       : `<span class="ab-pos" title="Puesto en el voucher">${pos}°</span>`;
     return `<li class="ab-fila${a.anulado_en ? ' ab-anulada' : a.estado === 'rechazado' ? ' ab-rechazada' : ''}${pos ? ' ab-mov' : ''}" data-id="${a.id}">${puesto}${pos ? '<div class="ab-cuerpo">' : ''}
       <div class="ab-fila-top"><b>${usd(a.monto_usd)}</b>
-        ${tras ? '' : `<span class="ab-origen">${esc(a.moneda)} ${num(a.monto_original)}${a.moneda === 'VES' && a.tasa_usd_ves ? ` · tasa ${a.tasa_tipo ? nombreTasa(a.tasa_tipo) + ' ' : ''}${num(a.tasa_usd_ves, 4)}` : ''}</span>`}
+        ${tras ? '' : `<span class="ab-origen">${esc(a.moneda)} ${num(a.monto_original)}${a.moneda === 'VES' && a.tasa_usd_ves ? ` · tasa ${a.tasa_tipo ? nombreTasa(a.tasa_tipo) + ' ' : ''}${num(a.tasa_usd_ves, 4)}` : ''}${Number(a.recargo_usd) > 0 ? ` · recargo ${num(a.recargo_pct, a.recargo_pct % 1 ? 1 : 0)} %: ${usd(a.recargo_usd)}` : ''}</span>`}
         <span class="ab-tag${tras ? ' ab-tras-tag' : ''}"${rb ? ' title="Dinero devuelto al cliente: descuenta del saldo a favor"' : tras ? ' title="Saldo a favor movido entre reservas del mismo cliente: no es un cobro nuevo"' : ''}>${esc(a.metodo)}</span>
         ${serv ? `<span class="ab-tag" title="${esc(nombreServ(serv))}">${esc(TIPO_SERV[serv.tipo] || serv.tipo)}</span>` : ''}
         ${/^inicial/i.test(a.nota || '') ? '<span class="ab-tag">Inicial reserva</span>' : ''}
@@ -560,7 +567,23 @@ export function crearAbonos(c) {
     if (est.fuente !== 'VES' && usdV > 0 && !(tasaActual() > 0)) return { moneda, error: 'tasa_no_disponible' };
     return { moneda, monto: bsV };
   }
+  // Neto que abona a la reserva = monto / (1 + %); el resto es el recargo del medio de pago.
+  function actualizarRecargo() {
+    const box = document.getElementById('ab-recargo-box'); if (!box) return;
+    const pct = recargoPct(est.metodo, document.getElementById('ab-moneda')?.value || est.moneda);
+    box.hidden = !pct; if (!pct) return;
+    document.getElementById('ab-recargo-pct').textContent = `${num(pct, pct % 1 ? 1 : 0)} %`;
+    const bruto = Number(document.getElementById('ab-monto')?.value || 0), con = document.getElementById('ab-recargo')?.checked;
+    const d = est.datos, ed = est.editando;
+    const saldo = Math.round((Number(d?.monto_total || 0) - Number(d?.monto_pagado || 0) + (ed && cuenta(ed) ? Number(ed.monto_usd || 0) : 0)) * 100) / 100;
+    const neto = Math.round(bruto / (1 + pct / 100) * 100) / 100;
+    const cobrar = saldo > 0 ? `Para saldar ${usd(saldo)} se cobran <b>${usd(Math.round(saldo * (1 + pct / 100) * 100) / 100)}</b>.` : '';
+    document.getElementById('ab-recargo-det').innerHTML = !(bruto > 0) ? cobrar
+      : con ? `Abona a la reserva <b>${usd(neto)}</b> · recargo ${usd(Math.round((bruto - neto) * 100) / 100)}. ${cobrar}`
+      : `Abona a la reserva el monto completo (${usd(bruto)}): el recargo lo asume la agencia. ${cobrar}`;
+  }
   function actualizarTasa() {
+    actualizarRecargo();
     const box = document.getElementById('ab-tasa-box'); if (!box) return;
     const moneda = document.getElementById('ab-moneda')?.value || est.moneda;
     const man = Number(document.getElementById('ab-tasa-manual')?.value || 0);
@@ -684,6 +707,7 @@ export function crearAbonos(c) {
         monto: m.monto, moneda: m.moneda, metodo: est.metodo, referencia: v('ab-ref'), nota: v('ab-nota'),
         archivo: est.archivo || document.getElementById('ab-file')?.files?.[0] || null, servicio: Number(v('ab-servicio') || 0) || null,
         tasaTipo: est.tasaTipo, solicitud: est.solicitud, fecha: v('ab-fecha'), tasasFecha: est.tasasFecha,
+        conRecargo: !!document.getElementById('ab-recargo')?.checked,
       }, poner);
     } catch (e) {
       poner(mensaje(e));
@@ -716,7 +740,7 @@ export function crearAbonos(c) {
       p_solicitud_id: p.solicitud, p_referencia: p.referencia || null, p_nota: p.nota || null,
       p_comprobante_path: comprobante, p_comprobante_datos: null, p_servicio_id: p.servicio, p_forzar: forzar,
       p_tasa_tipo: ves ? p.tasaTipo : null, p_tasa_esperada: ves ? (Number(tasasF?.[p.tasaTipo]?.tasa || 0) || tasaDe(est.datos, p.tasaTipo)) || null : null,
-      p_fecha: fecha,
+      p_fecha: fecha, p_con_recargo: !!p.conRecargo && recargoPct(p.metodo, p.moneda) > 0,
     });
     let { data, error } = await llamar(false);
     // A3: el mismo pago cargado dos veces (R-000133). Solo sigue si confirman que es otro pago.
@@ -815,7 +839,7 @@ export function crearAbonos(c) {
         p_referencia: val('ab-ref') || null, p_nota: val('ab-nota') || null,
         p_servicio_id: document.getElementById('ab-servicio') ? Number(val('ab-servicio') || 0) : null,
         p_tasa_tipo: moneda === 'VES' ? est.tasaTipo : null, p_tasa: moneda === 'VES' && Number(val('ab-tasa-manual') || 0) > 0 ? Number(val('ab-tasa-manual')) : null,
-        p_fecha: val('ab-fecha') || null,
+        p_fecha: val('ab-fecha') || null, p_con_recargo: !!document.getElementById('ab-recargo')?.checked && recargoPct(est.metodo, moneda) > 0,
       });
       if (error) throw new Error(error.code === '42501' ? 'Tu usuario no puede editar este abono.' : error.message);
       if (!data?.ok) throw new Error(data?.error || 'Sin respuesta del servidor');
@@ -1026,7 +1050,9 @@ export function crearAbonos(c) {
       ? `Bs ${num(d.monto_original)}${d.tasa ? ` · tasa ${d.tasa_tipo ? nombreTasa(d.tasa_tipo) + ' ' : ''}${num(d.tasa, 4)}` : ''}`
       : usd(d.monto_original);
     const filas = [['Fecha del abono', d.fechaTexto], ['Cliente', d.cliente], ['Monto recibido', monto],
-      ['Equivalente en dólares', usd(d.monto_usd)], ['Método de pago', d.metodo], ['Referencia', d.referencia]];
+      ...(d.moneda === 'USD' && Number(d.monto_original) - Number(d.monto_usd) > 0.015
+        ? [['Recargo del medio de pago', usd(Number(d.monto_original) - Number(d.monto_usd))], ['Abonado a la reserva', usd(d.monto_usd)]]
+        : [['Equivalente en dólares', usd(d.monto_usd)]]), ['Método de pago', d.metodo], ['Referencia', d.referencia]];
     doc.setFontSize(10);
     filas.filter(([, v]) => v).forEach(([k, v]) => {
       doc.setFont('helvetica', 'normal'); doc.setTextColor(122, 126, 134); doc.text(String(k).toUpperCase(), X0, y);
