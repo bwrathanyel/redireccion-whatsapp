@@ -831,9 +831,16 @@ export function crearAbonos(c) {
     if (moneda === 'VES' && !(tasa > 0)) return poner(ERRORES.tasa_invalida);
     // La captura se sube antes de tocar el abono: si falla, no queda nada a medias.
     const archivo = !ed.comprobante_path && (est.archivo || document.getElementById('ab-file')?.files?.[0]) || null;
+    // La base exige referencia o captura en todo cobro real: el «Saldo anterior» sin datos que pasa a TDC/Zelle/etc. necesita una.
+    if (!val('ab-ref') && !ed.comprobante_path && !archivo && !['Saldo anterior', 'Sin especificar'].includes(est.metodo)) return poner(ERRORES.referencia_requerida);
     est.guardando = true; btn.disabled = true;
     try {
+      // La captura se adjunta antes de editar: así el abono ya la tiene cuando cambia de método.
       const comprobante = archivo ? await subirCaptura(archivo) : null;
+      if (comprobante) {
+        const r = await sb.rpc('abono_adjuntar_comprobante', { p_abono_id: ed.id, p_comprobante_path: comprobante });
+        if (r.error || !r.data?.ok) throw new Error(`El comprobante no quedó guardado (${mensaje(r.error?.message || r.data?.error)}).`);
+      }
       const { data, error } = await sb.rpc('editar_abono_reserva', {
         p_abono_id: ed.id, p_monto_original: monto, p_moneda: moneda, p_metodo: est.metodo,
         p_referencia: val('ab-ref') || null, p_nota: val('ab-nota') || null,
@@ -844,11 +851,7 @@ export function crearAbonos(c) {
       if (error) throw new Error(error.code === '42501' ? 'Tu usuario no puede editar este abono.' : error.message);
       if (!data?.ok) throw new Error(data?.error || 'Sin respuesta del servidor');
       est.formAbierto = false; est.editando = null; est.archivo = null;
-      let adjunto = '';
-      if (comprobante) {
-        const r = await sb.rpc('abono_adjuntar_comprobante', { p_abono_id: ed.id, p_comprobante_path: comprobante });
-        adjunto = !r.error && r.data?.ok ? ' · comprobante guardado' : ` · el comprobante no quedó guardado (${mensaje(r.error?.message || r.data?.error)})`;
-      }
+      const adjunto = comprobante ? ' · comprobante guardado' : '';
       if (data.sin_cambios) {
         c.ok(adjunto ? 'Abono sin cambios' + adjunto : 'El abono no tenía cambios.');
         if (adjunto) { est.datos = null; await cargar(est.reservaId); } else pintar();
