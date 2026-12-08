@@ -43607,7 +43607,7 @@ function cargarSeccion(sec) {
   if (sec === 'historicos') loadHistoricos();
   if (sec === 'informe-diario') loadInformeDiario();
   if (sec === 'hoy') renderHoy();
-  if (sec === 'leads') { if (ROL === 'asesor') { loadInboxLeads(); loadClientesFrios(); } iniciarPollLeads(); }
+  if (sec === 'leads') { loadTable(true); if (ROL === 'asesor') { loadInboxLeads(); loadClientesFrios(); } iniciarPollLeads(); }
   if (sec === 'clientes-asignados') loadClientesAsignados();
   if (sec === 'mis-notas') loadMisNotas();
   if (sec === 'tarifario') loadTarifario();
@@ -46494,6 +46494,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-08', id: '2026-12-08-leads-autorecarga', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔄', titulo: 'Leads siempre al día', texto: 'Al entrar en Leads la lista se actualiza sola, como si tocaras «Recargar». Ya no hace falta tocarlo para ver los últimos cambios.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-dias', roles: ['admin', 'administrativo', 'asesor'], emoji: '📅', titulo: 'Precio entre semana y fin de semana', texto: 'En las posadas que cobran distinto según el día (Caracol, Casamani, Paradise Gran Roque…) cada habitación sale una sola vez y su celda trae los dos precios: «dom a jue» y «vie y sáb». Arriba, «Para cotizar hoy» usa el precio del día de hoy y muestra el del otro tramo.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-salidas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🗓️', titulo: 'Paquetes por salida en el Tarifario', texto: 'En hoteles que venden paquetes de varios días (Waka Wená, Campamento Morichal, Hotel Caribana…) la ficha ahora es una lista de salidas: fecha, duración, cuándo vuelve y el precio por persona del paquete completo, con selector Doble / Sencilla / Niño. Además, tocar «Tarifario» o «Hoteles» vuelve a la portada de destinos y buscar por nombre busca en todos los destinos.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-traslado-puerto', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'Traslado puerto - hotel - puerto', texto: 'Al agregar un ferry en la cotización se suma solo el traslado puerto (Punta de Piedras) - hotel - puerto: $30 por adulto y $20 por niño, ida y vuelta. Si no lo necesita, quítalo. También está en el Tarifario, en Traslados.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' } },
