@@ -67,7 +67,7 @@ const CSS = `
 .dp-chip.azul{background:rgba(74,158,255,.14);color:var(--blue)}
 .dp-chip.verde{background:rgba(16,185,129,.15);color:var(--green)}
 .dp-chip.acc{background:var(--accent-soft);color:var(--accent-ink)}
-.dp-ss:empty{display:none}
+.dp-ss:empty{display:none}.dp-ss{display:grid;gap:6px}
 .dp-ss-v{--c:var(--muted);display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border-radius:10px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent)}
 .dp-ss-v.rojo{--c:var(--danger)}.dp-ss-v.ambar{--c:var(--amber)}.dp-ss-v.verde{--c:var(--green)}
 .dp-ss-v>i{margin-top:2px;color:var(--c)}
@@ -952,10 +952,13 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   async function infoProductos(ids) {
     const faltan = [...new Set(ids.filter(id => id && !infoProd.has(id)))];
     if (faltan.length) {
-      const { data } = await sb.from('tarifas').select('producto_id,plan,habitacion,precio_desde_usd').in('producto_id', faltan).eq('vigente', true).limit(1000);
-      faltan.forEach(id => infoProd.set(id, { planes: new Map(), habs: new Map(), desde: null }));
+      const { data } = await sb.from('tarifas').select('producto_id,plan,habitacion,precio_desde_usd,minimo_noches,disfrute_desde,fecha_fin,ventanas').in('producto_id', faltan).eq('vigente', true).limit(1000);
+      faltan.forEach(id => infoProd.set(id, { planes: new Map(), habs: new Map(), desde: null, minimos: [] }));
       (data || []).forEach(t => {
         const x = infoProd.get(t.producto_id); if (!x) return;
+        const min = Number(t.minimo_noches);
+        if (min > 1) (Array.isArray(t.ventanas) && t.ventanas.length ? t.ventanas : [{ desde: t.disfrute_desde, hasta: t.fecha_fin }])
+          .filter(w => w?.desde && w?.hasta).forEach(w => x.minimos.push({ min, desde: w.desde, hasta: w.hasta, hab: String(t.habitacion || '').trim().toLowerCase() }));
         [['planes', t.plan], ['habs', t.habitacion]].forEach(([k, val]) => { const s = String(val || '').trim(); if (s && !x[k].has(s.toLowerCase())) x[k].set(s.toLowerCase(), s); });
         const p = Number(t.precio_desde_usd); if (p > 0 && (x.desde == null || p < x.desde)) x.desde = p;
       });
@@ -1030,6 +1033,24 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         : [];
       return cls ? `<div class="dp-ss-v ${cls}" role="${x.stop ? 'alert' : 'status'}"><i class="fas ${ic}"></i><div><b>${t}</b><p>${esc(p)}</p><button type="button" class="dp-link" data-ss-ver="${i}">Ver en Stop Sale</button></div></div>` : '';
     }
+    // Mínimo de noches de la tarifa (columna minimo_noches) que toca alguna noche de la estadía.
+    function minHtml(a) {
+      const ci = f.check_in.value, co = f.check_out.value, ms = (a.producto_id && infoProd.get(a.producto_id)?.minimos) || [];
+      if (full || !ci || !(co > ci) || !ms.length) return '';
+      const ultima = new Date(new Date(co) - DIA).toISOString().slice(0, 10), hab = String(a.habitacion || '').trim().toLowerCase();
+      const toca = ms.filter(m => m.desde <= ultima && m.hasta >= ci), deHab = toca.filter(m => hab && m.hab === hab), xs = deHab.length ? deHab : toca;
+      if (!xs.length) return '';
+      const min = Math.max(...xs.map(m => m.min)), n = noches({ check_in: ci, check_out: co });
+      // Ventanas contiguas con el mismo mínimo se muestran como un solo rango (Etapa 1 + Etapa 2 = 01/12 al 15/01).
+      const sig = d => new Date(+new Date(d) + DIA).toISOString().slice(0, 10), tramos = [];
+      ms.filter(m => m.min === min && (!deHab.length || m.hab === hab)).sort((p, q) => p.desde < q.desde ? -1 : 1).forEach(m => {
+        const u = tramos.at(-1); if (u && m.desde <= sig(u.hasta)) { if (m.hasta > u.hasta) u.hasta = m.hasta; } else tramos.push({ desde: m.desde, hasta: m.hasta });
+      });
+      const r = tramos.find(t => t.desde <= ultima && t.hasta >= ci) || xs[0];
+      const txt = `Mínimo ${min} noches del ${fCorta(r.desde)} al ${fCorta(r.hasta)}.`;
+      return n < min ? `<div class="dp-ss-v ambar" role="alert"><i class="fas fa-moon"></i><div><b>Estadía mínima ${min} noches</b><p>${esc(`${txt} La solicitud tiene ${plural(n, 'noche')}: ajusta las fechas.`)}</p></div></div>`
+        : `<div class="dp-ss-v"><i class="fas fa-moon"></i><div><b>Estadía mínima ${min} noches</b><p>${esc(txt)}</p></div></div>`;
+    }
     function calcModo() {
       const xs = opcionesActivas.filter(a => a.alojamiento).map(a => ({ a, x: verDe(a) }));
       const stop = xs.find(o => o.x?.stop && !o.x.margarita && !reconfirmar(o.a, o.x));
@@ -1052,7 +1073,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       }));
       if (tk !== ssTk || !v.isConnected) return;
       ssActivo = activo;
-      cAlos.querySelectorAll('[data-ss-i]').forEach(n => { n.innerHTML = ssHtml(opcionesActivas[+n.dataset.ssI], +n.dataset.ssI); });
+      cAlos.querySelectorAll('[data-ss-i]').forEach(n => { n.innerHTML = ssHtml(opcionesActivas[+n.dataset.ssI], +n.dataset.ssI) + minHtml(opcionesActivas[+n.dataset.ssI]); });
       calcModo();
     }
     const irStopSale = a => { const datos = { producto_id: a.producto_id, destino: a.destino, check_in: f.check_in.value, check_out: f.check_out.value }; cerrarPanel(); abrirStopSale?.(datos); };
@@ -1071,7 +1092,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
             ${opcionesActivas.length > 1 || !a.id ? `<button type="button" class="dp-x" data-quitar="${i}" aria-label="Quitar ${esc(a.alojamiento)}">✕</button>` : ''}</div>
           ${full ? '' : libre ? `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`
             : inf ? ops('plan', i, 'Plan', inf.planes, a.plan) + ops('habitacion', i, 'Habitación', inf.habs, a.habitacion) : '<div class="dp-linea">Buscando planes en el tarifario…</div>'}
-          ${libre || full ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}</div>`}</div>`;
+          ${libre || full ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}${minHtml(a)}</div>`}</div>`;
       }).join('');
     }
     const paso = (i, k, titulo, sub, val, mn, mx) => `<div class="dp-step"><span>${titulo}${sub ? ` <small>${sub}</small>` : ''}</span><span class="dp-step-c">
