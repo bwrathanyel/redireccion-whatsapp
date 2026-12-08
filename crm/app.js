@@ -40935,9 +40935,16 @@ function cbPickerTeclas(e, box, elegir) {
     e.target.setAttribute('aria-activedescendant', ops[i].id); e.target.setAttribute('aria-expanded', 'true'); ops[i].scrollIntoView({ block: 'nearest' });
   } else if (e.key === 'Enter' && !box.hidden && ops.length) { e.preventDefault(); elegir(ops[previo < 0 ? 0 : previo]); }
 }
+// «Ver ficha» del hotel elegido (Cotizaciones y Reservas): abre la ficha del tarifario encima, sin salir.
+let cbFichaEnganchada = false;
+function cbFichaEnganchar() {
+  if (cbFichaEnganchada) return; cbFichaEnganchada = true;
+  document.addEventListener('click', e => { const f = e.target.closest('[data-cb-ficha]'); if (f) { e.preventDefault(); abrirDesdeBusquedaIA('producto', f.dataset.cbFicha); } });
+}
 function cbHotelHtml(it, i, reserva = false) {
+  cbFichaEnganchar();
   const p = cbHoteles.get(Number(it.producto_id)), foto = ordenarFotos(p?.producto_fotos || [])[0];
-  return `<div class="field cb-dos cb-picker"><label class="fl" for="cb-hotel-${i}">${cbEmo('🏨')}${reserva ? 'Alojamiento' : 'Hotel o posada'}</label>${p && !reserva ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar hotel, posada o cabañas' : '🔎 Busca el hotel o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="${reserva ? 'Alojamientos' : 'Hoteles'}" hidden></div></div>`;
+  return `<div class="field cb-dos cb-picker"><label class="fl" for="cb-hotel-${i}">${cbEmo('🏨')}${reserva ? 'Alojamiento' : 'Hotel o posada'}</label>${p ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar hotel, posada o cabañas' : '🔎 Busca el hotel o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="${reserva ? 'Alojamientos' : 'Hoteles'}" hidden></div></div>`;
 }
 const cbHotelDestinoOrden = p => {
   const destino = cbTarNorm(p.destino);
@@ -41862,8 +41869,6 @@ async function cbCargarSeccion() {
       const box = e.target.closest('.cb-picker');
       if (box?.querySelector('[data-cb-hab-abrir]') && !box.contains(e.relatedTarget)) cbHabCerrar(box);
     });
-    // «Ver ficha» del hotel elegido: abre la ficha del tarifario encima, sin salir de Cotizaciones.
-    document.addEventListener('click', e => { const f = e.target.closest('[data-cb-ficha]'); if (f) { e.preventDefault(); abrirDesdeBusquedaIA('producto', f.dataset.cbFicha); } });
     document.addEventListener('pointerdown', e => {
       cbLista.querySelectorAll('[data-cb-hab-abrir]').forEach(b => { if (!b.parentElement.contains(e.target)) cbHabCerrar(b.parentElement); });
     });
@@ -46521,6 +46526,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-08', id: '2026-12-08-reservas-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: '«Ver ficha» también en Reservas', texto: 'En Reservas, al elegir el alojamiento aparece «Ver ficha», igual que en Cotizaciones. Sale el botón «Ranking de Hot Sales» del Tarifario.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-08', id: '2026-12-08-cotizar-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Ver la ficha del hotel desde la cotización', texto: 'En Cotizaciones, al elegir el hotel aparece «Ver ficha»: abre la ficha del tarifario encima, sin salir de la cotización.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-sin-tarifa', roles: ['admin', 'administrativo', 'asesor'], emoji: '📭', titulo: 'Hotel sin tarifa: qué hacer', texto: 'Si un hotel no tiene ningún precio cargado (ni vigente ni por confirmar), su ficha ya no muestra una tabla vacía: dice que no se puede cotizar todavía, desde cuándo venció la última tarifa si se sabe, y trae los botones «Pedir tarifa y disponibilidad», «Buscar en tarifario BT Travel» y «Cotizar a mano».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-min-noches', roles: ['admin', 'administrativo', 'asesor'], emoji: '🌙', titulo: 'Mínimo de noches en su columna', texto: 'En la tabla de precios por temporada del hotel, el mínimo de noches sale en una columna al final: Navidad 3, Fin de Año 4, «—» si esa temporada no exige mínimo. Si cambia según la habitación, sale el rango (por ejemplo «2–3»).', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
