@@ -1319,6 +1319,10 @@ td.td-wa .wa-msg{margin-left:4px}
 .tg-fila{display:grid;grid-template-columns:var(--tg-temp-ancho) repeat(var(--tg-cols),minmax(var(--tg-col-min),1fr));min-width:calc(var(--tg-temp-ancho) + var(--tg-cols) * var(--tg-col-min))}
 .tg-tabla .tg-th-temp,.tg-tabla .tg-temp{position:sticky;left:0;z-index:1;background:var(--panel-solid)}
 .tg-tabla .tg-th-temp{align-self:stretch}
+.tg-con-min .tg-fila{grid-template-columns:var(--tg-temp-ancho) repeat(var(--tg-cols),minmax(var(--tg-col-min),1fr)) var(--tg-min-ancho,84px);min-width:calc(var(--tg-temp-ancho) + var(--tg-cols) * var(--tg-col-min) + var(--tg-min-ancho,84px))}
+.tg-th-min{align-self:end;text-align:center;font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.tg-min{border-left:1px solid var(--line);display:flex;align-items:center;justify-content:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--txt)}
+.tg-min[title]{cursor:help}
 .tg-tabla .tg-monto{max-width:100%;overflow-wrap:break-word;flex-wrap:wrap;justify-content:flex-end}
 .tg-tabla:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .tg-precio-etq{font-size:11px;color:var(--muted);text-align:right;overflow-wrap:anywhere}
@@ -1395,7 +1399,7 @@ td.td-wa .wa-msg{margin-left:4px}
   .tg-nombre{font-size:20px}
   .tg-desde-v{font-size:22px}
   .tg-plan-cab{flex-wrap:wrap}
-  .tg-tabla{--tg-col-min:128px;--tg-temp-ancho:96px}
+  .tg-tabla{--tg-col-min:128px;--tg-temp-ancho:96px;--tg-min-ancho:64px}
   .tg-th{padding:10px 8px 8px}
   .tg-th-temp{font-size:9px;letter-spacing:.06em}
   .tg-th-n{font-size:11px;line-height:1.2}

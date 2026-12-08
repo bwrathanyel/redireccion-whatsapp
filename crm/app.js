@@ -32191,9 +32191,10 @@ function tgResumenTemp(f) {
   const partes = [
     prox ? tgRango(prox, false) : f.t.vigencia_texto || '',
     vs.length > 1 ? `+${vs.length - 1} fecha${vs.length > 2 ? 's' : ''}` : '',
-    min ? `mín. ${min} noche${min > 1 ? 's' : ''}` : '',
-  ];
-  return { txt: partes.filter(Boolean).join(' · '), hoy: enHoy, min };
+  ].filter(Boolean);
+  const mn = f.tarifas.map(t => Number(tarMinimoNoches(t)) || 1), lo = Math.min(...mn), hi = Math.max(...mn);
+  const minCol = hi <= 1 ? null : lo === hi ? String(hi) : `${lo}–${hi}`;
+  return { txt: [...partes, min ? `mín. ${min} noche${min > 1 ? 's' : ''}` : ''].filter(Boolean).join(' · '), txtSinMin: partes.join(' · '), hoy: enHoy, min, minCol, minVaria: lo !== hi };
 }
 // Lo que se dice una sola vez bajo la tabla: la ocupación del PDF (es prosa por
 // PLAN, no por celda) y las condiciones que traen TODAS las tarifas del plan.
@@ -32333,6 +32334,8 @@ function tgPlanHtml(x, plan, filas, g, ctx) {
   }
   if (uPlan === 'habitacion_noche') { const d = tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre); if (d) return d; }
   const ancha = g.cols.length > 2;
+  // Tipo A: el mínimo de noches cambia por temporada (Navidad 3, baja sin mínimo); va en su propia columna.
+  const conMin = fh.some(r => r.r.minCol);
   // Qué significa cada precio según el interruptor y la unidad (Fase 2: el toggle no se explicaba).
   const modoExpl = uPlan === 'habitacion_noche' ? (modo === 'sgl' ? 'Precio de la habitación por noche con 1 persona.' : 'Precio de la habitación completa por noche con 2 personas.')
     : uPlan === 'persona_noche' ? (modo === 'sgl' ? 'Lo que paga un adulto solo en la habitación, por noche.' : 'Lo que paga cada adulto por noche compartiendo habitación doble.')
@@ -32345,15 +32348,17 @@ function tgPlanHtml(x, plan, filas, g, ctx) {
     </div>
     ${modoExpl ? `<div class="tg-plan-s tg-modo-expl">${esc(modoExpl)}</div>` : ''}
     ${ancha ? '<div class="tg-plan-s">Desliza la tabla para ver todas las habitaciones</div>' : ''}
-    <div class="tg-tabla tg-cols-${g.cols.length}${ancha ? ' tg-ancha' : ''}" style="--tg-cols:${g.cols.length}" tabindex="0" role="region" aria-label="Tarifas por temporada y habitación, tabla desplazable">
+    <div class="tg-tabla tg-cols-${g.cols.length}${ancha ? ' tg-ancha' : ''}${conMin ? ' tg-con-min' : ''}" style="--tg-cols:${g.cols.length}" tabindex="0" role="region" aria-label="Tarifas por temporada y habitación, tabla desplazable">
       <div class="tg-fila tg-fila-cab">
         <div class="tg-th tg-th-temp">Temporada</div>
         ${ch.map(k => `<div class="tg-th" title="${esc(k.col.t.habitacion)}"><div class="tg-th-n">${esc(k.nom)}</div>${k.cap ? `<div class="tg-th-cap" title="Máximo de adultos que entran en esta habitación"><i class="fas fa-user"></i>hasta ${k.cap} adulto${k.cap > 1 ? 's' : ''}</div>` : ''}</div>`).join('')}
+        ${conMin ? '<div class="tg-th tg-th-min" title="Noches mínimas que exige el hotel en esa temporada">Mín. noches</div>' : ''}
       </div>
-      ${fh.map(r => `<div class="tg-fila${r.r.hoy ? ' tg-fila-hoy' : ''}">
-        <div class="tg-temp" title="${esc(r.f.t.titulo)}"><div class="tg-temp-n"><span>${esc(r.nom)}</span>${r.r.hoy ? '<span class="tg-hoy">Hoy</span>' : ''}</div>${r.r.txt ? `<div class="tg-temp-r">${esc(r.r.txt)}</div>` : ''}</div>
+      ${fh.map(r => { const txt = conMin ? r.r.txtSinMin : r.r.txt; return `<div class="tg-fila${r.r.hoy ? ' tg-fila-hoy' : ''}">
+        <div class="tg-temp" title="${esc(r.f.t.titulo)}"><div class="tg-temp-n"><span>${esc(r.nom)}</span>${r.r.hoy ? '<span class="tg-hoy">Hoy</span>' : ''}</div>${txt ? `<div class="tg-temp-r">${esc(txt)}</div>` : ''}</div>
         ${ch.map(k => tgCeldaHtml(g.celdas.get(r.f.k + '|' + k.col.k), k.nom, r.nom, c, g.dias?.get(r.f.k + '|' + k.col.k))).join('')}
-      </div>`).join('')}
+        ${conMin ? `<div class="tg-min"${r.r.minVaria ? ' title="Cambia según la habitación"' : ''}>${r.r.minCol ? esc(r.r.minCol) : '<span aria-hidden="true">—</span><span class="sr-only">Sin mínimo</span>'}</div>` : ''}
+      </div>`; }).join('')}
     </div>
     ${esOficina() && g.duplicadas?.length ? `<div class="tg-nota tg-duplicadas">Revisión: ${g.duplicadas.length} tarifa${g.duplicadas.length > 1 ? 's' : ''} con el mismo título, habitación y fechas. Se muestra la de registro más reciente en cada celda.</div>` : ''}
     ${tgDetalleHtml(sel, c)}
@@ -46494,6 +46499,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-08', id: '2026-12-08-tarifario-min-noches', roles: ['admin', 'administrativo', 'asesor'], emoji: '🌙', titulo: 'Mínimo de noches en su columna', texto: 'En la tabla de precios por temporada del hotel, el mínimo de noches sale en una columna al final: Navidad 3, Fin de Año 4, «—» si esa temporada no exige mínimo. Si cambia según la habitación, sale el rango (por ejemplo «2–3»).', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-leads-autorecarga', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔄', titulo: 'Leads siempre al día', texto: 'Al entrar en Leads la lista se actualiza sola, como si tocaras «Recargar». Ya no hace falta tocarlo para ver los últimos cambios.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-dias', roles: ['admin', 'administrativo', 'asesor'], emoji: '📅', titulo: 'Precio entre semana y fin de semana', texto: 'En las posadas que cobran distinto según el día (Caracol, Casamani, Paradise Gran Roque…) cada habitación sale una sola vez y su celda trae los dos precios: «dom a jue» y «vie y sáb». Arriba, «Para cotizar hoy» usa el precio del día de hoy y muestra el del otro tramo.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-salidas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🗓️', titulo: 'Paquetes por salida en el Tarifario', texto: 'En hoteles que venden paquetes de varios días (Waka Wená, Campamento Morichal, Hotel Caribana…) la ficha ahora es una lista de salidas: fecha, duración, cuándo vuelve y el precio por persona del paquete completo, con selector Doble / Sencilla / Niño. Además, tocar «Tarifario» o «Hoteles» vuelve a la portada de destinos y buscar por nombre busca en todos los destinos.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
