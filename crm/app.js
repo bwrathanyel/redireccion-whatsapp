@@ -32630,7 +32630,7 @@ function tgCabeceraHtml(x, nombre, fotos, n) {
     unidadTxt ? chip('fa-tag', 'Precio ' + unidadTxt) : '',
     moneda ? chip('fa-coins', `En Bs: tasa BCV ${moneda === 'EUR' ? 'euro' : 'dólar'}${b?.iva_en_bs ? ' + 16 % IVA' : ''}`) : '',
     x.tipo === 'hotel' && vivas.some(tarDeBtTravel) && ROL !== 'marketing' ? '<button type="button" class="tg-dato tg-pdf" data-tar-pdf><i class="fas fa-file-pdf"></i>Ver en tarifario BT Travel</button>' : '',
-    ['hotel', 'posada', 'apartamento', 'excursion'].includes(x.tipo) && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : ''].filter(Boolean).join('');
+    ['hotel', 'posada', 'apartamento', 'excursion'].includes(x.tipo) && (vivas.length || x.tipo !== 'hotel') && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : ''].filter(Boolean).join('');
   const foto = (src, i, alt) => `<div class="tg-foto" style="--bg:url('${esc(src.replace(/'/g, '%27'))}')"><img src="${esc(src)}" alt="${esc(alt)}"${i ? ' loading="lazy"' : ''} data-drawer-foto="${i}"></div>`;
   const sub = [tarLugar(x), TAR_TAB_LABEL[x.tipo] || TAR_TAB_LABEL[tarTab], x._por_confirmar ? 'Tarifas por confirmar (última carga, ya no en el PDF vigente)' : vivas.length ? `${vivas.length} tarifa${vivas.length > 1 ? 's' : ''} vigente${vivas.length > 1 ? 's' : ''}` : 'Sin tarifas vigentes'].filter(Boolean).join(' · ');
   return `<div class="tg-cab">
@@ -32858,11 +32858,29 @@ function tgMapaCerrar(fromNav) {
 }
 /* La ficha normal muestra solo tarifas vendibles, para todos los roles.
    El histórico se conserva en la base y nunca se construye en este drawer. */
+// Tipo G (hotel sin ninguna tarifa vendible, ni «por confirmar»): en vez de una
+// tabla vacía, qué falta y qué hacer. BT Travel = proveedor 1.
+function tgSinTarifaHtml(x) {
+  const fin = (x.tarifas || []).map(t => t.fecha_fin).filter(Boolean).sort().pop();
+  const motivo = fin && fin < hoy() ? `La última tarifa cargada venció el ${tgFecha(fin, true)}.` : 'No hay precio vigente para ninguna fecha.';
+  const btn = (attr, ic, txt, pri) => `<button type="button" class="dbtn ${pri ? 'save' : 'gh'}" ${attr}><i class="fas ${ic}"></i> ${txt}</button>`;
+  const acciones = [
+    ['admin', 'asesor', 'administrativo'].includes(ROL) ? btn('data-tar-disp', 'fa-calendar-check', 'Pedir tarifa y disponibilidad', true) : '',
+    Number(x.proveedor_id) === 1 && ROL !== 'marketing' ? btn('data-tar-pdf', 'fa-file-pdf', 'Buscar en tarifario BT Travel') : '',
+    usuarioPuedeAbrirSeccion('cotizacion-boletos') ? btn('data-tg-cotizar', 'fa-pen', 'Cotizar a mano') : '',
+  ].filter(Boolean).join('');
+  return `<div class="carpeta"><div class="tg-sintar" role="status">
+    <span class="tg-k">No se puede cotizar todavía</span>
+    <p>${esc(motivo)} Pide la tarifa al proveedor o cotiza a mano con el precio que te pasen.</p>
+    ${acciones ? `<div class="tg-sintar-acc">${acciones}</div>` : ''}
+  </div></div>`;
+}
 function tarCarpetaHtml(x) {
   const tarifas = x?.tarifas || [];
   if (!tarifas.length && x?.tipo !== 'hotel') return '';
   const vivas = tarifas.filter(tarVendibleHoy);
-  if (!vivas.length) return `<div class="carpeta"><div class="tbl-state show">No hay tarifas vigentes para este ${x?.tipo === 'hotel' ? 'hotel' : 'producto'}.</div></div>`;
+  if (!vivas.length && x?.tipo === 'hotel') return tgSinTarifaHtml(x);
+  if (!vivas.length) return `<div class="carpeta"><div class="tbl-state show">No hay tarifas vigentes para este producto.</div></div>`;
   const destacadaId = tarifaDestacada(x)?.id ?? null;
   const grupos = new Map();
   vivas.forEach(t => {
@@ -33505,8 +33523,9 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   document.getElementById('tar-editar-ficha')?.addEventListener('click', () => tarAbrirEditorFicha(x.id));
   document.getElementById('tar-editar-promo')?.addEventListener('click', () => tarAbrirEditorPromo(x.id));
   document.querySelectorAll('[data-drawer-foto]').forEach(el => el.addEventListener('click', () => openLightbox(fotosOrig, +el.dataset.drawerFoto)));
-  document.querySelector('#drawerContent [data-tar-pdf]')?.addEventListener('click', e => abrirPdfBtTravel(e.currentTarget, x.id, x.nombre));
-  document.querySelector('#drawerContent [data-tar-disp]')?.addEventListener('click', () => disponibilidad().pedir({ producto: x }));
+  document.querySelectorAll('#drawerContent [data-tar-pdf]').forEach(b => b.addEventListener('click', e => abrirPdfBtTravel(e.currentTarget, x.id, x.nombre)));
+  document.querySelectorAll('#drawerContent [data-tar-disp]').forEach(b => b.addEventListener('click', () => disponibilidad().pedir({ producto: x })));
+  document.querySelector('#drawerContent [data-tg-cotizar]')?.addEventListener('click', () => trasCerrarDrawer(() => cbDesdeFicha(x.id)));
   document.querySelector('#drawerContent .tg-ubic-mapa')?.addEventListener('click', e => { e.preventDefault(); tgMapaAbrir(x); });
   tarActivarSeleccion();
   tarWireDescClamp();
@@ -46499,6 +46518,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-08', id: '2026-12-08-tarifario-sin-tarifa', roles: ['admin', 'administrativo', 'asesor'], emoji: '📭', titulo: 'Hotel sin tarifa: qué hacer', texto: 'Si un hotel no tiene ningún precio cargado (ni vigente ni por confirmar), su ficha ya no muestra una tabla vacía: dice que no se puede cotizar todavía, desde cuándo venció la última tarifa si se sabe, y trae los botones «Pedir tarifa y disponibilidad», «Buscar en tarifario BT Travel» y «Cotizar a mano».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-min-noches', roles: ['admin', 'administrativo', 'asesor'], emoji: '🌙', titulo: 'Mínimo de noches en su columna', texto: 'En la tabla de precios por temporada del hotel, el mínimo de noches sale en una columna al final: Navidad 3, Fin de Año 4, «—» si esa temporada no exige mínimo. Si cambia según la habitación, sale el rango (por ejemplo «2–3»).', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-leads-autorecarga', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔄', titulo: 'Leads siempre al día', texto: 'Al entrar en Leads la lista se actualiza sola, como si tocaras «Recargar». Ya no hace falta tocarlo para ver los últimos cambios.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-dias', roles: ['admin', 'administrativo', 'asesor'], emoji: '📅', titulo: 'Precio entre semana y fin de semana', texto: 'En las posadas que cobran distinto según el día (Caracol, Casamani, Paradise Gran Roque…) cada habitación sale una sola vez y su celda trae los dos precios: «dom a jue» y «vie y sáb». Arriba, «Para cotizar hoy» usa el precio del día de hoy y muestra el del otro tramo.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
