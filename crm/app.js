@@ -7327,11 +7327,11 @@ function rvTarCalc(tipo, t) {
     return { total: A * Number(p.adulto) + N * ni, datos: [A && `${A} adulto${A > 1 ? 's' : ''} × ${mf(p.adulto)}`, N && `${N} niño${N > 1 ? 's' : ''} × ${mf(ni)}`].filter(Boolean).join(' + '), avisos };
   }
   const pax = A + N, ida = val('rv-s-inicio'), fin = val('rv-s-fin'), disp = p.modalidad === 'disposicion';
-  const tramos = !disp && fin && fin !== ida ? 2 : 1, monto = Number(p.monto), veh = [p.vehiculo, p.capacidad && `hasta ${p.capacidad} pax`].filter(Boolean).join(', ');
+  const rt = p.sentido === 'RT', tramos = !disp && !rt && fin && fin !== ida ? 2 : 1, monto = Number(p.monto), veh = [p.vehiculo, p.capacidad && `hasta ${p.capacidad} pax`].filter(Boolean).join(', ');
   if (!disp && !pax) return { falta: 'Pon los pasajeros para sacar el precio del tarifario.' };
   if (!disp && (pax < (p.pax_min ?? 1) || (p.pax_max != null && pax > p.pax_max))) avisos.push(`Esta tarifa es para ${p.pax_max == null ? `${p.pax_min} o más` : `${p.pax_min ?? 1} a ${p.pax_max}`} pasajeros: elige otra en «Tarifa».`);
   if (p.capacidad && pax > p.capacidad) avisos.push(`Excede la capacidad (${p.capacidad} pax).`);
-  if (!disp) avisos.push(tramos === 2 ? 'Llegada y regreso: la tarifa es por tramo, se cuentan 2.' : 'Un solo tramo: la tarifa es por sentido (si falta el regreso, pon su fecha).');
+  if (!disp) avisos.push(rt ? 'Tarifa ida y vuelta: se cobra una vez.' : tramos === 2 ? 'Llegada y regreso: la tarifa es por tramo, se cuentan 2.' : 'Un solo tramo: la tarifa es por sentido (si falta el regreso, pon su fecha).');
   if (p.base === 'persona') {
     const ni = typeof p.nino === 'string' && p.nino.includes('%') ? monto * parseFloat(p.nino) / 100 : p.nino != null ? Number(p.nino) : monto;
     return { total: (A * monto + N * ni) * tramos, datos: [A && `${A} adulto${A > 1 ? 's' : ''} × ${mf(monto)}`, N && `${N} niño${N > 1 ? 's' : ''} × ${mf(ni)}`].filter(Boolean).join(' + ') + ` × ${tramos} tramo${tramos > 1 ? 's' : ''}`, avisos };
@@ -40103,9 +40103,17 @@ function cbAutoSincronizar() {
 }
 window.cbAgregarItem = () => { cbItems.push(cbItemVacio(cbLimpiarItem(cbItems.at(-1) || {}).tipo)); cbAutoIniciar(cbItems.at(-1)); if (cbComparar && ['hotel', 'paquete'].includes(cbItems.at(-1).tipo)) cbItems.at(-1).opcion = Math.max(0, ...cbItems.map(cbOpcionDe)) + 1; cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(cbItems.length - 1); };
 // Ferry directo (dueño 2026-12-07): botón en la barra que ya agrega el servicio con Puerto La Cruz, ida y vuelta y Turístico.
-window.cbAgregarFerry = () => { const it = cbItemVacio('ferry'); if (cbFerryTarifas) cbFerryClic(it, 'ruta', 'PLC-PDP'); else it.ferry_ruta = 'PLC-PDP'; cbItems.push(it); cbAutoIniciar(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(cbItems.length - 1); };
+window.cbAgregarFerry = () => { const it = cbItemVacio('ferry'); if (cbFerryTarifas) cbFerryClic(it, 'ruta', 'PLC-PDP'); else it.ferry_ruta = 'PLC-PDP'; cbItems.push(it); cbAutoIniciar(it); cbAgregarTrasladoPuerto(); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(cbItems.length - 1); };
 // Botón rápido (2026-11-11): traslado común aeropuerto-hotel-aeropuerto con la tarifa fija de la agencia.
 const CB_TRASLADO_APTO = { adulto: 20, nino: 12 };
+// Traslado puerto-hotel-puerto (dueño 2026-12-08): sale solo al elegir ferry, una vez por cotización; si el asesor lo
+// quita, se queda quitado (solo vuelve si se agrega otro ferry). Tarifa fija ida y vuelta: $30 adulto, $20 niño.
+const CB_TRASLADO_PUERTO = { adulto: 30, nino: 20, ruta: 'Puerto Punta de Piedras - Hotel - Puerto Punta de Piedras' };
+function cbAgregarTrasladoPuerto() {
+  if (cbItems.some(x => x.tipo === 'traslado' && (x.traslado_puerto || /puerto/i.test(x.ruta || '')))) return;
+  const it = cbItemVacio('traslado'); cbItems.push(it); cbAutoIniciar(it); delete it.auto.ruta;
+  Object.assign(it, { traslado_puerto: true, ruta: CB_TRASLADO_PUERTO.ruta, tarifa: CB_TRASLADO_PUERTO.adulto, tarifa_nino: CB_TRASLADO_PUERTO.nino, extra: 'Traslado puerto - hotel - puerto, ida y vuelta.' });
+}
 window.cbAgregarTrasladoAeropuerto = () => {
   const it = cbItemVacio('traslado'); cbItems.push(it); cbAutoIniciar(it);
   Object.assign(it, { tarifa: CB_TRASLADO_APTO.adulto, tarifa_nino: CB_TRASLADO_APTO.nino, extra: 'Traslado común (compartido), ida y vuelta.' });
@@ -41626,7 +41634,7 @@ async function cbCargarSeccion() {
         }
       }
       if (k === 'ida') { const vuelta = card.querySelector('[data-k="vuelta"]'); if (vuelta) vuelta.min = cbMinFecha('vuelta', it.ida); }
-      if (k === 'tipo') { const nuevo = Object.assign(cbItemVacio(it.tipo), cbOpcionDe(it) ? { opcion: cbOpcionDe(it) } : {}); if (nuevo.tipo === 'ferry') { if (cbFerryTarifas) cbFerryClic(nuevo, 'ruta', 'PLC-PDP'); else nuevo.ferry_ruta = 'PLC-PDP'; } cbItems[+card.dataset.i] = nuevo; cbAutoIniciar(cbItems[+card.dataset.i]); cbAutoTodos(); cbRenderItems(); return; }
+      if (k === 'tipo') { const nuevo = Object.assign(cbItemVacio(it.tipo), cbOpcionDe(it) ? { opcion: cbOpcionDe(it) } : {}); if (nuevo.tipo === 'ferry') { if (cbFerryTarifas) cbFerryClic(nuevo, 'ruta', 'PLC-PDP'); else nuevo.ferry_ruta = 'PLC-PDP'; } cbItems[+card.dataset.i] = nuevo; cbAutoIniciar(cbItems[+card.dataset.i]); if (nuevo.tipo === 'ferry') cbAgregarTrasladoPuerto(); cbAutoTodos(); cbRenderItems(); return; }
       if (k === 'ida' || k === 'vuelta' || k === 'nombre') cbPintarStop(card, it);
       card.querySelector('.cb-importe').textContent = cbImporteTexto(it);
       if (k === 'ninos' || k === 'infantes' || k === 'reducidos') card.querySelector(`[data-pax-precio="${k}"]`)?.classList.toggle('cb-oculto', !(Number(it[k]) > 0) || (it.tipo === 'hotel' && (k === 'infantes' ? it.infantes_gratis : it.tramos?.length > 1)));
@@ -46321,6 +46329,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-08', id: '2026-12-08-traslado-puerto', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'Traslado puerto - hotel - puerto', texto: 'Al agregar un ferry en la cotización se suma solo el traslado puerto (Punta de Piedras) - hotel - puerto: $30 por adulto y $20 por niño, ida y vuelta. Si no lo necesita, quítalo. También está en el Tarifario, en Traslados.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-compacto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Tarifario más compacto', texto: 'El buscador sube a la fila de pestañas y la barra del pedido ocupa menos. Quedan Hoteles, Excursiones y Traslados (salen Galería, Hot Sales e IA). En hoteles que cobran por habitación, la tabla muestra el precio según cuántas personas duermen y cuánto sale cada una.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-07', id: '2026-12-07-ficha-hotel-cotizar-hoy', emoji: '🏨', titulo: 'Ficha del hotel más clara', texto: 'Arriba ves «Para cotizar hoy»: el precio con su unidad completa y por persona, qué incluye, niños, cuándo cambia y el total estimado. En la tabla, la fila de hoy va resaltada y cada temporada muestra sus fechas una sola vez. Las políticas van en puntos.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-07', id: '2026-12-07-tarifas-por-confirmar', emoji: '🏨', titulo: 'Hoteles con tarifa por confirmar', texto: 'Los hoteles que ya no figuran en el PDF vigente muestran su última tarifa cargada, marcada «por confirmar». Confirma con el hotel antes de cotizar.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
