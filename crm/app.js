@@ -28691,10 +28691,19 @@ const fotosDe = (x, ancho) => {
 };
 const tieneFotoPrincipalPropia = x => fotosRaw(x).some(f => f.es_principal);
 // Atribución CC BY-SA de las fotos con `credito` (producto_fotos.credito/credito_url).
+// Créditos al pie de la ficha (Fase 2): una vez por autor, y si el crédito es una URL
+// se muestra solo el dominio (antes salía la URL cruda, en azul y cortada).
 const creditosFotosHtml = x => {
-  const c = fotosRaw(x).filter(f => f.credito).map(f => /^https:\/\//.test(f.credito_url || '')
-    ? `<a href="${esc(f.credito_url)}" target="_blank" rel="noopener noreferrer">${esc(f.credito)}</a>` : esc(f.credito));
-  return c.length ? `<div class="dcredito" style="font-size:11px;opacity:.7;margin:4px 0 8px">Foto: ${c.join(' · ')}</div>` : '';
+  const vistos = new Set();
+  const c = fotosRaw(x).filter(f => f.credito).map(f => {
+    let txt = String(f.credito).trim();
+    const url = /^https:\/\//.test(f.credito_url || '') ? f.credito_url : /^https:\/\//i.test(txt) ? txt : '';
+    if (/^https?:\/\//i.test(txt)) { try { txt = new URL(txt).hostname.replace(/^www\./, ''); } catch (_) { return ''; } }
+    if (!txt || vistos.has(txt)) return '';
+    vistos.add(txt);
+    return url ? `<a href="${esc(url)}" target="_blank" rel="noopener noreferrer">${esc(txt)}</a>` : esc(txt);
+  }).filter(Boolean);
+  return c.length ? `<div class="dcredito">Fotos: ${c.join(' · ')}</div>` : '';
 };
 // Cuando un hotel tiene varias promos, todas partían del mismo set de fotos
 // en el mismo orden — se veían idénticas en portada. Se le asigna a cada
@@ -32059,8 +32068,12 @@ function tgNombreTemp(t, hotel) {
     const limpio = (s.slice(0, i) + s.slice(i + h.length)).replace(/\s{2,}/g, ' ').replace(/^[\s\-–—·|:,.]+|[\s\-–—·|:,.]+$/g, '').trim();
     if (limpio.length >= 3) s = limpio;
   }
+  // Las fechas ya van en la segunda línea de la temporada: en el nombre salían dos veces (Fase 2).
+  const sinFechas = s.replace(TG_FECHAS_RX, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s\-–—·|:,.(]+|[\s\-–—·|:,.(]+$/g, '').trim();
+  if (sinFechas.length >= 3) s = sinFechas;
   return tgOracion(s);
 }
+const TG_FECHAS_RX = /\(?\s*(?:del?\s+|desde\s+(?:el\s+)?)?\d{1,2}\/\d{1,2}(?:\/\d{2,4})?(?:\s*(?:al?|-|–|hasta(?:\s+el)?)\s*\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)?\s*\)?/gi;
 // `todas` se activa solo en hoteles. Los demás productos conservan su fallback.
 function tgArmarGrilla(filas, todas = false) {
   if (!filas.length) return null;
@@ -32140,7 +32153,7 @@ function tgNotasPlan(filas) {
     && listas.every(l => l.some(d => d.txt === c.txt)));
   return { lineas, comunes };
 }
-const TG_ETQ = { dbl: 'Doble', sgl: 'Sencilla', tpl: 'Triple', cdp: 'Cuádruple', cpl: 'Cuádruple', cdl: 'Cuádruple', qpl: 'Quíntuple', sex: 'Séxtuple', pax_adic: 'Pers. adicional' };
+const TG_ETQ = { dbl: 'Doble', sgl: 'Sencilla', tpl: 'Triple', cdp: 'Cuádruple', cpl: 'Cuádruple', cdl: 'Cuádruple', cua: 'Cuádruple', qpl: 'Quíntuple', qui: 'Quíntuple', sex: 'Séxtuple', sep: '7 personas', oct: '8 personas', pax_adic: 'Persona adicional' };
 function tgEtiqueta(k) {
   if (TG_ETQ[k]) return TG_ETQ[k];
   const m = /^chd_(\d+)_(\d+)$/.exec(k);
@@ -32196,7 +32209,7 @@ function tgDetalleHtml(t, c) {
     </div>
     ${!esOficina() && esDestacada || noEntran ? `<div class="tg-det-badges">${!esOficina() && esDestacada ? '<span class="promo-badge">Mejor precio hoy</span>' : ''}${noEntran ? `<span class="promo-badge promo-badge-off">No entran ${c.grupo}</span>` : ''}</div>` : ''}
     ${nino ? `<div class="promo-ninos" title="${esc(nino.txt)}"><i class="fas fa-child"></i><div><div class="promo-ninos-t">${esc(nino.label)}</div>${nino.detalle ? `<div class="promo-ninos-d">${esc(nino.detalle)}</div>` : ''}</div></div>` : ''}
-    <div class="tg-baldosas">${baldosas.map(b => `<div class="tg-baldosa"><div class="tg-k">${esc(b.k)}</div><div class="tg-baldosa-v">${esc(b.v)}</div>${b.sub ? `<div class="tg-baldosa-s">${esc(b.sub)}</div>` : ''}</div>`).join('')}</div>
+    <div class="tg-baldosas"${c.sinBaldosas ? ' hidden' : ''}>${baldosas.map(b => `<div class="tg-baldosa"><div class="tg-k">${esc(b.k)}</div><div class="tg-baldosa-v">${esc(b.v)}</div>${b.sub ? `<div class="tg-baldosa-s">${esc(b.sub)}</div>` : ''}</div>`).join('')}</div>
     ${!tarPreciosLista(t).length && t.precio_texto ? `<div class="tg-det-sub">${esc(tgOracion(tarTextoUsd(t.precio_texto)))}</div>` : ''}
     ${ventanas.length || venta || t.vigencia_texto ? `<div class="tg-fechas">
       <div class="tg-fechas-cab"><span class="tg-k">Fechas de disfrute</span>${venta ? `<span class="tg-venta">${esc(venta)}</span>` : ''}</div>
@@ -32252,20 +32265,37 @@ function tgPlanHtml(x, plan, filas, g, ctx) {
   const sinNombre = plan === TG_SIN_PLAN;
   const sub = [sinNombre ? '' : 'Tarifas por noche', `${g.filas.length} temporada${g.filas.length > 1 ? 's' : ''}`,
     g.cols.some(c => c.t.habitacion) ? `${g.cols.length} habitaci${g.cols.length > 1 ? 'ones' : 'ón'}` : '', 'toca un precio para ver el detalle'].filter(Boolean).join(' · ');
+  // Tipo E (una habitación, una temporada): una tabla de una fila no se lee; va una lista
+  // de precios por tipo de huésped y el detalle sin repetir las baldosas.
+  const uPlan = tarUnidad(sel).unidad;
+  if (g.filas.length === 1 && g.cols.length === 1 && tarPreciosLista(sel).length) {
+    const nom = p => /^chd|^pax_adic/.test(p.k) ? tgEtiqueta(p.k) : `${uPlan === 'habitacion_noche' ? 'Habitación' : 'Adulto en'} ${tgEtiqueta(p.k).toLowerCase()}`;
+    const r = fh[0].r;
+    return `<section class="carpeta-plan tg-plan" data-tg-plan="${esc(plan)}">
+    <div class="tg-plan-cab"><div class="tg-plan-tit"><h3 class="tg-plan-t">${esc(sinNombre ? 'Todos los precios' : tgOracion(plan))}</h3><div class="tg-plan-s">${esc([uPlan === 'persona' ? 'por paquete' : 'por noche', r.txt].filter(Boolean).join(' · '))}</div></div></div>
+    <ul class="tg-lista">${tarPreciosLista(sel).map(p => `<li><span>${esc(nom(p))}</span><b>${esc(tgMonto(sel, p.k))}</b></li>`).join('')}</ul>
+    ${tgDetalleHtml(sel, { ...c, sinBaldosas: true })}
+  </section>`;
+  }
   const ancha = g.cols.length > 2;
+  // Qué significa cada precio según el interruptor y la unidad (Fase 2: el toggle no se explicaba).
+  const modoExpl = uPlan === 'habitacion_noche' ? (modo === 'sgl' ? 'Precio de la habitación por noche con 1 persona.' : 'Precio de la habitación completa por noche con 2 personas.')
+    : uPlan === 'persona_noche' ? (modo === 'sgl' ? 'Lo que paga un adulto solo en la habitación, por noche.' : 'Lo que paga cada adulto por noche compartiendo habitación doble.')
+    : uPlan === 'persona' ? 'Lo que paga cada adulto por el paquete completo.' : '';
   const modoBtn = (k, n) => `<button type="button" class="tg-modo-b${modo === k ? ' on' : ''}" data-tg-modo="${k}" aria-pressed="${modo === k}">${n}</button>`;
   return `<section class="carpeta-plan tg-plan" data-tg-plan="${esc(plan)}">
     <div class="tg-plan-cab">
       <div class="tg-plan-tit"><h3 class="tg-plan-t">${esc(sinNombre ? 'Tarifas por noche' : tgOracion(plan))}</h3><div class="tg-plan-s">${esc(sub)}</div></div>
       ${conSgl && conDbl ? `<div class="tg-modo" role="group" aria-label="Ocupación">${modoBtn('dbl', 'Doble')}${modoBtn('sgl', 'Sencilla')}</div>` : ''}
     </div>
+    ${modoExpl ? `<div class="tg-plan-s tg-modo-expl">${esc(modoExpl)}</div>` : ''}
     ${ancha ? '<div class="tg-plan-s">Desliza la tabla para ver todas las habitaciones</div>' : ''}
     <div class="tg-tabla tg-cols-${g.cols.length}${ancha ? ' tg-ancha' : ''}" style="--tg-cols:${g.cols.length}" tabindex="0" role="region" aria-label="Tarifas por temporada y habitación, tabla desplazable">
       <div class="tg-fila tg-fila-cab">
         <div class="tg-th tg-th-temp">Temporada</div>
-        ${ch.map(k => `<div class="tg-th" title="${esc(k.col.t.habitacion)}"><div class="tg-th-n">${esc(k.nom)}</div>${k.cap ? `<div class="tg-th-cap"><i class="fas fa-user"></i>${k.cap} adulto${k.cap > 1 ? 's' : ''}</div>` : ''}</div>`).join('')}
+        ${ch.map(k => `<div class="tg-th" title="${esc(k.col.t.habitacion)}"><div class="tg-th-n">${esc(k.nom)}</div>${k.cap ? `<div class="tg-th-cap" title="Máximo de adultos que entran en esta habitación"><i class="fas fa-user"></i>hasta ${k.cap} adulto${k.cap > 1 ? 's' : ''}</div>` : ''}</div>`).join('')}
       </div>
-      ${fh.map(r => `<div class="tg-fila">
+      ${fh.map(r => `<div class="tg-fila${r.r.hoy ? ' tg-fila-hoy' : ''}">
         <div class="tg-temp" title="${esc(r.f.t.titulo)}"><div class="tg-temp-n"><span>${esc(r.nom)}</span>${r.r.hoy ? '<span class="tg-hoy">Hoy</span>' : ''}</div>${r.r.txt ? `<div class="tg-temp-r">${esc(r.r.txt)}</div>` : ''}</div>
         ${ch.map(k => tgCeldaHtml(g.celdas.get(r.f.k + '|' + k.col.k), k.nom, r.nom, c)).join('')}
       </div>`).join('')}
@@ -32307,27 +32337,94 @@ function tgUnidadPrecioTexto(unidad, tarifas) {
   if (!nombres.some(esCabana)) return 'por habitación por noche';
   return nombres.every(esCabana) ? 'por cabaña por noche' : 'por habitación o cabaña por noche';
 }
+// Fase 2 de la ficha: la tarifa con la que se cotiza hoy (la destacada si se vende hoy).
+function tgTarifaHoy(x) {
+  const vivas = (x?.tarifas || []).filter(tarVendibleHoy);
+  const dest = tarifaDestacada(x);
+  if (dest && vivas.includes(dest) && tarPreciosLista(dest).length) return dest;
+  return vivas.find(t => tarNumPrecio(t, 'dbl') !== null) || vivas.find(t => tarPreciosLista(t).length) || null;
+}
+// Cuándo cambia el precio de esa misma habitación y plan: la próxima ventana con otro monto,
+// o hasta cuándo sigue igual. Devuelve HTML corto o ''.
+function tgCambioHtml(t, k, vivas) {
+  const h = hoy(), hab = tarNombreNorm(t.habitacion), v0 = tarNumPrecio(t, k);
+  const fin = tarVentanas(t).find(([a, b]) => (!a || a <= h) && (!b || b >= h))?.[1] || null;
+  const prox = vivas.filter(o => tarNombreNorm(o.habitacion) === hab && (o.plan || '') === (t.plan || ''))
+    .flatMap(o => tarVentanas(o).filter(([a]) => a && a > h).map(([a]) => ({ o, a, v: tarNumPrecio(o, k) })))
+    .filter(p => p.v !== null).sort((p, q) => p.a < q.a ? -1 : p.a > q.a ? 1 : 0);
+  const sig = prox.find(p => p.v !== v0);
+  if (sig) {
+    const min = tarMinimoNoches(sig.o);
+    const extra = [tgNombreTemp(sig.o, ''), min ? `mínimo ${min} noche${min > 1 ? 's' : ''}` : ''].filter(Boolean).join(', ');
+    return `Desde el <b>${esc(tgFecha(sig.a))}</b> ${sig.v > v0 ? 'sube' : 'baja'} a <b>${esc(tgMonto(sig.o, k))}</b>${extra ? ` (${esc(extra)})` : ''}`;
+  }
+  if (!fin) return '';
+  return `Igual hasta el <b>${esc(tgFecha(fin, true))}</b>${prox.length ? '' : '. Después no hay tarifa cargada'}`;
+}
+// «Para cotizar hoy»: precio con su unidad completa y por persona, qué incluye, niños,
+// cuándo cambia y el total del pedido de la barra (o 2 adultos × 3 noches por defecto).
+function tgHoyHtml(x) {
+  const vivas = (x?.tarifas || []).filter(tarVendibleHoy), t = tgTarifaHoy(x);
+  if (!t) return '';
+  const k = tarNumPrecio(t, 'dbl') !== null ? 'dbl' : tarPreciosLista(t).find(p => !/^chd|^pax_adic/.test(p.k))?.k;
+  if (!k) return '';
+  const v = tarNumPrecio(t, k), u = tarUnidad(t).unidad, ocup = k === 'dbl' ? 'doble' : tgEtiqueta(k).toLowerCase();
+  const unidad = u === 'habitacion_noche' ? `por habitación ${ocup} por noche` : u === 'persona' ? 'por persona, paquete completo'
+    : u === 'persona_noche' ? 'por persona por noche' : 'por noche (unidad sin indicar)';
+  const pp = u === 'habitacion_noche' && k === 'dbl' ? `≈ ${tarMontoCorto(tarRedondea(v / 2), t.moneda)} por persona`
+    : [t.habitacion ? tgNombreHab(t) : '', u !== 'habitacion_noche' && k === 'dbl' ? 'en doble' : ''].filter(Boolean).join(' ');
+  const b = tarBloque(t);
+  const incluye = (b?.incluye || []).length ? b.incluye.join(' · ') : tarPlanDe(t)?.label || t.plan || '';
+  const nino = tarNinoGratis(t);
+  const ninos = [nino?.label, b?.ninos?.gratis_hasta != null && !nino ? `Gratis hasta ${b.ninos.gratis_hasta} años` : '',
+    ...tarPreciosLista(t).filter(p => /^chd/.test(p.k)).map(p => `${tgEtiqueta(p.k)}: ${tgMonto(t, p.k)}`)].filter(Boolean).join(' · ');
+  const cambio = tgCambioHtml(t, k, vivas);
+  const ped = tpPedido(), noches = u === 'persona' ? 1 : ped.noches, habs = Math.ceil(ped.ad / 2);
+  const total = u === 'habitacion_noche' && k === 'dbl' ? v * habs * noches : u === 'persona_noche' || u === 'persona' ? v * ped.ad * noches : null;
+  const como = u === 'habitacion_noche' ? `${tpPlural(ped.ad, 'adulto', 'adultos')} en ${tpPlural(habs, 'habitación', 'habitaciones')} × ${tpPlural(noches, 'noche', 'noches')}`
+    : `${tpPlural(ped.ad, 'adulto', 'adultos')}${u === 'persona' ? ' × paquete' : ` × ${tpPlural(noches, 'noche', 'noches')}`}`;
+  const fila = (dt, dd) => dd ? `<dt>${dt}</dt><dd>${dd}</dd>` : '';
+  const dia = new Date(hoy() + 'T12:00:00').toLocaleDateString('es-VE', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/[.,]/g, '');
+  return `<section class="tg-hoyb" aria-label="Para cotizar hoy">
+    <span class="tg-k">Para cotizar hoy · ${esc(dia)}</span>
+    <div class="tg-hoyb-precio"><span class="tg-hoyb-v">${esc(tgMonto(t, k))}</span><span class="tg-hoyb-u">${esc(unidad)}</span>${pp ? `<span class="tg-hoyb-pp">${esc(pp)}</span>` : ''}${t._por_confirmar || x._por_confirmar ? '<span class="tp-confirmar" title="Tarifa de la última carga; ya no figura en el PDF vigente. Confirmar con el hotel antes de cotizar.">por confirmar</span>' : ''}</div>
+    ${incluye || ninos || cambio ? `<dl>${fila('Incluye', esc(tgOracion(incluye)))}${fila('Niños', esc(ninos))}${fila('Cambia', cambio)}</dl>` : ''}
+    ${total !== null ? `<div class="tg-hoyb-total">${esc(como)} ≈ <b>${esc(tarMontoCorto(tarRedondea(total), t.moneda))}</b> estimado${ped.ni ? ' · niños aparte' : ''}</div>` : ''}
+  </section>`;
+}
+// Políticas en puntos cortos (Fase 2). Las líneas que repiten temporadas con fechas se
+// quitan: esas fechas ya están en la tabla.
+function tgPoliticasHtml(x) {
+  const txt = String(x?.requisitos || '').trim();
+  if (!txt) return '';
+  const puntos = [...new Set(txt.split(/\n+|•|;|(?<=[a-zà-ÿ)\d])\.\s+(?=[A-ZÀ-Þ¿¡])/)
+    .map(s => tgOracion(s.replace(/^[\s\-*–—·]+|[\s.·]+$/g, '')).trim())
+    .filter(s => s.length > 2 && !(/temporada/i.test(s) && /\d{1,2}\/\d{1,2}/.test(s))))];
+  if (!puntos.length) return '';
+  const li = p => `<li>${esc(p)}</li>`;
+  return `<div class="tg-pol"><div class="tg-k">${x.tipo === 'hotel' ? 'Políticas del hotel' : 'Requisitos'}</div>
+    <ul class="tg-pol-l">${puntos.slice(0, 6).map(li).join('')}</ul>
+    ${puntos.length > 6 ? `<details class="tg-pol-mas"><summary>Ver ${puntos.length - 6} más</summary><ul class="tg-pol-l">${puntos.slice(6).map(li).join('')}</ul></details>` : ''}
+  </div>`;
+}
 // Cabecera del drawer cuando el hotel tiene carpeta: mosaico de fotos, nombre,
 // «Desde» (el DBL de la destacada, la que elige la base) y datos rápidos.
 // `TAR_TAB_LABEL` y la X (#dClose, fuera de #drawerContent) son los de siempre:
 // el CSS la sube sobre la foto con :has(.tg-mosaico).
 function tgCabeceraHtml(x, nombre, fotos, n) {
   const tarifas = x.tarifas || [], vivas = tarifas.filter(tarVendibleHoy);
-  const dest = tarifaDestacada(x);
-  const d = dest && tarVendibleHoy(dest) && tarNumPrecio(dest, 'dbl') !== null ? dest : null;
+  const d = tgTarifaHoy(x);
   const b = tarBloque(d || vivas[0] || tarifas[0]);
-  const hero = d ? tarPrecioDobleHero(d) : null;
   const unidadHotel = tarUnidad(d || vivas[0] || tarifas[0] || {}).unidad;
-  const desdeNota = hero?.porHab ? 'noche · hab. doble' : d && tarUnidad(d).unidad === 'persona_noche' ? 'p/p · noche · doble' : 'noche · doble';
   const conteo = new Map();
   vivas.forEach(t => { const m = String(t.moneda || 'USD').toUpperCase(); conteo.set(m, (conteo.get(m) || 0) + 1); });
   const moneda = [...conteo.entries()].sort((p, q) => q[1] - p[1])[0]?.[0] || null;
-  // Precio BT tal cual en $; en Bs, la tasa BCV de la moneda de la tarifa (USD dólar, EUR euro).
-  const precioChip = [moneda ? `Precios en $ · en Bs: tasa BCV ${moneda === 'EUR' ? 'euro' : 'dólar'}` + (b?.iva_en_bs ? ' + 16% IVA' : '') : '',
-    tgUnidadPrecioTexto(unidadHotel, vivas.length ? vivas : tarifas)].filter(Boolean).join(' · ');
+  // Fase 2: una idea por chip, sin jerga. Precio BT tal cual en $; en Bs, la tasa BCV de la moneda de la tarifa.
+  const unidadTxt = tgUnidadPrecioTexto(unidadHotel, vivas.length ? vivas : tarifas) || (unidadHotel === 'persona' ? 'por persona, paquete completo' : '');
   const chip = (ic, txt) => `<span class="tg-dato"><i class="fas ${ic}"></i>${esc(txt)}</span>`;
   const datos = [b?.check_in ? chip('fa-clock', 'Check-in ' + b.check_in) : '', b?.check_out ? chip('fa-clock-rotate-left', 'Check-out ' + b.check_out) : '',
-    precioChip ? chip('fa-coins', precioChip) : '',
+    unidadTxt ? chip('fa-tag', 'Precio ' + unidadTxt) : '',
+    moneda ? chip('fa-coins', `En Bs: tasa BCV ${moneda === 'EUR' ? 'euro' : 'dólar'}${b?.iva_en_bs ? ' + 16 % IVA' : ''}`) : '',
     x.tipo === 'hotel' && vivas.some(tarDeBtTravel) && ROL !== 'marketing' ? '<button type="button" class="tg-dato tg-pdf" data-tar-pdf><i class="fas fa-file-pdf"></i>Ver en tarifario BT Travel</button>' : '',
     ['hotel', 'posada', 'apartamento', 'excursion'].includes(x.tipo) && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : ''].filter(Boolean).join('');
   const foto = (src, i, alt) => `<div class="tg-foto" style="--bg:url('${esc(src.replace(/'/g, '%27'))}')"><img src="${esc(src)}" alt="${esc(alt)}"${i ? ' loading="lazy"' : ''} data-drawer-foto="${i}"></div>`;
@@ -32341,7 +32438,6 @@ function tgCabeceraHtml(x, nombre, fotos, n) {
     <div class="tg-titular">
       ${fotos.length ? '' : `<div class="dava" style="background:${ADV_COLORS[0]}22;color:${ADV_COLORS[0]}"><i class="fas fa-book-open"></i></div>`}
       <div class="tg-titular-txt"><h2 class="tg-nombre">${esc(nombre)}</h2><div class="tg-lugar"><i class="fas fa-location-dot"></i>${esc(sub)}</div></div>
-      ${hero ? `<div class="tg-desde"><span class="tg-desde-k">Desde</span><span class="tg-desde-v">${esc(tgMonto(d, 'dbl'))}</span><span class="tg-desde-n">${desdeNota}</span>${x._por_confirmar ? '<span class="tp-confirmar">por confirmar</span>' : ''}</div>` : ''}
     </div>
     ${tgUbicacionHtml(x)}
     ${datos ? `<div class="tg-datos">${datos}</div>` : ''}
@@ -33144,7 +33240,7 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
       <img class="dportada" src="${esc(portada)}" alt="" data-drawer-foto="0">
       ${fotos.length > 1 ? `<div class="dgallery">${fotos.slice(1).map((f, i) => `<img src="${esc(f)}" alt="" loading="lazy" data-drawer-foto="${i + 1}">`).join('')}</div>` : ''}
     </div>` : ''}
-    ${creditosFotosHtml(x)}
+    ${conTabla ? tgHoyHtml(x) : ''}
     ${(() => {
       // Promo con grilla `precios`: el DBL por persona en grande (igual que la
       // card), el resto de las ocupaciones en una fila chica. Sin grilla cae al
@@ -33168,10 +33264,11 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
     ${!esPromo && !conTabla && x.descripcion ? `<div class="dfield"><div class="dfi"><i class="fas fa-circle-info"></i></div><div class="dfbody"><div class="dfl">Descripción</div>${tarDescClampHtml(formatearTexto(x.descripcion))}</div></div>` : ''}
     ${!esPromo && !conTabla && x.requisitos ? `<div class="dfield"><div class="dfi"><i class="fas fa-triangle-exclamation"></i></div><div><div class="dfl">Requisitos</div><div class="dfv dfv-rich">${formatearTexto(x.requisitos)}</div></div></div>` : ''}
     ${conTabla && x.descripcion ? `<div class="tg-desc">${tarDescClampHtml(formatearTexto(x.descripcion))}</div>` : ''}
-    ${conTabla && x.requisitos ? `<div class="tg-pol"><div class="tg-k">${x.tipo === 'hotel' ? 'Políticas del hotel' : 'Requisitos'}</div>${tarDescClampHtml(formatearTexto(tgOracion(x.requisitos)))}</div>` : ''}
+    ${conTabla ? tgPoliticasHtml(x) : ''}
     ${conTabla ? '' : bloques}
     ${carpeta}
     ${conTabla ? bloques : ''}
+    ${creditosFotosHtml(x)}
     ${esPromo ? tarIncluyeHtml(x.incluye_tags) : ''}
     ${esOficina() ? `
     <details class="dadmin"${x.notas ? ' open' : ''}>
@@ -46170,6 +46267,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-07', id: '2026-12-07-ficha-hotel-cotizar-hoy', emoji: '🏨', titulo: 'Ficha del hotel más clara', texto: 'Arriba ves «Para cotizar hoy»: el precio con su unidad completa y por persona, qué incluye, niños, cuándo cambia y el total estimado. En la tabla, la fila de hoy va resaltada y cada temporada muestra sus fechas una sola vez. Las políticas van en puntos.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-07', id: '2026-12-07-tarifas-por-confirmar', emoji: '🏨', titulo: 'Hoteles con tarifa por confirmar', texto: 'Los hoteles que ya no figuran en el PDF vigente muestran su última tarifa cargada, marcada «por confirmar». Confirma con el hotel antes de cotizar.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-07', id: '2026-12-07-tarifario-hoteles-pedido', emoji: '🏨', titulo: 'Tarifario de hoteles por pedido del cliente', texto: 'En Hoteles indicas destino, llegada, noches, adultos y niños. Ves los destinos con foto y precio desde, y dentro de cada uno los más cotizados, qué hoteles no sirven para ese pedido y el total estimado.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
   { fecha: '2026-12-06', id: '2026-12-06-cotizacion-disponibilidad', emoji: '📅', titulo: 'Precio y disponibilidad al cotizar', texto: 'El precio se mantiene visible si hay stop sale. En Margarita puedes aplicar fechas con tarifa y sin bloqueo para el mismo hotel. En Los Roques puedes pedir disponibilidad con las fechas de ese alojamiento.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' }, roles: ['admin', 'administrativo', 'asesor', 'asesor_prueba', 'marketing', 'boleteria'] },
