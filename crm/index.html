@@ -1275,6 +1275,18 @@ td.td-wa .wa-msg{margin-left:4px}
 .tg-lista li{display:flex;justify-content:space-between;gap:12px;padding:8px 12px;font-size:13px}
 .tg-lista li+li{border-top:1px solid var(--line)}
 .tg-lista b{font-variant-numeric:tabular-nums}
+.tg-temps{flex-wrap:wrap;gap:2px;margin:8px 0 4px;width:fit-content;max-width:100%}
+.tg-d-scroll{overflow-x:auto;margin:8px 0;border:1px solid var(--line);border-radius:12px}
+.tg-d{width:100%;border-collapse:collapse;font-size:13px}
+.tg-d th,.tg-d td{padding:6px 8px;text-align:center;border-top:1px solid var(--line);font-variant-numeric:tabular-nums}
+.tg-d thead th{border-top:0;font-size:11px;font-weight:700;color:var(--muted);text-transform:uppercase}
+.tg-d th[scope=row]{text-align:left;font-weight:700;min-width:130px}
+.tg-d th small,.tg-d-celda small{display:block;font-size:11px;font-weight:500;color:var(--muted)}
+.tg-d-celda{width:100%;border:0;border-radius:8px;padding:4px 6px;background:transparent;color:var(--txt);font:inherit;font-weight:700;cursor:pointer}
+.tg-d-celda:hover:not(.on){background:var(--panel-solid)}
+.tg-d-celda.on{background:var(--accent-soft);box-shadow:inset 0 0 0 1.5px var(--accent);color:var(--accent-txt)}
+.tg-d-celda:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
+.tg-d-vacia{color:var(--muted)}
 .tg-fila-hoy,.tg-tabla .tg-fila-hoy .tg-temp{background:color-mix(in srgb,var(--accent) 9%,var(--panel-solid))}
 .tg-fila-hoy .tg-temp-n{color:var(--accent-ink)}
 .dcredito{font-size:11px;color:var(--muted);margin:10px 0 4px}
@@ -2549,6 +2561,35 @@ body.arrastrando-lead #leads-tabs .seg[data-leads-tab="facturacion"]{
 @media (min-width:761px){
   .tar-toolbar.tp-hotel{display:flex;flex-wrap:wrap;position:sticky;top:0;z-index:4;background:var(--panel-solid);border:1px solid var(--line2);border-radius:14px;padding:11px 14px;box-shadow:0 10px 30px -18px rgba(0,0,0,.6)}
   .tp-resumen{margin-top:2px}
+  /* Barra compacta (2026-12-08): buscador en la fila de pestañas, sin resumen (los campos ya lo dicen),
+     etiquetas dentro de cada caja y todo en un flujo de 36px que envuelve. */
+  #sec-tarifario .tar-tabs-row{flex-wrap:nowrap;margin-bottom:10px}
+  #sec-tarifario .tar-tabs-row>.tar-buscador{flex:1 1 260px;min-width:0;margin:0;gap:8px}
+  #sec-tarifario .tar-tabs-row .tar-search input{padding-block:8px}
+  #sec-tarifario .tar-tabs-row .tcount{white-space:nowrap}
+  #sec-tarifario .tar-admin-actions{padding:0;gap:2px;background:none;border:0;box-shadow:none;backdrop-filter:none;flex:none}
+  #sec-tarifario .tar-admin-btn{width:34px;height:34px}
+  #sec-tarifario .tar-admin-btn::before{display:none}
+  #sec-tarifario .tar-bt-pdf-btn{width:auto;height:36px;padding:0 13px 0 11px;margin-right:6px;gap:8px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-solid);color:var(--txt);font-size:12.5px;font-weight:600}
+  #sec-tarifario .tar-bt-pdf-btn i{color:#e5484d;font-size:13px}
+  #sec-tarifario .tar-bt-pdf-btn:hover{border-color:var(--accent);background:var(--accent-soft);color:var(--txt)}
+  .tp-resumen{display:none}
+  .tar-toolbar.tp-hotel{gap:8px;padding:8px 10px;border-radius:12px}
+  .tp-hotel .tp-fila-pedido:not([data-hidden]),.tp-hotel .tp-fila-mas{display:contents}
+  .tp-hotel .tp-campo{flex-direction:row;align-items:center;gap:6px;height:36px;padding-left:10px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2)}
+  .tp-hotel .tp-campo:focus-within{border-color:var(--accent)}
+  .tp-hotel .tp-campo>span{font-size:10.5px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+  .tp-hotel .tp-c-dest{flex:1 1 170px}
+  .tp-hotel .tp-campo select.flt,.tp-hotel .tar-f-fecha.tp-campo input{height:34px;border:0;background:none;padding:0 8px 0 0;font-size:13px}
+  .tp-hotel .tar-f-fecha.tp-campo{background:var(--bg2);border:1px solid var(--line2);padding:0 0 0 10px}
+  .tp-hotel .tar-f-fecha.tp-campo:focus-within input{box-shadow:none}
+  .tp-hotel .tp-paso{height:34px;border:0;background:none}
+  .tp-hotel .tp-paso button{width:28px}
+  .tp-hotel .tp-paso output{min-width:20px}
+  .tp-hotel .tp-fila-mas>.flt{height:36px}
+  .tp-hotel #tar-f-precio{width:120px}
+  .tp-hotel .tp-fila-mas>.tar-f-check{padding-block:0;height:36px}
+  .tp-hotel .tp-limpiar{height:36px;order:9;margin-left:auto}
 }
 @media (max-width:900px){
   .tp-hotel .tp-fila-pedido{grid-template-columns:1fr 1fr 1fr}
@@ -11891,13 +11932,11 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       <div class="tar-tabs-row">
         <div class="seg-group chips-scroll" id="tar-tabs">
           <button class="seg on" data-tab="hotel">Hoteles</button>
-          <button class="seg" data-tab="hotsale">🔥 Hot Sales</button>
-          <button class="seg admin-only" data-tab="ia">🤖 IA</button>
           <button class="seg" data-tab="excursion">Excursiones</button>
           <button class="seg" data-tab="traslado">Traslados</button>
         </div>
         <div class="tar-admin-actions">
-          <button class="tar-admin-btn tar-bt-pdf-btn" id="tar-bt-pdf-btn" type="button" title="Ver el tarifario de BT Travel (PDF)"><i class="fas fa-file-pdf"></i><span>BT Travel</span></button>
+          <button class="tar-admin-btn tar-bt-pdf-btn" id="tar-bt-pdf-btn" type="button" title="Ver el tarifario de BT Travel (PDF)"><i class="fas fa-file-pdf"></i><span>Tarifario BT Travel</span></button>
           <button class="tar-admin-btn admin-only" id="tar-nueva-promo-btn" type="button" title="Nueva promoción" hidden><i class="fas fa-plus"></i></button>
           <button class="tar-admin-btn admin-only" id="tar-actualizador-btn" type="button" title="Actualizador de Tarifario"><i class="fas fa-arrows-rotate"></i></button>
           <button class="tar-admin-btn admin-only" id="tar-revision-btn" type="button" title="Revisión del tarifario"><i class="fas fa-clipboard-check"></i></button>
