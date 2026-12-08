@@ -32069,10 +32069,12 @@ function tgRango([a, b], anio = true) {
   return a ? `desde ${tgFecha(a, anio)}` : b ? `hasta ${tgFecha(b, anio)}` : '';
 }
 const tgMonto = (t, k) => { const v = tarNumPrecio(t, k); return v === null ? '—' : tarMontoCorto(tarRedondea(v), t.moneda); };
-const tgNombreHab = t => t.habitacion ? tgOracion(tarHabCorta(t)) : 'Precio';
+const tgNombreHab = t => { const h = tgSinDias(t.habitacion); return h ? tgOracion(tarHabCorta({ habitacion: h })) : 'Precio'; };
 // Título de la temporada sin el hotel (el drawer ya lo dice) ni la habitación
 // (es la columna). Si limpiar deja nada, queda el título del PDF.
 function tgNombreTemp(t, hotel) {
+  // El día de la semana va en la celda, no en el nombre de la temporada (tipo B).
+  if (TG_DIA_RX.test(t.titulo || '')) t = { ...t, titulo: tgSinDias(t.titulo), habitacion: tgSinDias(t.habitacion) };
   if (!String(t.titulo || '').trim()) {
     const vs = tarVentanas(t), h = hoy();
     const w = vs.find(([a, b]) => (!a || a <= h) && (!b || b >= h)) || vs.find(([, b]) => !b || b >= h) || vs[0];
@@ -32081,7 +32083,7 @@ function tgNombreTemp(t, hotel) {
   let s = hotel ? tarTituloSinHotel({ titulo: t.titulo, habitacion: t.habitacion, plan: t.plan, producto_id: t.producto_id || 1, productos: { nombre: hotel } }) : String(t.titulo || '');
   const h = String(t.habitacion || '').toLowerCase(), i = h ? s.toLowerCase().indexOf(h) : -1;
   if (i >= 0 && s.length > h.length) {
-    const limpio = (s.slice(0, i) + s.slice(i + h.length)).replace(/\s{2,}/g, ' ').replace(/^[\s\-–—·|:,.]+|[\s\-–—·|:,.]+$/g, '').trim();
+    const limpio = (s.slice(0, i) + s.slice(i + h.length)).replace(/([-–—·|])\s*\1/g, '$1').replace(/\s{2,}/g, ' ').replace(/^[\s\-–—·|:,.]+|[\s\-–—·|:,.]+$/g, '').trim();
     if (limpio.length >= 3) s = limpio;
   }
   // Las fechas ya van en la segunda línea de la temporada: en el nombre salían dos veces (Fase 2).
@@ -32090,15 +32092,41 @@ function tgNombreTemp(t, hotel) {
   return tgOracion(s);
 }
 const TG_FECHAS_RX = /\(?\s*(?:del?\s+|desde\s+(?:el\s+)?)?\d{1,2}\/\d{1,2}(?:\/\d{2,4})?(?:\s*(?:al?|-|–|hasta(?:\s+el)?)\s*\d{1,2}\/\d{1,2}(?:\/\d{2,4})?)?\s*\)?/gi;
+// Tipo B: el PDF mete el día de la semana en la habitación o en el título
+// («SUPERIOR (Domingo a Jueves)», «Temporada baja, viernes y sábado»). Se saca
+// del nombre y la tabla junta los precios de cada día en una misma celda.
+const TG_DIA_P = '(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bados?|domingos?)';
+const TG_DIA_RX = new RegExp(`[\\s(,\\-–]*(?:aplica\\s+)?(?:de\\s+)?\\b(?:${TG_DIA_P}\\s+(a|al|hasta|y)\\s+${TG_DIA_P}|(todos\\s+los\\s+d[ií]as))\\b\\s*\\)?`, 'i');
+const TG_DIA_ABR = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb'];
+const TG_DIA_LARGO = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+const tgDiaIdx = s => ({ do: 0, lu: 1, ma: 2, mi: 3, ju: 4, vi: 5, sa: 6, 'sá': 6 })[String(s).toLowerCase().slice(0, 2)];
+function tgDiaDe(t) {
+  for (const s of [t?.habitacion, t?.titulo]) {
+    const m = TG_DIA_RX.exec(String(s || ''));
+    if (!m) continue;
+    if (m[4]) return { k: 'todos', etq: 'todos los días', largo: 'todos los días', orden: -1, dias: [0, 1, 2, 3, 4, 5, 6] };
+    const a = tgDiaIdx(m[1]), b = tgDiaIdx(m[3]), n = (b - a + 7) % 7;
+    const y = m[2].toLowerCase() === 'y' || n === 1;
+    const dias = y && n !== 1 ? [a, b] : Array.from({ length: n + 1 }, (_, i) => (a + i) % 7);
+    return { k: `${a}-${b}`, etq: `${TG_DIA_ABR[a]} ${y ? 'y' : 'a'} ${TG_DIA_ABR[b]}`, largo: `${y ? '' : 'de '}${TG_DIA_LARGO[a]} ${y ? 'y' : 'a'} ${TG_DIA_LARGO[b]}`, orden: a, dias };
+  }
+  return null;
+}
+function tgSinDias(s) {
+  const txt = String(s || '');
+  if (!TG_DIA_RX.test(txt)) return txt;
+  return txt.replace(TG_DIA_RX, ' ').replace(/\s{2,}/g, ' ').replace(/^[\s\-–—·|:,.(]+|[\s\-–—·|:,.(]+$/g, '').trim();
+}
 // `todas` se activa solo en hoteles. Los demás productos conservan su fallback.
 function tgArmarGrilla(filas, todas = false) {
   if (!filas.length) return null;
   if (!todas && (filas.length < 2 || filas.some(t => !t.habitacion || !t.titulo || tarNumPrecio(t, 'dbl') === null))) return null;
-  const fs = new Map(), cs = new Map(), celdas = new Map();
+  const fs = new Map(), cs = new Map(), celdas = new Map(), porDia = new Map(), dias = new Map();
   const duplicadas = [];
   for (const t of filas) {
-    const kc = tarNombreNorm(t.habitacion);
-    let kf = tarNombreNorm(t.titulo);
+    const dia = todas ? tgDiaDe(t) : null;
+    const kc = tarNombreNorm(dia ? tgSinDias(t.habitacion) : t.habitacion);
+    let kf = tarNombreNorm(dia ? tgSinDias(t.titulo) : t.titulo);
     // Hay PDFs que repiten la habitación dentro del título: sin quitarla cada
     // habitación sería su propia temporada y la tabla saldría en diagonal.
     if (kc && kf !== kc && kf.includes(kc)) kf = kf.replace(kc, ' ').replace(/\s+/g, ' ').trim();
@@ -32107,19 +32135,26 @@ function tgArmarGrilla(filas, todas = false) {
       kf = JSON.stringify([kf, ventanas, ventanas.length ? '' : t.vigencia_texto || '', t.moneda || 'USD']);
     }
     const key = kf + '|' + kc;
-    const anterior = celdas.get(key);
+    const vs = porDia.get(key) || new Map(), kd = dia?.k || '';
+    const anterior = vs.get(kd);
     if (anterior) {
       if (!todas) return null;
       const reciente = Number(t.id) > Number(anterior.id) ? t : anterior;
       duplicadas.push(reciente === t ? anterior : t);
-      celdas.set(key, reciente);
-    } else celdas.set(key, t);
+      vs.set(kd, reciente);
+    } else vs.set(kd, t);
+    porDia.set(key, vs);
     const o = t.orden_pdf ?? 0;
     if (!cs.has(kc)) cs.set(kc, { k: kc, t, orden: o, tarifas: [] });
     if (!fs.has(kf)) fs.set(kf, { k: kf, t, orden: o, tarifas: [] });
     const c = cs.get(kc), f = fs.get(kf);
     c.orden = Math.min(c.orden, o); c.tarifas.push(t);
     f.orden = Math.min(f.orden, o); f.tarifas.push(t);
+  }
+  for (const [key, vs] of porDia) {
+    const orden = [...vs.values()].sort((a, b) => (tgDiaDe(a)?.orden ?? -2) - (tgDiaDe(b)?.orden ?? -2));
+    celdas.set(key, orden[0]);
+    if (orden.length > 1) dias.set(key, orden);
   }
   if (!todas && (cs.size > TG_MAX_COLS || celdas.size < fs.size * cs.size * 0.5)) return null;
   if (todas) {
@@ -32133,7 +32168,7 @@ function tgArmarGrilla(filas, todas = false) {
     }
   }
   const porOrden = (a, b) => a.orden - b.orden || a.k.localeCompare(b.k);
-  return { filas: [...fs.values()].sort(porOrden), cols: [...cs.values()].sort(porOrden), celdas, duplicadas };
+  return { filas: [...fs.values()].sort(porOrden), cols: [...cs.values()].sort(porOrden), celdas, dias, duplicadas };
 }
 // Se muestra el precio del proveedor sin inferir base ni convertir monedas.
 function tgPrecio(t, modo = 'dbl') {
@@ -32192,7 +32227,8 @@ function tgDetalleHtml(t, c) {
   const vendible = tarVendibleHoy(t);
   const cap = tarCapacidadVendible(t);
   const noEntran = c.grupo > 0 && cap != null && cap.max < c.grupo;
-  const hab = c.habs.get(tarNombreNorm(t.habitacion)) || null;
+  const hab = c.habs.get(tarNombreNorm(tgSinDias(t.habitacion))) || null;
+  const dia = tgDiaDe(t);
   const delta = c.deltas.get(t.id) || null;
   const nino = tarNinoGratis(t);
   const juntarCon = c.juntables.get(t.id) || null;
@@ -32218,7 +32254,7 @@ function tgDetalleHtml(t, c) {
   return `<div class="tg-det${noEntran ? ' tg-det-off' : ''}" data-tarifa-id="${t.id}">
     <div class="tg-det-top">
       <div class="tg-det-tit">
-        <div class="tg-det-h" title="${esc(t.titulo || '')}">${esc(tgNombreHab(t))} <span>· ${esc(tgNombreTemp(t, c.hotel))}</span></div>
+        <div class="tg-det-h" title="${esc(t.titulo || '')}">${esc(tgNombreHab(t))} <span>· ${esc(tgNombreTemp(t, c.hotel))}${dia ? ` · ${esc(dia.largo)}` : ''}</span></div>
         ${sub ? `<div class="tg-det-sub">${esc(sub)}</div>` : ''}
       </div>
       <label class="tg-det-sel"><input type="checkbox" data-tar-sel="${t.id}" aria-label="Seleccionar ${esc(t.titulo || t.habitacion || 'tarifa')}"> Seleccionar</label>
@@ -32238,7 +32274,8 @@ function tgDetalleHtml(t, c) {
     ${juntarCon ? `<div class="promo-pie"><button type="button" class="promo-juntar" data-juntar-queda="${t.id}" data-juntar-sale="${juntarCon.id}" title="Mismo precio y fechas pegadas: queda esta tarifa con las dos fechas unidas y la otra se retira"><i class="fas fa-object-group"></i> Juntar con «${esc(juntarCon.titulo || juntarCon.habitacion || 'Tarifa')}»</button></div>` : ''}
   </div>`;
 }
-function tgCeldaHtml(t, nomCol, nomFila, c) {
+function tgCeldaHtml(t, nomCol, nomFila, c, vs) {
+  if (vs?.length > 1) return `<div class="tg-celda-dias">${vs.map(o => tgCeldaHtml(o, nomCol, nomFila, c)).join('')}</div>`;
   if (!t) return '<div class="tg-celda tg-vacia"><span aria-hidden="true">—</span><span class="sr-only">Sin tarifa</span></div>';
   const precio = tgPrecio(t, c.modo);
   const on = t.id === c.selId;
@@ -32247,14 +32284,15 @@ function tgCeldaHtml(t, nomCol, nomFila, c) {
   const hs = t.hot_sale_estado === 'poner';
   const nino = tarNinoGratis(t);
   const v = precio.txt;
-  return `<button type="button" class="tg-celda${on ? ' on' : ''}${noEntran ? ' tg-apagada' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${nomCol}, ${nomFila}: ${v}${precio.etq ? `, ${precio.etq}` : ''}${noEntran ? ` (no entran ${c.grupo})` : ''}`)}">
-    <span class="tg-monto">${t.id === c.destacadaId ? '<i class="fas fa-star tg-estrella" title="Mejor precio"></i>' : ''}${esc(v)}</span>
+  const dia = tgDiaDe(t);
+  return `<button type="button" class="tg-celda${on ? ' on' : ''}${noEntran ? ' tg-apagada' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${nomCol}, ${nomFila}${dia ? `, ${dia.largo}` : ''}: ${v}${precio.etq ? `, ${precio.etq}` : ''}${noEntran ? ` (no entran ${c.grupo})` : ''}`)}">
+    ${dia ? `<span class="tg-dia">${esc(dia.etq)}</span>` : ''}<span class="tg-monto">${t.id === c.destacadaId ? '<i class="fas fa-star tg-estrella" title="Mejor precio"></i>' : ''}${esc(v)}</span>
     ${precio.etq && precio.k !== c.modo ? `<span class="tg-precio-etq">${esc(precio.etq)}</span>` : ''}
     ${hs || nino ? `<span class="tg-marcas">${hs ? '<span class="tg-hs" title="Fijada en Hot Sales"><i class="fas fa-fire"></i><span class="tg-hs-t">Hot Sale</span></span>' : ''}${nino ? `<i class="fas fa-child tg-nino" title="${esc(nino.label)}"></i>` : ''}</span>` : ''}
   </button>`;
 }
 function tgPlanHtml(x, plan, filas, g, ctx) {
-  filas = [...g.celdas.values()];
+  filas = [...g.celdas.keys()].flatMap(k => g.dias?.get(k) || [g.celdas.get(k)]);
   const hotel = x.nombre || '';
   const sel = filas.find(t => t.id === x._tgSel?.[plan]) || filas.find(t => t.id === ctx.destacadaId)
     || filas.slice().sort((a, b) => (tarNumPrecio(a, 'dbl') ?? Infinity) - (tarNumPrecio(b, 'dbl') ?? Infinity) || a.id - b.id)[0];
@@ -32284,7 +32322,7 @@ function tgPlanHtml(x, plan, filas, g, ctx) {
   // Tipo E (una habitación, una temporada): una tabla de una fila no se lee; va una lista
   // de precios por tipo de huésped y el detalle sin repetir las baldosas.
   const uPlan = tarUnidad(sel).unidad;
-  if (g.filas.length === 1 && g.cols.length === 1 && tarPreciosLista(sel).length) {
+  if (g.filas.length === 1 && g.cols.length === 1 && !g.dias?.size && tarPreciosLista(sel).length) {
     const nom = p => /^chd|^pax_adic/.test(p.k) ? tgEtiqueta(p.k) : `${uPlan === 'habitacion_noche' ? 'Habitación' : 'Adulto en'} ${tgEtiqueta(p.k).toLowerCase()}`;
     const r = fh[0].r;
     return `<section class="carpeta-plan tg-plan" data-tg-plan="${esc(plan)}">
@@ -32314,7 +32352,7 @@ function tgPlanHtml(x, plan, filas, g, ctx) {
       </div>
       ${fh.map(r => `<div class="tg-fila${r.r.hoy ? ' tg-fila-hoy' : ''}">
         <div class="tg-temp" title="${esc(r.f.t.titulo)}"><div class="tg-temp-n"><span>${esc(r.nom)}</span>${r.r.hoy ? '<span class="tg-hoy">Hoy</span>' : ''}</div>${r.r.txt ? `<div class="tg-temp-r">${esc(r.r.txt)}</div>` : ''}</div>
-        ${ch.map(k => tgCeldaHtml(g.celdas.get(r.f.k + '|' + k.col.k), k.nom, r.nom, c)).join('')}
+        ${ch.map(k => tgCeldaHtml(g.celdas.get(r.f.k + '|' + k.col.k), k.nom, r.nom, c, g.dias?.get(r.f.k + '|' + k.col.k))).join('')}
       </div>`).join('')}
     </div>
     ${esOficina() && g.duplicadas?.length ? `<div class="tg-nota tg-duplicadas">Revisión: ${g.duplicadas.length} tarifa${g.duplicadas.length > 1 ? 's' : ''} con el mismo título, habitación y fechas. Se muestra la de registro más reciente en cada celda.</div>` : ''}
@@ -32336,10 +32374,10 @@ const tgPersonas = k => TG_PERSONAS[k] || Number(/^pax_(\d+)$/.exec(k)?.[1]) || 
 function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
   const temp = fh.find(r => r.f.k === x._tgTemp?.[plan]) || fh.find(r => r.r.hoy)
     || fh.find(r => tarVentanas(r.f.t).some(([, b]) => !b || b >= hoy())) || fh[0];
-  const celda = k => g.celdas.get(temp.f.k + '|' + k.col.k);
-  const habs = ch.filter(celda);
+  // Con precio por día de semana (tipo B) cada día es su propio renglón de la habitación.
+  const habs = ch.flatMap(k => { const key = temp.f.k + '|' + k.col.k; return (g.dias?.get(key) || [g.celdas.get(key)]).filter(Boolean).map(t => ({ ...k, t, dia: tgDiaDe(t) })); });
   const porN = new Map();
-  for (const k of habs) for (const p of tarPreciosLista(celda(k))) {
+  for (const k of habs) for (const p of tarPreciosLista(k.t)) {
     const n = tgPersonas(p.k);
     if (n && !porN.has(n)) porN.set(n, new Set());
     if (n) porN.get(n).add(p.k);
@@ -32348,12 +32386,13 @@ function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
   const ns = [...porN.keys()].sort((a, b) => a - b);
   const precioN = (t, n) => { for (const k of porN.get(n)) { const v = tarNumPrecio(t, k); if (v !== null) return { k, v }; } return null; };
   const temps = temp && fh.length > 1;
-  const sel = temp.f.tarifas.find(t => t.id === c.selId) || temp.f.tarifas.find(t => t.id === x._tgSel?.[plan])
-    || temp.f.tarifas.slice().sort((a, b) => (tarNumPrecio(a, 'dbl') ?? Infinity) - (tarNumPrecio(b, 'dbl') ?? Infinity) || a.id - b.id)[0];
+  const enTemp = habs.map(k => k.t);
+  const sel = enTemp.find(t => t.id === c.selId) || enTemp.find(t => t.id === x._tgSel?.[plan])
+    || enTemp.slice().sort((a, b) => (tarNumPrecio(a, 'dbl') ?? Infinity) - (tarNumPrecio(b, 'dbl') ?? Infinity) || a.id - b.id)[0];
   const cc = { ...c, selId: sel.id };
   const tempBtn = r => `<button type="button" class="tg-modo-b${r === temp ? ' on' : ''}" data-tg-temp="${esc(r.f.k)}" aria-pressed="${r === temp}" title="${esc(r.r.txt)}">${esc(r.nom)}${r.r.hoy ? ' · hoy' : ''}</button>`;
   const celdaD = (k, n) => {
-    const t = celda(k), p = t && precioN(t, n);
+    const t = k.t, p = t && precioN(t, n);
     if (!p) return '<td class="tg-d-vacia"><span aria-hidden="true">—</span><span class="sr-only">No se vende para ' + n + '</span></td>';
     const on = t.id === cc.selId;
     // Un precio menor que el de menos personas es el recargo de la persona extra
@@ -32362,7 +32401,7 @@ function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
     const extra = antes != null && p.v < antes;
     const monto = (extra ? '+' : '') + tgMonto(t, p.k);
     const pie = extra ? `por la ${n}.ª persona` : n > 1 ? `${tarMontoCorto(tarRedondea(p.v / n), t.moneda)} c/u` : '';
-    return `<td><button type="button" class="tg-d-celda${on ? ' on' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${k.nom}, ${n} persona${n > 1 ? 's' : ''}: ${monto}${extra ? ' ' + pie : ''}`)}">${esc(monto)}${pie ? `<small>${esc(pie)}</small>` : ''}</button></td>`;
+    return `<td><button type="button" class="tg-d-celda${on ? ' on' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${k.nom}${k.dia ? `, ${k.dia.largo}` : ''}, ${n} persona${n > 1 ? 's' : ''}: ${monto}${extra ? ' ' + pie : ''}`)}">${esc(monto)}${pie ? `<small>${esc(pie)}</small>` : ''}</button></td>`;
   };
   return `<section class="carpeta-plan tg-plan" data-tg-plan="${esc(plan)}">
     <div class="tg-plan-cab">
@@ -32372,7 +32411,7 @@ function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
     <div class="tg-plan-s tg-modo-expl">Cada celda es el precio de la habitación completa por noche; debajo, cuánto sale por persona. «—» = no se vende para esa cantidad.</div>
     <div class="tg-d-scroll" tabindex="0" role="region" aria-label="Precio por habitación y personas, tabla desplazable">
       <table class="tg-d"><thead><tr><th scope="col">Habitación</th>${ns.map((n, i) => `<th scope="col">${n}${i ? '' : ` persona${n > 1 ? 's' : ''}`}</th>`).join('')}</tr></thead>
-      <tbody>${habs.map(k => `<tr><th scope="row" title="${esc(k.col.t.habitacion || '')}">${esc(k.nom)}${k.cap ? `<small>hasta ${k.cap} adulto${k.cap > 1 ? 's' : ''}</small>` : ''}</th>${ns.map(n => celdaD(k, n)).join('')}</tr>`).join('')}</tbody></table>
+      <tbody>${habs.map(k => `<tr><th scope="row" title="${esc(k.col.t.habitacion || '')}">${esc(k.nom)}${k.dia ? `<small>${esc(k.dia.largo)}</small>` : ''}${k.cap ? `<small>hasta ${k.cap} adulto${k.cap > 1 ? 's' : ''}</small>` : ''}</th>${ns.map(n => celdaD(k, n)).join('')}</tr>`).join('')}</tbody></table>
     </div>
     ${esOficina() && g.duplicadas?.length ? `<div class="tg-nota tg-duplicadas">Revisión: ${g.duplicadas.length} tarifa${g.duplicadas.length > 1 ? 's' : ''} con el mismo título, habitación y fechas. Se muestra la de registro más reciente en cada celda.</div>` : ''}
     ${tgDetalleHtml(sel, cc)}
@@ -32486,15 +32525,27 @@ function tgUnidadPrecioTexto(unidad, tarifas) {
 function tgTarifaHoy(x) {
   const vivas = (x?.tarifas || []).filter(tarVendibleHoy);
   const dest = tarifaDestacada(x);
-  if (dest && vivas.includes(dest) && tarPreciosLista(dest).length) return dest;
-  return vivas.find(t => tarNumPrecio(t, 'dbl') !== null) || vivas.find(t => tarPreciosLista(t).length) || null;
+  const t = dest && vivas.includes(dest) && tarPreciosLista(dest).length ? dest
+    : vivas.find(t => tarNumPrecio(t, 'dbl') !== null) || vivas.find(t => tarPreciosLista(t).length) || null;
+  if (!t || !tgDiaDe(t)) return t;
+  const dow = new Date(hoy() + 'T12:00:00').getDay();
+  return [t, ...tgGemelasDia(t, vivas)].find(o => tgDiaDe(o).dias.includes(dow)) || t;
+}
+// Tipo B: la misma tarifa partida por día de semana (mismo plan, habitación, temporada y fechas).
+function tgGemelasDia(t, vivas) {
+  const d = tgDiaDe(t);
+  if (!d) return [];
+  const clave = o => JSON.stringify([o.plan || '', tarNombreNorm(tgSinDias(o.habitacion)), tarNombreNorm(tgSinDias(o.titulo)), tarVentanas(o), o.moneda || '']);
+  const k = clave(t);
+  return vivas.filter(o => o !== t && tgDiaDe(o) && tgDiaDe(o).k !== d.k && clave(o) === k)
+    .sort((a, b) => tgDiaDe(a).orden - tgDiaDe(b).orden);
 }
 // Cuándo cambia el precio de esa misma habitación y plan: la próxima ventana con otro monto,
 // o hasta cuándo sigue igual. Devuelve HTML corto o ''.
 function tgCambioHtml(t, k, vivas) {
-  const h = hoy(), hab = tarNombreNorm(t.habitacion), v0 = tarNumPrecio(t, k);
+  const h = hoy(), hab = tarNombreNorm(tgSinDias(t.habitacion)), v0 = tarNumPrecio(t, k);
   const fin = tarVentanas(t).find(([a, b]) => (!a || a <= h) && (!b || b >= h))?.[1] || null;
-  const prox = vivas.filter(o => tarNombreNorm(o.habitacion) === hab && (o.plan || '') === (t.plan || ''))
+  const prox = vivas.filter(o => tarNombreNorm(tgSinDias(o.habitacion)) === hab && (o.plan || '') === (t.plan || ''))
     .flatMap(o => tarVentanas(o).filter(([a]) => a && a > h).map(([a]) => ({ o, a, v: tarNumPrecio(o, k) })))
     .filter(p => p.v !== null).sort((p, q) => p.a < q.a ? -1 : p.a > q.a ? 1 : 0);
   const sig = prox.find(p => p.v !== v0);
@@ -32517,7 +32568,10 @@ function tgHoyHtml(x) {
   const unidad = u === 'habitacion_noche' ? `por habitación ${ocup} por noche` : u === 'persona' ? 'por persona, paquete completo'
     : u === 'persona_noche' ? 'por persona por noche' : 'por noche (unidad sin indicar)';
   const pp = u === 'habitacion_noche' && k === 'dbl' ? `≈ ${tarMontoCorto(tarRedondea(v / 2), t.moneda)} por persona`
-    : [t.habitacion ? tgNombreHab(t) : '', u !== 'habitacion_noche' && k === 'dbl' ? 'en doble' : ''].filter(Boolean).join(' ');
+    : [tgSinDias(t.habitacion) ? tgNombreHab(t) : '', u !== 'habitacion_noche' && k === 'dbl' ? 'en doble' : ''].filter(Boolean).join(' ')
+      + (tgDiaDe(t) ? `, ${tgDiaDe(t).largo}` : '');
+  const otrosDias = tgGemelasDia(t, vivas).filter(o => tarNumPrecio(o, k) !== null)
+    .map(o => `<dt>${esc(tgDiaDe(o).largo.replace(/^de /, '').replace(/^./, ch => ch.toUpperCase()))}</dt><dd>${esc(tgMonto(o, k) + (u === 'persona_noche' ? ' por persona' : u === 'habitacion_noche' ? ' la habitación' : ''))}</dd>`).join('');
   const b = tarBloque(t);
   const incluye = (b?.incluye || []).length ? b.incluye.join(' · ') : tarPlanDe(t)?.label || t.plan || '';
   const nino = tarNinoGratis(t);
@@ -32533,7 +32587,7 @@ function tgHoyHtml(x) {
   return `<section class="tg-hoyb" aria-label="Para cotizar hoy">
     <span class="tg-k">Para cotizar hoy · ${esc(dia)}</span>
     <div class="tg-hoyb-precio"><span class="tg-hoyb-v">${esc(tgMonto(t, k))}</span><span class="tg-hoyb-u">${esc(unidad)}</span>${pp ? `<span class="tg-hoyb-pp">${esc(pp)}</span>` : ''}${t._por_confirmar || x._por_confirmar ? '<span class="tp-confirmar" title="Tarifa de la última carga; ya no figura en el PDF vigente. Confirmar con el hotel antes de cotizar.">por confirmar</span>' : ''}</div>
-    ${incluye || ninos || cambio ? `<dl>${fila('Incluye', esc(tgOracion(incluye)))}${fila('Niños', esc(ninos))}${fila('Cambia', cambio)}</dl>` : ''}
+    ${otrosDias || incluye || ninos || cambio ? `<dl>${otrosDias}${fila('Incluye', esc(tgOracion(incluye)))}${fila('Niños', esc(ninos))}${fila('Cambia', cambio)}</dl>` : ''}
     ${total !== null ? `<div class="tg-hoyb-total">${esc(como)} ≈ <b>${esc(tarMontoCorto(tarRedondea(total), t.moneda))}</b> estimado${ped.ni ? ' · niños aparte' : ''}</div>` : ''}
   </section>`;
 }
@@ -46440,6 +46494,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-08', id: '2026-12-08-tarifario-dias', roles: ['admin', 'administrativo', 'asesor'], emoji: '📅', titulo: 'Precio entre semana y fin de semana', texto: 'En las posadas que cobran distinto según el día (Caracol, Casamani, Paradise Gran Roque…) cada habitación sale una sola vez y su celda trae los dos precios: «dom a jue» y «vie y sáb». Arriba, «Para cotizar hoy» usa el precio del día de hoy y muestra el del otro tramo.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-salidas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🗓️', titulo: 'Paquetes por salida en el Tarifario', texto: 'En hoteles que venden paquetes de varios días (Waka Wená, Campamento Morichal, Hotel Caribana…) la ficha ahora es una lista de salidas: fecha, duración, cuándo vuelve y el precio por persona del paquete completo, con selector Doble / Sencilla / Niño. Además, tocar «Tarifario» o «Hoteles» vuelve a la portada de destinos y buscar por nombre busca en todos los destinos.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-08', id: '2026-12-08-traslado-puerto', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'Traslado puerto - hotel - puerto', texto: 'Al agregar un ferry en la cotización se suma solo el traslado puerto (Punta de Piedras) - hotel - puerto: $30 por adulto y $20 por niño, ida y vuelta. Si no lo necesita, quítalo. También está en el Tarifario, en Traslados.', donde: { sec: 'cotizacion-boletos', label: 'Ir al cotizador' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-compacto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Tarifario más compacto', texto: 'El buscador sube a la fila de pestañas y la barra del pedido ocupa menos. Quedan Hoteles, Excursiones y Traslados (salen Galería, Hot Sales e IA). En hoteles que cobran por habitación, la tabla muestra el precio según cuántas personas duermen y cuánto sale cada una.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
