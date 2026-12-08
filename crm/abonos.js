@@ -402,7 +402,7 @@ export function crearAbonos(c) {
       <label class="fl">Método de pago</label>
       <div class="ab-chips">${chips}</div>
       <div class="ab-tasa" id="ab-recargo-box" hidden>
-        <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="ab-recargo"${!ed || Number(ed.recargo_usd) > 0 ? ' checked' : ''}> <span>El monto incluye el recargo <b id="ab-recargo-pct"></b></span></label>
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="ab-recargo" checked> <span>El monto incluye el recargo <b id="ab-recargo-pct"></b></span></label>
         <div id="ab-recargo-det" style="margin-top:5px"></div></div>
       ${servicio}
       <label class="fl" for="ab-ref">Referencia</label><input class="ei" id="ab-ref" maxlength="120" placeholder="Número de operación" value="${ed ? esc(ed.referencia || '') : ''}">
