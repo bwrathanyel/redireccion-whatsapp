@@ -38855,8 +38855,10 @@ function cbHotelUnidad(it, filas) {
   const aplican = candidatas.filter(t => !noches.length || noches.some(n => cbTarAmplitud(t, n) !== null));
   // Varias unidades entre temporadas de la misma habitación: manda la mayoritaria, sin preguntar.
   // Fechas fuera del tarifario (Las Alejandras 2026-12-08: carga hasta el 15/01, se pedía febrero): la unidad
-  // sale de las filas de la habitación igual, y cbTarSugerir avisa que no hay tarifa para esas noches.
-  const votos = (aplican.length ? aplican : candidatas).map(cbTarBase).filter(Boolean).reduce((m, u) => m.set(u, (m.get(u) || 0) + 1), new Map());
+  // sale de las filas de la habitación igual, y cbTarSugerir avisa que no hay tarifa para esas noches. Sin filas de
+  // esa habitación o plan, la del hotel entero: cbTarAnotarUnidades le da unidad a toda fila, así nunca queda pendiente.
+  const fuente = [aplican, candidatas, filas].find(x => x.length) || [];
+  const votos = fuente.map(cbTarBase).filter(Boolean).reduce((m, u) => m.set(u, (m.get(u) || 0) + 1), new Map());
   const base = [...votos].sort((a, b) => b[1] - a[1])[0]?.[0] || '';
   it._unidadOrigen = base ? 'tarifario' : '';
   it._unidadPendiente = !it.unidad_manual && !base;
