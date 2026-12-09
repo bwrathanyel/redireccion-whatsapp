@@ -13588,7 +13588,7 @@ function riaPintarWeb() {
       + pags.map(p => `<a class="iar-fila" href="https://destinoyeventoslotus360.com${esc(p.ruta)}" target="_blank" rel="noopener" title="Abrir en la web"><span class="iar-ruta">${esc(p.ruta === '/' ? 'Inicio' : p.ruta)}</span><span>${fmt(riaNum(p.vistas))}</span><span>${fmt(riaNum(p.sesiones))}</span><span class="chev">${RIA_ICO.ext}</span></a>`).join('')
     : '<div class="iar-vacio">Sin páginas vistas en este período.</div>';
   const movil = riaNum(disp.movil), conDisp = movil + riaNum(disp.escritorio);
-  const pie = [conDisp ? `${riaPctEntero(movil, conDisp)}% desde el celular` : '', fuentes.some(f => f.fuente === 'Sin dato') ? '«Sin dato» son visitas de antes del 09-dic, cuando aún no se registraba la fuente' : ''].filter(Boolean).join(' · ');
+  const pie = [conDisp >= 10 ? `${riaPctEntero(movil, conDisp)}% desde el celular` : '', fuentes.some(f => f.fuente === 'Sin dato') ? '«Sin dato» son visitas de antes del 09-dic 10:00 a. m., cuando la web aún no registraba la fuente; no se pueden recuperar' : ''].filter(Boolean).join(' · ');
   box.innerHTML = cab + `<div class="iar-cifras">${cifras}</div>
     <div class="iar-dos">
       <section class="iar-card"><h2>Embudo web</h2><div class="iar-embudo">${embudo}</div><div class="iar-pie">Leads web = leads con canal Página Web o Chat Web creados en el período.</div></section>
