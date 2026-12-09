@@ -11,6 +11,7 @@ import { crearMarketing } from './marketing.js';
 import { crearCostosDigitales } from './costos-digitales.js';
 import { crearDocumentosEmpresa } from './documentos-empresa.js';
 import { crearMetodosPago } from './metodos-pago.js';
+import { crearIaPublicaciones } from './ia-publicaciones.js';
 import { crearRecreo } from './recreo.js';
 import { crearTasas } from './tasas.js';
 import { crearFinanzasBanco } from './finanzas-banco.js';
@@ -421,6 +422,7 @@ const TITLES = { hoy: ['Hoy', 'Tu resumen del día'], dashboard: ['Dashboard', '
   'bol-solicitudes': ['Solicitudes', 'Vuelos que piden los asesores, por orden de llegada'],
   'gestion-personal': ['Gestión de Personal', 'Equipo, asistencia, freelancers, postulaciones, reasignaciones y métricas -- todo en un solo lugar'],
   'rendimiento-ia': ['Rendimiento IA', 'Ventas, calidad, velocidad y costos de la IA comercial'],
+  'ia-publicaciones': ['Respuestas por publicación', 'Encender o apagar la IA en los comentarios de cada post de Instagram y Facebook'],
   'ia-atencion': ['Prospectos de IA', 'Posadas y apartamentos que pidieron el asistente desde la página'],
   propuestas: ['Alianzas y propuestas', 'Quienes escriben al bot para ofrecer algo, no para comprar'],
   prospeccion: ['Búsqueda activa', 'Empresas, aliados y proveedores que salimos a buscar: la IA busca y redacta, usted envía'],
@@ -2093,7 +2095,7 @@ const IR_SECCIONES = [
   'web-reasignados', 'contactos-directos', 'repartir', 'prospeccion', 'llamadas', 'tarifario', 'galeria', 'stop-sales',
   'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa',
   'mensajes', 'whatsapp', 'wa-bandeja', 'dms', 'correo', 'clientes-eventos', 'tareas', 'gestion-personal', 'informe-diario',
-  'rendimiento-ia', 'costos-digitales', 'ia-atencion', 'propuestas', 'asistente', 'consultor-ia', 'voz-ia', 'redes', 'ads', 'contenido',
+  'rendimiento-ia', 'costos-digitales', 'ia-publicaciones', 'ia-atencion', 'propuestas', 'asistente', 'consultor-ia', 'voz-ia', 'redes', 'ads', 'contenido',
   'manual', 'actualizaciones'
 ];
 function seccionInicialPermitida() {
@@ -4386,6 +4388,8 @@ let METODOS_PAGO = null;
 const metodosPago = () => METODOS_PAGO ||= crearMetodosPago({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL,
   raiz: document.getElementById('metodos-pago-root'), hoja: document.getElementById('mp-sheet-root'),
   abrirSheet: openSheet, cerrarSheet: closeSheet, toastCompartir: docToastCompartir, descargar: descargarArchivo });
+let IA_PUBLICACIONES = null;
+const iaPublicaciones = () => IA_PUBLICACIONES ||= crearIaPublicaciones({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('ia-publicaciones-root') });
 let RECREO = null;
 const recreo = () => RECREO ||= crearRecreo({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('recreo-root') });
 let TASAS_CALC = null;
@@ -43092,6 +43096,7 @@ const NAV_ITEMS = [
   { sec: 'documentos-empresa', icon: 'fas fa-folder-open', label: 'Documentos', padre: 'grp-directorio', roles: 'nav-boleteria-ok nav-modo-boleteria-ok', sub: 'RIF, registro, contratos y pólizas de la empresa' },
   { sec: 'propuestas', icon: 'fas fa-handshake', label: 'Alianzas y propuestas', padre: 'grp-directorio', roles: 'nav-admin-only nav-administrativo-no', sub: 'Quienes escriben al bot para ofrecer algo' },
   { sec: 'rendimiento-ia', icon: 'fas fa-chart-line', label: 'Rendimiento IA', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Ventas, calidad, errores y costos' },
+  { sec: 'ia-publicaciones', icon: 'fas fa-toggle-on', label: 'Respuestas por publicación', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Encender o apagar la IA en los comentarios de cada post' },
   { sec: 'asistente', icon: 'fas fa-robot', label: 'Asistente', padre: 'grp-ia', roles: 'nav-boleteria-ok', sub: 'Lyra: cotiza, revisa reservas, busca en la web y escribe a proveedores' },
   { sec: 'ia-atencion', icon: 'fas fa-headset', label: 'Prospectos de IA', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Posadas que quieren el asistente' },
   { sec: 'redes', icon: 'fa-brands fa-instagram', label: 'Redes', padre: 'grp-marketing', roles: 'nav-admin-only nav-marketing-ok' },
@@ -43710,6 +43715,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'contenido') marketing().cargar();
   if (sec === 'documentos-empresa') documentosEmpresa().cargar();
   if (sec === 'metodos-pago') metodosPago().cargar();
+  if (sec === 'ia-publicaciones') iaPublicaciones().cargar();
   if (sec === 'tasas') tasasCalc().cargar();
   if (sec === 'recreo') recreo().cargar();
   if (sec === 'disponibilidad') disponibilidad().cargar();
