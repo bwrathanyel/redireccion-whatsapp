@@ -270,6 +270,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
   const C = { tinta: [31, 35, 48], suave: [107, 114, 128], tenue: [156, 163, 175], linea: [229, 224, 216], naranja: [255, 145, 0], hondo: [224, 87, 10], crema: [255, 246, 233], fila: [250, 249, 246], noche: [17, 21, 31], cab: [30, 35, 48] };
   // Fotos del Worker (CORS abierto). Miniatura chica para la ficha y grande solo para portada y
   // portadillas: con 640 en cada ficha el PDF completo pasaba de 15 MB.
+  const PUNTO = { hotel: C.naranja, paquete: [79, 70, 229], excursion: [13, 148, 136], traslado: [100, 116, 139] };
   const ANCHO_FICHA = 384, ANCHO_PAGINA = 1280, EN_PARALELO = 6;
   async function bajarImagen(url) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
@@ -622,7 +623,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     fill(C.naranja); doc.rect(0, H - 3, W * 0.62, 3, 'F'); fill(C.hondo); doc.rect(W * 0.62, H - 3, W * 0.38, 3, 'F');
 
     /* Índice: se reservan sus páginas y se llena al final, cuando ya se sabe dónde cayó cada producto. */
-    const POR_COL = 28, COLS = 3, lineasIndice = ds.reduce((s, d) => s + 1 + d.prods.length, 0);
+    const Y0 = M + 38, RP = 5.6, POR_COL = Math.floor((PIE - 8 - Y0) / RP) + 1, COLS = 3, lineasIndice = ds.reduce((s, d) => s + 1 + d.prods.length, 0);
     // + 2 líneas por destino: un destino no arranca en las dos últimas líneas de una columna.
     const pagsIndice = Math.max(1, Math.ceil((lineasIndice + 2 * ds.length) / (POR_COL * COLS)));
     for (let i = 0; i < pagsIndice; i++) doc.addPage();
@@ -638,9 +639,11 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     // siguientes (letra, rellenos y fotos más chicos). Sin esto cada hotel dejaba una segunda página
     // casi vacía con las políticas y las fotos (dueño 2026-12-09: 345 páginas).
     const NIVELES = [
-      { f: 7.4, fc: 6.8, fn: 6.6, pad: 1.6, padc: 1.9, sep: 5, ch: 46, txt: 8.4, tit: 19, plan: 10.5 },
-      { f: 6.8, fc: 6.3, fn: 6.1, pad: 1.1, padc: 1.3, sep: 3.6, ch: 38, txt: 7.8, tit: 16, plan: 9.6 },
-      { f: 6.2, fc: 5.9, fn: 5.7, pad: 0.7, padc: 0.9, sep: 2.6, ch: 30, txt: 7.2, tit: 14, plan: 8.8 },
+      { f: 8.6, fc: 7.6, fn: 7.6, pad: 1.8, padc: 2.1, sep: 5, ch: 48, txt: 9.6, tit: 21, plan: 11.5, et: 8.2 },
+      { f: 7.9, fc: 7.1, fn: 7, pad: 1.4, padc: 1.6, sep: 4.2, ch: 42, txt: 8.9, tit: 18.5, plan: 10.6, et: 7.8 },
+      { f: 7.2, fc: 6.6, fn: 6.4, pad: 1, padc: 1.2, sep: 3.2, ch: 36, txt: 8.1, tit: 16, plan: 9.8, et: 7.4 },
+      // Último recurso, igual al apretado de antes: lo que entraba en una página sigue entrando.
+      { f: 6.2, fc: 5.9, fn: 5.7, pad: 0.7, padc: 0.9, sep: 2.6, ch: 30, txt: 7.2, tit: 14, plan: 8.8, et: 7 },
     ];
     let nv = NIVELES[0];
     let y = 0;
@@ -665,9 +668,11 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     const notasDe = q => [...(q.incluye.length ? ['Incluye: ' + q.incluye.join(' · ')] : []), ...q.notas];
 
     const planPdf = q => {
-      espacio(26);
+      // Título + cabecera + primera temporada juntos: si no, la cabecera queda huérfana al pie.
+      const fila = nv.f * 0.41 + 2 * nv.pad, primeras = q.lista ? 2 : grillaPlan(q).grupos[0]?.filas.length || 1;
+      espacio(nv.plan * 0.62 + nv.fc * 0.41 + 2 * nv.padc + primeras * fila + 2);
       fuente(nv.plan, 'bold'); color(C.tinta); txt(mayus(q.nombre), M, y + 4);
-      if (q.unidad) { fuente(6.6, 'bold'); color(C.suave); txt(mayus(q.unidad), W - M, y + 4, { align: 'right' }); }
+      if (q.unidad) { fuente(nv.fc, 'bold'); color(C.suave); txt(mayus(q.unidad), W - M, y + 4, { align: 'right' }); }
       y += nv.plan * 0.62;
       const notas = notasDe(q);
       if (q.lista) {
@@ -732,12 +737,12 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       let yy = y + 6.5;
       color(C.tinta); nombre.forEach(l => { doc.text(l, M - 0.4, yy); yy += lt; });
       const lugar = [p.localidad && norm(p.localidad) !== norm(p.destino) ? p.localidad : '', p.destino].filter(Boolean).join(', ');
-      espaciado([TIPO_UNO[p.tipo] || 'Producto', lugar].filter(Boolean).join('  ·  '), M, yy - 1.6, 7.6, C.hondo, 0.7);
+      espaciado([TIPO_UNO[p.tipo] || 'Producto', lugar].filter(Boolean).join('  ·  '), M, yy - 1.6, nv.et, C.hondo, 0.7, 'bold');
       // Esquina derecha: lo que en el tarifario del operador es el logo del hotel.
       let yd = y + 3.5;
       const derecha = [[p.checkIn && `Check-in ${p.checkIn}`, C.tinta], [p.checkOut && `Check-out ${p.checkOut}`, C.tinta],
         [`${p.n} tarifa${p.n === 1 ? '' : 's'} vigente${p.n === 1 ? '' : 's'} · ${p.planes.length} ${p.planes.length === 1 ? 'plan' : 'planes'}`, C.tenue]];
-      derecha.filter(([s]) => s).forEach(([s, c]) => { fuente(7.4, c === C.tenue ? 'normal' : 'bold'); color(c); txt(s, W - M, yd, { align: 'right' }); yd += 4; });
+      derecha.filter(([s]) => s).forEach(([s, c]) => { fuente(nv.et, c === C.tenue ? 'normal' : 'bold'); color(c === C.tenue ? C.suave : c); txt(s, W - M, yd, { align: 'right' }); yd += nv.et * 0.55; });
       y = Math.max(yy + 1.5, yd);
       fill(C.naranja); doc.rect(M, y, 16, 0.9, 'F');
       y += 5;
@@ -751,7 +756,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       }
       if (info.length) {
         espacio(14);
-        tabla([], info.map(([t, v]) => [{ content: mayus(t), styles: { fontStyle: 'bold', fontSize: 6.8, fillColor: GRIS, textColor: t === 'Aviso importante' ? C.hondo : C.tinta } }, { content: pdfTxt(v), styles: { halign: 'left' } }]),
+        tabla([], info.map(([t, v]) => [{ content: mayus(t), styles: { fontStyle: 'bold', fontSize: nv.fc, fillColor: GRIS, textColor: t === 'Aviso importante' ? C.hondo : C.tinta } }, { content: pdfTxt(v), styles: { halign: 'left' } }]),
           { columnStyles: { 0: { cellWidth: 52 } } });
       }
       tarjetas(p, p.info.find(([t]) => t === 'Descripción')?.[1] || '');
@@ -806,31 +811,49 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
 
     /* Índice con enlaces internos + marcadores del visor. */
     let pag = primeraIndice, col = 0, fila = 0;
-    const colW = (ANCHO - 10 * (COLS - 1)) / COLS, Y0 = M + 34;
+    const GAP = 9, colW = (ANCHO - GAP * (COLS - 1)) / COLS;
+    const enIndice = new Set(ds.flatMap(d => d.prods.map(p => p.tipo)));
     doc.setPage(pag);
     const cabIndice = () => {
-      espaciado('Tarifario Lotus 360', M, M + 2, 7, C.hondo, 1.4);
-      color(C.tinta); fuente(28, 'bold'); txt('Contenido', M, M + 16);
-      fuente(8.2); color(C.suave); txt('Cada destino y cada producto llevan a su página.', M, M + 23);
+      color(C.tinta); fuente(30, 'bold'); txt('Contenido', M - 0.6, M + 16);
+      fill(C.naranja); doc.rect(M, M + 20, 16, 0.9, 'F');
+      fuente(8.8); color(C.suave); txt('Tocá un destino o un producto para ir a su página.', M, M + 27);
+      // Leyenda de los puntos de color, solo con los tipos que hay en este PDF.
+      let lx = W - M;
+      TIPOS.filter(([t]) => enIndice.has(t)).reverse().forEach(([t]) => {
+        fuente(8.2); color(C.suave); const s = pdfTxt(TIPO_UNO[t] || t), w = doc.getTextWidth(s);
+        txt(s, lx, M + 27, { align: 'right' }); fill(PUNTO[t] || C.tenue); doc.circle(lx - w - 2.4, M + 26.1, 1, 'F'); lx -= w + 9;
+      });
+      draw(C.linea); doc.setLineWidth(0.25);
+      for (let c = 1; c < COLS; c++) { const xs = M + c * (colW + GAP) - GAP / 2; doc.line(xs, Y0 - 5, xs, Y0 + (POR_COL - 1) * RP + 2); }
     };
     cabIndice();
-    const linea = (s, ancla, fuerte) => {
+    const linea = (s, ancla, fuerte, tipo) => {
       if (fila >= POR_COL) { fila = 0; col++; if (col >= COLS) { col = 0; pag++; if (pag >= primeraIndice + pagsIndice) return; doc.setPage(pag); cabIndice(); } }
       if (pag >= primeraIndice + pagsIndice) return;
-      const x = M + col * (colW + 10), yy = Y0 + fila * 5, n = paginaDe.get(ancla);
-      if (fuerte) { fill(C.crema); doc.rect(x - 1.5, yy - 3.6, colW + 3, 5, 'F'); }
-      fuente(fuerte ? 8.4 : 8.2, fuerte ? 'bold' : 'normal'); color(fuerte ? C.hondo : C.tinta);
-      const base = fuerte ? pdfTxt(s).toUpperCase() : s;
-      const ls = partir(base, colW - 14), corte = ls.length > 1 ? ls[0].replace(/\s*\S*$/, '') + '…' : ls[0];
-      if (n) doc.textWithLink(corte, x + (fuerte ? 0 : 3), yy, { pageNumber: n }); else txt(corte, x, yy);
-      if (n) { fuente(8, fuerte ? 'bold' : 'normal'); color(fuerte ? C.hondo : C.tenue); txt(String(n), x + colW, yy, { align: 'right' }); }
+      const x = M + col * (colW + GAP), yy = Y0 + fila * RP, n = paginaDe.get(ancla), num = n ? String(n) : '';
+      fuente(8.4, 'bold'); const anchoNum = doc.getTextWidth(num);
+      if (fuerte) {
+        fill(C.cab); doc.roundedRect(x - 1.5, yy - 4, colW + 3, RP - 0.4, 1, 1, 'F');
+        fill(C.naranja); doc.rect(x - 1.5, yy - 4, 1.1, RP - 0.4, 'F');
+      } else { fill(PUNTO[tipo] || C.tenue); doc.circle(x + 1, yy - 1.1, 0.85, 'F'); }
+      const xt = x + (fuerte ? 1.6 : 3.8), anchoTxt = x + colW - anchoNum - 4 - xt;
+      const base = fuerte ? pdfTxt(s).toUpperCase() : pdfTxt(s);
+      fuente(fuerte ? 8.4 : 8.8, fuerte ? 'bold' : 'normal');
+      const ls = doc.splitTextToSize(base, anchoTxt), corte = ls.length > 1 ? ls[0].replace(/\s*\S*$/, '') + '…' : ls[0];
+      color(fuerte ? [255, 255, 255] : C.tinta); doc.text(corte, xt, yy);
+      if (!fuerte && n) {
+        const x0 = xt + doc.getTextWidth(corte) + 1.5, x1 = x + colW - anchoNum - 1.5;
+        if (x1 > x0) { draw(C.tenue); doc.setLineWidth(0.25); doc.setLineDashPattern([0.25, 1.1], 0); doc.line(x0, yy - 0.3, x1, yy - 0.3); doc.setLineDashPattern([], 0); }
+      }
+      if (n) { fuente(8.4, 'bold'); color(fuerte ? C.naranja : C.suave); doc.text(num, x + colW, yy, { align: 'right' }); doc.link(x - 1.5, yy - 4, colW + 3, RP - 0.4, { pageNumber: n }); }
       fila++;
     };
     for (const d of ds) {
       if (fila && fila >= POR_COL - 2) fila = POR_COL;
       else if (fila) fila++;
       linea(d.nombre, d.ancla, true);
-      d.prods.forEach(p => linea(p.nombre, p.ancla));
+      d.prods.forEach(p => linea(p.nombre, p.ancla, false, p.tipo));
     }
     if (doc.outline) {
       for (const d of ds) {
@@ -840,19 +863,30 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     }
 
     /* Cabecera y pie: no van en la portada ni en las portadillas. */
+    // Banda de marca: misma noche y misma franja naranja de la portada, con el logo de la agencia.
+    const BANDA = 12.5;
+    const cabecera = derecha => {
+      fill(C.noche); doc.rect(0, 0, W, BANDA, 'F');
+      fill(C.naranja); doc.rect(0, BANDA, W * 0.62, 0.8, 'F'); fill(C.hondo); doc.rect(W * 0.62, BANDA, W * 0.38, 0.8, 'F');
+      let x = M;
+      if (logo) { const ip = doc.getImageProperties(logo), h = 9, w = h * ip.width / ip.height; doc.addImage(logo, 'PNG', M, (BANDA - h) / 2, w, h, 'lb-logo'); x += w + 3.2; }
+      espaciado('Destino y Eventos', x, 5.7, 6.6, [255, 255, 255], 1.1);
+      espaciado('Lotus 360', x, 9.6, 6.6, C.naranja, 1.1);
+      const xt = x + 52;
+      draw([55, 62, 78]); doc.setLineWidth(0.25); doc.line(xt - 5, 3.2, xt - 5, BANDA - 3.2);
+      espaciado('Tarifario', xt, 7.9, 7, C.tenue, 1.6);
+      if (derecha) espaciado(derecha, W - M, 7.9, 8.4, [255, 255, 255], 1.4, 'bold', true);
+    };
     const N = doc.getNumberOfPages();
     for (let i = 2; i <= N; i++) {
       if (sinPie.has(i)) continue;
       doc.setPage(i);
       const d = ds.findLast(x => paginaDe.get(x.ancla) < i);
-      if (d) {
-        espaciado('Tarifario Lotus 360', M, 9.5, 6.4, C.tenue, 1.1);
-        fuente(7, 'bold'); color(C.hondo); doc.text(pdfTxt(d.nombre).toUpperCase(), W - M, 9.5, { align: 'right' });
-      }
+      cabecera(d ? d.nombre : i < primeraIndice + pagsIndice ? 'Contenido' : '');
       draw(C.linea); doc.setLineWidth(0.2); doc.line(M, PIE - 4, W - M, PIE - 4);
-      fuente(6.8); color(C.tenue);
+      fuente(7.4); color(C.suave);
       txt(`Precios de venta · actualizado al ${fecha} · confirmar disponibilidad antes de cobrar`, M, PIE);
-      fuente(6.8, 'bold'); color(C.tinta); txt(`${i} / ${N}`, W - M, PIE, { align: 'right' });
+      fuente(7.6, 'bold'); color(C.tinta); txt(`${i} / ${N}`, W - M, PIE, { align: 'right' });
     }
     return doc;
   }
