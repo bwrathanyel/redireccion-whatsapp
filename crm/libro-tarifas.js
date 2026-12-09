@@ -26,7 +26,7 @@ const pdfTxt = s => String(s ?? '').replace(/[≤]/g, '<=').replace(/[≥]/g, '>
   .split('').filter(c => c.charCodeAt(0) <= 0xff || WIN_EXTRA.includes(c)).join('');
 const fmtFechaHora = d => d.toLocaleString('es-VE', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Caracas' });
 
-export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf, imagenLocal, fotoMini, t: T }) {
+export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf, imagenLocal, fotoMini, abrirPdf, capa, t: T }) {
   let datos = null, cargando = null, cargadoEn = null;
   const filtro = { q: '', tipo: '' };
 
@@ -181,8 +181,8 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
   function pintarDoc() {
     const ds = visibles(), n = ds.reduce((s, d) => s + d.prods.length, 0);
     raiz.querySelector('.lb-cuenta').textContent = hayFiltro() ? `${n} de ${datos.prods.length} productos` : `${n} productos · ${datos.tarifas} tarifas`;
-    raiz.querySelector('[data-lb-pdf] span').textContent = hayFiltro() ? `PDF de lo filtrado (${n})` : 'Descargar PDF';
-    raiz.querySelector('[data-lb-pdf]').disabled = !n;
+    raiz.querySelector('[data-lb-ver] span').textContent = hayFiltro() ? `Ver lo filtrado (${n})` : 'Ver PDF';
+    raiz.querySelectorAll('[data-lb-pdf],[data-lb-ver]').forEach(b => { b.disabled = !n; });
     raiz.querySelector('.lb-indice').innerHTML = indiceHtml(ds);
     raiz.querySelector('.lb-doc').innerHTML = n ? ds.map(d => `<section class="lb-destino" id="${d.ancla}"><h2>${esc(d.nombre)} <span>${d.prods.length}</span></h2>
         ${TIPOS.map(([k, label]) => { const ps = d.prods.filter(p => p.tipo === k); return ps.length ? `${d.prods.some(p => p.tipo !== k) ? `<h3 class="lb-tipo">${esc(label)}</h3>` : ''}${ps.map(fichaHtml).join('')}` : ''; }).join('')}
@@ -195,7 +195,8 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
         <div class="lb-cab-txt"><h1>Libro de tarifas</h1><p class="lb-sello" data-lb-sello>Leyendo la base…</p></div>
         <div class="lb-cab-acc">
           <button type="button" class="lb-btn" data-lb-recargar><i class="fas fa-rotate"></i><span>Actualizar</span></button>
-          <button type="button" class="lb-btn lb-btn-pri" data-lb-pdf disabled><i class="fas fa-file-pdf"></i><span>Descargar PDF</span></button>
+          <button type="button" class="lb-btn" data-lb-pdf disabled><i class="fas fa-download"></i><span>Descargar PDF</span></button>
+          <button type="button" class="lb-btn lb-btn-pri" data-lb-ver disabled><i class="fas fa-file-pdf"></i><span>Ver PDF</span></button>
         </div>
       </header>
       <div class="lb-barra">
@@ -240,7 +241,8 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       if (e.target.closest('[data-lb-abrir-indice]')) return abrirIndice(true);
       if (e.target.closest('[data-lb-cerrar-indice]')) return abrirIndice(false);
       if (e.target.closest('[data-lb-recargar]')) return cargar(true);
-      if (e.target.closest('[data-lb-pdf]')) return descargarPdf();
+      const pdf = e.target.closest('[data-lb-pdf],[data-lb-ver]');
+      if (pdf) return conPdf(pdf, 'lbVer' in pdf.dataset ? abrirVisor : entregarPdf);
     });
     raiz.addEventListener('keydown', e => { if (e.key === 'Escape') abrirIndice(false); });
   }
@@ -299,22 +301,242 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
   // Portada: la foto de un hotel del destino con más productos (la segunda, si hay, para no repetir la portadilla).
   const fotoPortada = ds => { const d = ds.slice().sort((a, b) => b.prods.length - a.prods.length)[0]; const ps = d ? conFoto(d.prods) : []; return (ps[1] || ps[0])?.foto || null; };
 
-  async function descargarPdf() {
-    const btn = raiz.querySelector('[data-lb-pdf]'), lbl = btn.querySelector('span'), antes = lbl.textContent;
-    btn.disabled = true; lbl.textContent = 'Armando PDF…';
+  // Ver y descargar reusan el mismo armado mientras no cambien datos ni filtro: bajar las fotos
+  // es lo lento, y abrir el visor y después descargar no debe pagarlo dos veces.
+  let pdfHecho = null;
+  const clavePdf = () => `${+cargadoEn}|${filtro.tipo}|${norm(filtro.q)}`;
+  const nombrePdf = () => `Tarifario-Lotus360-${hoyIso()}${hayFiltro() ? '-filtrado' : ''}.pdf`;
+  async function construirPdf(lbl) {
+    const clave = clavePdf();
+    if (pdfHecho?.clave === clave) return pdfHecho.doc;
+    const ds = visibles();
+    const [, logo] = await Promise.all([ensurePdf(), imagenLocal('logo-color.png').catch(() => null)]);
+    const grandes = [fotoPortada(ds), ...ds.map(d => conFoto(d.prods)[0]?.foto)].filter(Boolean).map(f => fotoMini(f, ANCHO_PAGINA));
+    const chicas = ds.flatMap(d => d.prods.flatMap(p => p.fotos.map(f => fotoMini(f, ANCHO_FICHA))));
+    const fotos = await bajarFotos([...grandes, ...chicas], (n, de) => { lbl.textContent = `Fotos ${n}/${de}…`; });
+    lbl.textContent = 'Armando PDF…';
+    await new Promise(r => setTimeout(r, 30));
+    const doc = armarPdf(ds, logo, (f, ancho) => f && fotos.get(fotoMini(f, ancho)) || null);
+    pdfHecho = { clave, doc };
+    return doc;
+  }
+  async function conPdf(btn, usar) {
+    const lbl = btn.querySelector('span'), antes = lbl.textContent, bs = raiz.querySelectorAll('[data-lb-pdf],[data-lb-ver]');
+    bs.forEach(b => { b.disabled = true; }); lbl.textContent = 'Armando PDF…';
+    try { await usar(await construirPdf(lbl)); }
+    catch (e) { error('No se pudo armar el PDF: ' + (e.message || e)); }
+    finally { bs.forEach(b => { b.disabled = false; }); lbl.textContent = antes; }
+  }
+  const tactil = () => matchMedia('(pointer: coarse)').matches;
+  // En el teléfono «bajar» es compartir (WhatsApp, Archivos); si el sistema no deja, se guarda.
+  async function entregarPdf(doc) {
+    const nombre = nombrePdf();
+    if (tactil() && navigator.canShare) {
+      const file = new File([doc.output('blob')], nombre, { type: 'application/pdf' });
+      if (navigator.canShare({ files: [file] })) {
+        try { await navigator.share({ files: [file], title: nombre }); return; } catch (e) { if (e.name === 'AbortError') return; }
+      }
+    }
+    doc.save(nombre);
+  }
+
+  /* ---------- Visor del PDF dentro del CRM ----------
+     pdf.js a canvas y no <iframe>: iOS y Android no muestran un PDF embebido. Cada página se
+     pinta al ancho que ocupa en pantalla × devicePixelRatio (nítida en retina sin pagar píxeles
+     de más) y solo las cercanas a la vista; las lejanas sueltan su canvas, que el catálogo
+     completo pasa de 90 páginas y un teléfono no aguanta 90 lienzos. Todas las páginas miden
+     lo mismo (A4 horizontal), así que la posición de cada una se calcula sin medir el DOM. */
+  const GAP = 12, MAX_PX = 12e6, ZOOM_MAX = 4;
+  let visor = null;
+  async function abrirVisor(doc) {
+    if (visor) return;
+    const el = document.createElement('div');
+    el.className = 'lbv'; el.tabIndex = -1;
+    el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Libro de tarifas en PDF');
+    el.innerHTML = `<div class="lbv-barra">
+        <button type="button" class="lbv-b" data-lbv="cerrar" aria-label="Cerrar"><i class="fas fa-arrow-left"></i></button>
+        <div class="lbv-tit"><b>${esc(nombrePdf())}</b><small data-lbv-pag>Abriendo…</small></div>
+        <label class="lbv-ir"><i class="fas fa-list" aria-hidden="true"></i><span class="sr-only">Ir a</span><select data-lbv-ir disabled><option value="">Ir a…</option></select></label>
+        <div class="lbv-zoom" role="group" aria-label="Zoom">
+          <button type="button" class="lbv-b" data-lbv="menos" aria-label="Alejar"><i class="fas fa-minus"></i></button>
+          <button type="button" class="lbv-b lbv-pct" data-lbv="ajustar" title="Ajustar a la pantalla">100%</button>
+          <button type="button" class="lbv-b" data-lbv="mas" aria-label="Acercar"><i class="fas fa-plus"></i></button>
+        </div>
+        <button type="button" class="lbv-b lbv-pri" data-lbv="bajar"><i class="fas ${tactil() ? 'fa-share-nodes' : 'fa-download'}"></i><span>${tactil() ? 'Compartir' : 'Descargar'}</span></button>
+      </div>
+      <div class="lbv-vp"><div class="lbv-hoja"><div class="lbv-aviso"><i class="fas fa-spinner fa-spin"></i> Abriendo el PDF…</div></div></div>`;
+    const vp = el.querySelector('.lbv-vp'), hoja = el.querySelector('.lbv-hoja'), sel = el.querySelector('[data-lbv-ir]');
+    const s = visor = { el, vp, hoja, pdf: null, n: 0, ratio: Math.SQRT2, zoom: 1, pw: 0, ph: 0, paginas: [], lienzos: new Map(), claves: new Map(), enlaces: new Set(), destinos: new WeakMap(), ocupado: false, foco: document.activeElement };
+    document.body.append(el); el.focus();
+    s.soltarNav = capa?.(() => cerrarVisor(true));
+
+    const layout = () => {
+      const base = Math.max(160, Math.min(vp.clientWidth - 2 * GAP, (vp.clientHeight - 2 * GAP) * s.ratio));
+      s.pw = Math.round(base * s.zoom); s.ph = Math.round(s.pw / s.ratio);
+      hoja.style.setProperty('--pw', s.pw + 'px'); hoja.style.setProperty('--ph', s.ph + 'px');
+      el.querySelector('.lbv-pct').textContent = Math.round(s.zoom * 100) + '%';
+    };
+    const paso = () => s.ph + GAP;
+    const rango = () => [Math.max(0, Math.floor((vp.scrollTop - GAP) / paso())), Math.min(s.n - 1, Math.floor((vp.scrollTop + vp.clientHeight) / paso()))];
+    const pagActual = () => Math.min(s.n - 1, Math.max(0, Math.floor((vp.scrollTop + vp.clientHeight / 2 - GAP) / paso())));
+    const irPagina = i => { vp.scrollTop = i * paso(); };
+    const marcarPagina = () => { if (s.n) el.querySelector('[data-lbv-pag]').textContent = `Página ${pagActual() + 1} de ${s.n}`; };
+
+    async function bombear() {
+      if (s.ocupado || !s.pdf || visor !== s) return;
+      const [a, b] = rango();
+      s.lienzos.forEach((c, i) => { if (i < a - 3 || i > b + 3) { c.width = c.height = 0; c.remove(); s.lienzos.delete(i); s.claves.delete(i); } });
+      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      let cw = Math.round(s.pw * dpr), ch = Math.round(s.ph * dpr);
+      if (cw * ch > MAX_PX) { const k = Math.sqrt(MAX_PX / (cw * ch)); cw = Math.floor(cw * k); ch = Math.floor(ch * k); }
+      const clave = `${cw}x${ch}`, fuera = i => i < a || i > b;
+      const cola = [];
+      for (let i = Math.max(0, a - 1); i <= Math.min(s.n - 1, b + 1); i++) cola.push(i);
+      const i = cola.sort((x, y) => fuera(x) - fuera(y)).find(i => s.claves.get(i) !== clave);
+      if (i === undefined) return;
+      s.ocupado = true;
+      try {
+        const page = await s.pdf.getPage(i + 1);
+        const c = document.createElement('canvas'); c.width = cw; c.height = ch;
+        const ctx = c.getContext('2d', { alpha: false });
+        ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, cw, ch);
+        await page.render({ canvasContext: ctx, viewport: page.getViewport({ scale: cw / page.getViewport({ scale: 1 }).width }) }).promise;
+        if (visor !== s) { c.width = c.height = 0; return; }
+        const viejo = s.lienzos.get(i);
+        if (viejo) { viejo.replaceWith(c); viejo.width = viejo.height = 0; } else s.paginas[i].prepend(c);
+        s.lienzos.set(i, c); s.claves.set(i, clave);
+        if (!s.enlaces.has(i)) { s.enlaces.add(i); await enlaces(page, s.paginas[i]); }
+        page.cleanup();
+      } catch (e) {
+        if (visor === s) { console.warn('visor libro: página', i + 1, e); s.claves.set(i, clave); }
+      } finally { s.ocupado = false; }
+      bombear();
+    }
+    // Índice y enlaces internos del PDF (jsPDF los escribe como anotaciones Link): botones
+    // encima del canvas, en % de la página para que sigan en su lugar con cualquier zoom.
+    async function enlaces(page, div) {
+      const v = page.getViewport({ scale: 1 });
+      for (const an of await page.getAnnotations().catch(() => [])) {
+        if (an.subtype !== 'Link' || !(an.dest || an.url)) continue;
+        const [x1, y1, x2, y2] = v.convertToViewportRectangle(an.rect);
+        const l = document.createElement(an.url ? 'a' : 'button');
+        l.className = 'lbv-link';
+        Object.assign(l.style, { left: Math.min(x1, x2) / v.width * 100 + '%', top: Math.min(y1, y2) / v.height * 100 + '%', width: Math.abs(x2 - x1) / v.width * 100 + '%', height: Math.abs(y2 - y1) / v.height * 100 + '%' });
+        if (an.url) Object.assign(l, { href: an.url, target: '_blank', rel: 'noopener' });
+        else { l.type = 'button'; l.setAttribute('aria-label', 'Ir a la página enlazada'); s.destinos.set(l, an.dest); }
+        div.append(l);
+      }
+    }
+    async function irDestino(dest) {
+      const d = typeof dest === 'string' ? await s.pdf.getDestination(dest) : dest;
+      if (!d) return;
+      irPagina(typeof d[0] === 'object' ? await s.pdf.getPageIndex(d[0]) : d[0]);
+    }
+    function zoomA(z, ax = vp.clientWidth / 2, ay = vp.clientHeight / 2) {
+      z = Math.min(ZOOM_MAX, Math.max(1, z));
+      if (Math.abs(z - s.zoom) < .01 || !s.n) return;
+      const r = z / s.zoom, x = vp.scrollLeft + ax, y = vp.scrollTop + ay;
+      s.zoom = z; layout();
+      vp.scrollLeft = x * r - ax; vp.scrollTop = y * r - ay;
+      programar();
+    }
+    let tProg = 0, rafScroll = 0;
+    const programar = () => { clearTimeout(tProg); tProg = setTimeout(bombear, 120); };
+
+    el.addEventListener('click', e => {
+      const link = e.target.closest('.lbv-link');
+      if (link && s.destinos.has(link)) { irDestino(s.destinos.get(link)); return; }
+      const b = e.target.closest('[data-lbv]');
+      if (!b) { if (e.target === vp || e.target === hoja) cerrarVisor(); return; }
+      const a = b.dataset.lbv;
+      if (a === 'cerrar') cerrarVisor();
+      else if (a === 'bajar') entregarPdf(doc);
+      else if (a === 'ajustar') zoomA(1);
+      else zoomA(s.zoom * (a === 'mas' ? 1.25 : 0.8));
+    });
+    el.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { e.stopPropagation(); cerrarVisor(); return; }
+      if (e.target === sel || e.ctrlKey || e.metaKey) return;
+      if (e.key === '+' || e.key === '=') zoomA(s.zoom * 1.25);
+      else if (e.key === '-') zoomA(s.zoom * 0.8);
+      else if (e.key === '0') zoomA(1);
+    });
+    sel.addEventListener('change', () => { const o = sel.selectedOptions[0]; if (o?.dest) irDestino(o.dest); sel.value = ''; vp.focus(); });
+    vp.addEventListener('scroll', () => { cancelAnimationFrame(rafScroll); rafScroll = requestAnimationFrame(() => { marcarPagina(); bombear(); }); }, { passive: true });
+    // Ctrl + rueda: así llega el pellizco del trackpad en escritorio.
+    vp.addEventListener('wheel', e => {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      const r = vp.getBoundingClientRect();
+      zoomA(s.zoom * Math.exp(-e.deltaY / 300), e.clientX - r.left, e.clientY - r.top);
+    }, { passive: false });
+    // Pellizco en el teléfono: mientras dura se escala la hoja con CSS (fluido) y al soltar se
+    // fija el zoom y se repintan las páginas a la resolución nueva.
+    let pinza = null;
+    const dist = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    vp.addEventListener('touchstart', e => {
+      if (e.touches.length !== 2 || !s.n) return;
+      const r = vp.getBoundingClientRect(), [p, q] = e.touches;
+      pinza = { d: dist(e.touches), z: s.zoom, k: 1, ax: (p.clientX + q.clientX) / 2 - r.left, ay: (p.clientY + q.clientY) / 2 - r.top };
+      hoja.style.transformOrigin = `${vp.scrollLeft + pinza.ax}px ${vp.scrollTop + pinza.ay}px`;
+    }, { passive: true });
+    vp.addEventListener('touchmove', e => {
+      if (!pinza || e.touches.length !== 2) return;
+      e.preventDefault();
+      pinza.k = Math.min(ZOOM_MAX, Math.max(1, pinza.z * dist(e.touches) / pinza.d)) / pinza.z;
+      hoja.style.transform = `scale(${pinza.k})`;
+    }, { passive: false });
+    const soltarPinza = e => {
+      if (!pinza || e.touches.length >= 2) return;
+      const p = pinza; pinza = null;
+      hoja.style.transform = '';
+      zoomA(p.z * p.k, p.ax, p.ay);
+    };
+    vp.addEventListener('touchend', soltarPinza);
+    vp.addEventListener('touchcancel', soltarPinza);
+    // Rotar el teléfono, partir la ventana o cambiar el zoom del navegador (cambia el DPR y el
+    // ancho en px CSS): se reacomoda en la misma página y se repinta a la resolución nueva.
+    s.ro = new ResizeObserver(() => {
+      if (!s.n) return;
+      const i = pagActual(), dentro = (vp.scrollTop - i * paso()) / paso();
+      layout();
+      vp.scrollTop = (i + dentro) * paso();
+      programar();
+    });
+
     try {
-      const ds = visibles();
-      const [, logo] = await Promise.all([ensurePdf(), imagenLocal('logo-color.png').catch(() => null)]);
-      const grandes = [fotoPortada(ds), ...ds.map(d => conFoto(d.prods)[0]?.foto)].filter(Boolean).map(f => fotoMini(f, ANCHO_PAGINA));
-      const chicas = ds.flatMap(d => d.prods.flatMap(p => p.fotos.map(f => fotoMini(f, ANCHO_FICHA))));
-      const fotos = await bajarFotos([...grandes, ...chicas], (n, de) => { lbl.textContent = `Fotos ${n}/${de}…`; });
-      lbl.textContent = 'Armando PDF…';
-      await new Promise(r => setTimeout(r, 30));
-      const doc = armarPdf(ds, logo, (f, ancho) => f && fotos.get(fotoMini(f, ancho)) || null);
-      doc.save(`Tarifario-Lotus360-${hoyIso()}${hayFiltro() ? '-filtrado' : ''}.pdf`);
+      const pdf = await abrirPdf(await doc.output('arraybuffer'));
+      if (visor !== s) { pdf.destroy(); return; }
+      s.pdf = pdf; s.n = pdf.numPages;
+      const v1 = (await pdf.getPage(1)).getViewport({ scale: 1 });
+      s.ratio = v1.width / v1.height;
+      hoja.innerHTML = Array.from({ length: s.n }, (_, i) => `<div class="lbv-pag" data-i="${i}" aria-label="Página ${i + 1}"></div>`).join('');
+      s.paginas = [...hoja.children];
+      layout(); marcarPagina(); s.ro.observe(vp); vp.tabIndex = 0;
+      bombear();
+      const indice = await pdf.getOutline().catch(() => null);
+      if (indice?.length && visor === s) {
+        sel.innerHTML = '<option value="">Ir a…</option>';
+        for (const d of indice) {
+          const g = document.createElement('optgroup'); g.label = d.title;
+          [{ ...d, title: `${d.title} · portada` }, ...(d.items || [])].forEach(it => { const o = new Option(it.title, ''); o.dest = it.dest; g.append(o); });
+          sel.append(g);
+        }
+        sel.disabled = false;
+      }
     } catch (e) {
-      error('No se pudo armar el PDF: ' + (e.message || e));
-    } finally { btn.disabled = false; lbl.textContent = antes; }
+      console.error('visor libro', e);
+      if (visor === s) hoja.innerHTML = '<div class="lbv-aviso"><i class="fas fa-triangle-exclamation"></i> No se pudo mostrar el PDF aquí. Usa «Descargar».</div>';
+    }
+  }
+  function cerrarVisor(desdeNav) {
+    const s = visor; if (!s) return;
+    visor = null;
+    s.ro?.disconnect();
+    s.lienzos.forEach(c => { c.width = c.height = 0; });
+    s.pdf?.destroy(); s.el.remove();
+    if (!desdeNav) s.soltarNav?.();
+    s.foco?.focus?.();
   }
 
   function armarPdf(ds, logo, foto) {

@@ -4403,6 +4403,8 @@ const libroTarifas = () => LIBRO_TARIFAS ||= crearLibroTarifas({
   cargarProductos: () => tarConsultaProductos(sb.from('productos').select(TAR_SEL_PRODUCTOS + ', producto_habitaciones(nombre,metros2,camas,capacidad_max,vista,amenities,descripcion)'))
     .in('tipo', ['hotel', 'paquete', 'excursion', 'traslado']).eq('es_boleteria', false).order('nombre'),
   ensurePdf: ensureVoucherLibs, imagenLocal: cargarImagenBase64,
+  abrirPdf: data => cargarPdfjs().then(lib => lib.getDocument({ data, worker: pdfWorker(lib) }).promise),
+  capa: cerrar => { const e = navPush({ type: 'capa', cerrar }); return () => navConsume(e); },
   t: {
     vendible: tarVendibleHoy, armarGrilla: tgArmarGrilla, resumenTemp: tgResumenTemp, nombreTemp: tgNombreTemp, nombreHab: tgNombreHab,
     precio: tgPrecio, monto: tgMonto, preciosLista: tarPreciosLista, etiqueta: tgEtiqueta, notasPlan: tgNotasPlan, oracion: tgOracion,
@@ -42920,6 +42922,7 @@ window.addEventListener('popstate', () => {
   else if (top.type === 'menu') cerrarMenuMovil('fromNav');
   else if (top.type === 'seleccion') top.limpiar?.();
   else if (top.type === 'tk-panel') top.cerrar?.();
+  else if (top.type === 'capa') top.cerrar?.();
   else if (top.type === 'lyra') lyraCerrar(true);
   if (esMovil()) navProcesarMovil();
 });
@@ -46745,6 +46748,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-09', id: '2026-12-09-libro-visor-pdf', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'El PDF del Libro de tarifas se ve dentro del CRM', texto: 'En Libro de tarifas toca «Ver PDF»: se abre ahí mismo, a la medida de tu pantalla y nítido en el celular. Pellizca o usa + y − para acercar, «Ir a» salta a un destino u hotel, y el índice del PDF se puede tocar. Desde ahí mismo lo descargas o, en el celular, lo compartes por WhatsApp.', donde: { sec: 'libro-tarifas', label: 'Ir al Libro de tarifas' } },
   { fecha: '2026-12-09', id: '2026-12-09-libro-tarifas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'Nuevo: Libro de tarifas', texto: 'En Tarifario › Libro de tarifas está todo lo vendible (hoteles, paquetes, excursiones y traslados) con precios de venta al día. Buscá, saltá por destino y bajalo en PDF con fotos, políticas, habitaciones y condiciones. Además, los globitos de ayuda que salen al pasar el mouse (o mantener presionado en el celular) ahora tienen el estilo del CRM.', donde: { sec: 'libro-tarifas', label: 'Abrir el Libro de tarifas' } },
   { fecha: '2026-12-09', id: '2026-12-09-stop-sales-fechas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛑', titulo: 'Stop Sales abre en «Fechas primero»', texto: 'Al entrar a Stop Sales ves directo los próximos 45 días de cada hotel. Pasa el mouse o desliza el dedo por la tira para ver el día exacto y si hay cupo. El calendario del mes sigue en «Calendario».', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-08', id: '2026-12-08-reservas-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: '«Ver ficha» también en Reservas', texto: 'En Reservas, al elegir el alojamiento aparece «Ver ficha», igual que en Cotizaciones. Sale el botón «Ranking de Hot Sales» del Tarifario.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
