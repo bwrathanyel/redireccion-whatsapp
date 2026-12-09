@@ -22230,6 +22230,7 @@ function setupStopSales() {
   });
   const res = document.getElementById('ss-v-resultado');
   res?.addEventListener('click', ssxClick);
+  ssxTipEnlazar(res);
   document.getElementById('ss-vistas').addEventListener('click', (e) => {
     const boton = e.target.closest('[data-ss-vista]');
     if (boton) ssCambiarVista(boton.dataset.ssVista);
@@ -23040,8 +23041,60 @@ const ssClaseNoche = (e, pdf) => (e === 'libre' && !pdf ? 'nada' : e);
 function ssxTira(x, ns, pdf) {
   return `<div class="ssx-tira" aria-hidden="true">${ns.map((n, i) => {
     const c = ssClaseNoche(x.est[i].e, pdf), d = ssFecha(n);
-    return `<i class="${c}" title="${fmtDiaCorto(n)}: ${SS_EST_TXT[c]}">${SS_DOW[d.getDay()]}<small>${d.getDate()}</small></i>`;
+    return `<i class="${c}" data-d="${n}" data-e="${c}">${SS_DOW[d.getDay()]}<small>${d.getDate()}</small></i>`;
   }).join('')}</div>`;
+}
+
+// Tooltip propio de las tiras de noches: aparece al instante con mouse y al
+// tocar/arrastrar el dedo por la tira (el title nativo tarda 1-2 s y en móvil no sale).
+const SSX_TIP_DIA = new Intl.DateTimeFormat('es-VE', { weekday: 'long', day: 'numeric', month: 'long' });
+const SSX_TIP_SIG = new Intl.DateTimeFormat('es-VE', { weekday: 'short', day: 'numeric', month: 'short' });
+let ssxTipEl = null, ssxTipCelda = null, ssxTipT = 0;
+const ssxTipCeldaEn = (el) => el?.closest?.('.ssx-tira i[data-d]') || null;
+function ssxTip(celda) {
+  clearTimeout(ssxTipT);
+  if (celda === ssxTipCelda) return;
+  ssxTipCelda?.classList.remove('tip-on');
+  ssxTipCelda = celda;
+  if (!celda) return ssxTipEl?.classList.remove('on');
+  if (!ssxTipEl) {
+    ssxTipEl = document.createElement('div');
+    ssxTipEl.setAttribute('role', 'tooltip');
+    document.body.appendChild(ssxTipEl);
+  }
+  const iso = celda.dataset.d, e = celda.dataset.e, sig = ssFecha(iso);
+  sig.setDate(sig.getDate() + 1);
+  ssxTipEl.className = `ssx-tip ${e} on`;
+  ssxTipEl.innerHTML = `<b>${esc(SSX_TIP_DIA.format(ssFecha(iso)))}</b><small>noche al ${esc(SSX_TIP_SIG.format(sig))}</small><span><i></i>${esc((SS_EST_TXT[e] || '').replace(/^./, (l) => l.toUpperCase()))}</span>`;
+  celda.classList.add('tip-on');
+  const r = celda.getBoundingClientRect(), w = ssxTipEl.offsetWidth, h = ssxTipEl.offsetHeight, m = 8;
+  const cx = r.left + r.width / 2, x = Math.max(m, Math.min(window.innerWidth - w - m, cx - w / 2));
+  const arriba = r.top - h - 10 >= m;
+  ssxTipEl.classList.toggle('abajo', !arriba);
+  ssxTipEl.style.left = `${x}px`;
+  ssxTipEl.style.top = `${arriba ? r.top - h - 10 : r.bottom + 10}px`;
+  ssxTipEl.style.setProperty('--ax', `${Math.max(12, Math.min(w - 12, cx - x))}px`);
+}
+function ssxTipEnlazar(res) {
+  if (!res || res.dataset.tip) return;
+  res.dataset.tip = '1';
+  res.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse') {
+      const c = ssxTipCeldaEn(e.target);
+      if (c || !e.target.closest('.ssx-tira')) ssxTip(c);
+    } else if (ssxTipCelda) {
+      // dedo arrastrando: el target queda fijo en la celda inicial, hay que mirar bajo el dedo
+      const c = ssxTipCeldaEn(document.elementFromPoint(e.clientX, e.clientY));
+      if (c) ssxTip(c);
+    }
+  });
+  res.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') ssxTip(ssxTipCeldaEn(e.target)); });
+  res.addEventListener('pointerup', (e) => {
+    if (e.pointerType !== 'mouse' && ssxTipCelda) ssxTipT = setTimeout(() => ssxTip(null), 1800);
+  });
+  res.addEventListener('pointercancel', () => ssxTip(null));
+  res.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') ssxTip(null); });
+  window.addEventListener('scroll', () => ssxTipCelda && ssxTip(null), { capture: true, passive: true });
 }
 
 function ssxNota(x, ns) {
@@ -23153,7 +23206,7 @@ function ssxPanorama(hs, sel, pdf, etiq) {
     const abierto = SSX_ABIERTOS.has(x.h.k);
     return `<div class="ssx-fila pano">
       ${ssxNombre(x.h, abierto)}
-      <div class="ssx-pano"><div class="ssx-tira larga" aria-hidden="true">${ns.map((n, i) => { const c = ssClaseNoche(x.est[i].e, pdf); return `<i class="${c}" title="${fmtDiaCorto(n)}: ${SS_EST_TXT[c]}"></i>`; }).join('')}</div>${eje}</div>
+      <div class="ssx-pano"><div class="ssx-tira larga" aria-hidden="true">${ns.map((n, i) => { const c = ssClaseNoche(x.est[i].e, pdf); return `<i class="${c}" data-d="${n}" data-e="${c}"></i>`; }).join('')}</div>${eje}</div>
       <div class="ssx-nota">${nota}</div>
       ${sel ? ssxBoton(x, 'nd') : ''}${abierto ? `<div class="ssx-det">${ssxProcedencia(x, ns, pdf)}</div>` : ''}</div>`;
   };
@@ -46654,6 +46707,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-09', id: '2026-12-09-stop-sales-fechas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛑', titulo: 'Stop Sales abre en «Fechas primero»', texto: 'Al entrar a Stop Sales ves directo los próximos 45 días de cada hotel. Pasa el mouse o desliza el dedo por la tira para ver el día exacto y si hay cupo. El calendario del mes sigue en «Calendario».', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-08', id: '2026-12-08-reservas-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: '«Ver ficha» también en Reservas', texto: 'En Reservas, al elegir el alojamiento aparece «Ver ficha», igual que en Cotizaciones. Sale el botón «Ranking de Hot Sales» del Tarifario.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-08', id: '2026-12-08-cotizar-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Ver la ficha del hotel desde la cotización', texto: 'En Cotizaciones, al elegir el hotel aparece «Ver ficha»: abre la ficha del tarifario encima, sin salir de la cotización.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-08', id: '2026-12-08-tarifario-sin-tarifa', roles: ['admin', 'administrativo', 'asesor'], emoji: '📭', titulo: 'Hotel sin tarifa: qué hacer', texto: 'Si un hotel no tiene ningún precio cargado (ni vigente ni por confirmar), su ficha ya no muestra una tabla vacía: dice que no se puede cotizar todavía, desde cuándo venció la última tarifa si se sabe, y trae los botones «Pedir tarifa y disponibilidad», «Buscar en tarifario BT Travel» y «Cotizar a mano».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },

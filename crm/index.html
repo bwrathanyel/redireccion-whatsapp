@@ -7249,6 +7249,25 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ssx-tira.larga{flex-wrap:nowrap;gap:1px}
 .ssx-tira.larga i{flex:1;width:auto;min-width:0;height:16px;border-radius:2px}
 .ssx-tira.larga i.libre,.ssx-tira.larga i.nada{background:var(--line);border:0}
+/* Tooltip propio de las tiras (ssxTip en app.js): instantáneo, también con el dedo. */
+.ssx-tira{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.ssx-tira i{cursor:default;transition:transform .08s,box-shadow .08s}
+.ssx-tira i.tip-on{position:relative;z-index:1;box-shadow:0 0 0 2px var(--txt);transform:scaleY(1.25)}
+.ssx-tira:not(.larga) i.tip-on{transform:translateY(-2px)}
+.ssx-tip{--c:var(--muted);position:fixed;z-index:9999;pointer-events:none;display:grid;gap:2px;min-width:148px;padding:9px 12px 10px;border-radius:10px;background:var(--panel-solid,#14202b);color:var(--txt);border:1px solid var(--line2);border-top:3px solid var(--c);box-shadow:0 10px 28px rgba(0,0,0,.35);font-size:12px;line-height:1.25;opacity:0;transform:translateY(3px);transition:opacity .09s,transform .09s}
+.ssx-tip.on{opacity:1;transform:none}
+.ssx-tip b{font-size:13.5px;font-weight:800;font-variant-numeric:tabular-nums}
+.ssx-tip b::first-letter{text-transform:uppercase}
+.ssx-tip small{font-size:11px;color:var(--muted)}
+.ssx-tip span{display:flex;align-items:center;gap:6px;margin-top:4px;font-weight:700;color:var(--c)}
+.ssx-tip span i{width:9px;height:9px;border-radius:3px;background:var(--c)}
+.ssx-tip.libre span i,.ssx-tip.nada span i{background:transparent;border:1px solid var(--muted)}
+.ssx-tip.stop{--c:var(--danger)}
+.ssx-tip.req,.ssx-tip.viejo{--c:var(--amber)}
+.ssx-tip.conf{--c:var(--green)}
+.ssx-tip::after{content:"";position:absolute;left:var(--ax,50%);top:100%;width:10px;height:10px;margin:-5px 0 0 -5px;background:var(--panel-solid,#14202b);border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);transform:rotate(45deg)}
+.ssx-tip.abajo::after{top:0;transform:rotate(225deg)}
+@media (prefers-reduced-motion:reduce){.ssx-tip,.ssx-tira i{transition:none}}
 .ssx-fila.pano{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)}
 .ssx-pano{min-width:0}
 .ssx-fila.pano .ssx-btn,.ssx-vacio .ssx-btn{grid-column:1/-1;justify-self:start;margin-top:4px}
@@ -14540,21 +14559,21 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <button type="button" class="seg" data-ss-destino="los roques" aria-pressed="false">Los Roques</button>
       </div>
       <div class="seg-group ssx-vistas" id="ss-vistas" role="group" aria-label="Vista de Stop Sales">
-        <button type="button" class="seg on" data-ss-vista="calendario" aria-pressed="true" aria-controls="ss-cal-box">Calendario</button>
-        <button type="button" class="seg" data-ss-vista="fechas" aria-pressed="false" aria-controls="ss-fechas-box">Fechas primero</button>
+        <button type="button" class="seg on" data-ss-vista="fechas" aria-pressed="true" aria-controls="ss-fechas-box">Fechas primero</button>
+        <button type="button" class="seg" data-ss-vista="calendario" aria-pressed="false" aria-controls="ss-cal-box">Calendario</button>
       </div>
       <div class="ss-fresco" id="ss-fresco">
         <span id="ss-pdf-meta">Buscando el último PDF de BT…</span>
         <button class="ssx-link" id="ss-ver-pdf" type="button" disabled>Ver PDF original</button>
       </div>
-      <div class="card ssx-cal" id="ss-cal-box">
+      <div class="card ssx-cal" id="ss-cal-box" hidden>
         <div class="ssx-cal-cab">
           <h2>Calendario del mes</h2>
           <label class="ssx-fld"><span>Hotel (opcional)</span><select class="ei" id="ss-cal-hotel" data-sel-hoteles><option value="">Todos los hoteles</option></select></label>
         </div>
         <div id="ss-vigentes"></div>
       </div>
-      <div class="ssx" id="ss-fechas-box" hidden>
+      <div class="ssx" id="ss-fechas-box">
         <div class="card ssx-q">
           <h2>¿Puedo vender?</h2>
           <div class="ssx-q-row">
