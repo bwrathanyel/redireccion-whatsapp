@@ -33564,12 +33564,13 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
         : `<button class="dbtn gh" id="tar-editar-ficha" type="button" style="margin-top:16px"><i class="fas fa-pen"></i> Corregir nombre, destino o descripción</button>`}
     </div></details>` : ''}
     ${carpeta ? tarBarraSeleccionHtml() : ''}
-    <div class="dactions">${(esPromo ? x.producto_id : x.id) && usuarioPuedeAbrirSeccion('cotizacion-boletos') ? '<button class="dbtn save" id="dCotizarForm" type="button" style="width:auto;margin-top:0"><i class="fas fa-file-invoice-dollar"></i> Llevar a Cotizaciones</button>' : ''}<button class="dbtn gh" id="dCotizador"><i class="fas fa-comments"></i> Cotizar con Lyra</button></div>
+    <div class="dactions">${(esPromo ? x.producto_id : x.id) && usuarioPuedeAbrirSeccion('cotizacion-boletos') ? '<button class="dbtn save" id="dCotizarForm" type="button" style="width:auto;margin-top:0"><i class="fas fa-file-invoice-dollar"></i> Llevar a Cotizaciones</button>' : ''}${(esPromo ? x.producto_id : x.id) && usuarioPuedeAbrirSeccion('cotizacion-boletos') ? cbTrasladosHotel(esPromo ? x.producto_id : x.id).map(t => `<button class="dbtn gh" type="button" data-tar-traslado="${t.clave}" style="width:auto;margin-top:0" title="Abre Cotizaciones con este hotel y el traslado ya agregado"><i class="fas fa-ship"></i> Cotizar + traslado a ${esc(t.nombre)} · $${t.pareja} pareja</button>`).join('') : ''}<button class="dbtn gh" id="dCotizador"><i class="fas fa-comments"></i> Cotizar con Lyra</button></div>
     <div style="font-size:11px;color:var(--muted2);margin-top:14px;text-align:center">Fuente: ${esc(x.fuente_archivo)}</div>`;
   document.getElementById('drawer').classList.add('open');
   document.getElementById('drawerBg').classList.add('open');
   if (!drawerAbierto) navPush({ type: 'drawer' });
   document.getElementById('dCotizarForm')?.addEventListener('click', () => trasCerrarDrawer(() => cbDesdeFicha(esPromo ? x.producto_id : x.id)));
+  document.querySelectorAll('#drawerContent [data-tar-traslado]').forEach(b => b.addEventListener('click', () => trasCerrarDrawer(() => cbDesdeFicha(esPromo ? x.producto_id : x.id, null, b.dataset.tarTraslado))));
   document.getElementById('dCotizador').onclick = () =>
     lyraCotizar({ opcion_tabla: esPromo ? 'promociones' : 'productos', opcion_id: x.id, nombre }, `Cotízame ${nombre}: `);
   document.getElementById('tar-editar-ficha')?.addEventListener('click', () => tarAbrirEditorFicha(x.id));
@@ -37040,7 +37041,10 @@ async function drAbrirEditor(tipo, d) {
     Object.entries(campos).forEach(([id, k]) => { document.getElementById(id).value = d[k] ?? ''; });
     document.getElementById('vc-fecha-entrada').min = '';
     vcServicios = structuredClone(d.servicios || []); vcServSuma = vcAutoAplicado = vcServicios.reduce((n, s) => n + (Number(s.monto) || 0), 0);
-    vcDiasManual = vcRestaManual = true; vcPlanOtro = true; vcReciboSimple = !!d.recibo_simple; vcPintarServicios(); vcSyncChips(); vcActualizarPreview();
+    vcDiasManual = vcRestaManual = true; vcPlanOtro = true; vcReciboSimple = !!d.recibo_simple;
+    vcEmpresaOpciones(d.empresa_id ? { id: d.empresa_id, nombre: d.empresa_nombre, rif: d.empresa_rif } : null);
+    document.getElementById('vc-empresa').value = d.empresa_id ? String(d.empresa_id) : ''; document.getElementById('vc-empresa-ref').value = d.empresa_referencia || '';
+    vcPintarServicios(); vcSyncChips(); vcActualizarPreview();
   } else if (tipo === 'cotizacion') {
     activateSection('cotizacion-boletos'); await cbCargarSeccion(); cbResetForm();
     cbRestaurarBorrador({ ...d, asesor: d.enviado_a }, document.getElementById('cb-asesor'));
@@ -37147,7 +37151,7 @@ let vcPlanOtro = false;
 function vcResumenSecciones() {
   const texto = (id, partes, vacio) => { document.getElementById(id).textContent = partes.filter(Boolean).join(' · ') || vacio; };
   const reserva = vcReservas?.find(r => String(r.id) === val('vc-reserva-sel'));
-  texto('vc-cliente-resumen', [val('vc-cliente-nombre').trim(), val('vc-documento').trim(), val('vc-telefono').trim(), val('vc-asesor'), vcLead?.estado, reserva?.codigo], 'Buscar o completar datos');
+  texto('vc-cliente-resumen', [val('vc-cliente-nombre').trim(), vcEmpresa()?.nombre, val('vc-documento').trim(), val('vc-telefono').trim(), val('vc-asesor'),vcLead?.estado, reserva?.codigo], 'Buscar o completar datos');
   texto('vc-hospedaje-resumen', [val('vc-destino').trim(), val('vc-habitaciones').trim(), val('vc-modalidad').trim(), val('vc-fecha-entrada') && vcFechaCorta(val('vc-fecha-entrada')), val('vc-fecha-salida') && 'al ' + vcFechaCorta(val('vc-fecha-salida')), val('vc-adultos') && val('vc-adultos') + ' adultos', val('vc-ninos').trim() && 'Niños: ' + val('vc-ninos').trim(), parseInt(val('vc-infantes'), 10) > 0 && 'Infantes: ' + parseInt(val('vc-infantes'), 10)], 'Hotel, fechas y pasajeros');
   texto('vc-horarios-resumen', ['Entrada ' + (val('vc-check-in').trim() || '3:00 PM'), 'salida ' + (val('vc-check-out').trim() || '12:00 PM'), val('vc-total-dias').trim(), val('vc-status').trim()], '');
   texto('vc-servicios-resumen', vcServicios.length ? [vcServicios.length + ' servicio' + (vcServicios.length === 1 ? '' : 's'), vcMoney(vcServSuma)] : [], 'Opcional · excursiones, traslados y otros');
@@ -37807,6 +37811,7 @@ function vcActualizarPreview() {
   if (!vcRestaManual) $('vc-resta').value = total > 0 ? String(Math.max(0, Math.round((total - pagado) * 100) / 100)) : '';
   const resta = vcNum('vc-resta');
   txt('vc-b-cliente', val('vc-cliente-nombre').trim() || 'Nombre del cliente');
+  vcSyncEmpresa();
   $('vc-b-hotel').querySelector('span').textContent = val('vc-destino').trim() || 'Hotel o destino';
   txt('vc-b-in', vcFechaCorta(ent)); txt('vc-b-out', vcFechaCorta(sal));
   txt('vc-b-in-h', val('vc-check-in').trim() || '3:00 PM'); txt('vc-b-out-h', val('vc-check-out').trim() || '12:00 PM');
@@ -37859,7 +37864,7 @@ function vcTogglePago(pago) {
 function vcReset() {
   DR?.cancelar('voucher');
   ['vc-cliente-nombre', 'vc-documento', 'vc-telefono', 'vc-destino', 'vc-modalidad', 'vc-habitaciones', 'vc-fecha-entrada', 'vc-fecha-salida', 'vc-adultos', 'vc-ninos', 'vc-infantes',
-    'vc-total-dias', 'vc-status', 'vc-total-general', 'vc-monto-pagado', 'vc-resta', 'vc-forma-pago', 'vc-referencia', 'vc-lead-q'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    'vc-total-dias', 'vc-status', 'vc-total-general', 'vc-monto-pagado', 'vc-resta', 'vc-forma-pago', 'vc-referencia', 'vc-lead-q', 'vc-empresa', 'vc-empresa-ref'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
   vcServicios = []; vcServSuma = vcHospMonto = vcAutoAplicado = 0; vcPlanOtro = false; vcPintarServicios(); vcHotelSoltar();
   ['vc-cliente-seccion', 'vc-hospedaje-seccion', 'vc-pago-seccion'].forEach(id => document.getElementById(id).open = true);
   ['vc-servicios-seccion', 'vc-horarios-seccion'].forEach(id => document.getElementById(id).open = false);
@@ -37873,7 +37878,7 @@ function vcReset() {
 window.vcLimpiar = () => { document.getElementById('vc-hecho').hidden = true; vcReset(); vcBorrarBorrador(); vcBorradorListo = true; };
 // Borrador local: recargar por una actualización del CRM no borra el voucher a medio llenar.
 const VC_BORRADOR_IDS = ['vc-cliente-nombre', 'vc-documento', 'vc-telefono', 'vc-destino', 'vc-fecha-entrada', 'vc-check-in', 'vc-fecha-salida', 'vc-check-out', 'vc-modalidad',
-  'vc-total-dias', 'vc-habitaciones', 'vc-adultos', 'vc-ninos', 'vc-infantes', 'vc-status', 'vc-total-general', 'vc-forma-pago', 'vc-referencia', 'vc-monto-pagado', 'vc-resta', 'vc-asesor'];
+  'vc-total-dias', 'vc-habitaciones', 'vc-adultos', 'vc-ninos', 'vc-infantes', 'vc-status', 'vc-total-general', 'vc-forma-pago', 'vc-referencia', 'vc-monto-pagado', 'vc-resta', 'vc-asesor', 'vc-empresa', 'vc-empresa-ref'];
 let vcBorradorTimer = null, vcBorradorListo = false, vcBorradorLeido = false;
 const vcBorradorClave = () => 'vc_borrador_' + (MI_NOMBRE || '');
 const vcBorrarBorrador = () => { try { localStorage.removeItem(vcBorradorClave()); } catch { /* sin storage */ } };
@@ -37925,6 +37930,35 @@ async function vcRestaurarBorrador() {
   }
   vcActualizarPreview();
 }
+// Voucher de empresa (solo oficina): nombre, RIF y referencia salen en el PDF; la reserva pasa a la empresa al confirmar.
+let VC_EMPRESAS = [], vcEmpresasCargadas = false;
+const vcEmpresa = () => VC_EMPRESAS.find(e => String(e.id) === val('vc-empresa')) || null;
+function vcEmpresaOpciones(extra) {
+  const sel = document.getElementById('vc-empresa'), actual = sel.value;
+  if (extra && !VC_EMPRESAS.some(e => e.id === extra.id)) VC_EMPRESAS.push(extra);
+  sel.innerHTML = '<option value="">Particular (persona natural)</option>' + VC_EMPRESAS.map(e => `<option value="${e.id}">${esc(e.nombre)}</option>`).join('');
+  sel.value = actual;
+  document.getElementById('vc-empresa-fila').hidden = !VC_EMPRESAS.length;
+}
+async function vcCargarEmpresas() {
+  if (!esOficina() || vcEmpresasCargadas) return;
+  const { data, error } = await sb.rpc('listar_empresas_cliente', { p_solo_activos: true });
+  if (error) { console.error('vcCargarEmpresas', error); return; }
+  vcEmpresasCargadas = true;
+  const lista = (data || []).map(e => ({ id: e.id, nombre: e.nombre, rif: e.rif }));
+  VC_EMPRESAS = [...lista, ...VC_EMPRESAS.filter(x => !lista.some(e => e.id === x.id))];
+  vcEmpresaOpciones();
+}
+function vcSyncEmpresa() {
+  const e = vcEmpresa(), ed = !!DR?.edicion('voucher');
+  document.getElementById('vc-empresa').disabled = document.getElementById('vc-empresa-ref').disabled = ed;
+  document.getElementById('vc-empresa-ref-box').hidden = !e;
+  const nota = document.getElementById('vc-empresa-nota');
+  nota.hidden = !e;
+  if (e) nota.textContent = `${e.nombre}${e.rif ? ` · RIF ${e.rif}` : ''}. Sale en el voucher junto al pasajero y la reserva queda en Reservas › Empresas.${ed ? ' La empresa no cambia al corregir una revisión.' : ''}`;
+  const b = document.getElementById('vc-b-empresa');
+  b.hidden = !e; b.querySelector('span').textContent = e ? e.nombre + (val('vc-empresa-ref').trim() ? ` · ref. ${val('vc-empresa-ref').trim()}` : '') : '';
+}
 async function loadVoucherSeccion() {
   const sel = document.getElementById('vc-asesor');
   const optHtml = (nombre, sel_) => `<option value="${esc(nombre)}" ${nombre === sel_ ? 'selected' : ''}>${esc(nombre)}</option>`;
@@ -37938,12 +37972,13 @@ async function loadVoucherSeccion() {
   }
   if (!val('vc-check-in')) document.getElementById('vc-check-in').value = '3:00 PM';
   if (!val('vc-check-out')) document.getElementById('vc-check-out').value = '12:00 PM';
+  await vcCargarEmpresas();
   vcActualizarPreview(); vcRestaurarBorrador();
   vcOffset = 0;
   await cargarHistorialVouchers(false);
 }
 function vcQueryBase(recientes = false) {
-  let q = sb.from('vouchers').select('id,creado_por,revision,anulado_en,anulado_motivo,numero_factura,created_at,asesor_nombre,cliente_nombre,destino_hospedaje,total_general,pdf_path,reserva_id,reserva_codigo,solicitud_id,venta_resultado');
+  let q = sb.from('vouchers').select('id,creado_por,revision,anulado_en,anulado_motivo,numero_factura,created_at,asesor_nombre,cliente_nombre,destino_hospedaje,total_general,pdf_path,reserva_id,reserva_codigo,solicitud_id,venta_resultado,empresa_nombre,empresa_referencia');
   // La ficha lateral siempre muestra los últimos activos, sin filtros del registro.
   if (recientes) return q.is('anulado_en', null);
   // Sin comas/paréntesis -- romperían la sintaxis del filtro .or() de PostgREST.
@@ -38005,6 +38040,7 @@ async function cargarHistorialVouchers(append) {
     </div>
     ${vcPendiente(v) ? '<div class="lt-card-meta" style="color:var(--amber)"><i class="fas fa-triangle-exclamation"></i> Sin terminar: la venta no se confirmó</div>' : ''}
     <div class="lt-card-meta"><i class="fas fa-user"></i> ${esc(v.asesor_nombre)} · ${esc((v.created_at || '').replace('T', ' ').slice(0, 16))}</div>
+    ${v.empresa_nombre ? `<div class="lt-card-meta" style="color:var(--blue)"><i class="fas fa-building"></i> ${esc(v.empresa_nombre)}${v.empresa_referencia ? ` · ref. ${esc(v.empresa_referencia)}` : ''}</div>` : ''}
     <div class="lt-cifras" style="grid-template-columns:2fr 1fr">
       <div><span>Destino</span><b title="${esc(v.destino_hospedaje || '')}">${esc(v.destino_hospedaje || '—')}</b></div>
       <div><span>Total</span><b>${v.total_general != null ? '$' + fmt(v.total_general) : '—'}</b></div>
@@ -38251,6 +38287,7 @@ window.generarVoucherPdf = async function generarVoucherPdf() {
     monto_pagado: val('vc-monto-pagado') ? parseFloat(val('vc-monto-pagado')) : null,
     resta: val('vc-resta') ? parseFloat(val('vc-resta')) : null,
     servicios: vcServicios.map(vcServLimpio), recibo_simple: vcReciboSimple,
+    empresa_id: vcEmpresa()?.id ?? null, empresa_referencia: vcEmpresa() ? val('vc-empresa-ref').trim() || null : null,
   };
   if (DR?.edicion('voucher')) { await DR.guardar('voucher', fila); return; }
   btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Revisando...';
@@ -38433,6 +38470,8 @@ function vcpDibujarVoucher(doc, v, ctx) {
   y = tabla('DATOS DEL CLIENTE', [
     ['NOMBRE Y APELLIDO', ancho(v.cliente_nombre)],
     ['DOCUMENTO DE IDENTIDAD', txt(v.documento_identidad) || '—', 'TELÉFONO', txt(v.telefono) || '—'],
+    ...(txt(v.empresa_nombre) ? [['EMPRESA', txt(v.empresa_nombre), 'RIF', txt(v.empresa_rif) || '—']] : []),
+    ...(txt(v.empresa_nombre) && txt(v.empresa_referencia) ? [['REFERENCIA DE LA EMPRESA', ancho(v.empresa_referencia)]] : []),
     ['ASESOR(A) DE VENTAS', ancho(v.asesor_nombre)],
   ], y) + gap;
 
@@ -40042,7 +40081,7 @@ function cbItemHtml(it, i) {
   const pax = CB_TIPOS[tipo].pax && tipo !== 'ferry' ? cbPaxHtml(it, i, tipo) : null;
   const cuerpo = tipo === 'ferry' ? cbFerryHtml(it, i, f) : hotel
     ? cbHotelHtml(it, i) + cbHotelSelectorHtml(it, i, 'plan', 'Plan') + cbHotelSelectorHtml(it, i, 'hab', 'Habitación') + cbFechasHtml(it, i, f)
-      + pax.cuentas + (it.producto_id ? `<div class="cb-full"><button type="button" class="cb-link" onclick="cbOtraHabitacion(${i})" title="Agrega otra habitación del mismo hotel y fechas, con su propio tipo y personas">+ Combinar con otra habitación (ej. 1 doble + 1 triple)</button></div>` : '') + CB_SEP + chipUnidad + selUnidad
+      + pax.cuentas + (it.producto_id ? `<div class="cb-full"><button type="button" class="cb-link" onclick="cbOtraHabitacion(${i})" title="Agrega otra habitación del mismo hotel y fechas, con su propio tipo y personas">+ Combinar con otra habitación (ej. 1 doble + 1 triple)</button></div>` : '') + cbTrasladosHotelHtml(it) + CB_SEP + chipUnidad + selUnidad
       + (porHab ? cbHotelVariantesHtml(it, i) + (it.tramos?.length > 1 ? '' : f('tarifa', 'Habitación por noche (USD)', `type="number" inputmode="decimal" min="0" step="0.01" placeholder="${cbPlaceholderTarifa(it)}"`, ' cb-dos')) : '')
       + pax.precios + cbHotelPrecioHtml(it, i) + cbSuplementosHtml(it) + cbDesgloseHtml(it) + cbSugeridoHtml(it, i)
       + (porHab ? '<small class="cb-full cb-condicion">Precio por habitación: niños y adultos adicionales se suman aparte según el tarifario.</small>' : '')
@@ -40342,6 +40381,24 @@ window.cbAgregarTrasladoAeropuerto = () => {
   if (!it.ruta) it.ruta = 'Aeropuerto - Hotel - Aeropuerto';
   cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
 };
+// Traslados en lancha a los cayos según la posada (dueño 2026-12-09). El precio viene por pareja; se cobra la
+// mitad por persona, así 2 adultos pagan justo el precio de la pareja.
+const CB_TRASLADOS_HOTEL = {
+  284: [{ clave: 'madrisky', nombre: 'Madrisky', pareja: 70 }, { clave: 'francisky', nombre: 'Francisky', pareja: 92 }],
+};
+const cbTrasladosHotel = id => CB_TRASLADOS_HOTEL[Number(id)] || [];
+window.cbAgregarTrasladoHotel = (productoId, clave) => {
+  const t = cbTrasladosHotel(productoId).find(x => x.clave === clave); if (!t) return;
+  const ruta = `Traslado a ${t.nombre}`, ya = cbItems.findIndex(x => x.tipo === 'traslado' && cbTarNorm(x.ruta) === cbTarNorm(ruta));
+  if (ya >= 0) { cbAbrirHoja(ya); return; }
+  const it = cbItemVacio('traslado'); cbItems.push(it); cbAutoIniciar(it); delete it.auto.ruta;
+  Object.assign(it, { ruta, tarifa: t.pareja / 2, tarifa_nino: t.pareja / 2, extra: `Traslado en lancha a ${t.nombre}, ida y vuelta. $${t.pareja} por pareja.` });
+  cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
+};
+const cbTrasladosHotelHtml = it => {
+  const ts = cbTrasladosHotel(it.producto_id);
+  return ts.length ? `<div class="cb-full cb-traslados-hotel">${ts.map(t => `<button type="button" class="cb-link" onclick="cbAgregarTrasladoHotel(${Number(it.producto_id)}, '${t.clave}')" title="Agrega el traslado como otro servicio de la cotización">+ Traslado a ${esc(t.nombre)} · $${t.pareja} pareja</button>`).join('')}</div>` : '';
+};
 // Habitaciones distintas en un mismo hotel (dueño 2026-12-08): 5 personas = 1 doble + 1 triple, no 3 dobles con
 // una cama sobrando. Parte el servicio en dos del mismo hotel, plan y fechas: el primero se queda con lo que
 // cabe en su habitación y el nuevo con el resto, cada uno con su habitación y su gente fijas (sin sincronizar).
@@ -40378,7 +40435,8 @@ const CB_CON_PRODUCTO = ['hotel', 'paquete', 'fullday', 'tour'];
 let cbModo = 'boleteria', cbLead = null, cbLeadPendiente = null, cbProductosListos = false, cbComparar = false;
 let cbProductoPendiente = null;
 let cbFechasPendientes = null;
-function cbDesdeFicha(id, fechas = null) { cbProductoPendiente = Number(id); cbFechasPendientes = fechas; activateSection('cotizacion-boletos'); }
+let cbTrasladoPendiente = null;
+function cbDesdeFicha(id, fechas = null, traslado = null) { cbProductoPendiente = Number(id); cbFechasPendientes = fechas; cbTrasladoPendiente = traslado; activateSection('cotizacion-boletos'); }
 async function cbAplicarProducto(id, fechas = null) {
   const p =cbHoteles.get(id) || (await sb.from('productos').select('id,nombre,tipo,destino,iva_ya_incluido,producto_fotos(storage_path,orden,es_principal,activo)').eq('id', id).maybeSingle()).data;
   if (!p) { errToast('No se pudo cargar ese producto'); return; }
@@ -41956,7 +42014,12 @@ async function cbCargarSeccion() {
   if (cbSolicitudPendiente) await cbAplicarSolicitud(sel);
   cbCargarStops();
   if (cbLeadPendiente) cbAplicarLead();
-  if (cbProductoPendiente) { const id = cbProductoPendiente, fechas = cbFechasPendientes; cbProductoPendiente = cbFechasPendientes = null; await cbAplicarProducto(id, fechas); }
+  if (cbProductoPendiente) {
+    const id = cbProductoPendiente, fechas = cbFechasPendientes, traslado = cbTrasladoPendiente;
+    cbProductoPendiente = cbFechasPendientes = cbTrasladoPendiente = null;
+    await cbAplicarProducto(id, fechas);
+    if (traslado) cbAgregarTrasladoHotel(id, traslado);
+  }
   if (cbLyraPendiente) { const { spec, resolver } = cbLyraPendiente; cbLyraPendiente = null; resolver(await cbAplicarLyra(spec).catch(e => ({ error: e?.message || String(e) }))); }
   cbResumenCliente();
   cbOffset = 0;

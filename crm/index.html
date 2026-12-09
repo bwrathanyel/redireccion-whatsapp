@@ -13712,6 +13712,11 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
               <label class="vc-c"><span>Teléfono</span><input id="vc-telefono" class="ei" inputmode="tel"></label>
               <label class="vc-c s2"><span>Asesor(a) de ventas</span><select id="vc-asesor" class="ei"></select></label>
             </div>
+            <div class="vc-fila" id="vc-empresa-fila" hidden>
+              <label class="vc-c s2"><span>Facturar a</span><select id="vc-empresa" class="ei"><option value="">Particular (persona natural)</option></select></label>
+              <label class="vc-c s2" id="vc-empresa-ref-box" hidden><span>Referencia de la empresa</span><input id="vc-empresa-ref" class="ei" maxlength="120" placeholder="Orden de compra, código o centro de costo"></label>
+            </div>
+            <small class="vc-tipo-nota" id="vc-empresa-nota" hidden></small>
             <div class="vc-sugerencia" id="vc-sugerencia" hidden></div>
             </div>
           </details>
@@ -13813,6 +13818,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
             <div class="vc-b-cuerpo">
               <small>Cliente</small>
               <div class="vc-b-cliente" id="vc-b-cliente">Nombre del cliente</div>
+              <div class="vc-b-hotel" id="vc-b-empresa" hidden><i class="fas fa-building"></i> <span></span></div>
               <div class="vc-b-hotel" id="vc-b-hotel"><i class="fas fa-hotel"></i> <span>Hotel o destino</span></div>
               <div class="vc-b-ruta">
                 <div><small>Entrada</small><b id="vc-b-in">—</b><em id="vc-b-in-h">3:00 PM</em></div>
