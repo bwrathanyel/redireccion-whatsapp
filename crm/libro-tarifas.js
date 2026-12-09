@@ -348,8 +348,8 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
      lo mismo (A4 horizontal), así que la posición de cada una se calcula sin medir el DOM. */
   // Zoom inicial 120 % (dueño 2026-12-09) sin pasarse del ancho; el canvas se pinta al menos a 2× y
   // hasta 1,5× la densidad de la pantalla: a 1× la letra chica del PDF salía borrosa en monitores comunes.
-  // 16 MP es el tope de canvas de iOS.
-  const GAP = 12, MAX_PX = 16e6, ZOOM_MAX = 4, ZOOM_INI = 1.2;
+  // Tope 10 MP por canvas y solo se guardan la vista ±1: iOS corta la memoria de canvas cerca de 384 MB.
+  const GAP = 12, MAX_PX = 10e6, ZOOM_MAX = 4, ZOOM_INI = 1.2;
   let visor = null;
   async function abrirVisor(doc) {
     if (visor) return;
@@ -389,7 +389,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     async function bombear() {
       if (s.ocupado || !s.pdf || visor !== s) return;
       const [a, b] = rango();
-      s.lienzos.forEach((c, i) => { if (i < a - 3 || i > b + 3) { c.width = c.height = 0; c.remove(); s.lienzos.delete(i); s.claves.delete(i); } });
+      s.lienzos.forEach((c, i) => { if (i < a - 1 || i > b + 1) { c.width = c.height = 0; c.remove(); s.lienzos.delete(i); s.claves.delete(i); } });
       const dpr = Math.min(4, Math.max(2, (window.devicePixelRatio || 1) * 1.5));
       let cw = Math.round(s.pw * dpr), ch = Math.round(s.ph * dpr);
       if (cw * ch > MAX_PX) { const k = Math.sqrt(MAX_PX / (cw * ch)); cw = Math.floor(cw * k); ch = Math.floor(ch * k); }
