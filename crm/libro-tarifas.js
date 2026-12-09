@@ -346,7 +346,10 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
      de más) y solo las cercanas a la vista; las lejanas sueltan su canvas, que el catálogo
      completo pasa de 90 páginas y un teléfono no aguanta 90 lienzos. Todas las páginas miden
      lo mismo (A4 horizontal), así que la posición de cada una se calcula sin medir el DOM. */
-  const GAP = 12, MAX_PX = 12e6, ZOOM_MAX = 4;
+  // Zoom inicial 120 % (dueño 2026-12-09) sin pasarse del ancho; el canvas se pinta al menos a 2× y
+  // hasta 1,5× la densidad de la pantalla: a 1× la letra chica del PDF salía borrosa en monitores comunes.
+  // 16 MP es el tope de canvas de iOS.
+  const GAP = 12, MAX_PX = 16e6, ZOOM_MAX = 4, ZOOM_INI = 1.2;
   let visor = null;
   async function abrirVisor(doc) {
     if (visor) return;
@@ -370,8 +373,9 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     document.body.append(el); el.focus();
     s.soltarNav = capa?.(() => cerrarVisor(true));
 
+    const baseDe = () => Math.max(160, Math.min(vp.clientWidth - 2 * GAP, (vp.clientHeight - 2 * GAP) * s.ratio));
     const layout = () => {
-      const base = Math.max(160, Math.min(vp.clientWidth - 2 * GAP, (vp.clientHeight - 2 * GAP) * s.ratio));
+      const base = baseDe();
       s.pw = Math.round(base * s.zoom); s.ph = Math.round(s.pw / s.ratio);
       hoja.style.setProperty('--pw', s.pw + 'px'); hoja.style.setProperty('--ph', s.ph + 'px');
       el.querySelector('.lbv-pct').textContent = Math.round(s.zoom * 100) + '%';
@@ -386,7 +390,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       if (s.ocupado || !s.pdf || visor !== s) return;
       const [a, b] = rango();
       s.lienzos.forEach((c, i) => { if (i < a - 3 || i > b + 3) { c.width = c.height = 0; c.remove(); s.lienzos.delete(i); s.claves.delete(i); } });
-      const dpr = Math.min(window.devicePixelRatio || 1, 3);
+      const dpr = Math.min(4, Math.max(2, (window.devicePixelRatio || 1) * 1.5));
       let cw = Math.round(s.pw * dpr), ch = Math.round(s.ph * dpr);
       if (cw * ch > MAX_PX) { const k = Math.sqrt(MAX_PX / (cw * ch)); cw = Math.floor(cw * k); ch = Math.floor(ch * k); }
       const clave = `${cw}x${ch}`, fuera = i => i < a || i > b;
@@ -512,6 +516,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       s.ratio = v1.width / v1.height;
       hoja.innerHTML = Array.from({ length: s.n }, (_, i) => `<div class="lbv-pag" data-i="${i}" aria-label="Página ${i + 1}"></div>`).join('');
       s.paginas = [...hoja.children];
+      s.zoom = Math.max(1, Math.min(ZOOM_INI, (vp.clientWidth - 2 * GAP) / baseDe()));
       layout(); marcarPagina(); s.ro.observe(vp); vp.tabIndex = 0;
       bombear();
       const indice = await pdf.getOutline().catch(() => null);
