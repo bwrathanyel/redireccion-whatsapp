@@ -13,7 +13,8 @@ const TIPO_UNO = { hotel: 'Hotel', paquete: 'Paquete', excursion: 'Excursión', 
 const UNIDAD = { persona_noche: 'Por persona, por noche', habitacion_noche: 'Por habitación, por noche', persona: 'Por persona, paquete completo' };
 const CORTO = { sgl: 'SGL', dbl: 'DBL', tpl: 'TPL', cdp: 'CUÁD', cpl: 'CUÁD', cdl: 'CUÁD', cua: 'CUÁD', qpl: 'QUÍNT', qui: 'QUÍNT', sex: 'SÉXT', pax_adic: 'Pax adic.' };
 const PLAN_RANGO = [/todo incluido|all inclusive/, /completa/, /media pensi/, /plus/, /desayuno|american/, /alojamiento/];
-const MAX_HABS_PDF = 6;
+const FOTOS_FICHA = 2;
+const ORDEN_OCUP = ['sgl', 'dbl', 'tpl', 'cdp', 'cpl', 'cdl', 'cua', 'qpl', 'qui', 'sex', 'pax_adic'];
 
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const hoyIso = () => new Date().toISOString().slice(0, 10);
@@ -45,7 +46,8 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
   function celda(t) {
     const p = T.precio(t, 'dbl'), dia = T.diaDe(t);
     const otros = T.preciosLista(t).filter(q => q.k !== p.k).map(q => `${corto(q.k)} ${T.monto(t, q.k)}`);
-    return { dia: dia?.etq || '', monto: p.txt, etq: p.k ? (p.k === 'dbl' ? '' : corto(p.k)) : p.etq, otros };
+    const lista = T.preciosLista(t), ps = lista.length ? Object.fromEntries(lista.map(q => [q.k, T.monto(t, q.k)])) : { _: p.txt };
+    return { dia: dia?.etq || '', monto: p.txt, etq: p.k ? (p.k === 'dbl' ? '' : corto(p.k)) : p.etq, otros, ps };
   }
   function preciosDe(t) {
     const ps = T.preciosLista(t).map(q => [T.etiqueta(q.k), T.monto(t, q.k)]);
@@ -87,6 +89,18 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     const conMin = temporadas.some(f => f.min);
     return { nombre, unidad, temporadas, habs, celdas, conMin, incluye, notas, buscar: [...temporadas.map(f => f.nom), ...habs.map(h => h.nom)].join(' ') };
   }
+  // Vista de tarifario de operador: una fila por habitación y una columna por ocupación (SGL, DBL, TPL... y niños).
+  const ocupacion = k => k === '_' ? 'Precio' : corto(k);
+  function grillaPlan(q) {
+    const vistas = [];
+    q.celdas.flat().forEach(cs => (cs || []).forEach(c => Object.keys(c.ps).forEach(k => vistas.includes(k) || vistas.push(k))));
+    const pos = k => { const i = ORDEN_OCUP.indexOf(k); return i < 0 ? 50 + vistas.indexOf(k) : i; };
+    const grupos = q.temporadas.map((f, r) => ({
+      f, filas: q.habs.flatMap((h, c) => (q.celdas[r][c] || []).map(cs => ({ hab: `${h.nom}${cs.dia ? ` · ${cs.dia}` : ''}`, cap: h.cap, ps: cs.ps }))),
+    })).filter(g => g.filas.length);
+    return { ks: [...vistas].sort((a, b) => pos(a) - pos(b)), grupos };
+  }
+  const columnasLista = q => { const ks = []; q.lista.forEach(l => l.precios.forEach(([e]) => ks.includes(e) || ks.push(e))); return ks.length && ks.length <= 7 ? ks : null; };
   function armarProducto(x) {
     if (x.activo === false || x.oculto_sin_foto) return null;
     const vivas = (x.tarifas || []).filter(T.vendible);
@@ -95,12 +109,12 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     for (const t of vivas) { const k = t.plan || T.sinPlan; if (!grupos.has(k)) grupos.set(k, []); grupos.get(k).push(t); }
     const planes = [...grupos.keys()].sort((a, b) => rangoPlan(a) - rangoPlan(b) || a.localeCompare(b, 'es')).map(p => armarPlan(x, p, grupos.get(p)));
     const b = vivas.map(T.bloque).find(Boolean);
-    const foto = (x.producto_fotos || []).filter(f => f.activo !== false && f.storage_path)
-      .sort((a, c) => Number(!!c.es_principal) - Number(!!a.es_principal) || (a.orden ?? 99) - (c.orden ?? 99))[0];
+    const fotos = (x.producto_fotos || []).filter(f => f.activo !== false && f.storage_path)
+      .sort((a, c) => Number(!!c.es_principal) - Number(!!a.es_principal) || (a.orden ?? 99) - (c.orden ?? 99)), foto = fotos[0];
     const destino = String(x.destino || '').trim() || 'Sin destino';
     const p = {
       id: x.id, nombre: T.oracion(x.nombre), tipo: x.tipo, destino, localidad: String(x.localidad || '').trim(),
-      checkIn: b?.check_in || '', checkOut: b?.check_out || '', foto: foto?.storage_path || null, planes, n: vivas.length,
+      checkIn: b?.check_in || '', checkOut: b?.check_out || '', foto: foto?.storage_path || null, fotos: [...new Set(fotos.map(f => f.storage_path))].slice(0, FOTOS_FICHA), planes, n: vivas.length,
       info: [['Descripción', x.descripcion], ['Políticas y requisitos', x.requisitos], ['Aviso importante', x.aviso_obligatorio],
         ['Ubicación', x.ubicacion || x.ubicacion_corta], ['Playas cercanas', (x.playas_cercanas || []).join(' · ')]]
         .map(([t, v]) => [t, String(v || '').trim()]).filter(([, v]) => v),
@@ -135,14 +149,15 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
   const hayFiltro = () => !!(filtro.q.trim() || filtro.tipo);
 
   /* ---------- Pantalla ---------- */
-  const celdaHtml = cs => !cs ? '<td class="lb-vacia"><span aria-hidden="true">—</span><span class="sr-only">Sin tarifa</span></td>'
-    : `<td>${cs.map(c => `<div class="lb-precio">${c.dia ? `<span class="lb-dia">${esc(c.dia)}</span>` : ''}<b>${esc(c.monto)}</b>${c.etq ? `<span class="lb-etq">${esc(c.etq)}</span>` : ''}${c.otros.length ? `<small>${esc(c.otros.join(' · '))}</small>` : ''}</div>`).join('')}</td>`;
   function planHtml(q) {
+    const vacia = '<td class="lb-vacia"><span aria-hidden="true">—</span><span class="sr-only">Sin tarifa</span></td>';
+    const num = v => v ? `<td class="lb-num">${esc(v)}</td>` : vacia;
+    const ksL = q.lista && columnasLista(q);
     const tabla = q.lista
-      ? `<table class="lb-tabla lb-lista"><thead><tr><th scope="col">Tarifa</th><th scope="col">Fechas</th><th scope="col">Precios</th></tr></thead><tbody>${q.lista.map(l => `<tr><th scope="row">${esc(l.titulo)}</th><td class="lb-fechas">${esc(l.fechas || '—')}</td><td>${l.precios.length ? l.precios.map(([e, m]) => `<span class="lb-par"><span>${esc(e)}</span><b>${esc(m)}</b></span>`).join('') : 'Consultar'}</td></tr>`).join('')}</tbody></table>`
-      : `<table class="lb-tabla"><thead><tr><th scope="col" class="lb-th-temp">Temporada</th>${q.habs.map(h => `<th scope="col">${esc(h.nom)}${h.cap ? `<span class="lb-cap">hasta ${h.cap} adulto${h.cap > 1 ? 's' : ''}</span>` : ''}</th>`).join('')}${q.conMin ? '<th scope="col" class="lb-th-min">Mín. noches</th>' : ''}</tr></thead><tbody>${q.temporadas.map((f, i) => `<tr${f.hoy ? ' class="lb-hoy"' : ''}><th scope="row"><span class="lb-temp">${esc(f.nom)}${f.hoy ? '<span class="lb-chip-hoy">Hoy</span>' : ''}</span>${f.fechas ? `<span class="lb-fechas">${esc(f.fechas)}</span>` : ''}</th>${q.celdas[i].map(celdaHtml).join('')}${q.conMin ? `<td class="lb-min">${esc(f.min || '—')}</td>` : ''}</tr>`).join('')}</tbody></table>`;
+      ? `<table class="lb-tabla lb-grid lb-lista"><thead><tr><th scope="col">Tarifa</th><th scope="col">Vigencia</th>${(ksL || ['Precios']).map(k => `<th scope="col" class="lb-num">${esc(k)}</th>`).join('')}</tr></thead><tbody>${q.lista.map(l => `<tr><th scope="row">${esc(l.titulo)}</th><td class="lb-fechas">${esc(l.fechas || '—')}</td>${ksL ? ksL.map(k => num(l.precios.find(([e]) => e === k)?.[1])).join('') : `<td>${l.precios.length ? l.precios.map(([e, m]) => `<span class="lb-par"><span>${esc(e)}</span><b>${esc(m)}</b></span>`).join('') : 'Consultar'}</td>`}</tr>`).join('')}</tbody></table>`
+      : (({ ks, grupos }) => `<table class="lb-tabla lb-grid"><thead><tr><th scope="col">Vigencia</th><th scope="col">Habitación</th>${ks.map(k => `<th scope="col" class="lb-num">${esc(ocupacion(k))}</th>`).join('')}</tr></thead>${grupos.map(({ f, filas }) => `<tbody${f.hoy ? ' class="lb-hoy"' : ''}>${filas.map((x, i) => `<tr>${i ? '' : `<th scope="rowgroup" rowspan="${filas.length}" class="lb-vig"><span class="lb-temp">${esc(f.nom)}${f.hoy ? '<span class="lb-chip-hoy">Hoy</span>' : ''}</span>${f.fechas ? `<span class="lb-fechas">${esc(f.fechas)}</span>` : ''}${f.min ? `<span class="lb-fechas">Mínimo ${esc(f.min)} noche${String(f.min) === '1' ? '' : 's'}</span>` : ''}</th>`}<td class="lb-hab">${esc(x.hab)}${x.cap ? `<span class="lb-cap">máx. ${x.cap}</span>` : ''}</td>${ks.map(k => num(x.ps[k])).join('')}</tr>`).join('')}</tbody>`).join('')}</table>`)(grillaPlan(q));
     return `<section class="lb-plan">
-      <header class="lb-plan-cab"><h4>${esc(q.nombre)}</h4>${q.unidad ? `<span>${esc(q.unidad)}${q.lista ? '' : ' · precio principal en doble'}</span>` : ''}</header>
+      <header class="lb-plan-cab"><h4>${esc(q.nombre)}</h4>${q.unidad ? `<span>${esc(q.unidad)}</span>` : ''}</header>
       <div class="lb-tabla-wrap" tabindex="0" role="region" aria-label="${esc(`Tarifas ${q.nombre}`)}">${tabla}</div>
       ${q.incluye.length ? `<p class="lb-incluye"><b>Incluye:</b> ${esc(q.incluye.join(' · '))}</p>` : ''}
       ${q.notas.length ? `<ul class="lb-notas">${q.notas.map(n => `<li>${esc(n)}</li>`).join('')}</ul>` : ''}
@@ -291,7 +306,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       const ds = visibles();
       const [, logo] = await Promise.all([ensurePdf(), imagenLocal('logo-color.png').catch(() => null)]);
       const grandes = [fotoPortada(ds), ...ds.map(d => conFoto(d.prods)[0]?.foto)].filter(Boolean).map(f => fotoMini(f, ANCHO_PAGINA));
-      const chicas = ds.flatMap(d => conFoto(d.prods).map(p => fotoMini(p.foto, ANCHO_FICHA)));
+      const chicas = ds.flatMap(d => d.prods.flatMap(p => p.fotos.map(f => fotoMini(f, ANCHO_FICHA))));
       const fotos = await bajarFotos([...grandes, ...chicas], (n, de) => { lbl.textContent = `Fotos ${n}/${de}…`; });
       lbl.textContent = 'Armando PDF…';
       await new Promise(r => setTimeout(r, 30));
@@ -387,117 +402,123 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     const primeraIndice = 2;
     const paginaDe = new Map();
 
-    const cabTabla = { fillColor: C.cab, textColor: 255, fontStyle: 'bold', fontSize: 7.2, valign: 'middle', cellPadding: { top: 2.4, bottom: 2.4, left: 2.4, right: 2.4 }, lineWidth: 0 };
-    const estiloTabla = { font: 'helvetica', fontSize: 7.6, textColor: C.tinta, lineColor: C.linea, lineWidth: { bottom: 0.2 }, cellPadding: { top: 2, bottom: 2, left: 2.4, right: 2.4 }, valign: 'top', overflow: 'linebreak' };
+    // Tablas en grilla completa (estilo tarifario de operador): cada dato en su celda, cabecera gris,
+    // temporada combinada a lo alto de sus habitaciones y las condiciones como filas dentro de la misma grilla.
+    const BORDE = [206, 203, 197], GRIS = [236, 234, 230], NOTA = [246, 245, 242];
+    const cabTabla = { fillColor: GRIS, textColor: C.tinta, fontStyle: 'bold', fontSize: 6.8, halign: 'center', valign: 'middle', cellPadding: 1.9, lineWidth: 0.2, lineColor: BORDE };
+    const estiloTabla = { font: 'helvetica', fontSize: 7.4, textColor: C.tinta, lineColor: BORDE, lineWidth: 0.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2.2, right: 2.2 }, valign: 'middle', halign: 'center', overflow: 'linebreak' };
     let y = 0;
     const nuevaPagina = () => { doc.addPage(); y = TOPE; };
     const espacio = h => { if (y + h > PIE - 8) nuevaPagina(); };
+    const mayus = s => pdfTxt(s).toUpperCase();
     const tabla = (head, body, extra = {}) => {
       doc.autoTable({
-        startY: y, margin: { left: M, right: M, bottom: 18, top: TOPE }, head, body, theme: 'plain', styles: estiloTabla, headStyles: cabTabla,
-        alternateRowStyles: { fillColor: C.fila }, rowPageBreak: 'avoid', showHead: 'everyPage', ...extra,
+        startY: y, margin: { left: M, right: M, bottom: 18, top: TOPE }, head: head.map(r => r.map(mayus)), body, theme: 'grid', styles: estiloTabla, headStyles: cabTabla,
+        rowPageBreak: 'avoid', showHead: 'everyPage', ...extra,
+        didDrawCell: d => { if (d.section === 'body' && d.cell.raw?.lbHoy) { fill(C.naranja); doc.rect(d.cell.x, d.cell.y, 1, d.cell.height, 'F'); } },
       });
-      y = doc.lastAutoTable.finalY + 3.5;
+      y = doc.lastAutoTable.finalY + 5;
     };
-    const parrafo = (s, tam = 7.6, c = C.suave, estilo = 'normal') => {
+    const parrafo = (s, tam = 7.6, c = C.suave, estilo = 'normal', ancho = ANCHO, x = M) => {
       fuente(tam, estilo); color(c);
-      for (const l of partir(s, ANCHO)) { espacio(4); txt(l, M, y + 2.8); y += 3.5; }
+      const alto = tam * 0.48;
+      for (const l of partir(s, ancho)) { espacio(alto + 1); txt(l, x, y + alto * 0.8); y += alto; }
       y += 0.8;
     };
+    const filasNota = (notas, n) => notas.map(s => [{ content: pdfTxt('* ' + s), colSpan: n, styles: { halign: 'left', fillColor: NOTA, fontSize: 6.6, cellPadding: { top: 1.5, bottom: 1.5, left: 2.4, right: 2.4 } } }]);
+    const notasDe = q => [...(q.incluye.length ? ['Incluye: ' + q.incluye.join(' · ')] : []), ...q.notas];
 
-    // El precio principal va en negrita y el resto (SGL, TPL, niños) en gris: autotable no mezcla
-    // estilos dentro de una celda, así que esas celdas se dibujan a mano con sus líneas ya partidas.
-    const principales = new Set();
-    const principal = c => { const s = pdfTxt(`${c.dia ? c.dia + ': ' : ''}${c.monto}${c.etq ? ' ' + c.etq : ''}`); principales.add(s); return s; };
-    const celdaPdf = cs => !cs ? '—' : cs.map(c => [principal(c), c.otros.join(' · ')].filter(Boolean).join('\n')).join('\n');
-    const dibujarPrecios = {
-      willDrawCell: d => { if (d.section === 'body' && d.cell.raw !== '—' && d.cell._lbPrecio) { d.cell._lbLineas = d.cell.text; d.cell.text = []; } },
-      didDrawCell: d => {
-        if (d.section === 'body' && d.cell._lbHoy && d.column.index === 0) { fill(C.naranja); doc.rect(d.cell.x, d.cell.y, 0.9, d.cell.height, 'F'); }
-        const ls = d.cell._lbLineas;
-        if (!ls) return;
-        const tam = d.cell.styles.fontSize, alto = tam / doc.internal.scaleFactor * 1.15;
-        let yy = d.cell.y + d.cell.padding('top');
-        for (const l of ls) {
-          const fuerte = principales.has(l);
-          fuente(fuerte ? tam + 0.6 : tam - 0.4, fuerte ? 'bold' : 'normal'); color(fuerte ? C.tinta : C.suave);
-          doc.text(l, d.cell.x + d.cell.padding('left'), yy, { baseline: 'top' });
-          yy += alto;
-        }
-      },
-    };
     const planPdf = q => {
-      espacio(24);
-      fill(C.naranja); doc.rect(M, y + 0.4, 1.1, 4.4, 'F');
-      fuente(10, 'bold'); color(C.tinta); txt(q.nombre, M + 3.2, y + 3.9);
-      if (q.unidad) { const w = doc.getTextWidth(pdfTxt(q.nombre)); fuente(7.4); color(C.suave); txt(`   ${q.unidad}${q.lista ? '' : ' · precio principal en doble'}`, M + 3.2 + w, y + 3.9); }
-      y += 7;
+      espacio(26);
+      fuente(10.5, 'bold'); color(C.tinta); txt(mayus(q.nombre), M, y + 4);
+      if (q.unidad) { fuente(6.6, 'bold'); color(C.suave); txt(mayus(q.unidad), W - M, y + 4, { align: 'right' }); }
+      y += 6.5;
+      const notas = notasDe(q);
       if (q.lista) {
-        tabla([['Tarifa', 'Fechas', 'Precios']], q.lista.map(l => [pdfTxt(l.titulo), pdfTxt(l.fechas || '—'), pdfTxt(l.precios.map(([e, m]) => `${e} ${m}`).join('\n') || 'Consultar')]),
-          { columnStyles: { 0: { cellWidth: 70, fontStyle: 'bold' }, 1: { cellWidth: 52, textColor: C.suave } } });
-      } else {
-        // Más de 6 habitaciones no entran legibles en A4 horizontal: se parte en tablas de 6 repitiendo la temporada.
-        for (let i = 0; i < q.habs.length; i += MAX_HABS_PDF) {
-          const hs = q.habs.slice(i, i + MAX_HABS_PDF), ult = i + MAX_HABS_PDF >= q.habs.length;
-          const conMin = q.conMin && ult;
-          const head = [['Temporada', ...hs.map(h => `${h.nom}${h.cap ? `\nhasta ${h.cap} adulto${h.cap > 1 ? 's' : ''}` : ''}`), ...(conMin ? ['Mín.'] : [])].map(pdfTxt)];
-          const hoyFilas = new Set();
-          const body = q.temporadas.map((f, r) => {
-            if (f.hoy) hoyFilas.add(r);
-            const nom = pdfTxt(`${f.nom}${f.hoy ? ' · hoy' : ''}`);
-            principales.add(nom);
-            return [nom + (f.fechas ? '\n' + pdfTxt(f.fechas) : ''), ...q.celdas[r].slice(i, i + MAX_HABS_PDF).map(cs => pdfTxt(celdaPdf(cs))), ...(conMin ? [f.min || '—'] : [])];
-          });
-          tabla(head, body, {
-            columnStyles: { 0: { cellWidth: 50 }, ...(conMin ? { [hs.length + 1]: { cellWidth: 12, halign: 'center' } } : {}) },
-            didParseCell: d => {
-              if (d.section !== 'body') return;
-              if (hoyFilas.has(d.row.index)) { d.cell.styles.fillColor = C.crema; d.cell._lbHoy = true; }
-              if (!(conMin && d.column.index === hs.length + 1)) d.cell._lbPrecio = true;
-            },
-            ...dibujarPrecios,
-          });
-        }
+        const ks = columnasLista(q), n = 2 + (ks ? ks.length : 1);
+        const body = q.lista.map(l => [{ content: pdfTxt(l.titulo), styles: { halign: 'left', fontStyle: 'bold' } }, pdfTxt(l.fechas || '—'),
+          ...(ks ? ks.map(k => pdfTxt(l.precios.find(([e]) => e === k)?.[1] || '—')) : [pdfTxt(l.precios.map(([e, m]) => `${e} ${m}`).join('\n') || 'Consultar')])]);
+        tabla([['Tarifa', 'Vigencia', ...(ks || ['Precios'])]], [...body, ...filasNota(notas, n)], { columnStyles: { 0: { cellWidth: 78 }, 1: { cellWidth: 52 } } });
+        return;
       }
-      if (q.incluye.length) parrafo('Incluye: ' + q.incluye.join(' · '), 7.6, C.tinta);
-      q.notas.forEach(n => parrafo('•  ' + n));
-      y += 2;
+      const { ks, grupos } = grillaPlan(q), n = 2 + ks.length;
+      const body = grupos.flatMap(({ f, filas }) => {
+        const vig = [mayus(f.nom), f.hoy ? 'Vigente hoy' : '', f.fechas, f.min ? `Mínimo ${f.min} noche${String(f.min) === '1' ? '' : 's'}` : ''].filter(Boolean).map(pdfTxt).join('\n');
+        return filas.map((x, i) => [
+          ...(i ? [] : [{ content: vig, rowSpan: filas.length, lbHoy: f.hoy, styles: f.hoy ? { fillColor: C.crema } : {} }]),
+          pdfTxt(`${x.hab}${x.cap ? ` (máx. ${x.cap})` : ''}`), ...ks.map(k => pdfTxt(x.ps[k] || '—')),
+        ]);
+      });
+      tabla([['Vigencia', 'Tipo de habitación', ...ks.map(ocupacion)]], [...body, ...filasNota(notas, n)],
+        { columnStyles: { 0: { cellWidth: 52 }, 1: { cellWidth: Math.min(62, Math.max(40, ANCHO - 52 - ks.length * 22)) } } });
     };
 
-    // Cabecera de la ficha: foto a la izquierda (si hay) y datos a la derecha; sin foto ocupa todo el ancho.
-    const FW = 68, FH = 44;
-    const fichaPdf = (p, primera) => {
-      const img = foto(p.foto, ANCHO_FICHA), xT = img ? M + FW + 7 : M, anchoT = W - M - xT;
-      fuente(15, 'bold');
-      const nombre = partir(p.nombre, anchoT).slice(0, 2);
-      const alto = img ? FH : 22 + (nombre.length - 1) * 6.2;
-      espacio(alto + 30);
-      if (!primera && y > TOPE + 1) { draw(C.linea); doc.setLineWidth(0.3); doc.line(M, y - 3, W - M, y - 3); y += 4; }
-      paginaDe.set(p.ancla, doc.getNumberOfPages());
-      if (img) cubrir(img, M, y, FW, FH, 2.5);
-      const tipo = pdfTxt(TIPO_UNO[p.tipo] || 'Producto').toUpperCase();
-      fuente(6.6, 'bold'); const cw = doc.getTextWidth(tipo) + 5.5;
-      fill(C.crema); doc.roundedRect(xT, y + 0.5, cw, 5.2, 2.6, 2.6, 'F');
-      color(C.hondo); doc.text(tipo, xT + 2.75, y + 4.1);
-      let yy = y + 12.5;
-      fuente(15, 'bold'); color(C.tinta); nombre.forEach(l => { doc.text(l, xT, yy); yy += 6.2; });
-      yy -= 1.2;
-      const lugar = [p.localidad && norm(p.localidad) !== norm(p.destino) ? p.localidad : '', p.destino].filter(Boolean).join(', ');
-      fuente(8.6); color(C.suave); txt(lugar, xT, yy); yy += 5;
-      const horario = [p.checkIn && `Check-in ${p.checkIn}`, p.checkOut && `Check-out ${p.checkOut}`].filter(Boolean).join('     ');
-      if (horario) { fuente(7.8); color(C.tinta); txt(horario, xT, yy); yy += 4.6; }
-      fuente(7.4); color(C.tenue);
-      txt(`${p.n} tarifa${p.n === 1 ? '' : 's'} vigente${p.n === 1 ? '' : 's'} · ${p.planes.length} ${p.planes.length === 1 ? 'plan' : 'planes'}`, xT, yy);
-      y += Math.max(alto, yy - y) + 6;
-      p.info.forEach(([t, v]) => { espacio(12); espaciado(t, M, y + 2.6, 6.8, t === 'Aviso importante' ? C.hondo : C.suave, 0.9); y += 4.6; parrafo(v, 7.8, C.tinta); y += 1.2; });
-      if (p.habitaciones.length) {
-        espacio(20); espaciado('Habitaciones', M, y + 2.6, 6.8, C.suave, 0.9); y += 4.6;
-        tabla([['Habitación', 'Detalles', 'Equipamiento y descripción']], p.habitaciones.map(h => [pdfTxt(h.nombre), pdfTxt(h.datos || '—'), pdfTxt([h.amenities, h.descripcion].filter(Boolean).join(String.fromCharCode(10)) || '—')]),
-          { columnStyles: { 0: { cellWidth: 55, fontStyle: 'bold' }, 1: { cellWidth: 70, textColor: C.suave } } });
-        y += 2;
+    // Descripción al lado de las fotos, en tarjetas como el tarifario de operador; si el texto es largo va arriba a todo el ancho.
+    const CW = 66, CH = 46, SEP = 5;
+    const tarjeta = (img, x, yy, w = CW, h = CH) => {
+      fill([228, 225, 219]); doc.roundedRect(x + 0.7, yy + 0.9, w, h, 2.2, 2.2, 'F');
+      cubrir(img, x, yy, w, h, 2.2);
+      draw(BORDE); doc.setLineWidth(0.2); doc.roundedRect(x, yy, w, h, 2.2, 2.2, 'S');
+    };
+    // Si al pie de la página quedan al menos 34 mm, las tarjetas se achican antes que saltar de página.
+    const alto = h => { const libre = PIE - 8 - y - 4; if (libre >= h) return h; if (libre >= 34) return libre; nuevaPagina(); return h; };
+    const tarjetas = (p, desc) => {
+      const imgs = p.fotos.map(f => foto(f, ANCHO_FICHA)).filter(Boolean);
+      if (!imgs.length && !desc) return;
+      const anchoFotos = imgs.length * CW + (imgs.length - 1) * SEP, anchoTxt = ANCHO - anchoFotos - 8;
+      fuente(8.4); const ls = desc ? partir(desc, anchoTxt) : [];
+      if (!imgs.length || ls.length * 4 > CH + 16) {
+        if (desc) parrafo(desc, 8.4, C.tinta);
+        if (!imgs.length) return;
+        const h = alto(CH), w = CW * h / CH;
+        imgs.forEach((im, i) => tarjeta(im, M + i * (w + SEP), y, w, h));
+        y += h + 6; return;
       }
+      const altoTxt = ls.length * 4;
+      if (PIE - 12 - y < altoTxt) nuevaPagina();
+      const k = Math.min(1, alto(Math.max(CH, altoTxt)) / CH), w = CW * k, aF = imgs.length * w + (imgs.length - 1) * SEP;
+      fuente(8.4); color(C.tinta); ls.forEach((l, i) => txt(l, M, y + 3.4 + i * 4));
+      imgs.forEach((im, i) => tarjeta(im, W - M - aF + i * (w + SEP), y, w, CH * k));
+      y += Math.max(CH * k, altoTxt) + 6;
+    };
+
+    const fichaPdf = (p, primera) => {
+      // Hotel o paquete: página propia, como cada hotel en un tarifario de operador. Excursiones y traslados van seguidos.
+      if (!primera && y > TOPE + 1) {
+        if (p.tipo === 'hotel' || p.tipo === 'paquete') nuevaPagina();
+        else { espacio(60); if (y > TOPE + 1) { draw(C.linea); doc.setLineWidth(0.3); doc.line(M, y - 2, W - M, y - 2); y += 4; } }
+      }
+      fuente(19, 'bold');
+      const nombre = partir(mayus(p.nombre), ANCHO - 70).slice(0, 2);
+      espacio(nombre.length * 7.6 + 40);
+      paginaDe.set(p.ancla, doc.getNumberOfPages());
+      let yy = y + 6.5;
+      color(C.tinta); nombre.forEach(l => { doc.text(l, M - 0.4, yy); yy += 7.6; });
+      const lugar = [p.localidad && norm(p.localidad) !== norm(p.destino) ? p.localidad : '', p.destino].filter(Boolean).join(', ');
+      espaciado([TIPO_UNO[p.tipo] || 'Producto', lugar].filter(Boolean).join('  ·  '), M, yy - 1.6, 7.6, C.hondo, 0.7);
+      // Esquina derecha: lo que en el tarifario del operador es el logo del hotel.
+      let yd = y + 3.5;
+      const derecha = [[p.checkIn && `Check-in ${p.checkIn}`, C.tinta], [p.checkOut && `Check-out ${p.checkOut}`, C.tinta],
+        [`${p.n} tarifa${p.n === 1 ? '' : 's'} vigente${p.n === 1 ? '' : 's'} · ${p.planes.length} ${p.planes.length === 1 ? 'plan' : 'planes'}`, C.tenue]];
+      derecha.filter(([s]) => s).forEach(([s, c]) => { fuente(7.4, c === C.tenue ? 'normal' : 'bold'); color(c); txt(s, W - M, yd, { align: 'right' }); yd += 4; });
+      y = Math.max(yy + 1.5, yd);
+      fill(C.naranja); doc.rect(M, y, 16, 0.9, 'F');
+      y += 5;
       p.planes.forEach(planPdf);
-      y += 4;
+      const info = p.info.filter(([t]) => t !== 'Descripción');
+      if (p.habitaciones.length) {
+        espacio(20);
+        tabla([['Habitación', 'Detalles', 'Equipamiento y descripción']], p.habitaciones.map(h => [{ content: pdfTxt(h.nombre), styles: { fontStyle: 'bold' } }, pdfTxt(h.datos || '—'),
+          { content: pdfTxt([h.amenities, h.descripcion].filter(Boolean).join(String.fromCharCode(10)) || '—'), styles: { halign: 'left' } }]),
+          { columnStyles: { 0: { cellWidth: 52 }, 1: { cellWidth: 62 } } });
+      }
+      if (info.length) {
+        espacio(14);
+        tabla([], info.map(([t, v]) => [{ content: mayus(t), styles: { fontStyle: 'bold', fontSize: 6.8, fillColor: GRIS, textColor: t === 'Aviso importante' ? C.hondo : C.tinta } }, { content: pdfTxt(v), styles: { halign: 'left' } }]),
+          { columnStyles: { 0: { cellWidth: 52 } } });
+      }
+      tarjetas(p, p.info.find(([t]) => t === 'Descripción')?.[1] || '');
+      y += 2;
     };
 
     const PLURAL = { hotel: ['hotel', 'hoteles'], paquete: ['paquete', 'paquetes'], excursion: ['excursión', 'excursiones'], traslado: ['traslado', 'traslados'] };
