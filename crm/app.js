@@ -41379,16 +41379,26 @@ function cbFormaPagoHtml(it) {
 // Sin tarifa porque las noches no alcanzan el mínimo del hotel: el campo no debe leerse como «0».
 const cbMinNochesActivo = it => it.tipo === 'hotel' && Number(it._minNoches) > 0 && !it.tarifa_manual;
 const cbPlaceholderTarifa = it => cbMinNochesActivo(it) ? `Mín. ${it._minNoches} noches` : '0.00';
+// Condiciones del tarifario y ajustes que el cotizador ya aplicó solo: informan, no piden revisar nada.
+const CB_AVISO_AUTO = /^Cambió a |subió sola a |^Ocupación sencilla: la tarifa es por habitación/;
+function cbAvisoEsInfo(it, a) {
+  const ids = new Set([...(it.tramos || []), ...(it.tramo_salida ? [it.tramo_salida] : [])].map(t => t.tarifa_id));
+  return CB_AVISO_AUTO.test(a) || (cbHotelTarifas.get(Number(it.producto_id)) || []).some(t => ids.has(t.id) && (t.condiciones || []).includes(a));
+}
 function cbHotelAvisoTarifasHtml(it) {
   if (it._cargando) return '';
   const avisos = (it.tarifa_avisos || []).filter(a => !cbTramosConds(it).has(a));
+  const infos = avisos.filter(a => cbAvisoEsInfo(it, a));
   const problema = it._desactualizado || it._tarifaError || (!it.tarifa_manual && it.ida && it.vuelta);
-  const mensajes = [...new Set([...(problema && it._aviso && !cbMinNochesActivo(it) ? [it._aviso] : []), ...avisos])];
+  const mensajes = [...new Set([...(problema && it._aviso && !cbMinNochesActivo(it) ? [it._aviso] : []), ...avisos.filter(a => !infos.includes(a))])];
   const nota = it._aviso && !problema ? `<p class="cb-aviso">${esc(it._aviso)}</p>` : '';
-  const alerta = mensajes.length ? `<div class="cb-aviso-tarifas cb-aviso-tarifas-alerta">
+  const alerta = (mensajes.length ? `<div class="cb-aviso-tarifas cb-aviso-tarifas-alerta" role="alert">
     <strong>Revisa la tarifa de esta cotización</strong>
     ${mensajes.map(m => `<div>${esc(m)}</div>`).join('')}
-  </div>` : '';
+  </div>` : '') + (infos.length ? `<div class="cb-aviso-tarifas cb-aviso-tarifas-info" role="note">
+    <strong>Condiciones de la tarifa</strong>
+    ${infos.map(m => `<div>${esc(m)}</div>`).join('')}
+  </div>` : '');
 
   if (!cbPorNoche(it) || it.tarifa_manual) return alerta + nota;
   const noches = cbTarNoches(it.ida, it.vuelta);
