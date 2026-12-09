@@ -29162,8 +29162,14 @@ function _agregarHotelCalc(x, f = '') {
   // Solo sobre lo VENDIBLE HOY (mismo criterio que `tarifa_ofrecible()` en SQL): el
   // "Desde" de una tarifa ya vencida cotizaba un precio que no se puede dar. Cada
   // precio viaja con SU moneda: mezclar EUR y USD en un mínimo daría un número sin sentido.
-  const precios = promos.filter(sirve)
+  const enVenta = promos.filter(sirve);
+  let precios = enVenta
     .map(p => ({ v: p.precios ? tarPrecioPorPersona(p) : (p.origen === 'flyer' ? p.precio_desde_usd : null), moneda: String(p.moneda || 'USD').toUpperCase(), t: p }))
+    .filter(e => e.v != null);
+  // Dueño 2026-12-09: un hotel con tarifas no puede quedar en «Consultar precio». Si ninguna fila trae
+  // SGL/DBL (Heidelberg: temporada_alta/baja; Morichal: 4_noches), el «desde» es el menor monto de adulto.
+  if (!precios.length) precios = enVenta
+    .map(p => ({ v: tarPrecioReferencia(p), moneda: String(p.moneda || 'USD').toUpperCase(), t: p, ref: true }))
     .filter(e => e.v != null);
   // Los Roques: el «Desde» de la tarjeta es la full pensión más barata si el hotel la
   // vende (dueño 2026-11-30); sin full pensión, el más barato general.
@@ -29176,6 +29182,7 @@ function _agregarHotelCalc(x, f = '') {
     precioMin: menor ? Math.round(menor.v * 100) / 100 : null,
     precioMinMoneda: menor ? menor.moneda : null,
     precioMinTarifa: menor ? menor.t : null,
+    precioMinRef: !!menor?.ref,
     precioMinPlan: delPlan.length ? TAR_PLANES.find(p => p[0] === planK)[1].toLowerCase() : '',
     ninosMax: tarNinoGratisHotel(x)?.cantidad || 0,
     // "Vendible hoy" en vez de las fechas de la promo vieja: mismo criterio que
@@ -29686,7 +29693,8 @@ const tpEntero = n => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.'
 function tpPrecio(ag) {
   if (ag.precioMin == null) return null;
   const u = ag.precioMinTarifa ? tarUnidad(ag.precioMinTarifa).unidad : '';
-  return { v: ag.precioMin, monto: tarSimbolo(ag.precioMinMoneda) + tpEntero(ag.precioMin), unidad: tpUnidadTxt(u), paquete: u === 'persona', confirmar: !!ag.precioMinTarifa?._por_confirmar };
+  const ref = ag.precioMinRef && !u;
+  return { v: ag.precioMin, monto: tarSimbolo(ag.precioMinMoneda) + tpEntero(ag.precioMin), unidad: ref ? 'por noche' : tpUnidadTxt(u), paquete: u === 'persona', ref, confirmar: !!ag.precioMinTarifa?._por_confirmar };
 }
 const tpUnidadTxt = u => u === 'persona' ? 'p/p · paquete' : /_noche$/.test(u || '') ? 'p/p · noche' : 'p/p';
 // Total estimado = precio p/p × adultos × noches (el paquete no multiplica por noches). Niños: gratis o aparte según el hotel.
@@ -29717,7 +29725,7 @@ function tpTagsHtml(x, ag) {
 function tpPrecioHtml(ag, motivo) {
   const p = tpPrecio(ag);
   if (!p) return '<div class="tp-precio"><span class="m" style="font-size:13px">Consultar precio</span></div>';
-  return `<div class="tp-precio"><small>desde</small><span class="m">${esc(p.monto)}</span><small>${p.unidad}</small>${p.confirmar ? '<span class="tp-confirmar" title="Tarifa de la última carga; ya no figura en el PDF vigente. Confirmar con el hotel antes de cotizar.">por confirmar</span>' : ''}${!motivo && tpPedido().activo ? `<span class="total">${esc(tpTotal(ag, p))}</span>` : ''}</div>`;
+  return `<div class="tp-precio"><small>desde</small><span class="m">${esc(p.monto)}</span><small>${p.unidad}</small>${p.confirmar ? '<span class="tp-confirmar" title="Tarifa de la última carga; ya no figura en el PDF vigente. Confirmar con el hotel antes de cotizar.">por confirmar</span>' : ''}${!motivo && !p.ref && tpPedido().activo ? `<span class="total">${esc(tpTotal(ag, p))}</span>` : ''}</div>`;
 }
 const tpCotizarBtn = (x, deshabilitado) => usuarioPuedeAbrirSeccion('cotizacion-boletos')
   ? `<button type="button" class="tp-btn" data-cotizar-producto="${x.id}"${deshabilitado ? ' disabled' : ''} title="Abrir Cotizaciones con este hotel ya elegido">Cotizar</button>` : '';
@@ -31355,13 +31363,23 @@ function tarPrecioPorPersona(t) {
   const p = t?.precios;
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
   const num = k => { const v = Number(p[k]); return p[k] !== null && p[k] !== '' && p[k] !== undefined && !Number.isNaN(v) ? v : null; };
-  const sgl = num('sgl'), dbl = num('dbl');
+  // Alias sencilla/doble/triple: mismo criterio que tarUnidad (Campamento Canaima los trae así).
+  const sgl = num('sgl') ?? num('sencilla'), dbl = num('dbl') ?? num('doble');
   const porHab = tarUnidad(t).unidad === 'habitacion_noche';
   if (dbl !== null) return porHab ? dbl / 2 : dbl;
   if (sgl !== null) return sgl;
   if (!porHab) return null;
-  for (const [k, div] of [['tpl', 3], ['cdp', 4], ['qpl', 5]]) { const v = num(k); if (v !== null) return v / div; }
+  for (const [k, div] of [['tpl', 3], ['triple', 3], ['cdp', 4], ['qpl', 5]]) { const v = num(k); if (v !== null) return v / div; }
   return null;
+}
+// Respaldo del «desde» cuando la fila no trae SGL/DBL: el menor monto que no sea de niño ni adicional.
+// No sabe si es por persona o por unidad, así que la tarjeta lo muestra sin «p/p» y sin total estimado.
+const TAR_CLAVE_NO_ADULTO = /chd|nin|inf|bebe|adic|extra|edad|min_pax/i;
+function tarPrecioReferencia(t) {
+  const p = t?.precios;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const vals = Object.entries(p).filter(([k, v]) => k !== 'base' && !TAR_CLAVE_NO_ADULTO.test(k) && v !== null && v !== '' && Number(v) > 0).map(([, v]) => Number(v));
+  return vals.length ? Math.min(...vals) : null;
 }
 // Badge compacto de la tarjeta del listado. Con precios estructurados se anuncia
 // el precio POR PERSONA; sin ellos se mantiene el recorte de precio_texto de
