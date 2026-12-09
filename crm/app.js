@@ -38088,7 +38088,8 @@ async function vcCompletarVoucher(id, btn) {
     const { data: v, error } = await sb.from('vouchers').select('*').eq('id', id).single();
     if (error || !v) throw new Error('No se pudo leer el voucher');
     if (!vcPendiente(v)) { okToast('Este voucher ya estaba completo'); cargarHistorialVouchers(false); return; }
-    const pdfPath = `${v.creado_por}/${v.numero_factura}.pdf`;
+    // Con empresa va aparte: la empresa pudo asignarse después y el PDF original no la trae (no hay UPDATE en storage).
+    const pdfPath = `${v.creado_por}/${v.numero_factura}${v.empresa_id ? '-empresa' : ''}.pdf`;
     const nombre = docNombre([`Voucher ${String(v.numero_factura).padStart(6, '0')}`, v.cliente_nombre, v.destino_hospedaje, docFecha(v.fecha_entrada)]);
     let blob = (await sb.storage.from('vouchers-pdf').download(pdfPath)).data || null;
     if (!blob) {
