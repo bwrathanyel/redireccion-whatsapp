@@ -40459,17 +40459,19 @@ const CB_TRASLADOS_HOTEL = {
   284: [{ clave: 'madrisky', nombre: 'Madrisky', pareja: 70 }, { clave: 'francisky', nombre: 'Francisky', pareja: 92 }],
 };
 const cbTrasladosHotel = id => CB_TRASLADOS_HOTEL[Number(id)] || [];
-window.cbAgregarTrasladoHotel = (productoId, clave) => {
+const cbTrasladoHotelIdx = t => cbItems.findIndex(x => x.tipo === 'traslado' && cbTarNorm(x.ruta) === cbTarNorm(`Traslado a ${t.nombre}`));
+// Desde la tarjeta del hotel el botón alterna (agrega o quita); desde el Tarifario solo agrega.
+window.cbAgregarTrasladoHotel = (productoId, clave, alternar = false) => {
   const t = cbTrasladosHotel(productoId).find(x => x.clave === clave); if (!t) return;
-  const ruta = `Traslado a ${t.nombre}`, ya = cbItems.findIndex(x => x.tipo === 'traslado' && cbTarNorm(x.ruta) === cbTarNorm(ruta));
-  if (ya >= 0) { cbAbrirHoja(ya); return; }
+  const ruta = `Traslado a ${t.nombre}`, ya = cbTrasladoHotelIdx(t);
+  if (ya >= 0) { if (alternar) { cbItems.splice(ya, 1); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); } return; }
   const it = cbItemVacio('traslado'); cbItems.push(it); cbAutoIniciar(it); delete it.auto.ruta;
   Object.assign(it, { ruta, tarifa: t.pareja / 2, tarifa_nino: t.pareja / 2, extra: `Traslado en lancha a ${t.nombre}, ida y vuelta. $${t.pareja} por pareja.` });
   cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
 };
 const cbTrasladosHotelHtml = it => {
   const ts = cbTrasladosHotel(it.producto_id);
-  return ts.length ? `<div class="cb-full cb-traslados-hotel">${ts.map(t => `<button type="button" class="cb-link" onclick="cbAgregarTrasladoHotel(${Number(it.producto_id)}, '${t.clave}')" title="Agrega el traslado como otro servicio de la cotización">+ Traslado a ${esc(t.nombre)} · $${t.pareja} pareja</button>`).join('')}</div>` : '';
+  return ts.length ? `<div class="cb-full cb-traslados-hotel">${ts.map(t => { const on = cbTrasladoHotelIdx(t) >= 0; return `<button type="button" class="cb-traslado-chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="cbAgregarTrasladoHotel(${Number(it.producto_id)}, '${t.clave}', true)" title="${on ? 'Quitar el traslado de la cotización' : 'Agregar el traslado como otro servicio de la cotización'}"><i class="fas fa-${on ? 'check' : 'plus'}" aria-hidden="true"></i>Traslado a ${esc(t.nombre)} · $${t.pareja} pareja${on ? '<span class="cb-traslado-quitar">Quitar</span>' : ''}</button>`; }).join('')}</div>` : '';
 };
 // Habitaciones distintas en un mismo hotel (dueño 2026-12-08): 5 personas = 1 doble + 1 triple, no 3 dobles con
 // una cama sobrando. Parte el servicio en dos del mismo hotel, plan y fechas: el primero se queda con lo que
