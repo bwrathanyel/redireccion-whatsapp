@@ -31,6 +31,7 @@ import { crearLlamadasPanel } from './llamadas-panel.js';
 import * as copiaOffline from './offline-cache.js';
 import { crearComisionesCortes } from './comisiones-cortes.js';
 import { crearCorreo } from './correo.js';
+import { crearLibroTarifas } from './libro-tarifas.js';
 window.__rum?.mark('app:eval-inicio');
 
 const SUPABASE_URL = 'https://begbjhrdbsqftbbleecb.supabase.co';
@@ -439,6 +440,7 @@ const TITLES = { hoy: ['Hoy', 'Tu resumen del día'], dashboard: ['Dashboard', '
   'contactos-directos': ['Contactos directos', 'Escribieron directo por WhatsApp (bio-redes, IA) -- registro, no se gestionan desde acá'],
   repartir: ['Repartir números', 'Pega números o capturas de clientes que te escribieron directo y repártelos entre los asesores'],
   'stop-sales': ['Stop Sales', 'Disponibilidad de hoteles por destino: noches sin cupo o pendientes de confirmar'],
+  'libro-tarifas': ['Libro de tarifas', 'Todo el tarifario vendible en un documento, al día con la base: busca, navega por destino y bájalo en PDF'],
   manual: ['Videotutoriales', 'Lyra te explica cada parte del CRM, paso a paso'],
   actualizaciones: ['Actualizaciones', 'Todo lo que se agregó y mejoró en el CRM, con fecha'],
   pagos: ['Pagos por verificar', 'Links de pago que un cliente declaró como pagados -- verifica el comprobante antes de aprobar'] };
@@ -2092,7 +2094,7 @@ function manejarDeepLinkAsistencia() {
 // Lotus. `ir` se conserva por compatibilidad con los shortcuts ya instalados.
 const IR_SECCIONES = [
   'hoy', 'dashboard', 'mis-ventas', 'leads', 'clientes-asignados', 'mis-notas', 'pipeline', 'postventa', 'historicos',
-  'web-reasignados', 'contactos-directos', 'repartir', 'prospeccion', 'llamadas', 'tarifario', 'galeria', 'stop-sales',
+  'web-reasignados', 'contactos-directos', 'repartir', 'prospeccion', 'llamadas', 'tarifario', 'libro-tarifas', 'galeria', 'stop-sales',
   'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa',
   'mensajes', 'whatsapp', 'wa-bandeja', 'dms', 'correo', 'clientes-eventos', 'tareas', 'gestion-personal', 'informe-diario',
   'rendimiento-ia', 'costos-digitales', 'ia-publicaciones', 'ia-atencion', 'propuestas', 'asistente', 'consultor-ia', 'voz-ia', 'redes', 'ads', 'contenido',
@@ -4394,6 +4396,20 @@ let RECREO = null;
 const recreo = () => RECREO ||= crearRecreo({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('recreo-root') });
 let TASAS_CALC = null;
 const tasasCalc = () => TASAS_CALC ||= crearTasas({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('tasas-root') });
+// Libro de tarifas (2026-12-09): lee lo mismo que el Tarifario y lo arma con sus mismas funciones.
+let LIBRO_TARIFAS = null;
+const libroTarifas = () => LIBRO_TARIFAS ||= crearLibroTarifas({
+  esc, error: errToast, raiz: document.getElementById('libro-tarifas-root'), fotoMini,
+  cargarProductos: () => tarConsultaProductos(sb.from('productos').select(TAR_SEL_PRODUCTOS + ', producto_habitaciones(nombre,metros2,camas,capacidad_max,vista,amenities,descripcion)'))
+    .in('tipo', ['hotel', 'paquete', 'excursion', 'traslado']).eq('es_boleteria', false).order('nombre'),
+  ensurePdf: ensureVoucherLibs, imagenLocal: cargarImagenBase64,
+  t: {
+    vendible: tarVendibleHoy, armarGrilla: tgArmarGrilla, resumenTemp: tgResumenTemp, nombreTemp: tgNombreTemp, nombreHab: tgNombreHab,
+    precio: tgPrecio, monto: tgMonto, preciosLista: tarPreciosLista, etiqueta: tgEtiqueta, notasPlan: tgNotasPlan, oracion: tgOracion,
+    unidad: tarUnidad, ventanas: tarVentanas, rango: tgRango, diaDe: tgDiaDe, capacidad: tarCapacidadVendible, bloque: tarBloque,
+    ninoGratis: tarNinoGratis, precioCorto: tarPrecioCorto, condiciones: tarCondicionesResumen, get sinPlan() { return TG_SIN_PLAN; },
+  },
+});
 // «Datos de pago» desde un chat: el texto elegido se suma a lo que ya estaba escrito.
 const mpInsertarEn = idTexto => t => {
   const ta = document.getElementById(idTexto); if (!ta) return;
@@ -43208,6 +43224,7 @@ const NAV_ITEMS = [
   { sec: 'wa-bandeja', icon: 'fa-brands fa-whatsapp', label: 'WhatsApp empresa', padre: 'grp-bandeja', roles: '', sub: 'Clientes que respondieron al número de la empresa', badge: 'nav-wab-count', badgeDefault: '0' },
   { sec: 'correo', icon: 'fas fa-envelope', label: 'Correo', roles: '', sub: 'Bandeja de Gmail vinculada a tus leads', badge: 'nav-correo-count', badgeDefault: '0' },
   { sec: 'tarifario', icon: 'fas fa-book-open', label: 'Tarifario', padre: 'grp-tarifario', roles: 'nav-marketing-ok nav-boleteria-ok nav-modo-boleteria-ok' },
+  { sec: 'libro-tarifas', icon: 'fas fa-book', label: 'Libro de tarifas', padre: 'grp-tarifario', roles: 'nav-marketing-ok nav-boleteria-ok nav-modo-boleteria-ok', sub: 'Todo el tarifario en un documento: buscar, leer en el celular y bajar en PDF' },
   { sec: 'stop-sales', icon: 'fas fa-ban', label: 'Stop Sales', padreAdmin: 'grp-tarifario', padreAsesor: 'grp-tarifario', roles: 'nav-marketing-ok nav-boleteria-ok', sub: 'Disponibilidad de hoteles (BT Travel)' },
   { sec: 'apartamentos', icon: 'fas fa-house-chimney', label: 'Apartamentos', padre: 'grp-tarifario', roles: '', sub: 'Casas y posadas con apartamentos: disponibilidad, unidades y fotos' },
   { sec: 'postventa', icon: 'fas fa-handshake-angle', label: 'Clientes', padre: 'grp-reservas', roles: '', sub: 'Servicios, pasajeros, documentos y cobros' },
@@ -43864,6 +43881,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'metodos-pago') metodosPago().cargar();
   if (sec === 'ia-publicaciones') iaPublicaciones().cargar();
   if (sec === 'tasas') tasasCalc().cargar();
+  if (sec === 'libro-tarifas') libroTarifas().cargar();
   if (sec === 'recreo') recreo().cargar();
   if (sec === 'disponibilidad') disponibilidad().cargar();
   if (sec === 'prospeccion') prospeccion().cargar();
@@ -46727,6 +46745,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-09', id: '2026-12-09-libro-tarifas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'Nuevo: Libro de tarifas', texto: 'En Tarifario › Libro de tarifas está todo lo vendible (hoteles, paquetes, excursiones y traslados) con precios de venta al día. Buscá, saltá por destino y bajalo en PDF con fotos, políticas, habitaciones y condiciones. Además, los globitos de ayuda que salen al pasar el mouse (o mantener presionado en el celular) ahora tienen el estilo del CRM.', donde: { sec: 'libro-tarifas', label: 'Abrir el Libro de tarifas' } },
   { fecha: '2026-12-09', id: '2026-12-09-stop-sales-fechas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛑', titulo: 'Stop Sales abre en «Fechas primero»', texto: 'Al entrar a Stop Sales ves directo los próximos 45 días de cada hotel. Pasa el mouse o desliza el dedo por la tira para ver el día exacto y si hay cupo. El calendario del mes sigue en «Calendario».', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-08', id: '2026-12-08-reservas-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: '«Ver ficha» también en Reservas', texto: 'En Reservas, al elegir el alojamiento aparece «Ver ficha», igual que en Cotizaciones. Sale el botón «Ranking de Hot Sales» del Tarifario.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-08', id: '2026-12-08-cotizar-ver-ficha', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Ver la ficha del hotel desde la cotización', texto: 'En Cotizaciones, al elegir el hotel aparece «Ver ficha»: abre la ficha del tarifario encima, sin salir de la cotización.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },

@@ -7274,6 +7274,17 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ssx-tip::after{content:"";position:absolute;left:var(--ax,50%);top:100%;width:10px;height:10px;margin:-5px 0 0 -5px;background:var(--panel-solid,#14202b);border-right:1px solid var(--line2);border-bottom:1px solid var(--line2);transform:rotate(45deg)}
 .ssx-tip.abajo::after{top:0;transform:rotate(225deg)}
 @media (prefers-reduced-motion:reduce){.ssx-tip,.ssx-tira i{transition:none}}
+/* Tooltip propio de todo el CRM (tooltips.js): reemplaza el globo nativo de cualquier title=.
+   Oscuro: panel elevado. Claro: invertido (tinta sobre arena), como los globos del sistema. */
+.tip-lotus{--tip-bg:var(--panel-solid,#111827);--tip-fg:var(--txt);--tip-borde:var(--line2);position:fixed;left:0;top:0;z-index:10000;pointer-events:none;max-width:min(264px,calc(100% - 16px));padding:7px 11px;border-radius:10px;background:var(--tip-bg);color:var(--tip-fg);border:1px solid var(--tip-borde);box-shadow:0 10px 28px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.2);font:600 12px/1.35 Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;letter-spacing:.005em;white-space:pre-line;overflow-wrap:anywhere;text-align:left;opacity:0;visibility:hidden;transform:translateY(4px) scale(.96);transform-origin:var(--ax,50%) calc(100% + 9px);transition:opacity .1s,transform .1s,visibility 0s .1s}
+.tip-lotus.abajo{transform:translateY(-4px) scale(.96);transform-origin:var(--ax,50%) -9px}
+.tip-lotus.on{opacity:1;visibility:visible;transform:none;transition:opacity var(--dur-rapida) var(--ease-salida),transform var(--dur-rapida) var(--ease-salida),visibility 0s}
+.tip-lotus::after{content:"";position:absolute;left:var(--ax,50%);top:100%;width:9px;height:9px;margin:-4px 0 0 -4.5px;background:var(--tip-bg);border-right:1px solid var(--tip-borde);border-bottom:1px solid var(--tip-borde);border-bottom-right-radius:2px;transform:rotate(45deg)}
+.tip-lotus.abajo::after{top:0;margin-top:-5px;transform:rotate(225deg)}
+:root[data-theme="light"] .tip-lotus{--tip-bg:var(--txt);--tip-fg:var(--panel-solid);--tip-borde:transparent;box-shadow:0 8px 22px rgba(59,42,19,.24),0 2px 6px rgba(59,42,19,.16)}
+html.tip-presionando,html.tip-presionando *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+@media (max-width:760px){.tip-lotus{padding:9px 13px;font-size:13px;border-radius:12px}}
+@media (prefers-reduced-motion:reduce){.tip-lotus,.tip-lotus.on,.tip-lotus.abajo{transform:none;transition:opacity .01s}}
 .ssx-fila.pano{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)}
 .ssx-pano{min-width:0}
 .ssx-fila.pano .ssx-btn,.ssx-vacio .ssx-btn{grid-column:1/-1;justify-self:start;margin-top:4px}
@@ -14664,6 +14675,8 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
     <section class="section" id="sec-recreo"><div id="recreo-root"></div></section>
     <!-- Calculadora de tasas (tasas.js, 2026-11-27): BCV dólar/euro, Binance, regla de 3, comparaciones. -->
     <section class="section" id="sec-tasas"><div id="tasas-root"></div></section>
+    <!-- Libro de tarifas (libro-tarifas.js, 2026-12-09): el tarifario vendible como documento, en vivo y en PDF. -->
+    <section class="section" id="sec-libro-tarifas"><div id="libro-tarifas-root"></div></section>
     <!-- Disponibilidad (disponibilidad.js, 2026-11-18): solicitudes de hoteles/posadas a los admins. -->
     <section class="section" id="sec-disponibilidad"><div id="disponibilidad-root"></div></section>
     <!-- Búsqueda activa (prospeccion.js, 2026-11-20): prospección B2B, solo admins. -->
@@ -15808,6 +15821,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 <div class="tarcmp" id="tarcmp"></div>
 
 <script src="rendimiento.js"></script>
+<script src="tooltips.js" defer></script>
 <script type="module" src="app.js"></script>
 </body>
 </html>
