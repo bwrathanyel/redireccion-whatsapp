@@ -13437,14 +13437,16 @@ function riaHero(data) {
   const chip = estado === 'bien' ? ['', 'Funcionando sin incidentes'] : estado === 'sin_datos' ? ['nada', 'Sin conversaciones en el período']
     : ['aviso', `${estado === 'critico' ? 'Requiere revisión' : 'Funcionando'}${errores ? ` · ${riaPlural(errores, 'error técnico', 'errores técnicos')}` : ' · hay puntos para revisar'}`];
   const per = RIA_FECHA ? `El ${riaFechaCorta(RIA_FECHA)}` : RIA_DIAS === 1 ? 'Hoy' : `En ${RIA_DIAS} días`;
-  const leads = riaNum(r.leads_calificados), ventas = riaNum(v.ventas_confirmadas);
+  const leads = riaNum(r.leads_calificados), ventas = riaNum(v.ventas_confirmadas), web = RIA_WEB ? riaNum(RIA_WEB.leads_web) : null;
   const antL = riaNum(ant.leads_calificados), d = antL ? Math.round((leads - antL) * 100 / antL) : null;
+  const frase = web == null ? `la IA trajo <b>${riaPlural(leads, 'lead', 'leads')}</b> de redes y <b>${riaPlural(ventas, 'venta', 'ventas')}</b>.`
+    : `entraron <b>${riaPlural(leads + web, 'lead', 'leads')}</b>: ${fmt(leads)} por la IA en redes y ${fmt(web)} por la web, con <b>${riaPlural(ventas, 'venta', 'ventas')}</b>.`;
   const cambio = d == null ? '' : `<span class="${d < 0 ? 'baja' : 'sube'}">${d > 0 ? '+' : ''}${d}%</span> leads frente a ${esc(riaRefTexto(RIA_DIAS, RIA_FECHA))} · `;
   const spark = riaSpark(data.por_dia || []), hero = document.getElementById('ria-hero');
   hero.classList.toggle('sin-spark', !spark);
   hero.innerHTML = `<div><div class="iar-salud ${chip[0]}"><i></i>${esc(chip[1])}</div>
-    <p class="iar-frase">${per} la IA trajo <b>${riaPlural(leads, 'lead', 'leads')}</b> de redes y <b>${riaPlural(ventas, 'venta', 'ventas')}</b>.</p>
-    <div class="iar-sub">${cambio}${riaDinero(v.facturacion_atribuida)} facturados</div></div>${spark ? `<div class="iar-spark">${spark}</div>` : ''}`;
+    <p class="iar-frase">${per} ${frase}</p>
+    <div class="iar-sub">${cambio}${riaDinero(v.facturacion_atribuida)} facturados${RIA_WEB ? ` · ${riaPlural(riaNum(RIA_WEB.visitantes), 'persona visitó', 'personas visitaron')} la web` : ''}</div></div>${spark ? `<div class="iar-spark">${spark}</div>` : ''}`;
 }
 
 function riaCifras(data) {
@@ -13551,12 +13553,58 @@ function riaPintarPubs() {
   box.querySelector('[data-iar-pubs]')?.addEventListener('click', () => { RIA_PUBS_TODAS = !RIA_PUBS_TODAS; riaPintarPubs(); });
 }
 
+// Tráfico real de la web pública (web_eventos sin bots, localhost ni previews) + leads web.
+let RIA_WEB = null, RIA_ULT = null;
+async function loadTraficoWeb() {
+  if (!document.getElementById('ria-web')) return;
+  const [desde, hasta] = riaPeriodoIso();
+  const { data, error } = await sb.rpc('trafico_web_resumen', { p_desde: desde, p_hasta: hasta });
+  RIA_WEB = error ? null : data;
+  if (error) console.error('trafico web', error);
+  riaPintarWeb();
+  if (RIA_ULT) riaHero(RIA_ULT);
+}
+const riaDelta = (n, ant) => ant ? `${n >= ant ? '+' : ''}${Math.round((n - ant) * 100 / ant)}% vs. anterior` : 'Sin período anterior';
+function riaPintarWeb() {
+  const box = document.getElementById('ria-web'), w = RIA_WEB;
+  const cab = '<h2 class="iar-sec">Tráfico web <small>destinoyeventoslotus360.com · personas reales, sin robots ni pruebas</small></h2>';
+  if (!w) { box.innerHTML = cab + '<section class="iar-card"><div class="iar-vacio">No se pudo cargar el tráfico web.</div></section>'; return; }
+  const e = w.embudo || {}, ant = w.anterior || {}, vis = riaNum(w.visitantes), ses = riaNum(w.sesiones), lw = riaNum(w.leads_web);
+  const cifras = [
+    ['Visitantes', fmt(vis), w.con_vid ? `${fmt(riaNum(w.nuevos))} nuevos · ${riaDelta(vis, riaNum(ant.visitantes))}` : riaDelta(vis, riaNum(ant.visitantes))],
+    ['Páginas vistas', fmt(riaNum(w.paginas)), ses ? `${(riaNum(w.paginas) / ses).toLocaleString('es-VE', { maximumFractionDigits: 1 })} por visita` : '—'],
+    ['Vieron un producto', fmt(riaNum(e.producto)), `${riaPctEntero(e.producto, ses)}% de las visitas`],
+    ['Leads web', fmt(lw), riaDelta(lw, riaNum(ant.leads_web))],
+  ].map(([t, n, d]) => `<div class="iar-cifra"><span>${t}</span><b>${n}</b><small>${esc(d)}</small></div>`).join('');
+  const pasos = [['Visitas', ses], ['Vio producto', e.producto], ['WhatsApp o pago', e.contacto], ['Lead web', lw]];
+  const embudo = pasos.map(([t, n], i) => `<div class="iar-paso"><span>${t}</span><div class="iar-bar"><i style="width:${Math.min(100, riaPctEntero(n, ses))}%"></i>${i ? `<em>${riaPctEntero(n, pasos[i - 1][1])}%</em>` : ''}</div><b>${fmt(riaNum(n))}</b></div>`).join('');
+  const fuentes = w.fuentes || [], pags = w.paginas_top || [], disp = w.dispositivos || {};
+  const tablaFuentes = fuentes.length
+    ? '<div class="iar-fila iar-cab"><span>Fuente</span><span>Visitas</span><span>Contacto</span><span>Del total</span></div>'
+      + fuentes.map(f => { const p = riaPctEntero(f.sesiones, ses); return `<div class="iar-fila"><span class="iar-quien">${riaIni(String(f.fuente).toLowerCase())}<b>${esc(f.fuente)}</b></span><span>${fmt(riaNum(f.sesiones))}</span><span>${riaCero(f.contacto)}</span><span class="iar-pct" style="--p:${p}%">${p}%<i></i></span></div>`; }).join('')
+    : '<div class="iar-vacio">Sin visitas en este período.</div>';
+  const tablaPags = pags.length
+    ? '<div class="iar-fila iar-cab"><span>Página</span><span>Vistas</span><span>Visitas</span><span></span></div>'
+      + pags.map(p => `<a class="iar-fila" href="https://destinoyeventoslotus360.com${esc(p.ruta)}" target="_blank" rel="noopener" title="Abrir en la web"><span class="iar-ruta">${esc(p.ruta === '/' ? 'Inicio' : p.ruta)}</span><span>${fmt(riaNum(p.vistas))}</span><span>${fmt(riaNum(p.sesiones))}</span><span class="chev">${RIA_ICO.ext}</span></a>`).join('')
+    : '<div class="iar-vacio">Sin páginas vistas en este período.</div>';
+  const movil = riaNum(disp.movil), conDisp = movil + riaNum(disp.escritorio);
+  const pie = [conDisp ? `${riaPctEntero(movil, conDisp)}% desde el celular` : '', fuentes.some(f => f.fuente === 'Sin dato') ? '«Sin dato» son visitas de antes del 09-dic, cuando aún no se registraba la fuente' : ''].filter(Boolean).join(' · ');
+  box.innerHTML = cab + `<div class="iar-cifras">${cifras}</div>
+    <div class="iar-dos">
+      <section class="iar-card"><h2>Embudo web</h2><div class="iar-embudo">${embudo}</div><div class="iar-pie">Leads web = leads con canal Página Web o Chat Web creados en el período.</div></section>
+      <section class="iar-card iar-tb iar-fuentes"><h2>De dónde llegan</h2>${tablaFuentes}${pie ? `<div class="iar-pie">${esc(pie)}</div>` : ''}</section>
+    </div>
+    <section class="iar-card iar-tb iar-paginas"><h2>Páginas más vistas</h2>${tablaPags}</section>`;
+}
+
 async function loadRendimientoIA(forzar = false) {
   if (!esOficina() || !document.getElementById('ria-cifras')) return;
   document.getElementById('ria-actualizado').textContent = 'Cargando…';
   loadEmbudoDetalle().catch(e => console.error('embudo detalle', e));
+  loadTraficoWeb().catch(e => console.error('trafico web', e));
   try {
     const data = await riaConsultar(RIA_FECHA ? 1 : RIA_DIAS, forzar, true, RIA_FECHA);
+    RIA_ULT = data;
     riaPintarPanel(data);
   } catch (e) {
     console.error('rendimiento IA', e);

@@ -7666,6 +7666,12 @@ a.iar-fila:hover,button.iar-fila:hover{background:rgba(var(--ink-rgb),.05)}
 .iar-venta{color:var(--green);font-weight:800}
 .iar-pubs{--cols:minmax(0,2.4fr) repeat(4,minmax(0,.5fr)) 14px}
 .iar-canal{--cols:minmax(0,1.2fr) repeat(3,minmax(0,.6fr)) minmax(0,.9fr)}
+.iar-web{display:grid;gap:14px;margin-top:8px}
+.iar-sec{margin:0;font-size:15px;font-weight:800;letter-spacing:-.01em;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.iar-sec small{font-size:11.5px;font-weight:500;color:var(--muted2)}
+.iar-fuentes{--cols:minmax(0,1.3fr) repeat(2,minmax(0,.55fr)) minmax(0,.9fr)}
+.iar-paginas{--cols:minmax(0,2.4fr) repeat(2,minmax(0,.5fr)) 14px}
+.iar-ruta{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .iar-subs{--cols:minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.6fr) 14px}
 .iar-subs .off{color:var(--muted)}
 .iar-costos{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr)}
@@ -14017,6 +14023,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
           <section class="iar-card iar-tb iar-canal" id="ria-canales"><h2>Leads por canal</h2></section>
         </div>
         <section class="iar-card iar-tb iar-pubs" id="ria-publicaciones"><h2>Publicaciones que traen leads</h2></section>
+        <div class="iar-web" id="ria-web" aria-label="Tráfico web"><h2 class="iar-sec">Tráfico web</h2></div>
         <section class="iar-card" id="costos-digitales-root" hidden></section>
       </div>
       <div class="ce-ayuda" style="margin-top:14px">Este panel usa agregados y hashes. No almacena ni muestra chats, teléfonos o nombres de clientes.</div>
