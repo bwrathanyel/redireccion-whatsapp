@@ -629,17 +629,26 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     const BORDE = [206, 203, 197], GRIS = [236, 234, 230], NOTA = [246, 245, 242];
     const cabTabla = { fillColor: GRIS, textColor: C.tinta, fontStyle: 'bold', fontSize: 6.8, halign: 'center', valign: 'middle', cellPadding: 1.9, lineWidth: 0.2, lineColor: BORDE };
     const estiloTabla = { font: 'helvetica', fontSize: 7.4, textColor: C.tinta, lineColor: BORDE, lineWidth: 0.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2.2, right: 2.2 }, valign: 'middle', halign: 'center', overflow: 'linebreak' };
+    // Niveles de apretado: un hotel o paquete se prueba en el 0 y, si se pasa de una página, en los
+    // siguientes (letra, rellenos y fotos más chicos). Sin esto cada hotel dejaba una segunda página
+    // casi vacía con las políticas y las fotos (dueño 2026-12-09: 345 páginas).
+    const NIVELES = [
+      { f: 7.4, fc: 6.8, fn: 6.6, pad: 1.6, padc: 1.9, sep: 5, ch: 46, txt: 8.4, tit: 19, plan: 10.5 },
+      { f: 6.8, fc: 6.3, fn: 6.1, pad: 1.1, padc: 1.3, sep: 3.6, ch: 38, txt: 7.8, tit: 16, plan: 9.6 },
+      { f: 6.2, fc: 5.9, fn: 5.7, pad: 0.7, padc: 0.9, sep: 2.6, ch: 30, txt: 7.2, tit: 14, plan: 8.8 },
+    ];
+    let nv = NIVELES[0];
     let y = 0;
     const nuevaPagina = () => { doc.addPage(); y = TOPE; };
     const espacio = h => { if (y + h > PIE - 8) nuevaPagina(); };
     const mayus = s => pdfTxt(s).toUpperCase();
     const tabla = (head, body, extra = {}) => {
       doc.autoTable({
-        startY: y, margin: { left: M, right: M, bottom: 18, top: TOPE }, head: head.map(r => r.map(mayus)), body, theme: 'grid', styles: estiloTabla, headStyles: cabTabla,
+        startY: y, margin: { left: M, right: M, bottom: 18, top: TOPE }, head: head.map(r => r.map(mayus)), body, theme: 'grid', styles: { ...estiloTabla, fontSize: nv.f, cellPadding: { top: nv.pad, bottom: nv.pad, left: 2.2, right: 2.2 } }, headStyles: { ...cabTabla, fontSize: nv.fc, cellPadding: nv.padc },
         rowPageBreak: 'avoid', showHead: 'everyPage', ...extra,
         didDrawCell: d => { if (d.section === 'body' && d.cell.raw?.lbHoy) { fill(C.naranja); doc.rect(d.cell.x, d.cell.y, 1, d.cell.height, 'F'); } },
       });
-      y = doc.lastAutoTable.finalY + 5;
+      y = doc.lastAutoTable.finalY + nv.sep;
     };
     const parrafo = (s, tam = 7.6, c = C.suave, estilo = 'normal', ancho = ANCHO, x = M) => {
       fuente(tam, estilo); color(c);
@@ -647,14 +656,14 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       for (const l of partir(s, ancho)) { espacio(alto + 1); txt(l, x, y + alto * 0.8); y += alto; }
       y += 0.8;
     };
-    const filasNota = (notas, n) => notas.map(s => [{ content: pdfTxt('* ' + s), colSpan: n, styles: { halign: 'left', fillColor: NOTA, fontSize: 6.6, cellPadding: { top: 1.5, bottom: 1.5, left: 2.4, right: 2.4 } } }]);
+    const filasNota = (notas, n) => notas.map(s => [{ content: pdfTxt('* ' + s), colSpan: n, styles: { halign: 'left', fillColor: NOTA, fontSize: nv.fn, cellPadding: { top: nv.pad * 0.94, bottom: nv.pad * 0.94, left: 2.4, right: 2.4 } } }]);
     const notasDe = q => [...(q.incluye.length ? ['Incluye: ' + q.incluye.join(' · ')] : []), ...q.notas];
 
     const planPdf = q => {
       espacio(26);
-      fuente(10.5, 'bold'); color(C.tinta); txt(mayus(q.nombre), M, y + 4);
+      fuente(nv.plan, 'bold'); color(C.tinta); txt(mayus(q.nombre), M, y + 4);
       if (q.unidad) { fuente(6.6, 'bold'); color(C.suave); txt(mayus(q.unidad), W - M, y + 4, { align: 'right' }); }
-      y += 6.5;
+      y += nv.plan * 0.62;
       const notas = notasDe(q);
       if (q.lista) {
         const ks = columnasLista(q), n = 2 + (ks ? ks.length : 1);
@@ -676,8 +685,8 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     };
 
     // Descripción al lado de las fotos, en tarjetas como el tarifario de operador; si el texto es largo va arriba a todo el ancho.
-    const CW = 66, CH = 46, SEP = 5;
-    const tarjeta = (img, x, yy, w = CW, h = CH) => {
+    const SEP = 5;
+    const tarjeta = (img, x, yy, w, h) => {
       fill([228, 225, 219]); doc.roundedRect(x + 0.7, yy + 0.9, w, h, 2.2, 2.2, 'F');
       cubrir(img, x, yy, w, h, 2.2);
       draw(BORDE); doc.setLineWidth(0.2); doc.roundedRect(x, yy, w, h, 2.2, 2.2, 'S');
@@ -687,21 +696,22 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     const tarjetas = (p, desc) => {
       const imgs = p.fotos.map(f => foto(f, ANCHO_FICHA)).filter(Boolean);
       if (!imgs.length && !desc) return;
+      const CH = nv.ch, CW = CH * 66 / 46, LH = nv.txt * 0.48;
       const anchoFotos = imgs.length * CW + (imgs.length - 1) * SEP, anchoTxt = ANCHO - anchoFotos - 8;
-      fuente(8.4); const ls = desc ? partir(desc, anchoTxt) : [];
-      if (!imgs.length || ls.length * 4 > CH + 16) {
-        if (desc) parrafo(desc, 8.4, C.tinta);
+      fuente(nv.txt); const ls = desc ? partir(desc, anchoTxt) : [];
+      if (!imgs.length || ls.length * LH > CH + 16) {
+        if (desc) parrafo(desc, nv.txt, C.tinta);
         if (!imgs.length) return;
         const h = alto(CH), w = CW * h / CH;
         imgs.forEach((im, i) => tarjeta(im, M + i * (w + SEP), y, w, h));
         y += h + 6; return;
       }
-      const altoTxt = ls.length * 4;
+      const altoTxt = ls.length * LH;
       if (PIE - 12 - y < altoTxt) nuevaPagina();
       const k = Math.min(1, alto(Math.max(CH, altoTxt)) / CH), w = CW * k, aF = imgs.length * w + (imgs.length - 1) * SEP;
-      fuente(8.4); color(C.tinta); ls.forEach((l, i) => txt(l, M, y + 3.4 + i * 4));
+      fuente(nv.txt); color(C.tinta); ls.forEach((l, i) => txt(l, M, y + LH * 0.85 + i * LH));
       imgs.forEach((im, i) => tarjeta(im, W - M - aF + i * (w + SEP), y, w, CH * k));
-      y += Math.max(CH * k, altoTxt) + 6;
+      y += Math.max(CH * k, altoTxt) + nv.sep + 1;
     };
 
     const fichaPdf = (p, primera) => {
@@ -710,12 +720,12 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
         if (p.tipo === 'hotel' || p.tipo === 'paquete') nuevaPagina();
         else { espacio(60); if (y > TOPE + 1) { draw(C.linea); doc.setLineWidth(0.3); doc.line(M, y - 2, W - M, y - 2); y += 4; } }
       }
-      fuente(19, 'bold');
-      const nombre = partir(mayus(p.nombre), ANCHO - 70).slice(0, 2);
-      espacio(nombre.length * 7.6 + 40);
+      fuente(nv.tit, 'bold');
+      const nombre = partir(mayus(p.nombre), ANCHO - 70).slice(0, 2), lt = nv.tit * 0.4;
+      espacio(nombre.length * lt + 40);
       paginaDe.set(p.ancla, doc.getNumberOfPages());
       let yy = y + 6.5;
-      color(C.tinta); nombre.forEach(l => { doc.text(l, M - 0.4, yy); yy += 7.6; });
+      color(C.tinta); nombre.forEach(l => { doc.text(l, M - 0.4, yy); yy += lt; });
       const lugar = [p.localidad && norm(p.localidad) !== norm(p.destino) ? p.localidad : '', p.destino].filter(Boolean).join(', ');
       espaciado([TIPO_UNO[p.tipo] || 'Producto', lugar].filter(Boolean).join('  ·  '), M, yy - 1.6, 7.6, C.hondo, 0.7);
       // Esquina derecha: lo que en el tarifario del operador es el logo del hotel.
@@ -741,6 +751,20 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       }
       tarjetas(p, p.info.find(([t]) => t === 'Descripción')?.[1] || '');
       y += 2;
+    };
+
+    // Hotel o paquete: se arma, y si ocupó más de una página se borra y se rearma más apretado.
+    // Se queda el primer nivel que entra en una página; si ninguno entra, el que use menos.
+    const fichaEntera = (p, primera) => {
+      if (p.tipo !== 'hotel' && p.tipo !== 'paquete') return fichaPdf(p, primera);
+      if (!primera && y > TOPE + 1) nuevaPagina();
+      const ini = doc.getNumberOfPages();
+      const probar = i => { nv = NIVELES[i]; fichaPdf(p, true); return doc.getNumberOfPages() - ini + 1; };
+      const deshacer = () => { while (doc.getNumberOfPages() >= ini) doc.deletePage(doc.getNumberOfPages()); nuevaPagina(); };
+      let mejor = 0, menos = probar(0), usado = 0;
+      for (let i = 1; menos > 1 && i < NIVELES.length; i++) { deshacer(); usado = i; const k = probar(i); if (k < menos) { menos = k; mejor = i; } }
+      if (usado !== mejor) { deshacer(); probar(mejor); }
+      nv = NIVELES[0];
     };
 
     const PLURAL = { hotel: ['hotel', 'hoteles'], paquete: ['paquete', 'paquetes'], excursion: ['excursión', 'excursiones'], traslado: ['traslado', 'traslados'] };
@@ -772,7 +796,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     for (const d of ds) {
       portadilla(d);
       nuevaPagina();
-      d.prods.forEach((p, i) => fichaPdf(p, i === 0));
+      d.prods.forEach((p, i) => fichaEntera(p, i === 0));
     }
 
     /* Índice con enlaces internos + marcadores del visor. */
