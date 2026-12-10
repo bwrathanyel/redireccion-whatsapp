@@ -134,6 +134,10 @@ const CSS = `
 .dp-precio{font-size:14px;font-weight:800;color:var(--green)}
 .dp-alt{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px dashed var(--line2);border-radius:9px;font-size:12px}
 .dp-alt span{flex:1}
+.dp-bt-oferta{flex-wrap:wrap}
+.dp-bt-oferta .dp-bt-datos{flex:1 1 13em}
+.dp-bt-oferta .dp-chip{flex:none}
+.dp-bt-oferta .dp-acc{align-items:center}
 .dp-form{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .dp-form .ancho{grid-column:1/-1}
 .dp-campo{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -388,7 +392,7 @@ const precioTxt = (it, full = false) => it.precio_confirmado != null ? `${it.mon
 
 const NOTA_BT_SOLICITUD = 'Cupo bajo solicitud en BT Travel.';
 
-export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, veredictoStop, abrirStopSale }) {
+export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, cotizarPosadaBt, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
   const sel = new Set();
@@ -417,11 +421,13 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   function ocupado(b) { if (!b) return () => {}; b.disabled = true; b.classList.add('dp-cargando'); return () => { b.disabled = false; b.classList.remove('dp-cargando'); }; }
   function consultaBt(caja, datos, buscarPosadas = false, alPedirConfirmacion = null) {
     let clave, consultaPendiente = false;
-    let opcionesParaConfirmar = [];
-    const botonConfirmar = oferta => {
-      if (!alPedirConfirmacion) return '';
-      const i = opcionesParaConfirmar.push(oferta) - 1;
-      return `<button type="button" class="btn-sm" data-bt-confirmar="${i}">Pedir confirmación</button>`;
+    let opcionesBt = [];
+    const crearBoton = (oferta, estado) => {
+      const pedir = estado === 'onrequest' && alPedirConfirmacion;
+      const cotizar = estado === 'disponible' && cotizarPosadaBt;
+      if (!pedir && !cotizar) return '';
+      const i = opcionesBt.push(oferta) - 1;
+      return `<button type="button" class="btn-sm" ${pedir ? 'data-bt-confirmar' : 'data-bt-cotizar'}="${i}">${pedir ? 'Pedir confirmación' : 'Cotizar'}</button>`;
     };
     const porProducto = (items) => new Map(items.filter(i => i.producto_id).map(i => [+i.producto_id, i.alojamiento]));
     const actualizar = () => {
@@ -432,7 +438,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (clave === nueva) return;
       const anterior = +caja.querySelector('[data-bt-producto]')?.value;
       clave = nueva;
-      opcionesParaConfirmar = [];
+      opcionesBt = [];
       caja.hidden = !buscarPosadas && !hoteles.size;
       caja.innerHTML = caja.hidden ? '' : `
         ${hoteles.size > 1 ? `<label class="dp-campo"><span>Alojamiento para consultar en BT Travel</span>
@@ -446,8 +452,27 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     caja?.addEventListener('click', async e => {
       const confirmarBt = e.target.closest('[data-bt-confirmar]');
       if (confirmarBt) {
-        const oferta = opcionesParaConfirmar[Number(confirmarBt.dataset.btConfirmar)];
+        const oferta = opcionesBt[Number(confirmarBt.dataset.btConfirmar)];
         if (oferta && !consultaPendiente) alPedirConfirmacion?.(oferta, datos());
+        return;
+      }
+      const cotizarBt = e.target.closest('[data-bt-cotizar]');
+      if (cotizarBt) {
+        const oferta = opcionesBt[Number(cotizarBt.dataset.btCotizar)];
+        if (!cotizarPosadaBt || !oferta || consultaPendiente || cotizarBt.disabled) return;
+        const { entrada, salida, habs, cliente } = datos();
+        const listo = ocupado(cotizarBt);
+        try {
+          const ir = await cotizarPosadaBt(
+            { check_in: entrada, check_out: salida, habitaciones: habs, cliente_nombre: cliente },
+            { producto_id: oferta.producto_id, alojamiento: oferta.nombre },
+          );
+          if (ir && caja.isConnected) cerrarPanel();
+        } catch {
+          if (caja.isConnected) error('No se pudo cargar la posada en Cotizaciones.');
+        } finally {
+          listo();
+        }
         return;
       }
       const b = e.target.closest('[data-bt-consultar]');
@@ -475,7 +500,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       consultaPendiente = true;
       const listo = ocupado(b), selector = caja.querySelector('[data-bt-producto]');
       if (selector) selector.disabled = true;
-      opcionesParaConfirmar = [];
+      opcionesBt = [];
       resultado.textContent = 'Consultando cupo en BT Travel…';
       try {
         const { data, error: e } = await sb.functions.invoke('bt-portal-consultar', {
@@ -499,37 +524,38 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           onrequest: ['Bajo solicitud', 'ambar'],
           sin_cupo: ['Sin cupo', 'rojo'],
         };
-        const listaPosadas = (posadas, estado = 'disponible') => {
+        const explicarConfirmacion = '<p><b>Pedir confirmación</b> abre una solicitud con la posada, las fechas y los viajeros. Al enviarla, el equipo recibe el pedido para verificar el cupo.</p>';
+        const filaPosada = (o, estado) => {
           const [texto, color] = estados[estado];
-          return posadas.map(o => `<div class="dp-alt"><span><b>${esc(o.nombre)}</b>${
-            [o.habitacion, o.regimen].filter(Boolean).map(esc).map(t => ' · ' + t).join('')
-          }</span><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${
-            estado === 'onrequest' ? botonConfirmar(o) : ''
-          }</div>`).join('');
+          const detalle = [o.habitacion, o.regimen].filter(Boolean).map(esc).join(' · ');
+          const precio = Number.isFinite(o.precio_total) && o.moneda
+            ? `${esc(o.moneda)} ${o.precio_total.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} total BT Travel`
+            : 'Precio por consultar';
+          return `<div class="dp-alt dp-bt-oferta"><span class="dp-bt-datos"><b>${esc(o.nombre || 'Alojamiento')}</b>${detalle ? ` · ${detalle}` : ''}${
+            estado === 'sin_cupo' ? '' : `<br><strong>${precio}</strong>`
+          }</span><div class="dp-acc"><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${crearBoton(o, estado)}</div></div>`;
         };
+        const listaPosadas = (posadas, estado = 'disponible') => posadas.map(o => filaPosada(o, estado)).join('');
         const fuente = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>`;
         if (buscarPosadas) {
           const posadas = data.posadas || [];
           const pendientes = data.bajo_solicitud || [];
           const confirmadasHtml = posadas.length ? listaPosadas(posadas) : '';
           const pendientesHtml = pendientes.length
-            ? `<p>Estas posadas requieren confirmación del proveedor.</p>${listaPosadas(pendientes, 'onrequest')}` : '';
+            ? `${alPedirConfirmacion ? explicarConfirmacion : '<p>Estas posadas requieren confirmación del proveedor.</p>'}${listaPosadas(pendientes, 'onrequest')}` : '';
           resultado.innerHTML = fuente + ((confirmadasHtml + pendientesHtml) || '<p>Sin posadas con cupo o bajo solicitud para estas fechas y viajeros.</p>');
           return;
         }
 
         const ofertas = (data.ofertas || []).filter(o => Object.hasOwn(estados, o.estado));
-        const opciones = ofertas.map(o => {
-          const [texto, color] = estados[o.estado];
-          const opcion = [o.habitacion, o.regimen].filter(Boolean).map(esc).join(' · ');
-          const pedir = o.estado === 'onrequest' ? botonConfirmar({ ...o, producto_id, nombre: porProducto(items).get(producto_id) }) : '';
-          return `<div class="dp-alt"><span>${opcion || 'Alojamiento'}</span><span class="dp-chip ${color}">${texto}${o.estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${pedir}</div>`;
-        }).join('');
+        const nombre = porProducto(items).get(producto_id);
+        const opciones = ofertas.map(o => filaPosada({ ...o, producto_id, nombre }, o.estado)).join('');
+        const ayudaConfirmacion = alPedirConfirmacion && ofertas.some(o => o.estado === 'onrequest') ? explicarConfirmacion : '';
         const alternativas = data.alternativas || [];
         const sugerencias = alternativas.length ? `<p><b>Otras posadas con cupo</b>${
           alternativas.some(o => o.precio_comparable) ? ' · primero las más cercanas en precio de BT Travel' : ''
         }</p>${listaPosadas(alternativas)}` : '';
-        resultado.innerHTML = fuente + (opciones || '<p>BT Travel no devolvió una oferta para este alojamiento. Puedes consultar al proveedor.</p>') + sugerencias;
+        resultado.innerHTML = fuente + ayudaConfirmacion + (opciones || '<p>BT Travel no devolvió una oferta para este alojamiento. Puedes consultar al proveedor.</p>') + sugerencias;
       } catch {
         if (caja.isConnected && clave === clavePedida) resultado.textContent = 'No se pudo verificar el cupo. Reintenta o consulta al proveedor.';
       } finally {
@@ -746,7 +772,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         ${s.estado !== 'cancelada' ? '<form id="dp-chat-f"><textarea rows="1" placeholder="Escribe al ' + (admin && !mia ? 'asesor' : 'admin') + '…" aria-label="Mensaje"></textarea><button class="btn-acc" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></form>' : ''}</div>
       <div class="dp-bloque"><h4>Historial</h4><ul class="dp-tl">${(d.eventos || []).map(ev => `<li>${hora(ev.creado_en)} · <b>${esc(ev.usuario_nombre || 'Sistema')}</b> ${esc(accionTxt(ev, s))}</li>`).join('')}</ul></div>`);
     abierta = id;
-    consultaBt(v.querySelector('[data-bt-cupo]'), () => ({ entrada: s.check_in, salida: s.check_out, habs: s.habitaciones || [], items: s.items }))();
+    consultaBt(v.querySelector('[data-bt-cupo]'), () => ({ entrada: s.check_in, salida: s.check_out, habs: s.habitaciones || [], items: s.items, cliente: s.cliente_nombre }))();
     if (scroll) v.querySelector('.dp-cuerpo').scrollTop = scroll;
     pintarChat(d);
     pintarLyra(v, d);
@@ -1151,6 +1177,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
     const actualizarBt = consultaBt(f.querySelector('[data-bt-cupo]'), () => ({
       entrada: f.check_in.value, salida: f.check_out.value, habs, items: full || confirmarBt ? [] : opcionesActivas,
+      cliente: f.cliente.value.trim(),
     }), buscarBt, editar || confirmarBt ? null : (oferta, { entrada, salida, habs: viajeros }) => {
       const anterior = opcionesActivas.find(a => a.producto_id && Number(a.producto_id) === oferta.producto_id);
       const destinoBt = anterior?.destino || f.destino.value.trim() || (buscarBt ? 'Los Roques' : '');

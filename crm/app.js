@@ -4424,7 +4424,7 @@ const mpInsertarEn = idTexto => t => {
 let DISPONIBILIDAD = null;
 const disponibilidad = () => DISPONIBILIDAD ||= crearDisponibilidad({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL, uid: () => MI_USUARIO_ID,
   raiz: document.getElementById('disponibilidad-root'), abrirLead: id => window.abrirLeadPorId(id), aplicarCotizacion: (s, d) => cbDesdeDisponibilidad(s, d),
-  prepararCotizacionBt: cbAbrirConfirmacionBt, veredictoStop: ssVeredictoNoches, abrirStopSale: ssAbrirPedido });
+  prepararCotizacionBt: cbAbrirConfirmacionBt, cotizarPosadaBt: cbCotizarPosadaBt, veredictoStop: ssVeredictoNoches, abrirStopSale: ssAbrirPedido });
 function setupSolicitudesDisp() { if (['admin', 'asesor', 'administrativo'].includes(ROL)) disponibilidad().vigilar(); }
 let PROSPECCION = null;
 const prospeccion = () => PROSPECCION ||= crearProspeccion({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, raiz: document.getElementById('prospeccion-root') });
@@ -40609,12 +40609,12 @@ let cbFechasPendientes = null;
 let cbTrasladoPendiente = null;
 let cbConfirmacionBtPendiente = null;
 function cbDesdeFicha(id, fechas = null, traslado = null) { cbProductoPendiente = Number(id); cbFechasPendientes = fechas; cbTrasladoPendiente = traslado; activateSection('cotizacion-boletos'); }
-async function cbAplicarProducto(id, fechas = null) {
+async function cbAplicarProducto(id, fechas = null, preferirNuevo = false) {
   const p =cbHoteles.get(id) || (await sb.from('productos').select('id,nombre,tipo,destino,iva_ya_incluido,producto_fotos(storage_path,orden,es_principal,activo)').eq('id', id).maybeSingle()).data;
   if (!p) { errToast('No se pudo cargar ese producto'); return; }
   cbHoteles.set(id, p);
   const tipo = { hotel: 'hotel', paquete: 'paquete', excursion: 'fullday', traslado: 'traslado' }[p.tipo] || 'otro';
-  let i = cbItems.findIndex(it => it.tipo === tipo && (Number(it.producto_id) === id || cbTarNorm(cbTitulo(it)) === cbTarNorm(p.nombre)));
+  let i = preferirNuevo ? -1 : cbItems.findIndex(it => it.tipo === tipo && (Number(it.producto_id) === id || cbTarNorm(cbTitulo(it)) === cbTarNorm(p.nombre)));
   if (i < 0) {
     i = cbItems.findIndex(it => it.tipo === tipo && !cbTitulo(it));
     if (i < 0 && cbItems.length === 1 && !cbTitulo(cbItems[0]) && !cbItems[0].tarifa && !cbItems[0].ida) { cbItems[0] = cbItemVacio(tipo); i = 0; }
@@ -40939,7 +40939,7 @@ function cbCotizacionEnCurso() {
 function cbAbrirConfirmacionBt(solicitud, alojamiento, desdeDetalle = false) {
   if (currentSec === 'cotizacion-boletos' && !desdeDetalle) return true;
   if (cbCotizacionEnCurso() || cbConfirmacionBtPendiente) {
-    errToast('Hay una cotización en curso. Guárdala o ciérrala antes de preparar esta solicitud.');
+    errToast('Ya hay una cotización en curso. Guárdala o ciérrala antes de abrir otra.');
     return false;
   }
   const datos = { solicitud, alojamiento };
@@ -40954,7 +40954,22 @@ function cbAbrirConfirmacionBt(solicitud, alojamiento, desdeDetalle = false) {
   return false;
 }
 
-async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento }) {
+async function cbCotizarPosadaBt(solicitud, alojamiento) {
+  if (currentSec !== 'cotizacion-boletos') return cbAbrirConfirmacionBt(solicitud, alojamiento, true);
+  if (cbGenerando || DR?.edicion('cotizacion') || cbConfirmacionBtPendiente) {
+    errToast('Guarda o cierra la edición actual antes de agregar esta posada.');
+    return false;
+  }
+  try {
+    await cbRellenarConfirmacionBt({ solicitud, alojamiento, agregar: true });
+    return true;
+  } catch {
+    errToast('No se pudo cargar esta posada en la cotización.');
+    return false;
+  }
+}
+
+async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento, agregar = false }) {
   const habitaciones = s.habitaciones || [];
   const viajeros = habitaciones.reduce((a, h) => ({
     adultos: a.adultos + Number(h.adultos || 0),
@@ -40962,21 +40977,41 @@ async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento }) {
     infantes: a.infantes + Number(h.infantes || 0),
   }), { adultos: 0, edades: [], infantes: 0 });
   const estancia = { ida: s.check_in, vuelta: s.check_out };
-  let it = alojamiento.producto_id ? await cbAplicarProducto(Number(alojamiento.producto_id), estancia) : null;
+  const productoId = Number(alojamiento.producto_id) || 0;
+  const datosViaje = {
+    adultos: viajeros.adultos || 2, ninos: viajeros.edades.length || '', edades_ninos: viajeros.edades,
+    infantes: viajeros.infantes || '', habitaciones: habitaciones.length || 1, habitaciones_fijas: true,
+  };
+  if (agregar) {
+    const coincide = it => it.tipo === 'hotel' && (productoId ? Number(it.producto_id) === productoId :
+      cbTarNorm(cbTitulo(it)) === cbTarNorm(alojamiento.alojamiento)) && it.ida === estancia.ida && it.vuelta === estancia.vuelta &&
+      Number(it.adultos) === datosViaje.adultos && Number(it.infantes || 0) === Number(datosViaje.infantes) &&
+      cbHabitaciones(it) === datosViaje.habitaciones && JSON.stringify(cbEdadesLista(it).map(cbEdadNum)) === JSON.stringify(viajeros.edades);
+    const existente = cbItems.findIndex(coincide);
+    if (existente >= 0) { cbAbrirHoja(existente); return; }
+  }
+  const separar = agregar && (cbComparar || cbItems.some(it => ['hotel', 'paquete'].includes(it.tipo) && cbTitulo(it)));
+  let it = productoId ? await cbAplicarProducto(productoId, estancia, agregar) : null;
   if (!it) {
     it = cbItemVacio('hotel');
     it.nombre = alojamiento.alojamiento;
-    cbItems = [it];
+    if (agregar) {
+      const vacio = cbItems.findIndex(x => x.tipo === 'hotel' && !cbTitulo(x) && !x.ida && !x.vuelta);
+      if (vacio < 0) cbItems.push(it);
+      else cbItems[vacio] = it;
+    } else cbItems = [it];
     cbAutoIniciar(it);
   }
-  Object.assign(it, estancia, {
-    adultos: viajeros.adultos || 2, ninos: viajeros.edades.length || '', edades_ninos: viajeros.edades,
-    infantes: viajeros.infantes || '', habitaciones: habitaciones.length || 1, habitaciones_fijas: true,
-  });
-  if (it.auto) ['ida', 'vuelta', 'adultos', 'ninos', 'infantes'].forEach(k => delete it.auto[k]);
-  document.getElementById('cb-cliente').value = s.cliente_nombre || '';
+  Object.assign(it, estancia, datosViaje);
+  if (it.auto) ['ida', 'vuelta', 'adultos', 'ninos', 'infantes', 'habitaciones'].forEach(k => delete it.auto[k]);
+  if (!agregar) document.getElementById('cb-cliente').value = s.cliente_nombre || '';
+  if (separar) {
+    if (cbComparar) it.opcion = Math.max(0, ...cbItems.map(cbOpcionDe)) + 1;
+    else window.cbAlternarOpciones(true);
+  }
   cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbActualizarTotal(); cbResumenCliente(); cbProgramarBorrador();
-  okToast(`Cotización preparada · solicitud de cupo #${s.id}`);
+  okToast(s.id ? `Cotización preparada · solicitud de cupo #${s.id}` :
+    separar ? 'Posada agregada como opción de la cotización' : 'Posada cargada en Cotizaciones');
 }
 
 // Lyra (2026-11-11): su herramienta generar_cotizacion se arma y se guarda acá, con el mismo motor de tarifas,
@@ -46916,6 +46951,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-10', id: '2026-12-10-posadas-precio-cotizar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Precio y Cotizar en la búsqueda de posadas', texto: 'Mira el total de BT Travel para la estadía y toca «Cotizar» cuando haya cupo confirmado. Si ya tienes un alojamiento en la cotización, la nueva posada queda como opción aparte.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-10', id: '2026-12-10-pedir-confirmacion-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pide confirmación desde el resultado de BT Travel', texto: 'Cuando una posada aparece bajo solicitud, toca «Pedir confirmación». Ya van cargadas las fechas y los viajeros. Al enviar, se prepara Cotizaciones si estabas en otra sección y tienes el editor libre.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-10', id: '2026-12-10-cotizaciones-cupo-posadas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Cupo de posadas desde Cotizaciones', texto: 'En Cotizaciones toca «Buscar posadas con cupo» para ver opciones de Los Roques. Si ya elegiste un alojamiento, toca «Consultar cupo en BT Travel» en su ficha para verificarlo con las fechas y los viajeros de ese servicio.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-09', id: '2026-12-09-libro-visor-pdf', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'El PDF del Libro de tarifas se ve dentro del CRM', texto: 'En Libro de tarifas toca «Ver PDF»: se abre ahí mismo, a la medida de tu pantalla y nítido en el celular. Pellizca o usa + y − para acercar, «Ir a» salta a un destino u hotel, y el índice del PDF se puede tocar. Desde ahí mismo lo descargas o, en el celular, lo compartes por WhatsApp.', donde: { sec: 'libro-tarifas', label: 'Ir al Libro de tarifas' } },
