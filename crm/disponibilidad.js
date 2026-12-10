@@ -1073,7 +1073,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const lugarDe = p => [...new Set([p.localidad, p.destino].filter(Boolean))].join(' · ');
 
-  function pedir({ editar, lead, cotizacion, producto, buscarBt = false, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
+  function pedir({ editar, lead, cotizacion, producto, buscarBt = false, consultarBt = false, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
     if (!puedeCrear) return error('Tu rol no pide disponibilidad');
     const s = editar || {}, hoy = hoyISO();
     let full = editar ? esFullDay(s) : tipo_servicio === 'full_day' || producto?.tipo === 'excursion';
@@ -1459,6 +1459,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     }
     if (acoAuto && !full) cambiarHabs(adultosHabs());
     pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
+    if (consultarBt && !full) f.querySelector('[data-bt-consultar]')?.click();
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
     if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) pintarAlos(); });
     setTimeout(() => (buscarBt ? f.check_in : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
