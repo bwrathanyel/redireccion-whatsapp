@@ -22959,9 +22959,14 @@ function ssCalendarioHtml(mes) {
     </div>
     <div class="ss-leyenda">
       <span><i style="background:rgba(239,68,68,.4)"></i> Sin cupo (más oscuro = más hoteles)</span>
-      <span><i style="background:rgba(224,160,48,.2);border:1px dashed rgba(224,160,48,.55)"></i> A confirmar</span>
+      <span><i style="background:rgba(224,160,48,.2);border:1px dashed rgba(224,160,48,.55)"></i> On request (a confirmar con el proveedor)</span>
       <span><i class="ss-ley-ok"></i> Cupo confirmado</span>
     </div>
+    <div class="ss-cal-nota">${ssDestino === 'los roques'
+      ? '<b>Día sin marcar en Los Roques NO es disponible:</b> no hay dato de la posada. Se vende on request: confirmar con la posada antes de prometer.'
+      : ssDestino === 'margarita'
+        ? '<b>Día sin marcar en Margarita = disponible y confirmado</b> (contrato directo). Solo se bloquea si sale en rojo (stop sale).'
+        : '<b>Día sin marcar = sin información</b>, no confirma cupo. Verificar con el proveedor.'}</div>
     ${!ssMesesConDatos().includes(mes) && proximo ? `<div class="ss-cal-nota">Sin datos en ${ssMesLargo(mes)}. El más cercano es en ${ssMesLargo(proximo)}.</div>` : ''}
     </div>
     <div id="ss-detalle"></div>
@@ -25316,8 +25321,24 @@ function abrirProveedorSheet(id = null) {
   document.getElementById('prov-productos-wrap').hidden = !p;
   document.getElementById('prov-margen-tarifas-wrap').hidden = true;
   provPintarTarifasComisionables(p);
-  if (p) { provCargarReservas(p); cargarCorreoProveedor(p); provCargarProductos(p); pmtCargar(p); }
+  document.getElementById('prov-bt-wrap').hidden = true;
+  if (p) { provCargarReservas(p); cargarCorreoProveedor(p); provCargarProductos(p); pmtCargar(p); if (p.id === 1) btCargarComision(p); }
   openSheet('proveedor-sheet');
+}
+// Ficha BT TRAVEL: neto y % de comisión que da el portal por producto (RPC admin/administrativo).
+async function btCargarComision(p) {
+  const wrap = document.getElementById('prov-bt-wrap'), caja = document.getElementById('prov-bt');
+  const { data, error } = await sb.rpc('bt_proveedor_productos');
+  if (PROV_EDITANDO !== p || error || !Array.isArray(data) || !data.length) return;
+  const filas = data.map(x => `<tr><td><b>${esc(x.nombre)}</b><small style="display:block;color:var(--muted)">${esc(x.destino || '')}</small></td>
+    <td style="text-align:right;font-weight:700;color:var(${x.comision_pct < 15 ? '--amber' : '--green'})">${pmtNum(x.comision_pct)}%</td>
+    <td style="text-align:right">${x.neto_ref != null ? `${pmtNum(x.neto_ref)} ${esc(x.moneda || '')}<small style="display:block;color:var(--muted)">PVP ${pmtNum(x.pvp_ref)} · ${x.ref_noches} noches desde ${esc(String(x.ref_entrada))}</small>` : '—'}</td>
+    <td style="text-align:right">${x.recargo_pct != null ? '+' + pmtNum(x.recargo_pct) + '%' : '—'}</td></tr>`).join('');
+  caja.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
+    <thead><tr style="text-align:left;color:var(--muted)"><th>Producto</th><th style="text-align:right">Comisión BT</th><th style="text-align:right">Neto más bajo visto</th><th style="text-align:right">Recargo Lotus</th></tr></thead>
+    <tbody>${filas}</tbody></table></div>
+    <div class="csub" style="margin-top:6px">Datos del portal BT (barrido 2026-12-10): total de la estadía, 1 habitación, 2 adultos. Comisión + recargo = 15 %.</div>`;
+  wrap.hidden = false;
 }
 // Margen por habitación/tarifa: precios (venta) − precios_netos (costo) de las tarifas vigentes con netos cargados.
 const PMT_CLAVE = k => ({ dbl: 'DBL', sgl: 'SGL', tpl: 'TPL', cpl: 'CPL', cdp: 'CDP', pax_adic: 'Pax adicional' }[k] || k.replace(/^chd_(\d+)_(\d+)$/, 'Niño $1-$2').replace(/_/g, ' '));
