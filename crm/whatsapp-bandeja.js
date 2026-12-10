@@ -688,3 +688,173 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
 
   return { enlazar, abrirSeccion, cerrar, contar: cargarLista, marcarComprobante, pdfEnChat };
 }
+
+// Chat de la app Revosa (app_chat_hilos/app_chat_mensajes): el cliente escribe desde la app,
+// Lyra atiende hasta que un asesor responde. Solo lectura por RLS + Realtime; responder y
+// marcar leído van por RPC (app_chat_responder / app_chat_leer). Reusa el CSS wb-.
+export function crearBandejaAppChat({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmtHoraChat, fmtHoraMsg, initials, abrirLead, error, navPush, navConsume }) {
+  let hilos = [], actual = null, mensajes = [], canalLista = null, canalChat = null, recarga = null, gen = 0, navAc = null;
+  const nombres = new Map();
+  const $ = id => document.getElementById(id);
+  const ESTADO = { lyra: 'Lyra atiende', asesor: 'Con asesor', cerrado: 'Cerrado' };
+  const listaVisible = () => !document.hidden && !!$('ac-inbox')?.offsetParent;
+  const nombreDe = h => (h.lead_id && nombres.get(h.lead_id)) || 'Cliente de la app';
+
+  async function cargarNombres() {
+    const faltan = [...new Set(hilos.map(h => h.lead_id).filter(id => id && !nombres.has(id)))];
+    if (!faltan.length) return;
+    const { data } = await sb.from('leads').select('id,nombre').in('id', faltan);
+    (data || []).forEach(l => nombres.set(l.id, l.nombre || 'Sin nombre'));
+    faltan.forEach(id => nombres.has(id) || nombres.set(id, 'Cliente de la app'));
+    if (listaVisible()) pintarLista();
+    if (actual) { $('ac-titulo').textContent = nombreDe(actual); $('ac-avatar').textContent = initials(nombreDe(actual)); }
+  }
+  async function cargarLista(forzar) {
+    const { data, error: e } = await sb.from('app_chat_hilos')
+      .select('id,usuario_id,lead_id,asesor,estado,no_leidos_asesor,ultimo_mensaje_at')
+      .order('ultimo_mensaje_at', { ascending: false, nullsFirst: false }).limit(200);
+    if (e) { $('ac-inbox').innerHTML = '<div class="msg-empty">No se pudieron cargar los chats</div>'; return; }
+    hilos = data || [];
+    if (actual) actual = hilos.find(h => h.id === actual.id) || actual;
+    if (forzar === true || listaVisible()) pintarLista();
+    pintarBadge();
+    cargarNombres();
+  }
+  const recargarLista = () => { clearTimeout(recarga); recarga = setTimeout(cargarLista, listaVisible() ? 400 : 5000); };
+  function pintarBadge() {
+    const el = $('nav-appchat-count');
+    if (el) el.textContent = String(hilos.filter(h => h.no_leidos_asesor > 0).length);
+  }
+  function pintarLista() {
+    const q = ($('ac-buscar').value || '').trim().toLowerCase();
+    const lista = q ? hilos.filter(h => nombreDe(h).toLowerCase().includes(q)) : hilos;
+    $('ac-inbox').innerHTML = lista.length ? lista.map(h => `
+      <div class="msg-inbox-row${actual?.id === h.id ? ' on' : ''}" data-ac="${esc(h.id)}">
+        <div class="msg-avatar dm-avatar">${esc(initials(nombreDe(h)))}</div>
+        <div class="msg-inbox-body">
+          <div class="msg-inbox-top">
+            <div class="msg-inbox-nombre">${esc(nombreDe(h))}</div>
+            ${h.ultimo_mensaje_at ? `<div class="msg-inbox-hora">${fmtHoraMsg(h.ultimo_mensaje_at)}</div>` : ''}
+          </div>
+          <div class="msg-inbox-preview"><span>${ESTADO[h.estado] || esc(h.estado)}</span>${h.no_leidos_asesor > 0 ? `<span class="msg-inbox-badge wb-badge">${h.no_leidos_asesor}</span>` : ''}</div>
+          <div class="wa-lead-linea">${h.lead_id ? '<i class="fas fa-user-check"></i> Lead' : 'sin lead'}${rol() === 'admin' && h.asesor ? ' · ' + esc(h.asesor) : ''}</div>
+        </div>
+      </div>`).join('') : `<div class="msg-empty"><i class="fas fa-mobile-screen"></i><br>${q ? 'Sin resultados' : 'Sin chats de la app todavía'}</div>`;
+  }
+
+  async function abrir(h) {
+    const g = ++gen;
+    actual = h;
+    if (!navAc && matchMedia('(max-width:760px)').matches) { navAc = { type: 'ac-conv' }; navPush?.(navAc); }
+    $('ac-shell').classList.add('ver-chat');
+    $('ac-vacio').hidden = true;
+    ['ac-head', 'ac-log', 'ac-compose'].forEach(id => $(id).hidden = false);
+    $('ac-titulo').textContent = nombreDe(h);
+    $('ac-avatar').textContent = initials(nombreDe(h));
+    pintarCabecera();
+    $('ac-ver-lead').style.display = h.lead_id ? '' : 'none';
+    $('ac-log').innerHTML = '<div class="msg-empty"><i class="fas fa-spinner fa-spin"></i></div>';
+    document.querySelectorAll('#ac-inbox [data-ac]').forEach(r => r.classList.toggle('on', r.dataset.ac === h.id));
+    const { data, error: e } = await sb.from('app_chat_mensajes').select('id,autor,autor_nombre,texto,created_at')
+      .eq('hilo_id', h.id).order('id', { ascending: false }).limit(150);
+    if (g !== gen) return;
+    if (e) { $('ac-log').innerHTML = '<div class="msg-empty">No se pudieron cargar los mensajes</div>'; return; }
+    mensajes = (data || []).reverse();
+    pintarMensajes(true);
+    suscribirChat(h.id);
+    if (h.no_leidos_asesor > 0) { h.no_leidos_asesor = 0; pintarLista(); pintarBadge(); marcarLeido(h.id); }
+  }
+  const marcarLeido = id => sb.rpc('app_chat_leer', { p_hilo: id }).then(({ error: e }) => e && console.warn('app_chat_leer', e.message));
+  function cerrar(desdeNav) {
+    if (desdeNav !== true && navAc) navConsume?.();
+    navAc = null; gen++;
+    actual = null; mensajes = [];
+    if (canalChat) { sb.removeChannel(canalChat); canalChat = null; }
+    $('ac-shell').classList.remove('ver-chat');
+    $('ac-vacio').hidden = false;
+    ['ac-head', 'ac-log', 'ac-compose'].forEach(id => $(id).hidden = true);
+    pintarLista();
+  }
+  function pintarCabecera() {
+    $('ac-sub').innerHTML = `${ESTADO[actual.estado] || esc(actual.estado)}${actual.asesor ? ' · ' + esc(actual.asesor) : ''}`;
+  }
+
+  function pintarMensajes(alFinal) {
+    const log = $('ac-log');
+    const abajo = alFinal || log.scrollTop + log.clientHeight >= log.scrollHeight - 40;
+    let html = '', dia = null;
+    mensajes.forEach((m, i) => {
+      const sale = m.autor !== 'cliente', f = new Date(m.created_at), key = f.toDateString(), prev = mensajes[i - 1], sig = mensajes[i + 1];
+      if (key !== dia) { html += `<div class="msg-date-chip">${etiquetaDia(f)}</div>`; dia = key; }
+      const mismo = x => x && (x.autor !== 'cliente') === sale && new Date(x.created_at).toDateString() === key;
+      const quien = m.autor === 'lyra' ? 'Lyra' : (m.autor === 'asesor' ? (m.autor_nombre || 'Asesor') : '');
+      const meta = !mismo(sig) ? `<div class="msg-meta">${quien ? `<span class="wb-por">${esc(quien)}</span>` : ''}<span>${fmtHoraChat(m.created_at)}</span>${m._tmp ? '<span>🕓</span>' : ''}</div>` : '';
+      html += `<div class="chat-msg ${sale ? 'mine' : 'other'}${mismo(prev) ? ' grouped' : ''}${!mismo(sig) ? ' tail' : ''}"><div>${textoConEnlaces(m.texto)}</div>${meta}</div>`;
+    });
+    log.innerHTML = html || '<div class="msg-empty">Sin mensajes</div>';
+    if (abajo) log.scrollTop = log.scrollHeight;
+  }
+
+  function suscribirChat(id) {
+    if (canalChat) sb.removeChannel(canalChat);
+    canalChat = sb.channel(`ac-chat-${id}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'app_chat_mensajes', filter: `hilo_id=eq.${id}` }, ({ new: m }) => {
+        if (!m?.id || actual?.id !== id || mensajes.some(x => x.id === m.id)) return;
+        mensajes = mensajes.filter(x => !(x._tmp && x.texto === m.texto && m.autor === 'asesor'));
+        mensajes.push(m);
+        pintarMensajes(false);
+        if (m.autor === 'cliente') marcarLeido(id);
+      })
+      .subscribe();
+  }
+
+  async function enviarTexto() {
+    const ta = $('ac-texto'), texto = ta.value.trim();
+    if (!texto || !actual) return;
+    ta.value = ''; ta.focus({ preventScroll: true });
+    const tmp = { id: 'tmp-' + Date.now(), _tmp: true, autor: 'asesor', autor_nombre: '', texto, created_at: new Date().toISOString() };
+    mensajes.push(tmp); pintarMensajes(true);
+    const { data, error: e } = await sb.rpc('app_chat_responder', { p_hilo: actual.id, p_texto: texto });
+    const i = mensajes.indexOf(tmp);
+    if (e) {
+      if (i >= 0) mensajes.splice(i, 1);
+      ta.value = texto;
+      error(/sin_permiso|hilo_no_encontrado/.test(e.message) ? 'Este chat no es tuyo' : 'No se pudo enviar el mensaje');
+    } else if (i >= 0 && mensajes.some(x => x.id === data)) mensajes.splice(i, 1);
+    else if (i >= 0) { mensajes[i].id = data; delete mensajes[i]._tmp; }
+    if (!e && actual.estado !== 'asesor') { actual.estado = 'asesor'; pintarCabecera(); pintarLista(); }
+    pintarMensajes(false);
+  }
+
+  function enlazar() {
+    if (!document.getElementById('wb-css')) {
+      const st = document.createElement('style'); st.id = 'wb-css'; st.textContent = ESTILOS_BANDEJA; document.head.appendChild(st);
+    }
+    $('ac-buscar').addEventListener('input', pintarLista);
+    $('ac-recargar').addEventListener('click', () => cargarLista(true));
+    $('ac-inbox').addEventListener('click', ev => {
+      const row = ev.target.closest('[data-ac]');
+      const h = row && hilos.find(x => x.id === row.dataset.ac);
+      if (h) abrir(h);
+    });
+    $('ac-back').addEventListener('click', () => cerrar());
+    $('ac-ver-lead').addEventListener('click', () => actual?.lead_id && abrirLead(actual.lead_id));
+    $('ac-texto').addEventListener('keydown', ev => { if (ev.key === 'Enter' && !ev.shiftKey && !matchMedia('(pointer:coarse)').matches) { ev.preventDefault(); enviarTexto(); } });
+    $('ac-enviar').addEventListener('mousedown', ev => ev.preventDefault());
+    $('ac-enviar').addEventListener('click', enviarTexto);
+  }
+
+  async function abrirSeccion() {
+    if (!canalLista) {
+      canalLista = sb.channel('ac-lista')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'app_chat_hilos' }, ({ new: h }) => {
+          if (actual && h?.id === actual.id) { Object.assign(actual, h); pintarCabecera(); }
+          recargarLista();
+        })
+        .subscribe();
+    }
+    await cargarLista(true);
+  }
+
+  return { enlazar, abrirSeccion, cerrar, contar: cargarLista };
+}

@@ -10453,9 +10453,9 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   body.ver-chat-on .dm-shell.ver-chat .dm-log .chat-msg{max-width:84%}
   .dm-shell.ver-chat>.dm-chat{border:0;border-radius:0;box-shadow:none}
   .dm-shell>.dm-chat{padding:8px 8px 0}
-  #sec-wa-bandeja .wb-compose{padding:8px 4px calc(8px + var(--safe-b));gap:6px}
-  #sec-wa-bandeja :is(.wb-ico,.wb-send){width:var(--tap,44px);height:var(--tap,44px);flex:none}
-  #sec-wa-bandeja .wb-compose textarea,body.pc-wa #sec-wa-bandeja .wb-compose textarea{min-width:0;min-height:44px;border-radius:22px;line-height:1.35}
+  #sec-wa-bandeja .wb-compose,#sec-app-chat .wb-compose{padding:8px 4px calc(8px + var(--safe-b));gap:6px}
+  :is(#sec-wa-bandeja,#sec-app-chat) :is(.wb-ico,.wb-send){width:var(--tap,44px);height:var(--tap,44px);flex:none}
+  #sec-wa-bandeja .wb-compose textarea,#sec-app-chat .wb-compose textarea,body.pc-wa #sec-wa-bandeja .wb-compose textarea{min-width:0;min-height:44px;border-radius:22px;line-height:1.35}
   #sec-wa-bandeja .wb-plantilla{padding-bottom:calc(10px + var(--safe-b));max-height:42dvh;overflow-y:auto}
   body.bi-on:not(.prueba-guiada,.teclado) #sec-wa-bandeja :is(.wb-compose,.wb-plantilla){padding-bottom:9px}
   .msg-conv-back{width:var(--tap,44px);height:var(--tap,44px)}
@@ -12167,6 +12167,39 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
             <div class="wb-plantilla-cuerpo" id="wb-pl-cuerpo"></div>
             <div id="wb-pl-vars" style="display:flex;flex-direction:column;gap:8px"></div>
             <button class="wb-send" id="wb-pl-enviar" type="button" style="width:auto;border-radius:20px;padding:0 18px" disabled><i class="fas fa-paper-plane"></i>&nbsp; Enviar plantilla</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAT APP: mensajes de clientes desde la app Revosa (app_chat_*, whatsapp-bandeja.js crearBandejaAppChat) -->
+    <section class="section" id="sec-app-chat">
+      <div class="dm-shell wa-shell" id="ac-shell" data-canal="app">
+        <aside class="card dm-lista" aria-label="Chats de la app">
+          <div class="wa-cab">
+            <div class="wa-cab-tit"><i class="fas fa-mobile-screen"></i> Chat app</div>
+            <button class="chat-tool-btn" id="ac-recargar" type="button" aria-label="Actualizar"><i class="fas fa-rotate"></i></button>
+          </div>
+          <input class="dm-buscar" id="ac-buscar" type="search" placeholder="Buscar cliente" aria-label="Buscar chat">
+          <div class="msg-inbox dm-inbox wa-lista" id="ac-inbox"></div>
+        </aside>
+        <div class="card dm-chat" id="ac-conv">
+          <div class="dm-vacio" id="ac-vacio"><i class="fas fa-mobile-screen"></i><div>Elija un chat</div><div class="dm-vacio-sub">Clientes que escriben desde la app. Lyra responde hasta que usted conteste.</div></div>
+          <div class="dm-chat-head" id="ac-head" hidden>
+            <button class="msg-conv-back dm-solo-movil" id="ac-back" type="button" aria-label="Volver a la lista"><i class="fas fa-arrow-left"></i></button>
+            <div class="msg-avatar dm-avatar" id="ac-avatar"></div>
+            <div class="dm-chat-titulos">
+              <div class="msg-conv-titulo" id="ac-titulo"></div>
+              <div class="msg-conv-sub" id="ac-sub"></div>
+            </div>
+            <div class="wb-acciones">
+              <button class="chat-tool-btn" id="ac-ver-lead" type="button" aria-label="Ver lead"><i class="fas fa-user"></i> Ver lead</button>
+            </div>
+          </div>
+          <div class="msg-conv-log dm-log" id="ac-log" role="log" aria-live="polite" hidden></div>
+          <div class="wb-compose" id="ac-compose" hidden>
+            <textarea id="ac-texto" rows="1" placeholder="Escribe un mensaje" aria-label="Escribe un mensaje" enterkeyhint="enter" maxlength="4000"></textarea>
+            <button class="wb-send" id="ac-enviar" type="button" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button>
           </div>
         </div>
       </div>

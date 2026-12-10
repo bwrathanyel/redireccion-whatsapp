@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { crearDocumentosRevisiones } from './documentos-revisiones.js';
 import { crearAbonos, verificarAbono } from './abonos.js';
 import { crearPropuestas } from './propuestas.js';
-import { crearBandejaWa, ventanaWaAbierta, vozHtml, vozSync, borrarHtml, enlazarBorrar } from './whatsapp-bandeja.js';
+import { crearBandejaAppChat, crearBandejaWa, ventanaWaAbierta, vozHtml, vozSync, borrarHtml, enlazarBorrar } from './whatsapp-bandeja.js';
 import { crearGrabadorVoz } from './voz-grabar.js';
 import { crearTareas } from './tareas.js';
 import { crearCampanasWa } from './wa-campanas.js';
@@ -384,6 +384,7 @@ function iconoCanalLead(canal) {
   if (c.includes('facebook') || c.includes('messenger')) return 'fab fa-facebook-messenger';
   if (c.includes('tiktok')) return 'fab fa-tiktok';
   if (c.includes('web')) return 'fas fa-globe';
+  if (c === 'app') return 'fas fa-mobile-screen';
   return 'fas fa-comment-dots';
 }
 // Ciclo de flechitas prev/next en la ficha del lead.
@@ -408,7 +409,7 @@ const aInputLocal = iso => {
 const seguimientoActivo = l => !!l.proxima_accion_at && !ESTADOS_SIN_SEGUIMIENTO.includes(l.estado);
 const chipSeguimiento = l => seguimientoActivo(l)
   ? `<span class="chip-seg ${new Date(l.proxima_accion_at) < new Date() ? 'vence' : ''}" title="${esc(l.proxima_accion_nota || 'Próxima acción')}"><i class="fas fa-calendar-check"></i> ${esc(tiempoSeguimiento(l.proxima_accion_at))}</span>` : '';
-const CANAL_CLASS = { 'Instagram': 'ig', 'Facebook': 'fb', 'WhatsApp': 'wa', 'Ambos': 'am', 'Desconocido': '' };
+const CANAL_CLASS = { 'Instagram': 'ig', 'Facebook': 'fb', 'WhatsApp': 'wa', 'Ambos': 'am', 'App': 'am', 'Desconocido': '' };
 const ADV_COLORS = ['#ff9100', '#4a9eff', '#10b981', '#a06bff', '#f5b544', '#ff5c8a'];
 const CLIENT_ICONS = ['fa-umbrella-beach', 'fa-plane-departure', 'fa-suitcase-rolling', 'fa-compass', 'fa-earth-americas', 'fa-camera-retro', 'fa-map-location-dot', 'fa-sun', 'fa-water', 'fa-mountain-sun', 'fa-passport', 'fa-glasses'];
 const CLIENT_COLORS = ['#ff9100', '#4a9eff', '#10b981', '#a06bff', '#f5b544', '#ff5c8a', '#22c1c3', '#7c93ff'];
@@ -427,6 +428,7 @@ const TITLES = { hoy: ['Hoy', 'Tu resumen del día'], dashboard: ['Dashboard', '
   'ia-atencion': ['Prospectos de IA', 'Posadas y apartamentos que pidieron el asistente desde la página'],
   propuestas: ['Alianzas y propuestas', 'Quienes escriben al bot para ofrecer algo, no para comprar'],
   prospeccion: ['Búsqueda activa', 'Empresas, aliados y proveedores que salimos a buscar: la IA busca y redacta, usted envía'],
+  'app-chat': ['Chat app', 'Clientes que escriben desde la app Revosa: contesta aquí'],
   'wa-bandeja': ['WhatsApp empresa', 'Chats del número de la empresa: contesta aquí a los clientes'],
   'clientes-eventos': ['Clientes Eventos', 'Quienes se registraron con el QR del stand y los premios que ganaron'],
   induccion: ['Inducción', 'Cómo le fue a cada persona en el modo de prueba: tiempos, saltos y dónde se trabó'],
@@ -2096,7 +2098,7 @@ const IR_SECCIONES = [
   'hoy', 'dashboard', 'mis-ventas', 'leads', 'clientes-asignados', 'mis-notas', 'pipeline', 'postventa', 'historicos',
   'web-reasignados', 'contactos-directos', 'repartir', 'prospeccion', 'llamadas', 'tarifario', 'libro-tarifas', 'galeria', 'stop-sales',
   'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa',
-  'mensajes', 'whatsapp', 'wa-bandeja', 'dms', 'correo', 'clientes-eventos', 'tareas', 'gestion-personal', 'informe-diario',
+  'mensajes', 'whatsapp', 'wa-bandeja', 'app-chat', 'dms', 'correo', 'clientes-eventos', 'tareas', 'gestion-personal', 'informe-diario',
   'rendimiento-ia', 'costos-digitales', 'ia-publicaciones', 'ia-atencion', 'propuestas', 'asistente', 'consultor-ia', 'voz-ia', 'redes', 'ads', 'contenido',
   'manual', 'actualizaciones'
 ];
@@ -14256,6 +14258,15 @@ function loadWaBandeja() {
   return WB.abrirSeccion();
 }
 let wbVolviendo = false;
+// Chat app (whatsapp-bandeja.js crearBandejaAppChat): mensajes de clientes desde la app Revosa.
+let AC = null;
+function loadAppChat() {
+  if (!AC) {
+    AC = crearBandejaAppChat({ sb, esc, rol: () => ROL, textoConEnlaces, etiquetaDia, fmtHoraChat, fmtHoraMsg, initials, abrirLead: id => abrirLeadDesdeMisVentas(id), error: errToast, navPush, navConsume });
+    AC.enlazar();
+  }
+  return AC.abrirSeccion();
+}
 async function wbIrCompartido() {
   if (!waNumeros) { try { waNumeros = (await waInvocar({ accion: 'numeros' })).numeros; } catch { return; } }
   const n = waNumeros.find(x => x.compartido && x.activo);
@@ -42937,6 +42948,7 @@ window.addEventListener('popstate', () => {
   else if (top.type === 'wa-conv') waCerrarChat(true);
   else if (top.type === 'dm-conv') dmCerrarChat(true);
   else if (top.type === 'wb-conv') WB?.cerrar(true);
+  else if (top.type === 'ac-conv') AC?.cerrar(true);
   else if (top.type === 'section') activateSection(top.prevSec, true);
   else if (top.type === 'tour') volverAlMenuTutorial(true);
   else if (top.type === 'menu') cerrarMenuMovil('fromNav');
@@ -43245,6 +43257,7 @@ const NAV_ITEMS = [
   { sec: 'whatsapp', icon: 'fa-brands fa-whatsapp', label: 'WhatsApp', padre: 'grp-bandeja', roles: '', sub: 'Chats de WhatsApp por número', badge: 'nav-wa-count', badgeDefault: '0' },
   { sec: 'dms', icon: 'fa-brands fa-meta', label: 'Meta DM', padre: 'grp-bandeja', roles: '', sub: 'Chats del bot en Instagram, Facebook y WhatsApp, en vivo y con la ficha del cliente' },
   { sec: 'wa-bandeja', icon: 'fa-brands fa-whatsapp', label: 'WhatsApp empresa', padre: 'grp-bandeja', roles: '', sub: 'Clientes que respondieron al número de la empresa', badge: 'nav-wab-count', badgeDefault: '0' },
+  { sec: 'app-chat', icon: 'fas fa-mobile-screen', label: 'Chat app', padre: 'grp-bandeja', roles: '', sub: 'Clientes que escriben desde la app Revosa', badge: 'nav-appchat-count', badgeDefault: '0' },
   { sec: 'correo', icon: 'fas fa-envelope', label: 'Correo', roles: '', sub: 'Bandeja de Gmail vinculada a tus leads', badge: 'nav-correo-count', badgeDefault: '0' },
   { sec: 'tarifario', icon: 'fas fa-book-open', label: 'Tarifario', padre: 'grp-tarifario', roles: 'nav-marketing-ok nav-boleteria-ok nav-modo-boleteria-ok' },
   { sec: 'libro-tarifas', icon: 'fas fa-book', label: 'Libro de tarifas', padre: 'grp-tarifario', roles: 'nav-marketing-ok nav-boleteria-ok nav-modo-boleteria-ok', sub: 'Todo el tarifario en un documento: buscar, leer en el celular y bajar en PDF' },
@@ -43891,6 +43904,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'ia-atencion') loadIaAtencion();
   if (sec === 'propuestas') loadPropuestas();
   if (sec === 'wa-bandeja') loadWaBandeja();
+  if (sec === 'app-chat') loadAppChat();
   if (sec === 'clientes-eventos') loadClientesEventos();
   if (sec === 'induccion') loadInduccion();
   if (sec === 'web-reasignados') loadWebReasignados();
