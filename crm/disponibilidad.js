@@ -413,6 +413,96 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     badge();
   }
   function ocupado(b) { if (!b) return () => {}; b.disabled = true; b.classList.add('dp-cargando'); return () => { b.disabled = false; b.classList.remove('dp-cargando'); }; }
+  function consultaBt(caja, datos) {
+    let clave, consultaPendiente = false;
+    const porProducto = (items) => new Map(items.filter(i => i.producto_id).map(i => [+i.producto_id, i.alojamiento]));
+    const actualizar = () => {
+      if (!caja) return;
+      const { entrada, salida, habs, items } = datos();
+      const hoteles = porProducto(items);
+      const nueva = JSON.stringify([entrada, salida, habs, [...hoteles]]);
+      if (clave === nueva) return;
+      const anterior = +caja.querySelector('[data-bt-producto]')?.value;
+      clave = nueva;
+      caja.hidden = !hoteles.size;
+      caja.innerHTML = !hoteles.size ? '' : `
+        ${hoteles.size > 1 ? `<label class="dp-campo"><span>Alojamiento para consultar en BT Travel</span>
+          <select data-bt-producto>${[...hoteles].map(([id, nombre]) => `<option value="${id}"${id === anterior ? ' selected' : ''}>${esc(nombre)}</option>`).join('')}</select></label>` : ''}
+        <div class="dp-acc"><button type="button" class="btn-sm" data-bt-consultar${consultaPendiente ? ' disabled' : ''}><i class="fas fa-calendar-check"></i> Consultar cupo en BT Travel</button></div>
+        <div class="dp-linea" data-bt-resultado role="status" aria-live="polite"></div>`;
+    };
+    caja?.addEventListener('change', e => {
+      if (e.target.matches('[data-bt-producto]')) caja.querySelector('[data-bt-resultado]').textContent = '';
+    });
+    caja?.addEventListener('click', async e => {
+      const b = e.target.closest('[data-bt-consultar]');
+      if (!b || consultaPendiente) return;
+      const resultado = caja.querySelector('[data-bt-resultado]');
+      const { entrada, salida, habs, items } = datos();
+      const producto_id = +caja.querySelector('[data-bt-producto]')?.value || porProducto(items).keys().next().value;
+      if (!producto_id) return;
+      if (!entrada || entrada < hoyISO() || salida <= entrada) {
+        resultado.textContent = 'Elige fechas de entrada y salida vigentes.';
+        return;
+      }
+      const hab = habs[0];
+      if (habs.length !== 1 || +hab.infantes > 0 || !Number.isInteger(+hab.adultos) || +hab.adultos < 1 || +hab.adultos > 6 || (hab.ninos || []).length > 4) {
+        resultado.textContent = 'BT Travel en vivo está habilitado para una habitación, hasta 6 adultos y 4 niños. Para grupos o infantes, usa la consulta al proveedor.';
+        return;
+      }
+      const edades = hab.ninos || [];
+      if (edades.some(edad => edad == null || edad === '' || !Number.isInteger(+edad) || +edad < 0 || +edad > 17)) {
+        resultado.textContent = 'Completa la edad de cada niño para verificar el cupo.';
+        return;
+      }
+
+      const clavePedida = clave;
+      consultaPendiente = true;
+      const listo = ocupado(b), selector = caja.querySelector('[data-bt-producto]');
+      if (selector) selector.disabled = true;
+      resultado.textContent = 'Consultando cupo en BT Travel…';
+      try {
+        const { data, error: e } = await sb.functions.invoke('bt-portal-consultar', {
+          body: { producto_id, entrada, salida, habitaciones: [{ adultos: +hab.adultos, edades: edades.map(Number) }], solo_cupo: true },
+        });
+        if (!caja.isConnected || clave !== clavePedida) return;
+        if (!data?.ok) {
+          const motivo = e?.context?.json ? await e.context.json().catch(() => null) : data;
+          const mensajes = {
+            sin_zona: 'BT Travel no cubre este alojamiento desde el CRM. Consulta al proveedor.',
+            portal_inactivo: 'La consulta en vivo de BT Travel está desactivada. Consulta al proveedor.',
+          };
+          resultado.textContent = mensajes[motivo?.error] || 'No se pudo verificar el cupo. Reintenta o consulta al proveedor.';
+          return;
+        }
+        const estados = {
+          disponible: ['Cupo confirmado', 'verde'],
+          onrequest: ['Bajo solicitud', 'ambar'],
+          sin_cupo: ['Sin cupo', 'rojo'],
+        };
+        const ofertas = (data.ofertas || []).filter(o => Object.hasOwn(estados, o.estado));
+        if (!ofertas.length) {
+          resultado.textContent = 'BT Travel no devolvió una oferta para estas fechas y ocupación. Consulta al proveedor.';
+          return;
+        }
+        resultado.innerHTML = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>` + ofertas.map(o => {
+          const [texto, color] = estados[o.estado];
+          const opcion = [o.habitacion, o.regimen].filter(Boolean).map(esc).join(' · ');
+          return `<div class="dp-alt"><span>${opcion || 'Alojamiento'}</span><span class="dp-chip ${color}">${texto}${o.estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span></div>`;
+        }).join('');
+      } catch {
+        if (caja.isConnected && clave === clavePedida) resultado.textContent = 'No se pudo verificar el cupo. Reintenta o consulta al proveedor.';
+      } finally {
+        consultaPendiente = false;
+        listo();
+        if (selector) selector.disabled = false;
+        const siguiente = caja.querySelector('[data-bt-consultar]');
+        if (siguiente) siguiente.disabled = false;
+      }
+    });
+    return actualizar;
+  }
+
   // Tras una acción propia refrescamos al toque (lista y detalle en paralelo) y callamos el eco de realtime de esa misma acción.
   let silencio = 0, abrirTk = 0;
   async function refrescar(id, eco) {
@@ -608,12 +698,13 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         ${s.estado === 'en_cola' && s.fuera_horario ? '<div class="dp-nota"><i class="fas fa-moon"></i> Llegó fuera de horario: se atenderá desde las 7:00.</div>' : ''}
         ${s.notas ? `<div class="dp-nota"><i class="fas fa-note-sticky"></i> ${esc(s.notas)}</div>` : ''}
         <div class="dp-acc">${accs}</div></div>
-      <div class="dp-bloque"><h4>${full ? 'Excursiones' : 'Alojamientos'}</h4>${items}</div>
+      <div class="dp-bloque"><h4>${full ? 'Excursiones' : 'Alojamientos'}</h4>${items}${puedeCrear && !full && s.estado !== 'cancelada' ? '<div data-bt-cupo hidden></div>' : ''}</div>
       ${bloqueLyra(d)}
       <div class="dp-bloque dp-chat"><h4>Chat</h4><div class="dp-msgs" id="dp-msgs"></div>
         ${s.estado !== 'cancelada' ? '<form id="dp-chat-f"><textarea rows="1" placeholder="Escribe al ' + (admin && !mia ? 'asesor' : 'admin') + '…" aria-label="Mensaje"></textarea><button class="btn-acc" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></form>' : ''}</div>
       <div class="dp-bloque"><h4>Historial</h4><ul class="dp-tl">${(d.eventos || []).map(ev => `<li>${hora(ev.creado_en)} · <b>${esc(ev.usuario_nombre || 'Sistema')}</b> ${esc(accionTxt(ev, s))}</li>`).join('')}</ul></div>`);
     abierta = id;
+    consultaBt(v.querySelector('[data-bt-cupo]'), () => ({ entrada: s.check_in, salida: s.check_out, habs: s.habitaciones || [], items: s.items }))();
     if (scroll) v.querySelector('.dp-cuerpo').scrollTop = scroll;
     pintarChat(d);
     pintarLyra(v, d);
@@ -1002,6 +1093,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           <label class="dp-campo" data-salida><span>Salida</span><input name="check_out" type="date" required min="${ci ? sumarDias(ci, 1) : hoy}" value="${co}"></label></div>
         <div class="dp-ops" data-noches><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div></section>
       <section class="dp-paso"><h4><b>3</b> Personas</h4><div class="dp-paso" data-habs></div><button type="button" class="dp-link" data-hab-mas>+ Otra habitación</button></section>
+      <div class="dp-paso" data-bt-cupo hidden></div>
       <label class="dp-check"><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}> Urgente: el cliente está en línea esperando</label>
       <details class="dp-mas-op"${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Más datos (opcional): cliente, destino, notas</summary><div class="dp-form">
         <label class="dp-campo"><span>Cliente</span><input name="cliente" maxlength="120" value="${esc(s.cliente_nombre || cliente || leadSel?.nombre || '')}"></label>
@@ -1010,6 +1102,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>Cancelar</button><button class="btn-acc" data-enviar>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`);
     let opcionesActivas = alos;
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
+    const actualizarBt = consultaBt(f.querySelector('[data-bt-cupo]'), () => ({
+      entrada: f.check_in.value, salida: f.check_out.value, habs, items: full ? [] : opcionesActivas,
+    }));
 
     // ---------- Stop Sales (2026-11-30) ----------
     // Misma regla que Cotizaciones, para todos los roles: noches en stop sale no se piden. Margarita (PDF de BT) no se
@@ -1146,6 +1241,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const na = opcionesActivas.filter(a => a.alojamiento).length;
       res.textContent = [full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), !full && habs.length ? tiposHabTxt(habs) : '', paxTxt(habs), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · ');
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
+      actualizarBt();
       evaluarStops();
     }
     const asignar = (i, p) => {
@@ -1207,7 +1303,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const t = e.target;
       if (t.name === 'destino') { destAuto = false; return; }
       if (t.dataset.campo) { const [i, k] = t.dataset.campo.split(':'); opcionesActivas[+i][k] = t.value; return; }
-      if (t.dataset.edad) { const [i, j] = t.dataset.edad.split(':').map(Number); habs[i].ninos[j] = t.value === '' ? null : Math.max(0, Math.min(17, Math.trunc(+t.value))); t.classList.remove('falta'); return; }
+      if (t.name === 'check_in' || t.name === 'check_out') actualizarBt();
+      if (t.dataset.edad) { const [i, j] = t.dataset.edad.split(':').map(Number); habs[i].ninos[j] = t.value === '' ? null : Math.max(0, Math.min(17, Math.trunc(+t.value))); t.classList.remove('falta'); actualizarBt(); return; }
       if (t.dataset.buscar === undefined) return;
       const i = +t.dataset.buscar, sug = t.parentElement.querySelector('.dp-sug'), q = t.value.trim(), tk = ++buscarTk;
       if (q.length < 2) { sug.hidden = true; ultSug.delete(i); return; }
