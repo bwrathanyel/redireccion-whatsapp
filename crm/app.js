@@ -25321,7 +25321,7 @@ function abrirProveedorSheet(id = null) {
   document.getElementById('prov-productos-wrap').hidden = !p;
   document.getElementById('prov-margen-tarifas-wrap').hidden = true;
   provPintarTarifasComisionables(p);
-  document.getElementById('prov-bt-wrap').hidden = true;
+  document.getElementById('prov-bt-wrap').hidden = true; document.getElementById('prov-bt-alertas-wrap').hidden = true;
   if (p) { provCargarReservas(p); cargarCorreoProveedor(p); provCargarProductos(p); pmtCargar(p); if (p.id === 1) btCargarComision(p); }
   openSheet('proveedor-sheet');
 }
@@ -25338,6 +25338,33 @@ async function btCargarComision(p) {
     <thead><tr style="text-align:left;color:var(--muted)"><th>Producto</th><th style="text-align:right">Comisión BT</th><th style="text-align:right">Neto más bajo visto</th><th style="text-align:right">Recargo Lotus</th></tr></thead>
     <tbody>${filas}</tbody></table></div>
     <div class="csub" style="margin-top:6px">Datos del portal BT (barrido 2026-12-10): total de la estadía, 1 habitación, 2 adultos. Comisión + recargo = 15 %.</div>`;
+  wrap.hidden = false;
+  btCargarAlertas(p);
+}
+// Alertas del sync nocturno: oferta del portal vs tarifa vigente del CRM (bt_portal_oferta.alertas).
+const BT_ALERTA = {
+  neto_distinto: ['Neto distinto', '--danger'], comision_distinta: ['Comisión distinta', '--amber'],
+  sin_tarifa: ['Sin tarifa en el CRM', '--amber'], tarifa_ambigua: ['Varias tarifas posibles', '--muted'],
+  cupo_agotado: ['Sin cupo (a solicitud)', '--muted'],
+};
+async function btCargarAlertas(p) {
+  const wrap = document.getElementById('prov-bt-alertas-wrap'), caja = document.getElementById('prov-bt-alertas');
+  const { data, error } = await sb.rpc('bt_portal_alertas');
+  if (PROV_EDITANDO !== p || error || !Array.isArray(data) || !data.length) return;
+  const cuenta = {}; data.forEach(x => (x.alertas || []).forEach(a => cuenta[a] = (cuenta[a] || 0) + 1));
+  const chip = a => { const [t, c] = BT_ALERTA[a] || [a, '--muted']; return `<span style="display:inline-block;margin:1px 4px 1px 0;padding:1px 6px;border-radius:8px;font-size:11px;border:1px solid var(${c});color:var(${c})">${esc(t)}</span>`; };
+  const fecha = d => esc(String(d).slice(8, 10) + '/' + String(d).slice(5, 7));
+  const tarifa = x => x.tarifa_id == null ? '—'
+    : `${esc(x.tarifa_habitacion || '#' + x.tarifa_id)}<small style="display:block;color:var(--muted)">neto DBL ${x.tarifa_neto_dbl != null ? pmtNum(x.tarifa_neto_dbl) + ' ' + esc(x.tarifa_moneda || '') : '—'} p/p/noche</small>`;
+  const filas = data.map(x => `<tr style="border-top:1px solid var(--line)"><td><b>${esc(x.nombre)}</b><small style="display:block;color:var(--muted)">${esc(x.habitacion || '')}</small></td>
+    <td>${fecha(x.entrada)}–${fecha(x.salida)}</td>
+    <td style="text-align:right">${x.neto != null ? pmtNum(x.neto) + ' ' + esc(x.moneda || '') : '—'}<small style="display:block;color:var(--muted)">${x.comision_pct != null ? pmtNum(x.comision_pct) + '% · ' : ''}cupo ${x.cupo ?? '—'}</small></td>
+    <td>${tarifa(x)}</td><td>${(x.alertas || []).map(chip).join('')}</td></tr>`).join('');
+  caja.innerHTML = `<div style="margin-bottom:6px">${Object.entries(cuenta).map(([a, n]) => chip(a).replace('</span>', ` · ${n}</span>`)).join('')}</div>
+    <div style="overflow-x:auto;max-height:420px;overflow-y:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
+    <thead><tr style="text-align:left;color:var(--muted)"><th>Hotel / habitación del portal</th><th>Fechas</th><th style="text-align:right">Neto portal (estadía)</th><th>Tarifa CRM</th><th>Alerta</th></tr></thead>
+    <tbody>${filas}</tbody></table></div>
+    <div class="csub" style="margin-top:6px">Sync nocturno del portal (2 noches, 2 adultos, a 30/60/90 días). Solo avisa: no cambia precios. «Varias tarifas posibles» = tarifas repetidas o solapadas en el tarifario.</div>`;
   wrap.hidden = false;
 }
 // Margen por habitación/tarifa: precios (venta) − precios_netos (costo) de las tarifas vigentes con netos cargados.
