@@ -483,13 +483,20 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           onrequest: ['Bajo solicitud', 'ambar'],
           sin_cupo: ['Sin cupo', 'rojo'],
         };
-        const listaPosadas = posadas => posadas.map(o => `<div class="dp-alt"><span><b>${esc(o.nombre)}</b>${
-          [o.habitacion, o.regimen].filter(Boolean).map(esc).map(t => ' · ' + t).join('')
-        }</span><span class="dp-chip verde">Cupo confirmado${Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span></div>`).join('');
+        const listaPosadas = (posadas, estado = 'disponible') => {
+          const [texto, color] = estados[estado];
+          return posadas.map(o => `<div class="dp-alt"><span><b>${esc(o.nombre)}</b>${
+            [o.habitacion, o.regimen].filter(Boolean).map(esc).map(t => ' · ' + t).join('')
+          }</span><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span></div>`).join('');
+        };
         const fuente = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>`;
         if (buscarPosadas) {
           const posadas = data.posadas || [];
-          resultado.innerHTML = fuente + (posadas.length ? listaPosadas(posadas) : '<p>BT Travel no devolvió posadas con cupo confirmado. Prueba otras fechas.</p>');
+          const pendientes = data.bajo_solicitud || [];
+          const confirmadasHtml = posadas.length ? listaPosadas(posadas) : '';
+          const pendientesHtml = pendientes.length
+            ? `<p>Estas posadas requieren confirmación del proveedor.</p>${listaPosadas(pendientes, 'onrequest')}` : '';
+          resultado.innerHTML = fuente + ((confirmadasHtml + pendientesHtml) || '<p>Sin posadas con cupo o bajo solicitud para estas fechas y viajeros.</p>');
           return;
         }
 
