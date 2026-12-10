@@ -230,6 +230,23 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     const ult = datos.ultima ? fmtFechaHora(new Date(datos.ultima)) : '';
     el.textContent = `Al día: leído de la base el ${fmtFechaHora(cargadoEn)}${ult ? ` · última tarifa cargada el ${ult}` : ''}. Solo precios de venta.`;
   }
+  // Las fichas lejanas usan content-visibility:auto con alto estimado: al saltar, cada ficha que se pinta
+  // cambia la altura de lo de arriba y el destino se corre. Salto inmediato y re-anclaje hasta que quede quieto.
+  let irId = 0;
+  function irA(el) {
+    if (!el) return;
+    const id = ++irId;
+    let quieto = 0, antes = null, n = 0;
+    const paso = () => {
+      if (id !== irId) return;
+      const top = el.getBoundingClientRect().top;
+      if (antes !== null && Math.abs(top - antes) < 1) quieto++; else quieto = 0;
+      el.scrollIntoView({ behavior: 'auto', block: 'start' });
+      antes = el.getBoundingClientRect().top;
+      if (quieto < 3 && ++n < 40) requestAnimationFrame(paso);
+    };
+    paso();
+  }
   let tBuscar = 0;
   function enganchar() {
     const indice = raiz.querySelector('.lb-indice');
@@ -247,7 +264,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       if (ir) {
         e.preventDefault();
         abrirIndice(false);
-        document.getElementById(ir.dataset.lbIr)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        irA(document.getElementById(ir.dataset.lbIr));
         return;
       }
       if (e.target.closest('[data-lb-abrir-indice]')) return abrirIndice(true);
