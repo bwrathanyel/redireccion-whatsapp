@@ -386,7 +386,9 @@ export function alojClaro(rank, q) {
 }
 const precioTxt = (it, full = false) => it.precio_confirmado != null ? `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 2 })} ${(full ? UNIDAD_FULL_DAY : UNIDAD)[it.precio_unidad] || ''}` : '';
 
-export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, veredictoStop, abrirStopSale }) {
+const NOTA_BT_SOLICITUD = 'Cupo bajo solicitud en BT Travel.';
+
+export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
   const sel = new Set();
@@ -413,8 +415,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     badge();
   }
   function ocupado(b) { if (!b) return () => {}; b.disabled = true; b.classList.add('dp-cargando'); return () => { b.disabled = false; b.classList.remove('dp-cargando'); }; }
-  function consultaBt(caja, datos, buscarPosadas = false) {
+  function consultaBt(caja, datos, buscarPosadas = false, alPedirConfirmacion = null) {
     let clave, consultaPendiente = false;
+    let opcionesParaConfirmar = [];
+    const botonConfirmar = oferta => {
+      if (!alPedirConfirmacion) return '';
+      const i = opcionesParaConfirmar.push(oferta) - 1;
+      return `<button type="button" class="btn-sm" data-bt-confirmar="${i}">Pedir confirmación</button>`;
+    };
     const porProducto = (items) => new Map(items.filter(i => i.producto_id).map(i => [+i.producto_id, i.alojamiento]));
     const actualizar = () => {
       if (!caja) return;
@@ -424,6 +432,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (clave === nueva) return;
       const anterior = +caja.querySelector('[data-bt-producto]')?.value;
       clave = nueva;
+      opcionesParaConfirmar = [];
       caja.hidden = !buscarPosadas && !hoteles.size;
       caja.innerHTML = caja.hidden ? '' : `
         ${hoteles.size > 1 ? `<label class="dp-campo"><span>Alojamiento para consultar en BT Travel</span>
@@ -435,6 +444,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (e.target.matches('[data-bt-producto]')) caja.querySelector('[data-bt-resultado]').textContent = '';
     });
     caja?.addEventListener('click', async e => {
+      const confirmarBt = e.target.closest('[data-bt-confirmar]');
+      if (confirmarBt) {
+        const oferta = opcionesParaConfirmar[Number(confirmarBt.dataset.btConfirmar)];
+        if (oferta && !consultaPendiente) alPedirConfirmacion?.(oferta, datos());
+        return;
+      }
       const b = e.target.closest('[data-bt-consultar]');
       if (!b || consultaPendiente) return;
       const resultado = caja.querySelector('[data-bt-resultado]');
@@ -460,6 +475,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       consultaPendiente = true;
       const listo = ocupado(b), selector = caja.querySelector('[data-bt-producto]');
       if (selector) selector.disabled = true;
+      opcionesParaConfirmar = [];
       resultado.textContent = 'Consultando cupo en BT Travel…';
       try {
         const { data, error: e } = await sb.functions.invoke('bt-portal-consultar', {
@@ -487,7 +503,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           const [texto, color] = estados[estado];
           return posadas.map(o => `<div class="dp-alt"><span><b>${esc(o.nombre)}</b>${
             [o.habitacion, o.regimen].filter(Boolean).map(esc).map(t => ' · ' + t).join('')
-          }</span><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span></div>`).join('');
+          }</span><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${
+            estado === 'onrequest' ? botonConfirmar(o) : ''
+          }</div>`).join('');
         };
         const fuente = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>`;
         if (buscarPosadas) {
@@ -504,7 +522,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         const opciones = ofertas.map(o => {
           const [texto, color] = estados[o.estado];
           const opcion = [o.habitacion, o.regimen].filter(Boolean).map(esc).join(' · ');
-          return `<div class="dp-alt"><span>${opcion || 'Alojamiento'}</span><span class="dp-chip ${color}">${texto}${o.estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span></div>`;
+          const pedir = o.estado === 'onrequest' ? botonConfirmar({ ...o, producto_id, nombre: porProducto(items).get(producto_id) }) : '';
+          return `<div class="dp-alt"><span>${opcion || 'Alojamiento'}</span><span class="dp-chip ${color}">${texto}${o.estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${pedir}</div>`;
         }).join('');
         const alternativas = data.alternativas || [];
         const sugerencias = alternativas.length ? `<p><b>Otras posadas con cupo</b>${
@@ -706,6 +725,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         ${a.solicitud_id ? `<button class="btn-sm" data-ir="${a.solicitud_id}">Ver #${a.solicitud_id}</button>` : (mia || admin) ? `<button class="btn-sm" data-aceptar="${it.id}:${k}">Aceptar alternativa</button>` : ''}</div>`).join('')}
       <div class="dp-acc">${admin && s.estado !== 'cancelada' ? `<button class="btn-sm" data-responder="${ix}">${['disponible', 'no_disponible', 'alternativa'].includes(it.estado) ? 'Editar respuesta' : 'Responder'}</button>` : ''}
         ${!full && admin && ['pendiente', 'consultando'].includes(it.estado) && s.estado !== 'cancelada' ? `<button class="btn-sm" data-lyra-item="${ix}"><i class="fas fa-robot"></i> Que consulte Lyra</button>` : ''}
+        ${puedeCrear && (mia || admin) && ['pendiente', 'consultando'].includes(it.estado) && s.notas?.includes(NOTA_BT_SOLICITUD) && prepararCotizacionBt ? `<button class="btn-sm" data-cotizar-bt="${ix}">Preparar cotización</button>` : ''}
         ${it.estado === 'disponible' && it.precio_confirmado != null && (mia || admin) && aplicarCotizacion ? `<button class="btn-sm" data-aplicar="${ix}">${it.aplicado_cotizacion_en ? 'Aplicada · volver a aplicar' : s.cotizacion_id || it.cotizacion_item_idx != null ? 'Aplicar a la cotización' : 'Cotizar con esto'}</button>` : ''}</div>
       <div data-resp-form></div></div>`).join('');
     const v = panel(`#${s.id} · ${esc(s.cliente_nombre || s.destino || 'Solicitud')}`, `
@@ -771,6 +791,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (b.dataset.ir) return abrir(+b.dataset.ir);
       if (b.dataset.aceptar) { const [iid, k] = b.dataset.aceptar.split(':'), listo = ocupado(b); const r = await rpc('disp_aceptar_alternativa', { p_item_id: +iid, p_idx: +k }); listo(); if (r) { ok(r.ya_aceptada ? 'Ya estaba aceptada' : `Nueva solicitud #${r.solicitud_id}`); return refrescar(r.solicitud_id); } return; }
       if (b.dataset.responder) return formRespuesta(b.closest('.dp-item').querySelector('[data-resp-form]'), s, s.items[+b.dataset.responder]);
+      if (b.dataset.cotizarBt !== undefined) {
+        if (prepararCotizacionBt(s, s.items[Number(b.dataset.cotizarBt)], true)) cerrarPanel();
+        return;
+      }
       if (b.dataset.aplicar) { const it = s.items[+b.dataset.aplicar]; cerrarPanel(); if (await aplicarCotizacion(s, it)) { await rpc('disp_marcar_aplicado', { p_item_id: it.id }, true); } return; }
     });
   }
@@ -1080,7 +1104,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const lugarDe = p => [...new Set([p.localidad, p.destino].filter(Boolean))].join(' · ');
 
-  function pedir({ editar, lead, cotizacion, producto, buscarBt = false, consultarBt = false, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
+  function pedir({ editar, lead, cotizacion, producto, buscarBt = false, consultarBt = false, confirmarBt = false, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
     if (!puedeCrear) return error('Tu rol no pide disponibilidad');
     const s = editar || {}, hoy = hoyISO();
     let full = editar ? esFullDay(s) : tipo_servicio === 'full_day' || producto?.tipo === 'excursion';
@@ -1100,8 +1124,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     let acoAuto = !editar && !habitaciones?.length;
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
     const modoBloqueado = buscarBt || !!editar || !!producto || !!pre?.length && !excursiones?.length;
-    const v = panel(buscarBt ? 'Posadas con cupo en Los Roques' : editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
+    const v = panel(confirmarBt ? 'Pedir confirmación de cupo' : buscarBt ? 'Posadas con cupo en Los Roques' : editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
       ${editar && s.estado === 'consultando' ? '<div class="dp-nota"><i class="fas fa-circle-info"></i> Ya se consultó al proveedor: si cambias fechas o personas, el admin recibe aviso y vuelve a consultar.</div>' : ''}
+      ${confirmarBt ? '<div class="dp-nota"><i class="fas fa-clock"></i><span>BT Travel ofrece este alojamiento bajo solicitud. El equipo tramitará la confirmación.</span></div>' : ''}
       ${leadSel ? `<div class="dp-nota"><i class="fas fa-user"></i><span>Para el lead <b>${esc(leadSel.nombre || '#' + leadSel.id)}</b></span></div>` : ''}
       ${modoBloqueado ? '' : `<div class="dp-ops dp-servicio" role="group" aria-label="Tipo de servicio"><button type="button" class="dp-op" data-servicio="hospedaje">Hospedaje</button><button type="button" class="dp-op" data-servicio="full_day">Full Day</button></div>`}
       <section class="dp-paso"${buscarBt ? ' hidden' : ''}><h4><b>1</b> <span data-servicio-titulo></span></h4><div class="dp-paso" data-alos></div><button type="button" class="dp-link" data-alo-mas></button>
@@ -1125,8 +1150,21 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     let opcionesActivas = alos;
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
     const actualizarBt = consultaBt(f.querySelector('[data-bt-cupo]'), () => ({
-      entrada: f.check_in.value, salida: f.check_out.value, habs, items: full ? [] : opcionesActivas,
-    }), buscarBt);
+      entrada: f.check_in.value, salida: f.check_out.value, habs, items: full || confirmarBt ? [] : opcionesActivas,
+    }), buscarBt, editar || confirmarBt ? null : (oferta, { entrada, salida, habs: viajeros }) => {
+      const anterior = opcionesActivas.find(a => a.producto_id && Number(a.producto_id) === oferta.producto_id);
+      const destinoBt = anterior?.destino || f.destino.value.trim() || (buscarBt ? 'Los Roques' : '');
+      pedir({
+        confirmarBt: true, lead: leadSel, cotizacion, canal: canalIn,
+        cliente: f.cliente.value.trim(), destino: destinoBt, check_in: entrada, check_out: salida, habitaciones: viajeros,
+        items: [{
+          producto_id: oferta.producto_id || undefined, alojamiento: oferta.nombre, tipo: anterior?.tipo || 'posada',
+          destino: destinoBt, plan: oferta.regimen || anterior?.plan || '', habitacion: oferta.habitacion || anterior?.habitacion || '',
+          cotizacion_item_idx: anterior?.cotizacion_item_idx,
+        }],
+        reconfirmarRoques,
+      });
+    });
 
     // ---------- Stop Sales (2026-11-30) ----------
     // Misma regla que Cotizaciones, para todos los roles: noches en stop sale no se piden. Margarita (PDF de BT) no se
@@ -1445,7 +1483,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const nAuto = auto ? itemsN.filter(i => auto.ids.has(i.producto_id)).length : 0;
       const notaAuto = nAuto ? `Sin alojamiento específico: se consultaron ${nAuto === 1 ? 'el más pedido' : `los ${nAuto} más pedidos`} de ${auto.destino}. El cliente acepta cualquiera con cupo.` : '';
       const p = { cliente_nombre: f.cliente.value.trim(), destino: f.destino.value.trim(), tipo_servicio: full ? 'full_day' : 'hospedaje', check_in: f.check_in.value, check_out: full ? f.check_in.value : f.check_out.value,
-        habitaciones: habs.map(h => ({ adultos: h.adultos, ninos: h.ninos.map(Number), infantes: h.infantes })), urgente: f.urgente.checked, notas: [notaAuto, f.notas.value.trim()].filter(Boolean).join(' ').slice(0, 1000), items: itemsN };
+        habitaciones: habs.map(h => ({ adultos: h.adultos, ninos: h.ninos.map(Number), infantes: h.infantes })), urgente: f.urgente.checked, notas: [confirmarBt ? NOTA_BT_SOLICITUD : '', notaAuto, f.notas.value.trim()].filter(Boolean).join(' ').slice(0, 1000), items: itemsN };
       const listo = ocupado(b);
       let r;
       if (editar) r = await rpc('disp_editar', { p_id: s.id, p });
@@ -1453,7 +1491,13 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (!r) return listo();
       if (editar) ok(r.reabiertos ? 'Guardado: el admin vuelve a consultar' : 'Guardado');
       else ok(r.fuera_horario && !p.urgente ? 'Enviada. Llegó fuera de horario: se atenderá desde las 7:00' : `Enviada · puesto ${r.puesto} en la cola`);
-      await refrescar(editar ? s.id : r.solicitud_id); listo();
+      if (confirmarBt && prepararCotizacionBt?.({ ...p, id: r.solicitud_id }, p.items[0])) {
+        cerrarPanel();
+        await refrescar();
+      } else {
+        await refrescar(editar ? s.id : r.solicitud_id);
+      }
+      listo();
     });
     function pintarTipo() {
       f.querySelector('[data-servicio-titulo]').textContent = full ? 'Excursión' : 'Alojamiento';

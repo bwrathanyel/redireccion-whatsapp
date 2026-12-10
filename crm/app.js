@@ -4424,7 +4424,7 @@ const mpInsertarEn = idTexto => t => {
 let DISPONIBILIDAD = null;
 const disponibilidad = () => DISPONIBILIDAD ||= crearDisponibilidad({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL, uid: () => MI_USUARIO_ID,
   raiz: document.getElementById('disponibilidad-root'), abrirLead: id => window.abrirLeadPorId(id), aplicarCotizacion: (s, d) => cbDesdeDisponibilidad(s, d),
-  veredictoStop: ssVeredictoNoches, abrirStopSale: ssAbrirPedido });
+  prepararCotizacionBt: cbAbrirConfirmacionBt, veredictoStop: ssVeredictoNoches, abrirStopSale: ssAbrirPedido });
 function setupSolicitudesDisp() { if (['admin', 'asesor', 'administrativo'].includes(ROL)) disponibilidad().vigilar(); }
 let PROSPECCION = null;
 const prospeccion = () => PROSPECCION ||= crearProspeccion({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, raiz: document.getElementById('prospeccion-root') });
@@ -40607,6 +40607,7 @@ let cbModo = 'boleteria', cbLead = null, cbLeadPendiente = null, cbProductosList
 let cbProductoPendiente = null;
 let cbFechasPendientes = null;
 let cbTrasladoPendiente = null;
+let cbConfirmacionBtPendiente = null;
 function cbDesdeFicha(id, fechas = null, traslado = null) { cbProductoPendiente = Number(id); cbFechasPendientes = fechas; cbTrasladoPendiente = traslado; activateSection('cotizacion-boletos'); }
 async function cbAplicarProducto(id, fechas = null) {
   const p =cbHoteles.get(id) || (await sb.from('productos').select('id,nombre,tipo,destino,iva_ya_incluido,producto_fotos(storage_path,orden,es_principal,activo)').eq('id', id).maybeSingle()).data;
@@ -40929,6 +40930,55 @@ async function cbDesdeDisponibilidad(s, d) {
   okToast(d.moneda === 'VES' ? 'Aplicado. Ojo: el precio vino en bolívares, revísalo' : 'Precio aplicado a la cotización');
   return true;
 }
+function cbCotizacionEnCurso() {
+  return !!(DR?.edicion('cotizacion') || cbSolicitud || cbLead || cbGenerando ||
+    cbItems.some(it => cbTitulo(it) || it.ida || it.vuelta || Number(it.tarifa) > 0) ||
+    val('cb-cliente').trim() || (val('cb-notas').trim() && val('cb-notas') !== CB_NOTAS));
+}
+
+function cbAbrirConfirmacionBt(solicitud, alojamiento, desdeDetalle = false) {
+  if (currentSec === 'cotizacion-boletos' && !desdeDetalle) return true;
+  if (cbCotizacionEnCurso() || cbConfirmacionBtPendiente) {
+    errToast('Hay una cotización en curso. Guárdala o ciérrala antes de preparar esta solicitud.');
+    return false;
+  }
+  const datos = { solicitud, alojamiento };
+  if (currentSec === 'cotizacion-boletos') {
+    cbRellenarConfirmacionBt(datos).catch(() => errToast('No se pudo precargar la cotización. Puedes retomarla desde Disponibilidad.'));
+    return true;
+  }
+  cbConfirmacionBtPendiente = datos;
+  activateSection('cotizacion-boletos');
+  if (currentSec === 'cotizacion-boletos') return true;
+  cbConfirmacionBtPendiente = null;
+  return false;
+}
+
+async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento }) {
+  const habitaciones = s.habitaciones || [];
+  const viajeros = habitaciones.reduce((a, h) => ({
+    adultos: a.adultos + Number(h.adultos || 0),
+    edades: a.edades.concat(h.ninos || []),
+    infantes: a.infantes + Number(h.infantes || 0),
+  }), { adultos: 0, edades: [], infantes: 0 });
+  const estancia = { ida: s.check_in, vuelta: s.check_out };
+  let it = alojamiento.producto_id ? await cbAplicarProducto(Number(alojamiento.producto_id), estancia) : null;
+  if (!it) {
+    it = cbItemVacio('hotel');
+    it.nombre = alojamiento.alojamiento;
+    cbItems = [it];
+    cbAutoIniciar(it);
+  }
+  Object.assign(it, estancia, {
+    adultos: viajeros.adultos || 2, ninos: viajeros.edades.length || '', edades_ninos: viajeros.edades,
+    infantes: viajeros.infantes || '', habitaciones: habitaciones.length || 1, habitaciones_fijas: true,
+  });
+  if (it.auto) ['ida', 'vuelta', 'adultos', 'ninos', 'infantes'].forEach(k => delete it.auto[k]);
+  document.getElementById('cb-cliente').value = s.cliente_nombre || '';
+  cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbActualizarTotal(); cbResumenCliente(); cbProgramarBorrador();
+  okToast(`Cotización preparada · solicitud de cupo #${s.id}`);
+}
+
 // Lyra (2026-11-11): su herramienta generar_cotizacion se arma y se guarda acá, con el mismo motor de tarifas,
 // Stop Sales, validaciones, número QT, PDF y registro del lead que a mano. Lo que no pasa queda armado para revisar.
 let cbLyraPendiente = null;
@@ -41883,7 +41933,7 @@ function cbResetForm() {
   document.getElementById('cb-cliente-seccion').open = true; cbResumenCliente();
 }
 async function cbCargarSeccion() {
-  const modo = cbLeadPendiente || cbLyraPendiente || (!cbSolicitudPendiente && !document.body.classList.contains('modo-boleteria')) ? 'ventas' : 'boleteria';
+  const modo = cbLeadPendiente || cbLyraPendiente || cbConfirmacionBtPendiente || (!cbSolicitudPendiente && !document.body.classList.contains('modo-boleteria')) ? 'ventas' : 'boleteria';
   const primera = !cbListo, cambio = modo !== cbModo;
   if (cambio && !primera) await cbGuardarBorrador();
   cbModo = modo;
@@ -42229,6 +42279,13 @@ async function cbCargarSeccion() {
     cbProductoPendiente = cbFechasPendientes = cbTrasladoPendiente = null;
     await cbAplicarProducto(id, fechas);
     if (traslado) cbAgregarTrasladoHotel(id, traslado);
+  }
+  if (cbConfirmacionBtPendiente) {
+    const datos = cbConfirmacionBtPendiente; cbConfirmacionBtPendiente = null;
+    if (cbCotizacionEnCurso()) errToast('Hay una cotización en curso. La solicitud quedó en Disponibilidad.');
+    else if (currentSec === 'cotizacion-boletos') {
+      await cbRellenarConfirmacionBt(datos).catch(() => errToast('No se pudo precargar la cotización. Puedes retomarla desde Disponibilidad.'));
+    }
   }
   if (cbLyraPendiente) { const { spec, resolver } = cbLyraPendiente; cbLyraPendiente = null; resolver(await cbAplicarLyra(spec).catch(e => ({ error: e?.message || String(e) }))); }
   cbResumenCliente();
@@ -46859,6 +46916,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-10', id: '2026-12-10-pedir-confirmacion-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pide confirmación desde el resultado de BT Travel', texto: 'Cuando una posada aparece bajo solicitud, toca «Pedir confirmación». Ya van cargadas las fechas y los viajeros. Al enviar, se prepara Cotizaciones si estabas en otra sección y tienes el editor libre.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-10', id: '2026-12-10-cotizaciones-cupo-posadas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Cupo de posadas desde Cotizaciones', texto: 'En Cotizaciones toca «Buscar posadas con cupo» para ver opciones de Los Roques. Si ya elegiste un alojamiento, toca «Consultar cupo en BT Travel» en su ficha para verificarlo con las fechas y los viajeros de ese servicio.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-09', id: '2026-12-09-libro-visor-pdf', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'El PDF del Libro de tarifas se ve dentro del CRM', texto: 'En Libro de tarifas toca «Ver PDF»: se abre ahí mismo, a la medida de tu pantalla y nítido en el celular. Pellizca o usa + y − para acercar, «Ir a» salta a un destino u hotel, y el índice del PDF se puede tocar. Desde ahí mismo lo descargas o, en el celular, lo compartes por WhatsApp.', donde: { sec: 'libro-tarifas', label: 'Ir al Libro de tarifas' } },
   { fecha: '2026-12-09', id: '2026-12-09-libro-tarifas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'Nuevo: Libro de tarifas', texto: 'En Tarifario › Libro de tarifas está todo lo vendible (hoteles, paquetes, excursiones y traslados) con precios de venta al día. Buscá, saltá por destino y bajalo en PDF con fotos, políticas, habitaciones y condiciones. Además, los globitos de ayuda que salen al pasar el mouse (o mantener presionado en el celular) ahora tienen el estilo del CRM.', donde: { sec: 'libro-tarifas', label: 'Abrir el Libro de tarifas' } },
