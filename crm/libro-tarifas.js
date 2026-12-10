@@ -386,7 +386,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
   // Zoom inicial 120 % (dueño 2026-12-09) sin pasarse del ancho; el canvas se pinta al menos a 2× y
   // hasta 1,5× la densidad de la pantalla: a 1× la letra chica del PDF salía borrosa en monitores comunes.
   // Tope 10 MP por canvas y solo se guardan la vista ±1: iOS corta la memoria de canvas cerca de 384 MB.
-  const GAP = 12, MAX_PX = 10e6, ZOOM_MAX = 4, ZOOM_INI = 1.2;
+  const GAP = 12, MAX_PX = 8e6, ZOOM_MAX = 4, ZOOM_INI = 1.2;
   let visor = null;
   async function abrirVisor(doc) {
     if (visor) return;
@@ -448,13 +448,17 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       if (s.ocupado || !s.pdf || visor !== s) return;
       const [a, b] = rango();
       s.lienzos.forEach((c, i) => { if (i < a - 1 || i > b + 1) { c.width = c.height = 0; c.remove(); s.lienzos.delete(i); s.claves.delete(i); } });
-      const dpr = Math.min(4, Math.max(2, (window.devicePixelRatio || 1) * 1.5));
+      // Fluidez: mientras hay scroll/zoom se pinta solo lo visible y a baja resolución (barato);
+      // al quedar quieto se repinta fino. Así el desplazamiento no espera lienzos de varios MP.
+      const dev = window.devicePixelRatio || 1;
+      const dpr = s.activo ? Math.max(1, Math.min(dev, 1.5)) : Math.min(3.5, Math.max(2, dev * 1.5));
       let cw = Math.round(s.pw * dpr), ch = Math.round(s.ph * dpr);
       if (cw * ch > MAX_PX) { const k = Math.sqrt(MAX_PX / (cw * ch)); cw = Math.floor(cw * k); ch = Math.floor(ch * k); }
       const clave = `${cw}x${ch}`, fuera = i => i < a || i > b;
       const cola = [];
-      for (let i = Math.max(0, a - 1); i <= Math.min(s.n - 1, b + 1); i++) cola.push(i);
-      const i = cola.sort((x, y) => fuera(x) - fuera(y)).find(i => s.claves.get(i) !== clave);
+      const ext = s.activo ? 0 : 1;
+      for (let i = Math.max(0, a - ext); i <= Math.min(s.n - 1, b + ext); i++) cola.push(i);
+      const i = cola.sort((x, y) => fuera(x) - fuera(y)).find(i => s.activo ? !s.claves.has(i) : s.claves.get(i) !== clave);
       if (i === undefined) return;
       s.ocupado = true;
       try {
@@ -502,8 +506,9 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       vp.scrollLeft = x * r - ax; vp.scrollTop = y * r - ay;
       programar();
     }
-    let tProg = 0, rafScroll = 0;
-    const programar = () => { clearTimeout(tProg); tProg = setTimeout(bombear, 120); };
+    let tProg = 0, rafScroll = 0, tIdle = 0;
+    const actividad = () => { s.activo = true; clearTimeout(tIdle); tIdle = setTimeout(() => { s.activo = false; bombear(); }, 200); };
+    const programar = () => { actividad(); clearTimeout(tProg); tProg = setTimeout(bombear, 60); };
 
     el.addEventListener('click', e => {
       const link = e.target.closest('.lbv-link');
@@ -529,13 +534,23 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       else if (e.key === '0') zoomA(1);
     });
     sel.addEventListener('change', () => { const o = sel.selectedOptions[0]; if (o?.dest) irDestino(o.dest); sel.value = ''; vp.focus(); });
-    vp.addEventListener('scroll', () => { cancelAnimationFrame(rafScroll); rafScroll = requestAnimationFrame(() => { marcarPagina(); bombear(); }); }, { passive: true });
-    // Ctrl + rueda: así llega el pellizco del trackpad en escritorio.
+    vp.addEventListener('scroll', () => { actividad(); cancelAnimationFrame(rafScroll); rafScroll = requestAnimationFrame(() => { marcarPagina(); bombear(); }); }, { passive: true });
+    // Ctrl + rueda: así llega el pellizco del trackpad en escritorio. La vista previa es un transform
+    // (compositor, sin relayout de todas las páginas); el zoom real se aplica al pausar la rueda.
+    let rueda = null, tRueda = 0;
     vp.addEventListener('wheel', e => {
-      if (!e.ctrlKey) return;
+      if (!e.ctrlKey || !s.n) return;
       e.preventDefault();
-      const r = vp.getBoundingClientRect();
-      zoomA(s.zoom * Math.exp(-e.deltaY / 300), e.clientX - r.left, e.clientY - r.top);
+      if (!rueda) {
+        const r = vp.getBoundingClientRect(), ax = e.clientX - r.left, ay = e.clientY - r.top;
+        rueda = { z: s.zoom, k: 1, ax, ay };
+        hoja.style.transformOrigin = `${vp.scrollLeft + ax}px ${vp.scrollTop + ay}px`;
+      }
+      rueda.k = Math.min(ZOOM_MAX, Math.max(1, rueda.z * rueda.k * Math.exp(-e.deltaY / 300))) / rueda.z;
+      hoja.style.transform = `scale(${rueda.k})`;
+      actividad();
+      clearTimeout(tRueda);
+      tRueda = setTimeout(() => { const w = rueda; rueda = null; hoja.style.transform = ''; zoomA(w.z * w.k, w.ax, w.ay); }, 140);
     }, { passive: false });
     // Pellizco en el teléfono: mientras dura se escala la hoja con CSS (fluido) y al soltar se
     // fija el zoom y se repintan las páginas a la resolución nueva.
