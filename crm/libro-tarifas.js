@@ -386,7 +386,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
   // Zoom inicial 120 % (dueño 2026-12-09) sin pasarse del ancho; el canvas se pinta al menos a 2× y
   // hasta 1,5× la densidad de la pantalla: a 1× la letra chica del PDF salía borrosa en monitores comunes.
   // Tope 10 MP por canvas y solo se guardan la vista ±1: iOS corta la memoria de canvas cerca de 384 MB.
-  const GAP = 12, MAX_PX = 8e6, ZOOM_MAX = 4, ZOOM_INI = 1.2;
+  const GAP = 12, MAX_PX = tactil() ? 8e6 : 16e6, ZOOM_MAX = 4, ZOOM_INI = 1.2;
   let visor = null;
   async function abrirVisor(doc) {
     if (visor) return;
@@ -451,7 +451,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       // Fluidez: mientras hay scroll/zoom se pinta solo lo visible y a baja resolución (barato);
       // al quedar quieto se repinta fino. Así el desplazamiento no espera lienzos de varios MP.
       const dev = window.devicePixelRatio || 1;
-      const dpr = s.activo ? Math.max(1, Math.min(dev, 1.5)) : Math.min(3.5, Math.max(2, dev * 1.5));
+      const dpr = s.activo ? Math.max(1, Math.min(dev, 1.5)) : Math.min(4, Math.max(3, dev * 2));
       let cw = Math.round(s.pw * dpr), ch = Math.round(s.ph * dpr);
       if (cw * ch > MAX_PX) { const k = Math.sqrt(MAX_PX / (cw * ch)); cw = Math.floor(cw * k); ch = Math.floor(ch * k); }
       const clave = `${cw}x${ch}`, fuera = i => i < a || i > b;
