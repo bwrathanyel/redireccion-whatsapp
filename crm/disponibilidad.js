@@ -391,6 +391,7 @@ export function alojClaro(rank, q) {
 const precioTxt = (it, full = false) => it.precio_confirmado != null ? `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 2 })} ${(full ? UNIDAD_FULL_DAY : UNIDAD)[it.precio_unidad] || ''}` : '';
 
 const NOTA_BT_SOLICITUD = 'Cupo bajo solicitud en BT Travel.';
+const GREMARY_BT = 283;
 
 export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, cotizarPosadaBt, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
@@ -930,10 +931,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
 
   // ---------- Lyra le escribe al proveedor y sigue la conversación ----------
-  async function lyra(body) {
+  async function lyra(body, silencio = false) {
     const { data, error: e } = await sb.functions.invoke('lyra-proveedores', { body });
-    if (e || !data) { error('No se pudo hablar con Lyra'); return null; }
-    if (!data.ok) { error(ERRORES_LYRA[data.error] || ERRORES[data.error] || data.error || 'Error'); return data; }
+    if (e || !data) { if (!silencio) error('No se pudo hablar con Lyra'); return null; }
+    if (!data.ok) { if (!silencio) error(ERRORES_LYRA[data.error] || ERRORES[data.error] || data.error || 'Error'); return data; }
     return data;
   }
   let proveedoresLyra = null;
@@ -1153,7 +1154,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const modoBloqueado = buscarBt || !!editar || !!producto || !!pre?.length && !excursiones?.length;
     const v = panel(confirmarBt ? 'Pedir confirmación de cupo' : buscarBt ? 'Posadas con cupo en Los Roques' : editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
       ${editar && s.estado === 'consultando' ? '<div class="dp-nota"><i class="fas fa-circle-info"></i> Ya se consultó al proveedor: si cambias fechas o personas, el admin recibe aviso y vuelve a consultar.</div>' : ''}
-      ${confirmarBt ? '<div class="dp-nota"><i class="fas fa-clock"></i><span>BT Travel ofrece este alojamiento bajo solicitud. El equipo tramitará la confirmación.</span></div>' : ''}
+      ${confirmarBt ? `<div class="dp-nota"><i class="fas fa-clock"></i><span>${Number(alos[0]?.producto_id) === GREMARY_BT
+        ? 'Al enviar, el CRM intenta consultar el cupo a Gremary por WhatsApp con estas fechas y viajeros.'
+        : 'BT Travel ofrece este alojamiento bajo solicitud. El equipo tramitará la confirmación.'}</span></div>` : ''}
       ${leadSel ? `<div class="dp-nota"><i class="fas fa-user"></i><span>Para el lead <b>${esc(leadSel.nombre || '#' + leadSel.id)}</b></span></div>` : ''}
       ${modoBloqueado ? '' : `<div class="dp-ops dp-servicio" role="group" aria-label="Tipo de servicio"><button type="button" class="dp-op" data-servicio="hospedaje">Hospedaje</button><button type="button" class="dp-op" data-servicio="full_day">Full Day</button></div>`}
       <section class="dp-paso"${buscarBt ? ' hidden' : ''}><h4><b>1</b> <span data-servicio-titulo></span></h4><div class="dp-paso" data-alos></div><button type="button" class="dp-link" data-alo-mas></button>
@@ -1518,6 +1521,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       else r = await rpc('disp_crear', { p: { ...p, canal: canalIn || (cotizacion ? 'cotizacion' : lead ? 'lead' : 'crm'), lead_id: leadSel?.id || null, cotizacion_id: cotizacion || null } });
       if (!r) return listo();
       if (editar) ok(r.reabiertos ? 'Guardado: el admin vuelve a consultar' : 'Guardado');
+      else if (confirmarBt && p.items.length === 1 && Number(p.items[0].producto_id) === GREMARY_BT) {
+        const piloto = await lyra({ modo: 'bt_gremary', solicitud_id: r.solicitud_id }, true).catch(() => null);
+        if (piloto?.enviado) ok('Consulta enviada a Gremary por WhatsApp');
+        else if (!piloto || piloto.motivo === 'en_revision') ok('Solicitud recibida. El equipo puede revisar el estado del WhatsApp.');
+        else ok('Solicitud en cola para confirmación por el equipo');
+      }
       else ok(r.fuera_horario && !p.urgente ? 'Enviada. Llegó fuera de horario: se atenderá desde las 7:00' : `Enviada · puesto ${r.puesto} en la cola`);
       if (confirmarBt && prepararCotizacionBt?.({ ...p, id: r.solicitud_id }, p.items[0])) {
         cerrarPanel();
