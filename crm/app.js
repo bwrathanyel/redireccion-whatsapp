@@ -13425,6 +13425,25 @@ const RIA_ICO = {
   baja: '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3"/></svg>',
 };
 const RIA_CANAL_INI = { whatsapp: ['WA', 'var(--green)'], instagram: ['IG', 'var(--pink)'], facebook: ['FB', 'var(--blue)'], web: ['W', 'var(--purple)'], tiktok: ['TT', 'var(--muted)'] };
+// Fuentes de tráfico web: unifica alias (ig/Instagram), da color de marca y explica «Directo».
+const RIA_FUENTE_WEB = {
+  instagram: ['Instagram', 'IG', '#E1306C'], facebook: ['Facebook', 'FB', '#4a8dff'], tiktok: ['TikTok', 'TT', '#25F4EE'],
+  google: ['Google', 'G', '#4285F4'], 'otros buscadores': ['Otros buscadores', 'BU', '#f2a93b'], whatsapp: ['WhatsApp', 'WA', '#25D366'],
+  youtube: ['YouTube', 'YT', '#FF3B3B'], x: ['X', 'X', '#cfd8e3'],
+  directo: ['Directo', 'DI', 'var(--muted)', 'Sin referente: enlace pegado o compartido, marcador'],
+  'sin dato': ['Sin dato', '?', 'var(--muted)', 'Visitas anteriores al registro de fuente'],
+};
+function riaFuentesWeb(lista) {
+  const m = new Map();
+  for (const f of lista) {
+    const raw = String(f.fuente || 'Sin dato').trim().toLowerCase();
+    const k = /^(ig|l\.instagram|instagram)/.test(raw) ? 'instagram' : /^(fb|m\.facebook|l\.facebook|facebook)/.test(raw) ? 'facebook' : /^(tt|tiktok)|tiktok/.test(raw) ? 'tiktok' : /google/.test(raw) ? 'google' : raw;
+    const a = m.get(k) || { k, nombre: (RIA_FUENTE_WEB[k] || [String(f.fuente)])[0], sesiones: 0, contacto: 0 };
+    a.sesiones += riaNum(f.sesiones); a.contacto += riaNum(f.contacto); m.set(k, a);
+  }
+  return [...m.values()].sort((a, b) => (a.k === 'sin dato') - (b.k === 'sin dato') || b.sesiones - a.sesiones);
+}
+const riaIniFuente = k => { const [, t, c] = RIA_FUENTE_WEB[k] || [0, k.slice(0, 2).toUpperCase(), 'var(--muted)']; return `<span class="iar-ini" style="--c:${c}">${esc(t)}</span>`; };
 const riaIni = canal => { const [t, c] = RIA_CANAL_INI[canal] || [String(canal || '?').slice(0, 2).toUpperCase(), 'var(--muted)']; return `<span class="iar-ini" style="--c:${c}">${esc(t)}</span>`; };
 const riaPctEntero = (n, total) => riaNum(total) ? Math.round(riaNum(n) * 100 / riaNum(total)) : 0;
 const riaCero = n => riaNum(n) ? fmt(riaNum(n)) : '<span class="iar-cero">0</span>';
@@ -13601,17 +13620,17 @@ function riaPintarWeb() {
   ].map(([t, n, d]) => `<div class="iar-cifra"><span>${t}</span><b>${n}</b><small>${esc(d)}</small></div>`).join('');
   const pasos = [['Visitas', ses], ['Vio producto', e.producto], ['WhatsApp o pago', e.contacto], ['Lead web', lw]];
   const embudo = pasos.map(([t, n], i) => `<div class="iar-paso"><span>${t}</span><div class="iar-bar"><i style="width:${Math.min(100, riaPctEntero(n, ses))}%"></i>${i ? `<em>${riaPctEntero(n, pasos[i - 1][1])}%</em>` : ''}</div><b>${fmt(riaNum(n))}</b></div>`).join('');
-  const fuentes = w.fuentes || [], pags = w.paginas_top || [], disp = w.dispositivos || {};
+  const fuentes = riaFuentesWeb(w.fuentes || []), pags = w.paginas_top || [], disp = w.dispositivos || {};
   const tablaFuentes = fuentes.length
     ? '<div class="iar-fila iar-cab"><span>Fuente</span><span>Visitas</span><span>Contacto</span><span>Del total</span></div>'
-      + fuentes.map(f => { const p = riaPctEntero(f.sesiones, ses); return `<div class="iar-fila"><span class="iar-quien">${riaIni(String(f.fuente).toLowerCase())}<b>${esc(f.fuente)}</b></span><span>${fmt(riaNum(f.sesiones))}</span><span>${riaCero(f.contacto)}</span><span class="iar-pct" style="--p:${p}%">${p}%<i></i></span></div>`; }).join('')
+      + fuentes.map(f => { const p = riaPctEntero(f.sesiones, ses), sub = (RIA_FUENTE_WEB[f.k] || [])[3], c = (RIA_FUENTE_WEB[f.k] || [])[2] || 'var(--muted)'; return `<div class="iar-fila"><span class="iar-quien">${riaIniFuente(f.k)}<span style="min-width:0"><b>${esc(f.nombre)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</span></span><span>${fmt(f.sesiones)}</span><span>${riaCero(f.contacto)}</span><span class="iar-pct" style="--p:${p}%;--c:${c}">${p}%<i></i></span></div>`; }).join('')
     : '<div class="iar-vacio">Sin visitas en este período.</div>';
   const tablaPags = pags.length
     ? '<div class="iar-fila iar-cab"><span>Página</span><span>Vistas</span><span>Visitas</span><span></span></div>'
       + pags.map(p => `<a class="iar-fila" href="https://destinoyeventoslotus360.com${esc(p.ruta)}" target="_blank" rel="noopener" title="Abrir en la web"><span class="iar-ruta">${esc(p.ruta === '/' ? 'Inicio' : p.ruta)}</span><span>${fmt(riaNum(p.vistas))}</span><span>${fmt(riaNum(p.sesiones))}</span><span class="chev">${RIA_ICO.ext}</span></a>`).join('')
     : '<div class="iar-vacio">Sin páginas vistas en este período.</div>';
   const movil = riaNum(disp.movil), conDisp = movil + riaNum(disp.escritorio);
-  const pie = [conDisp >= 10 ? `${riaPctEntero(movil, conDisp)}% desde el celular` : '', fuentes.some(f => f.fuente === 'Sin dato') ? '«Sin dato» son visitas de antes del 09-dic 10:00 a. m., cuando la web aún no registraba la fuente; no se pueden recuperar' : ''].filter(Boolean).join(' · ');
+  const pie = [conDisp >= 10 ? `${riaPctEntero(movil, conDisp)}% desde el celular` : '', fuentes.some(f => f.k === 'sin dato') ? '«Sin dato» son visitas de antes del 09-dic 10:00 a. m., cuando la web aún no registraba la fuente; no se pueden recuperar' : ''].filter(Boolean).join(' · ');
   box.innerHTML = cab + `<div class="iar-cifras">${cifras}</div>
     <div class="iar-dos">
       <section class="iar-card"><h2>Embudo web</h2><div class="iar-embudo">${embudo}</div><div class="iar-pie">Leads web = leads con canal Página Web o Chat Web creados en el período.</div></section>
