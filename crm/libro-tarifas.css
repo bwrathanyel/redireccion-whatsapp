@@ -128,6 +128,41 @@ td.lb-fechas{margin:0}
   .lb-tabla th,.lb-tabla td{padding:7px 9px}
   .lb-tabla tbody th{min-width:118px;max-width:150px}
   .lb-precio b{font-size:13.5px}
+  .lb-cab-acc .lb-btn-pri{order:-1;flex-basis:100%}
+  .lb-btn-indice,.lb-chip{min-height:40px}
+  .lb-destino,.lb-ficha{scroll-margin-top:128px}
+  .lb-doc{gap:22px}
+  .lb-ficha-cab{margin-bottom:10px}
+  .lb-plan-cab h4{font-size:14px}
+  .lb-incluye{font-size:12.5px}
+  .lb-notas{font-size:12px}
+  /* Grilla a tarjetas: sin scroll horizontal. Cada vigencia = tarjeta, cada habitación = bloque de precios con su etiqueta (data-l). */
+  .lb-tabla-wrap{overflow:visible;border:0;border-radius:0}
+  .lb-grid,.lb-grid tbody,.lb-grid tr,.lb-grid th,.lb-grid td{display:block}
+  .lb-grid{width:auto}
+  .lb-grid thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .lb-grid th,.lb-grid td{border:0;padding:0}
+  .lb-grid tbody{margin-bottom:10px;border:1px solid var(--line2);border-radius:12px;overflow:hidden;background:var(--bg2)}
+  .lb-grid tbody:last-child{margin-bottom:0}
+  .lb-grid tbody.lb-hoy{border-color:var(--accent);background:var(--accent-soft)}
+  .lb-grid:not(.lb-lista) tbody th.lb-vig,.lb-grid:not(.lb-lista) tbody.lb-hoy th.lb-vig{position:static;box-shadow:none;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:2px 10px;padding:9px 12px;text-align:left;background:var(--panel-solid)}
+  .lb-grid tbody.lb-hoy th.lb-vig{box-shadow:inset 3px 0 0 var(--accent)}
+  .lb-grid .lb-vig .lb-temp{justify-content:flex-start;font-size:11.5px}
+  .lb-grid .lb-vig .lb-fechas{margin:0}
+  .lb-grid tbody.lb-hoy>tr>*{background:transparent}
+  .lb-grid tbody tr{display:grid;grid-template-columns:repeat(auto-fit,minmax(128px,1fr));gap:3px 16px;padding:9px 12px;border-top:1px solid var(--line)}
+  .lb-grid:not(.lb-lista) tbody tr:first-child{border-top:0}
+  .lb-grid:not(.lb-lista) tbody th.lb-vig{grid-column:1/-1;margin:-9px -12px 2px}
+  .lb-grid tbody td.lb-hab,.lb-grid tbody th[scope=row],.lb-grid tbody td.lb-fechas,.lb-grid tbody td:not(.lb-num){grid-column:1/-1}
+  .lb-grid .lb-hab{min-width:0;text-align:left;font-weight:800;font-size:12.5px}
+  .lb-grid .lb-hab .lb-cap{display:inline;margin:0 0 0 7px}
+  .lb-grid td.lb-vacia{display:none}
+  .lb-grid td.lb-num{display:flex;justify-content:space-between;align-items:baseline;gap:8px;text-align:right;font-size:13.5px}
+  .lb-grid td.lb-num::before{content:attr(data-l);font-size:10.5px;font-weight:700;color:var(--muted);text-align:left;text-transform:uppercase;letter-spacing:.04em}
+  .lb-grid.lb-lista tbody{border:0;background:transparent;border-radius:0;overflow:visible;display:flex;flex-direction:column;gap:8px;margin:0}
+  .lb-grid.lb-lista tbody tr{border:1px solid var(--line2);border-radius:12px;background:var(--bg2)}
+  .lb-grid.lb-lista tbody th{font-size:13px}
+  .lb-grid.lb-lista td.lb-fechas{font-size:11.5px;color:var(--muted)}
 }
 @media (prefers-reduced-motion:reduce){.lb-indice{transition:none}}
 
