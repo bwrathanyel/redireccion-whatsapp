@@ -413,7 +413,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     badge();
   }
   function ocupado(b) { if (!b) return () => {}; b.disabled = true; b.classList.add('dp-cargando'); return () => { b.disabled = false; b.classList.remove('dp-cargando'); }; }
-  function consultaBt(caja, datos) {
+  function consultaBt(caja, datos, buscarPosadas = false) {
     let clave, consultaPendiente = false;
     const porProducto = (items) => new Map(items.filter(i => i.producto_id).map(i => [+i.producto_id, i.alojamiento]));
     const actualizar = () => {
@@ -424,11 +424,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (clave === nueva) return;
       const anterior = +caja.querySelector('[data-bt-producto]')?.value;
       clave = nueva;
-      caja.hidden = !hoteles.size;
-      caja.innerHTML = !hoteles.size ? '' : `
+      caja.hidden = !buscarPosadas && !hoteles.size;
+      caja.innerHTML = caja.hidden ? '' : `
         ${hoteles.size > 1 ? `<label class="dp-campo"><span>Alojamiento para consultar en BT Travel</span>
           <select data-bt-producto>${[...hoteles].map(([id, nombre]) => `<option value="${id}"${id === anterior ? ' selected' : ''}>${esc(nombre)}</option>`).join('')}</select></label>` : ''}
-        <div class="dp-acc"><button type="button" class="btn-sm" data-bt-consultar${consultaPendiente ? ' disabled' : ''}><i class="fas fa-calendar-check"></i> Consultar cupo en BT Travel</button></div>
+        <div class="dp-acc"><button type="button" class="${buscarPosadas ? 'btn-acc' : 'btn-sm'}" data-bt-consultar${consultaPendiente ? ' disabled' : ''}><i class="fas fa-calendar-check"></i> ${buscarPosadas ? 'Ver posadas con cupo' : 'Consultar cupo en BT Travel'}</button></div>
         <div class="dp-linea" data-bt-resultado role="status" aria-live="polite"></div>`;
     };
     caja?.addEventListener('change', e => {
@@ -440,7 +440,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const resultado = caja.querySelector('[data-bt-resultado]');
       const { entrada, salida, habs, items } = datos();
       const producto_id = +caja.querySelector('[data-bt-producto]')?.value || porProducto(items).keys().next().value;
-      if (!producto_id) return;
+      if (!buscarPosadas && !producto_id) return;
       if (!entrada || entrada < hoyISO() || salida <= entrada) {
         resultado.textContent = 'Elige fechas de entrada y salida vigentes.';
         return;
@@ -463,7 +463,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       resultado.textContent = 'Consultando cupo en BT Travel…';
       try {
         const { data, error: e } = await sb.functions.invoke('bt-portal-consultar', {
-          body: { producto_id, entrada, salida, habitaciones: [{ adultos: +hab.adultos, edades: edades.map(Number) }], solo_cupo: true },
+          body: {
+            ...(buscarPosadas ? { buscar_posadas: true } : { producto_id }),
+            entrada, salida, habitaciones: [{ adultos: +hab.adultos, edades: edades.map(Number) }], solo_cupo: true,
+          },
         });
         if (!caja.isConnected || clave !== clavePedida) return;
         if (!data?.ok) {
@@ -480,16 +483,27 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           onrequest: ['Bajo solicitud', 'ambar'],
           sin_cupo: ['Sin cupo', 'rojo'],
         };
-        const ofertas = (data.ofertas || []).filter(o => Object.hasOwn(estados, o.estado));
-        if (!ofertas.length) {
-          resultado.textContent = 'BT Travel no devolvió una oferta para estas fechas y ocupación. Consulta al proveedor.';
+        const listaPosadas = posadas => posadas.map(o => `<div class="dp-alt"><span><b>${esc(o.nombre)}</b>${
+          [o.habitacion, o.regimen].filter(Boolean).map(esc).map(t => ' · ' + t).join('')
+        }</span><span class="dp-chip verde">Cupo confirmado${Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span></div>`).join('');
+        const fuente = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>`;
+        if (buscarPosadas) {
+          const posadas = data.posadas || [];
+          resultado.innerHTML = fuente + (posadas.length ? listaPosadas(posadas) : '<p>BT Travel no devolvió posadas con cupo confirmado. Prueba otras fechas.</p>');
           return;
         }
-        resultado.innerHTML = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>` + ofertas.map(o => {
+
+        const ofertas = (data.ofertas || []).filter(o => Object.hasOwn(estados, o.estado));
+        const opciones = ofertas.map(o => {
           const [texto, color] = estados[o.estado];
           const opcion = [o.habitacion, o.regimen].filter(Boolean).map(esc).join(' · ');
           return `<div class="dp-alt"><span>${opcion || 'Alojamiento'}</span><span class="dp-chip ${color}">${texto}${o.estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span></div>`;
         }).join('');
+        const alternativas = data.alternativas || [];
+        const sugerencias = alternativas.length ? `<p><b>Otras posadas con cupo</b>${
+          alternativas.some(o => o.precio_comparable) ? ' · primero las más cercanas en precio de BT Travel' : ''
+        }</p>${listaPosadas(alternativas)}` : '';
+        resultado.innerHTML = fuente + (opciones || '<p>BT Travel no devolvió una oferta para este alojamiento. Puedes consultar al proveedor.</p>') + sugerencias;
       } catch {
         if (caja.isConnected && clave === clavePedida) resultado.textContent = 'No se pudo verificar el cupo. Reintenta o consulta al proveedor.';
       } finally {
@@ -570,7 +584,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const sub = (abiertas.length ? plural(abiertas.length, 'abierta') + (urg ? ` · ${plural(urg, 'urgente')}` : '') : 'Nada pendiente') + ' · últimos 7 días';
     const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${sub}</p></div>
       ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button></div>` : ''}
-      ${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
+      ${puedeCrear ? '<button class="btn-acc" data-buscar-bt><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button class="btn-sm" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
       ${admin && vista === 'tablero' ? '<div id="dp-met"></div>' : ''}`;
     if (vista === 'tablero') {
       const por = Object.fromEntries(COLS.map(([k]) => [k, lista.filter(s => s.estado === k)]));
@@ -611,6 +625,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const t = e.target.closest('button,[data-abrir],input'); if (!t) return;
     if (t.dataset.vista) { vista = t.dataset.vista; sel.clear(); return cargar(); }
     if (t.dataset.col) { colMovil = t.dataset.col; return pintar(); }
+    if (t.dataset.buscarBt !== undefined) return pedir({ buscarBt: true, destino: 'Los Roques' });
     if (t.dataset.nueva !== undefined) return pedir({});
     if (t.dataset.masResp !== undefined) { verResp = !verResp; return pintar(); }
     if (t.dataset.sel) { const id = +t.dataset.sel; t.checked ? sel.add(id) : sel.delete(id); const b = document.getElementById('dp-barra'); if (b) { b.hidden = !sel.size; b.querySelector('span').textContent = `${sel.size} alojamiento${sel.size === 1 ? '' : 's'} elegido${sel.size === 1 ? '' : 's'}`; } return; }
@@ -1058,7 +1073,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const lugarDe = p => [...new Set([p.localidad, p.destino].filter(Boolean))].join(' · ');
 
-  function pedir({ editar, lead, cotizacion, producto, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
+  function pedir({ editar, lead, cotizacion, producto, buscarBt = false, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
     if (!puedeCrear) return error('Tu rol no pide disponibilidad');
     const s = editar || {}, hoy = hoyISO();
     let full = editar ? esFullDay(s) : tipo_servicio === 'full_day' || producto?.tipo === 'excursion';
@@ -1077,34 +1092,34 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     let habs = grupos[inicial];
     let acoAuto = !editar && !habitaciones?.length;
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
-    const modoBloqueado = !!editar || !!producto || !!pre?.length && !excursiones?.length;
-    const v = panel(editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
+    const modoBloqueado = buscarBt || !!editar || !!producto || !!pre?.length && !excursiones?.length;
+    const v = panel(buscarBt ? 'Posadas con cupo en Los Roques' : editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
       ${editar && s.estado === 'consultando' ? '<div class="dp-nota"><i class="fas fa-circle-info"></i> Ya se consultó al proveedor: si cambias fechas o personas, el admin recibe aviso y vuelve a consultar.</div>' : ''}
       ${leadSel ? `<div class="dp-nota"><i class="fas fa-user"></i><span>Para el lead <b>${esc(leadSel.nombre || '#' + leadSel.id)}</b></span></div>` : ''}
       ${modoBloqueado ? '' : `<div class="dp-ops dp-servicio" role="group" aria-label="Tipo de servicio"><button type="button" class="dp-op" data-servicio="hospedaje">Hospedaje</button><button type="button" class="dp-op" data-servicio="full_day">Full Day</button></div>`}
-      <section class="dp-paso"><h4><b>1</b> <span data-servicio-titulo></span></h4><div class="dp-paso" data-alos></div><button type="button" class="dp-link" data-alo-mas></button>
+      <section class="dp-paso"${buscarBt ? ' hidden' : ''}><h4><b>1</b> <span data-servicio-titulo></span></h4><div class="dp-paso" data-alos></div><button type="button" class="dp-link" data-alo-mas></button>
         ${editar ? '' : `<button type="button" class="dp-link" data-cq><i class="fas fa-wand-magic-sparkles"></i> Sin posada específica: cualquiera del destino</button>
         <div class="dp-cq" data-cq-caja hidden><label class="dp-campo"><span>Destino</span><input data-cq-dest maxlength="120" placeholder="Los Roques" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"></label>
           <div class="dp-acc"><button type="button" class="btn-acc" data-cq-n="3">Las 3 más pedidas</button><button type="button" class="btn-sm" data-cq-n="10">Todas las que haya (hasta 10)</button></div>
           <div class="dp-linea">Solo con tarifa vigente y sin stop sale en las fechas. Puedes quitar las que no quieras.</div></div>
         <div class="dp-nota" data-cq-res hidden></div>`}</section>
-      <section class="dp-paso"><h4><b>2</b> Fechas</h4>
+      <section class="dp-paso"><h4><b>${buscarBt ? 1 : 2}</b> Fechas</h4>
         <div class="dp-fechas"><label class="dp-campo"><span data-fecha-titulo></span><input name="check_in" type="date" required min="${editar ? '' : hoy}" value="${ci}"></label>
           <label class="dp-campo" data-salida><span>Salida</span><input name="check_out" type="date" required min="${ci ? sumarDias(ci, 1) : hoy}" value="${co}"></label></div>
         <div class="dp-ops" data-noches><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div></section>
-      <section class="dp-paso"><h4><b>3</b> Personas</h4><div class="dp-paso" data-habs></div><button type="button" class="dp-link" data-hab-mas>+ Otra habitación</button></section>
+      <section class="dp-paso"><h4><b>${buscarBt ? 2 : 3}</b> Personas</h4><div class="dp-paso" data-habs></div><button type="button" class="dp-link" data-hab-mas>+ Otra habitación</button></section>
       <div class="dp-paso" data-bt-cupo hidden></div>
-      <label class="dp-check"><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}> Urgente: el cliente está en línea esperando</label>
-      <details class="dp-mas-op"${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Más datos (opcional): cliente, destino, notas</summary><div class="dp-form">
+      <label class="dp-check"${buscarBt ? ' hidden' : ''}><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}> Urgente: el cliente está en línea esperando</label>
+      <details class="dp-mas-op"${buscarBt ? ' hidden' : ''}${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Más datos (opcional): cliente, destino, notas</summary><div class="dp-form">
         <label class="dp-campo"><span>Cliente</span><input name="cliente" maxlength="120" value="${esc(s.cliente_nombre || cliente || leadSel?.nombre || '')}"></label>
         <label class="dp-campo"><span>Destino</span><input name="destino" maxlength="120" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"></label>
         <label class="dp-campo ancho"><span>Notas para el admin</span><textarea name="notas" maxlength="1000" placeholder="Vista al mar, cama matrimonial, llegada tarde…">${esc(s.notas || '')}</textarea></label></div></details>
-    </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>Cancelar</button><button class="btn-acc" data-enviar>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`);
+    </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>${buscarBt ? 'Cerrar' : 'Cancelar'}</button><button class="btn-acc" data-enviar${buscarBt ? ' style="display:none"' : ''}>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`);
     let opcionesActivas = alos;
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
     const actualizarBt = consultaBt(f.querySelector('[data-bt-cupo]'), () => ({
       entrada: f.check_in.value, salida: f.check_out.value, habs, items: full ? [] : opcionesActivas,
-    }));
+    }), buscarBt);
 
     // ---------- Stop Sales (2026-11-30) ----------
     // Misma regla que Cotizaciones, para todos los roles: noches en stop sale no se piden. Margarita (PDF de BT) no se
@@ -1446,7 +1461,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
     if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) pintarAlos(); });
-    setTimeout(() => (opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
+    setTimeout(() => (buscarBt ? f.check_in : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
   }
 
   return { cargar, vigilar, pedir, abrir };
