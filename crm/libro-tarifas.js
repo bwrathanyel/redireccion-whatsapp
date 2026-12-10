@@ -206,6 +206,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       <header class="lb-cab">
         <div class="lb-cab-txt"><h1>Libro de tarifas</h1><p class="lb-sello" data-lb-sello>Leyendo la base…</p></div>
         <div class="lb-cab-acc">
+          <label class="lb-fotos" title="Más lento: baja ~2 fotos por producto"><input type="checkbox" data-lb-fotos${conFotos ? ' checked' : ''}><span>Con fotos</span></label>
           <button type="button" class="lb-btn" data-lb-recargar><i class="fas fa-rotate"></i><span>Actualizar</span></button>
           <button type="button" class="lb-btn" data-lb-pdf disabled><i class="fas fa-download"></i><span>Descargar PDF</span></button>
           <button type="button" class="lb-btn lb-btn-pri" data-lb-ver disabled><i class="fas fa-file-pdf"></i><span>Ver PDF</span></button>
@@ -273,6 +274,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       const pdf = e.target.closest('[data-lb-pdf],[data-lb-ver]');
       if (pdf) return conPdf(pdf, 'lbVer' in pdf.dataset ? abrirVisor : entregarPdf);
     });
+    raiz.addEventListener('change', e => { if (e.target.matches('[data-lb-fotos]')) conFotos = e.target.checked; });
     raiz.addEventListener('keydown', e => { if (e.key === 'Escape') abrirIndice(false); });
   }
   async function cargar(forzar) {
@@ -337,7 +339,9 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
   // Ver y descargar reusan el mismo armado mientras no cambien datos ni filtro: bajar las fotos
   // es lo lento, y abrir el visor y después descargar no debe pagarlo dos veces.
   let pdfHecho = null;
-  const clavePdf = () => `${+cargadoEn}|${filtro.tipo}|${norm(filtro.q)}`;
+  // Primera carga rápida: sin fotos en las fichas (solo portada y portadillas). «Con fotos» las suma (bajar ~2 por producto es lo lento).
+  let conFotos = false;
+  const clavePdf = () => `${+cargadoEn}|${filtro.tipo}|${norm(filtro.q)}|${conFotos}`;
   const nombrePdf = () => `Tarifario-Lotus360-${hoyIso()}${hayFiltro() ? '-filtrado' : ''}.pdf`;
   async function construirPdf(lbl) {
     const clave = clavePdf();
@@ -345,7 +349,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     const ds = visibles();
     const [, logo] = await Promise.all([ensurePdf(), imagenLocal('logo-color.png').catch(() => null)]);
     const grandes = [[fotoPortada(ds), ANCHO_PAGINA], ...ds.map(d => [conFoto(d.prods)[0]?.foto, ANCHO_PORT])].filter(([f]) => f).map(([f, w]) => fotoMini(f, w));
-    const chicas = ds.flatMap(d => d.prods.flatMap(p => p.fotos.map(f => fotoMini(f, ANCHO_FICHA))));
+    const chicas = conFotos ? ds.flatMap(d => d.prods.flatMap(p => p.fotos.map(f => fotoMini(f, ANCHO_FICHA)))) : [];
     const fotos = await bajarFotos([...grandes, ...chicas], (n, de) => { lbl.textContent = `Fotos ${n}/${de}…`; });
     lbl.textContent = 'Armando PDF…';
     await new Promise(r => setTimeout(r, 30));
@@ -836,7 +840,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       const probar = i => { nv = NIVELES[i]; fichaPdf(p, true); return doc.getNumberOfPages() - ini + 1; };
       const deshacer = () => { while (doc.getNumberOfPages() >= ini) doc.deletePage(doc.getNumberOfPages()); nuevaPagina(); };
       // El nivel que entró queda en memoria: rearmar el PDF (otro filtro) no repite los intentos.
-      const clave = `${p.id}|${p.actualizado}|${p.n}`, previo = nivelDe.get(clave);
+      const clave = `${p.id}|${p.actualizado}|${p.n}|${conFotos}`, previo = nivelDe.get(clave);
       if (previo !== undefined) { probar(previo); nv = NIVELES[0]; return; }
       let mejor = 0, menos = probar(0), usado = 0;
       for (let i = 1; menos > 1 && i < NIVELES.length; i++) { deshacer(); usado = i; const k = probar(i); if (k < menos) { menos = k; mejor = i; } }

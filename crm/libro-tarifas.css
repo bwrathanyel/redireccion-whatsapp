@@ -7,6 +7,8 @@
 .lb-btn{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line2);background:transparent;color:var(--txt);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:background var(--dur-rapida),border-color var(--dur-rapida)}
 .lb-btn:hover:not(:disabled){border-color:var(--accent);background:var(--accent-soft)}
 .lb-btn:disabled{opacity:.55;cursor:default}
+.lb-fotos{display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 6px;font-size:12.5px;font-weight:700;color:var(--muted);cursor:pointer}
+.lb-fotos input{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
 .lb-btn-pri{background:linear-gradient(135deg,var(--accent),var(--accent-deep));border-color:transparent;color:var(--on-accent);font-weight:800;box-shadow:0 10px 22px rgba(var(--accent-rgb),.22)}
 .lb-btn-pri:hover:not(:disabled){background:linear-gradient(135deg,var(--accent),var(--accent-deep));filter:brightness(1.06)}
 .lb-btn:focus-visible,.lb-chip:focus-visible,.lb a:focus-visible,.lb-tabla-wrap:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
