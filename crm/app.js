@@ -40871,7 +40871,7 @@ function cbPedirDisponibilidad(indice, consultarBt = false) {
   const viajeros = cbViajerosDisponibilidad(f);
   const fechasFull = [...new Set(excursiones.map(({ it }) => it.ida).filter(Boolean))];
   const fechaExcursion = fechasFull.length === 1 ? fechasFull[0] : '';
-  const item = tipo => ({ it, i }) => ({ producto_id: it.producto_id ? Number(it.producto_id) : undefined,
+  const item = tipo => ({ it, i }) => ({ producto_id: Number(it.producto_id || (consultarBt ? cbProductoDe(it)?.id : 0)) || undefined,
     destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo, plan: it.plan || '', habitacion: it.hab || '', cotizacion_item_idx: i });
   const producto = soloHotel ? cbProductoDe(f) : null;
   const reconfirmarRoques = producto && ssDestinoClave(producto.destino) === 'los roques'
