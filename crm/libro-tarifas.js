@@ -715,17 +715,18 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
 
     // Tablas en grilla completa (estilo tarifario de operador): cada dato en su celda, cabecera gris,
     // temporada combinada a lo alto de sus habitaciones y las condiciones como filas dentro de la misma grilla.
-    const BORDE = [206, 203, 197], GRIS = [236, 234, 230], NOTA = [246, 245, 242];
+    const NEGRO = [12, 14, 22], BORDE = [206, 203, 197], GRIS = [236, 234, 230], NOTA = [246, 245, 242];
     const cabTabla = { fillColor: GRIS, textColor: C.tinta, fontStyle: 'bold', fontSize: 6.8, halign: 'center', valign: 'middle', cellPadding: 1.9, lineWidth: 0.2, lineColor: BORDE };
-    const estiloTabla = { font: 'helvetica', fontSize: 7.4, textColor: C.tinta, lineColor: BORDE, lineWidth: 0.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2.2, right: 2.2 }, valign: 'middle', halign: 'center', overflow: 'linebreak' };
+    const estiloTabla = { font: 'helvetica', fontSize: 7.4, textColor: NEGRO, lineColor: BORDE, lineWidth: 0.2, cellPadding: { top: 1.6, bottom: 1.6, left: 2.2, right: 2.2 }, valign: 'middle', halign: 'center', overflow: 'linebreak' };
     // Niveles de apretado: un hotel o paquete se prueba en el 0 y, si se pasa de una página, en los
     // siguientes (letra, rellenos y fotos más chicos). Sin esto cada hotel dejaba una segunda página
     // casi vacía con las políticas y las fotos (dueño 2026-12-09: 345 páginas).
     const NIVELES = [
-      { f: 8.6, fc: 7.6, fn: 7.6, pad: 1.8, padc: 2.1, sep: 5, ch: 48, txt: 9.6, tit: 21, plan: 11.5, et: 8.2 },
-      { f: 7.9, fc: 7.1, fn: 7, pad: 1.4, padc: 1.6, sep: 4.2, ch: 42, txt: 8.9, tit: 18.5, plan: 10.6, et: 7.8 },
-      { f: 7.2, fc: 6.6, fn: 6.4, pad: 1, padc: 1.2, sep: 3.2, ch: 36, txt: 8.1, tit: 16, plan: 9.8, et: 7.4 },
-      // Último recurso, igual al apretado de antes: lo que entraba en una página sigue entrando.
+      { f: 9.6, fc: 8.4, fn: 8.6, pad: 1.8, padc: 2.1, sep: 5, ch: 48, txt: 10.4, tit: 21, plan: 12, et: 8.6 },
+      { f: 8.8, fc: 7.8, fn: 7.9, pad: 1.4, padc: 1.6, sep: 4.2, ch: 42, txt: 9.6, tit: 18.5, plan: 11, et: 8.1 },
+      { f: 8, fc: 7.2, fn: 7.2, pad: 1, padc: 1.2, sep: 3.2, ch: 36, txt: 8.8, tit: 16, plan: 10, et: 7.6 },
+      // Último recurso, igual al apretado de antes (6.2 pt): lo que entraba en una página sigue entrando.
+      { f: 7, fc: 6.4, fn: 6.4, pad: 0.7, padc: 0.9, sep: 2.6, ch: 30, txt: 7.8, tit: 14, plan: 9, et: 7.2 },
       { f: 6.2, fc: 5.9, fn: 5.7, pad: 0.7, padc: 0.9, sep: 2.6, ch: 30, txt: 7.2, tit: 14, plan: 8.8, et: 7 },
     ];
     let nv = NIVELES[0];
@@ -761,7 +762,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       if (q.lista) {
         const ks = columnasLista(q), n = 2 + (ks ? ks.length : 1);
         const body = q.lista.map(l => [{ content: pdfTxt(l.titulo), styles: { halign: 'left', fontStyle: 'bold' } }, pdfTxt(l.fechas || '—'),
-          ...(ks ? ks.map(k => pdfTxt(l.precios.find(([e]) => e === k)?.[1] || '—')) : [pdfTxt(l.precios.map(([e, m]) => `${e} ${m}`).join('\n') || 'Consultar')])]);
+          ...(ks ? ks.map(k => { const m = l.precios.find(([e]) => e === k)?.[1]; return m ? { content: pdfTxt(m), styles: { fontStyle: 'bold' } } : '—'; }) : [pdfTxt(l.precios.map(([e, m]) => `${e} ${m}`).join('\n') || 'Consultar')])]);
         tabla([['Tarifa', 'Vigencia', ...(ks || ['Precios'])]], [...body, ...filasNota(notas, n)], { columnStyles: { 0: { cellWidth: 78 }, 1: { cellWidth: 52 } } });
         return;
       }
@@ -770,7 +771,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
         const vig = [mayus(f.nom), f.hoy ? 'Vigente hoy' : '', f.fechas, f.min ? `Mínimo ${f.min} noche${String(f.min) === '1' ? '' : 's'}` : ''].filter(Boolean).map(pdfTxt).join('\n');
         return filas.map((x, i) => [
           ...(i ? [] : [{ content: vig, rowSpan: filas.length, lbHoy: f.hoy, styles: f.hoy ? { fillColor: C.crema } : {} }]),
-          pdfTxt(`${x.hab}${x.cap ? ` (máx. ${x.cap})` : ''}`), ...ks.map(k => pdfTxt(x.ps[k] || '—')),
+          { content: pdfTxt(`${x.hab}${x.cap ? ` (máx. ${x.cap})` : ''}`), styles: { fontStyle: 'bold' } }, ...ks.map(k => x.ps[k] ? { content: pdfTxt(x.ps[k]), styles: { fontStyle: 'bold' } } : '—'),
         ]);
       });
       tabla([['Vigencia', 'Tipo de habitación', ...ks.map(ocupacion)]], [...body, ...filasNota(notas, n)],
