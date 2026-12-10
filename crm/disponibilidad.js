@@ -422,11 +422,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   function consultaBt(caja, datos, buscarPosadas = false, alPedirConfirmacion = null) {
     let clave, consultaPendiente = false;
     let opcionesBt = [];
-    const crearBoton = (oferta, estado) => {
+    const crearBoton = (oferta, estado, consultadoEn) => {
       const pedir = estado === 'onrequest' && alPedirConfirmacion;
       const cotizar = estado === 'disponible' && cotizarPosadaBt;
       if (!pedir && !cotizar) return '';
-      const i = opcionesBt.push(oferta) - 1;
+      const confirmacion_bt = cotizar ? { consultado_en: consultadoEn, habitacion: oferta.habitacion, regimen: oferta.regimen } : null;
+      const i = opcionesBt.push({ ...oferta, confirmacion_bt }) - 1;
       return `<button type="button" class="btn-sm" ${pedir ? 'data-bt-confirmar' : 'data-bt-cotizar'}="${i}">${pedir ? 'Pedir confirmación' : 'Cotizar'}</button>`;
     };
     const porProducto = (items) => new Map(items.filter(i => i.producto_id).map(i => [+i.producto_id, i.alojamiento]));
@@ -465,7 +466,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         try {
           const ir = await cotizarPosadaBt(
             { check_in: entrada, check_out: salida, habitaciones: habs, cliente_nombre: cliente },
-            { producto_id: oferta.producto_id, alojamiento: oferta.nombre },
+            { producto_id: oferta.producto_id, alojamiento: oferta.nombre, confirmacion_bt: oferta.confirmacion_bt },
           );
           if (ir && caja.isConnected) cerrarPanel();
         } catch {
@@ -533,7 +534,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
             : 'Precio por consultar';
           return `<div class="dp-alt dp-bt-oferta"><span class="dp-bt-datos"><b>${esc(o.nombre || 'Alojamiento')}</b>${detalle ? ` · ${detalle}` : ''}${
             estado === 'sin_cupo' ? '' : `<br><strong>${precio}</strong>`
-          }</span><div class="dp-acc"><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${crearBoton(o, estado)}</div></div>`;
+          }</span><div class="dp-acc"><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${crearBoton(o, estado, data.consultado_en)}</div></div>`;
         };
         const listaPosadas = (posadas, estado = 'disponible') => posadas.map(o => filaPosada(o, estado)).join('');
         const fuente = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>`;
@@ -1147,7 +1148,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const entradaModo = { [inicial]: ci, [full ? 'hospedaje' : 'full_day']: full ? leadCi : fechaExcursion || '' };
     const grupos = { hospedaje: habBase, full_day: [habBase.reduce((a, h) => ({ adultos: a.adultos + h.adultos, ninos: [...a.ninos, ...h.ninos], infantes: a.infantes + h.infantes }), { adultos: 0, ninos: [], infantes: 0 })] };
     let habs = grupos[inicial];
-    let acoAuto = !editar && !habitaciones?.length;
+    let acoAuto = !editar && (consultarBt || buscarBt || !habitaciones?.length);
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
     const modoBloqueado = buscarBt || !!editar || !!producto || !!pre?.length && !excursiones?.length;
     const v = panel(confirmarBt ? 'Pedir confirmación de cupo' : buscarBt ? 'Posadas con cupo en Los Roques' : editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
@@ -1535,7 +1536,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (full) f.querySelectorAll('[data-cq-caja],[data-cq-res]').forEach(x => { x.hidden = true; });
       f.querySelectorAll('[data-servicio]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.servicio === 'full_day') === full)));
     }
-    if (acoAuto && !full) cambiarHabs(adultosHabs());
+    if (acoAuto && !full && !habitaciones?.length) cambiarHabs(adultosHabs());
     pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
     if (consultarBt && !full) f.querySelector('[data-bt-consultar]')?.click();
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);

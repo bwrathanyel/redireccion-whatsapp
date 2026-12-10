@@ -39961,12 +39961,27 @@ function cbStopAlternativas(it, s) {
   }
   return opciones;
 }
+function cbClaveCupoBt(it) {
+  const producto = Number(cbProductoDe(it)?.id || it.producto_id) || cbTarNorm(cbTitulo(it));
+  return JSON.stringify([producto, it.ida, it.vuelta, Number(it.adultos), cbEdadesLista(it).map(cbEdadNum),
+    Number(it.infantes || 0), cbHabitaciones(it), it.hab || '', it.plan || '']);
+}
+function cbRegistrarCupoBt(it, confirmacion) {
+  if (confirmacion && Number.isFinite(Date.parse(confirmacion.consultado_en))) {
+    it._cupoBt = { ...confirmacion, clave: cbClaveCupoBt(it) };
+  }
+}
+function cbCupoBtVigente(it) {
+  const cupo = it._cupoBt;
+  return cupo && it.ida >= cbHoy() && !ssConfirmacionVencida(cupo.consultado_en) && cupo.clave === cbClaveCupoBt(it) ? cupo : null;
+}
 function cbStopHtml(it) {
   const s = cbStopDe(it);
   const destino = it.tipo === 'hotel' ? ssDestinoClave(cbProductoDe(it)?.destino) : '';
   const roques = destino === 'los roques' && !!cbProductoDe(it)?.id && cbTarNoches(it.ida, it.vuelta).length;
-  if (!s && !roques) return '<div class="cb-ss cb-full" hidden></div>';
   const stop = !!s?.stop.length, lista = xs => xs.map(fmtDiaCorto).join(', ');
+  const cupoBt = stop ? null : cbCupoBtVigente(it);
+  if (!s && !roques && !cupoBt) return '<div class="cb-ss cb-full" hidden></div>';
   const margarita = destino === 'margarita';
   const alternativas = s && margarita ? cbStopAlternativas(it, s) : [];
   const libre = stop && !margarita && !roques ? ssLibreDesde(s.rangos, s.stop[0]) : null;
@@ -39980,6 +39995,14 @@ function cbStopHtml(it) {
   const fechas = alternativas.map(({ ida, vuelta }) => `<button type="button" class="btn-sm" data-cb-ss-ida="${esc(ida)}" data-cb-ss-vuelta="${esc(vuelta)}">Usar ${esc(fmtDiaCorto(ida))} → ${esc(fmtDiaCorto(vuelta))}</button>`).join(' ');
   const pedir = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-bt-cupo>Consultar cupo en BT Travel</button> <button type="button" class="btn-sm" data-cb-ss-pedir>Pedir disponibilidad</button>' : '';
   const ver = s ? '<button type="button" class="cb-link" data-cb-ss>Ver en Stop Sales</button>' : '';
+  if (cupoBt) {
+    const fecha = new Date(cupoBt.consultado_en).toLocaleString('es-VE', {
+      dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Caracas',
+    });
+    const detalle = [`BT Travel · consultado ${fecha}`, cupoBt.habitacion, cupoBt.regimen].filter(Boolean).join(' · ');
+    const renovar = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-bt-cupo>Volver a consultar cupo</button>' : '';
+    return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="status" style="--c:var(--green)"><i class="fas fa-circle-check" aria-hidden="true"></i><div><div class="ss-veredicto-t">Disponibilidad confirmada</div><p>${esc(detalle)}</p>${renovar} ${ver}</div></div></div>`;
+  }
   return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="${stop ? 'alert' : 'status'}" style="--c:${stop ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${stop ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><div><div class="ss-veredicto-t">${stop ? 'Stop sale · No vender' : 'Consultar disponibilidad'}</div><p>${esc([bloqueo, recomendacion].filter(Boolean).join(' '))}</p>${fechas} ${pedir} ${ver}</div></div></div>`;
 }
 function cbPintarStop(card, it) { const n = card.querySelector('.cb-ss'); if (n) n.outerHTML = cbStopHtml(it); cbPintarTarjeta(card, it); }
@@ -40527,6 +40550,7 @@ function cbAutoSincronizar() {
     const noches = card.querySelector('.cb-noches output'); if (noches) noches.textContent = +cbNoches(it.ida, it.vuelta) || '–';
     card.querySelector('.cb-importe').textContent = cbImporteTexto(it);
     const desglose = card.querySelector('.cb-desglose'); if (desglose) desglose.outerHTML = cbDesgloseHtml(it);
+    if (it._cupoBt) cbPintarStop(card, it);
   });
   document.querySelectorAll('#cb-items datalist').forEach(dl => { const it = cbItems[+dl.closest('.cb-item').dataset.i]; if (it) dl.innerHTML = cbOpcionesProducto(it); });
   cbActualizarTotal();
@@ -40988,7 +41012,14 @@ async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento, agregar = f
       Number(it.adultos) === datosViaje.adultos && Number(it.infantes || 0) === Number(datosViaje.infantes) &&
       cbHabitaciones(it) === datosViaje.habitaciones && JSON.stringify(cbEdadesLista(it).map(cbEdadNum)) === JSON.stringify(viajeros.edades);
     const existente = cbItems.findIndex(coincide);
-    if (existente >= 0) { cbAbrirHoja(existente); return; }
+    if (existente >= 0) {
+      const it = cbItems[existente];
+      cbRegistrarCupoBt(it, alojamiento.confirmacion_bt);
+      const card = document.querySelector(`#cb-items .cb-item[data-i="${existente}"]`);
+      if (card) cbPintarStop(card, it);
+      cbAbrirHoja(existente);
+      return;
+    }
   }
   const separar = agregar && (cbComparar || cbItems.some(it => ['hotel', 'paquete'].includes(it.tipo) && cbTitulo(it)));
   let it = productoId ? await cbAplicarProducto(productoId, estancia, agregar) : null;
@@ -41009,7 +41040,9 @@ async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento, agregar = f
     if (cbComparar) it.opcion = Math.max(0, ...cbItems.map(cbOpcionDe)) + 1;
     else window.cbAlternarOpciones(true);
   }
-  cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbActualizarTotal(); cbResumenCliente(); cbProgramarBorrador();
+  cbHotelRecalcular(it); cbAutoTodos();
+  cbRegistrarCupoBt(it, alojamiento.confirmacion_bt);
+  cbRenderItems(); cbActualizarTotal(); cbResumenCliente(); cbProgramarBorrador();
   okToast(s.id ? `Cotización preparada · solicitud de cupo #${s.id}` :
     separar ? 'Posada agregada como opción de la cotización' : 'Posada cargada en Cotizaciones');
 }
@@ -42234,7 +42267,8 @@ async function cbCargarSeccion() {
       }
       if (k === 'ida') { const vuelta = card.querySelector('[data-k="vuelta"]'); if (vuelta) vuelta.min = cbMinFecha('vuelta', it.ida); }
       if (k === 'tipo') { const nuevo = Object.assign(cbItemVacio(it.tipo), cbOpcionDe(it) ? { opcion: cbOpcionDe(it) } : {}); if (nuevo.tipo === 'ferry') { if (cbFerryTarifas) cbFerryClic(nuevo, 'ruta', 'PLC-PDP'); else nuevo.ferry_ruta = 'PLC-PDP'; } cbItems[+card.dataset.i] = nuevo; cbAutoIniciar(cbItems[+card.dataset.i]); if (nuevo.tipo === 'ferry') cbAgregarTrasladoPuerto(); cbAutoTodos(); cbRenderItems(); return; }
-      if (k === 'ida' || k === 'vuelta' || k === 'nombre') cbPintarStop(card, it);
+      if (k === 'ida' || k === 'vuelta' || k === 'nombre' ||
+        (it._cupoBt && ['adultos', 'ninos', 'infantes', 'habitaciones', 'plan', 'hab'].includes(k))) cbPintarStop(card, it);
       card.querySelector('.cb-importe').textContent = cbImporteTexto(it);
       if (k === 'ninos' || k === 'infantes' || k === 'reducidos') card.querySelector(`[data-pax-precio="${k}"]`)?.classList.toggle('cb-oculto', !(Number(it[k]) > 0) || (it.tipo === 'hotel' && (k === 'infantes' ? it.infantes_gratis : it.tramos?.length > 1)));
       const desglose = card.querySelector('.cb-desglose'); if (desglose) desglose.outerHTML = cbDesgloseHtml(it);
@@ -46951,6 +46985,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-10', id: '2026-12-10-aviso-cupo-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad confirmada en la cotización', texto: 'Al cotizar una posada con cupo confirmado en BT Travel, ves el aviso con la hora, la habitación y el plan consultados. El aviso vuelve a pedir verificación si cambian los datos de la estadía. La consulta de cupo abre con la distribución de habitaciones en Automática.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-10', id: '2026-12-10-posadas-precio-cotizar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Precio y Cotizar en la búsqueda de posadas', texto: 'Mira el total de BT Travel para la estadía y toca «Cotizar» cuando haya cupo confirmado. Si ya tienes un alojamiento en la cotización, la nueva posada queda como opción aparte.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-10', id: '2026-12-10-pedir-confirmacion-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pide confirmación desde el resultado de BT Travel', texto: 'Cuando una posada aparece bajo solicitud, toca «Pedir confirmación». Ya van cargadas las fechas y los viajeros. Al enviar, se prepara Cotizaciones si estabas en otra sección y tienes el editor libre.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-10', id: '2026-12-10-cotizaciones-cupo-posadas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Cupo de posadas desde Cotizaciones', texto: 'En Cotizaciones toca «Buscar posadas con cupo» para ver opciones de Los Roques. Si ya elegiste un alojamiento, toca «Consultar cupo en BT Travel» en su ficha para verificarlo con las fechas y los viajeros de ese servicio.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
