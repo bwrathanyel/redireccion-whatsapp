@@ -26,7 +26,7 @@ const pdfTxt = s => String(s ?? '').replace(/[≤]/g, '<=').replace(/[≥]/g, '>
   .split('').filter(c => c.charCodeAt(0) <= 0xff || WIN_EXTRA.includes(c)).join('');
 const fmtFechaHora = d => d.toLocaleString('es-VE', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Caracas' });
 
-export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf, imagenLocal, fotoMini, abrirPdf, capa, t: T }) {
+export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRanking, ensurePdf, imagenLocal, fotoMini, abrirPdf, capa, t: T }) {
   let datos = null, cargando = null, cargadoEn = null;
   const filtro = { q: '', tipo: '' };
 
@@ -129,8 +129,13 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     p.buscar = norm([p.nombre, destino, p.localidad, TIPO_LABEL[x.tipo], ...planes.map(q => q.nombre + ' ' + q.buscar)].join(' '));
     return p;
   }
-  function armar(productos) {
+  // Orden pedido por el dueño (2026-12-09): destinos y, dentro de cada tipo, productos de más
+  // cotizados a menos (catalogo_metricas, 60 días); empate por leads y después por nombre.
+  function armar(productos, ranking = new Map()) {
     const prods = productos.map(armarProducto).filter(Boolean);
+    for (const p of prods) { const r = ranking.get(Number(p.id)); p.cot = r?.cotizaciones || 0; p.leads = r?.leads || 0; }
+    const suma = (d, k) => d.prods.reduce((s, p) => s + p[k], 0);
+    const porDemanda = (a, b) => b.cot - a.cot || b.leads - a.leads;
     const destinos = new Map();
     for (const p of prods) {
       const k = norm(p.destino);
@@ -138,8 +143,9 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
       destinos.get(k).prods.push(p);
     }
     const orden = Object.fromEntries(TIPOS.map(([k], i) => [k, i]));
-    const lista = [...destinos.values()].sort((a, b) => (a.k === 'sin destino') - (b.k === 'sin destino') || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
-    lista.forEach(d => d.prods.sort((a, b) => (orden[a.tipo] ?? 9) - (orden[b.tipo] ?? 9) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true })));
+    for (const d of destinos.values()) { d.cot = suma(d, 'cot'); d.leads = suma(d, 'leads'); }
+    const lista = [...destinos.values()].sort((a, b) => (a.k === 'sin destino') - (b.k === 'sin destino') || porDemanda(a, b) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true }));
+    lista.forEach(d => d.prods.sort((a, b) => (orden[a.tipo] ?? 9) - (orden[b.tipo] ?? 9) || porDemanda(a, b) || a.nombre.localeCompare(b.nombre, 'es', { numeric: true })));
     return { destinos: lista, prods, tarifas: prods.reduce((s, p) => s + p.n, 0), ultima: prods.reduce((m, p) => p.actualizado > m ? p.actualizado : m, '') };
   }
 
@@ -253,9 +259,10 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     const btn = raiz.querySelector('[data-lb-recargar]');
     btn.disabled = true;
     cargando = (async () => {
-      const { data, error: err } = await cargarProductos();
+      // El ranking es opcional: si falla, el libro sale en orden alfabético igual.
+      const [{ data, error: err }, rk] = await Promise.all([cargarProductos(), cargarRanking ? cargarRanking().then(r => r, () => ({})) : {}]);
       if (err) throw err;
-      datos = armar(data || []);
+      datos = armar(data || [], new Map((rk?.data || []).map(r => [Number(r.producto_id), r])));
       cargadoEn = new Date();
       pintarSello();
       pintarDoc();
@@ -623,9 +630,15 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, ensurePdf
     fill(C.naranja); doc.rect(0, H - 3, W * 0.62, 3, 'F'); fill(C.hondo); doc.rect(W * 0.62, H - 3, W * 0.38, 3, 'F');
 
     /* Índice: se reservan sus páginas y se llena al final, cuando ya se sabe dónde cayó cada producto. */
-    const Y0 = M + 38, RP = 5.6, POR_COL = Math.floor((PIE - 8 - Y0) / RP) + 1, COLS = 3, lineasIndice = ds.reduce((s, d) => s + 1 + d.prods.length, 0);
-    // + 2 líneas por destino: un destino no arranca en las dos últimas líneas de una columna.
-    const pagsIndice = Math.max(1, Math.ceil((lineasIndice + 2 * ds.length) / (POR_COL * COLS)));
+    const Y0 = M + 38, RP = 5.6, POR_COL = Math.floor((PIE - 8 - Y0) / RP) + 1, COLS = 3;
+    // Mismo recorrido que el llenado de abajo, para reservar las páginas justas (la cuenta
+    // aproximada de antes dejaba una página de índice vacía con el catálogo real).
+    const pagsIndice = (() => {
+      let c = 0, f = 0, pg = 0;
+      const paso = () => { if (f >= POR_COL) { f = 0; if (++c >= COLS) { c = 0; pg++; } } f++; };
+      for (const d of ds) { if (f && f >= POR_COL - 2) f = POR_COL; else if (f) f++; paso(); d.prods.forEach(paso); }
+      return pg + 1;
+    })();
     for (let i = 0; i < pagsIndice; i++) doc.addPage();
     const primeraIndice = 2;
     const paginaDe = new Map();

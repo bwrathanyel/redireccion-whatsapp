@@ -4402,6 +4402,7 @@ const libroTarifas = () => LIBRO_TARIFAS ||= crearLibroTarifas({
   esc, error: errToast, raiz: document.getElementById('libro-tarifas-root'), fotoMini,
   cargarProductos: () => tarConsultaProductos(sb.from('productos').select(TAR_SEL_PRODUCTOS + ', producto_habitaciones(nombre,metros2,camas,capacidad_max,vista,amenities,descripcion)'))
     .in('tipo', ['hotel', 'paquete', 'excursion', 'traslado']).eq('es_boleteria', false).order('nombre'),
+  cargarRanking: () => sb.rpc('libro_tarifas_ranking'),
   ensurePdf: ensureVoucherLibs, imagenLocal: cargarImagenBase64,
   abrirPdf: data => cargarPdfjs().then(lib => lib.getDocument({ data, worker: pdfWorker(lib) }).promise),
   capa: cerrar => { const e = navPush({ type: 'capa', cerrar }); return () => navConsume(e); },
