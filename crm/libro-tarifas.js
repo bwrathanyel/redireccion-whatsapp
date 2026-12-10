@@ -301,7 +301,9 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
   // Fotos del Worker (CORS abierto). Miniatura chica para la ficha y grande solo para portada y
   // portadillas: con 640 en cada ficha el PDF completo pasaba de 15 MB.
   const PUNTO = { hotel: C.naranja, paquete: [79, 70, 229], excursion: [13, 148, 136], traslado: [100, 116, 139] };
-  const ANCHO_FICHA = 384, ANCHO_PAGINA = 1280, EN_PARALELO = 6;
+  // Ligero (2026-12-10): ficha 256, portadillas 640 (van oscurecidas), solo la portada a 1280; 8 descargas a la vez.
+  const ANCHO_FICHA = 256, ANCHO_PORT = 640, ANCHO_PAGINA = 1280, EN_PARALELO = 8;
+  const nivelDe = new Map();
   async function bajarImagen(url) {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 20000);
     try {
@@ -342,7 +344,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     if (pdfHecho?.clave === clave) return pdfHecho.doc;
     const ds = visibles();
     const [, logo] = await Promise.all([ensurePdf(), imagenLocal('logo-color.png').catch(() => null)]);
-    const grandes = [fotoPortada(ds), ...ds.map(d => conFoto(d.prods)[0]?.foto)].filter(Boolean).map(f => fotoMini(f, ANCHO_PAGINA));
+    const grandes = [[fotoPortada(ds), ANCHO_PAGINA], ...ds.map(d => [conFoto(d.prods)[0]?.foto, ANCHO_PORT])].filter(([f]) => f).map(([f, w]) => fotoMini(f, w));
     const chicas = ds.flatMap(d => d.prods.flatMap(p => p.fotos.map(f => fotoMini(f, ANCHO_FICHA))));
     const fotos = await bajarFotos([...grandes, ...chicas], (n, de) => { lbl.textContent = `Fotos ${n}/${de}…`; });
     lbl.textContent = 'Armando PDF…';
@@ -390,6 +392,8 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     el.innerHTML = `<div class="lbv-barra">
         <button type="button" class="lbv-b" data-lbv="cerrar" aria-label="Cerrar"><i class="fas fa-arrow-left"></i></button>
         <div class="lbv-tit"><b>${esc(nombrePdf())}</b><small data-lbv-pag>Abriendo…</small></div>
+        <button type="button" class="lbv-b" data-lbv="buscar" aria-label="Buscar en el libro" title="Buscar (Ctrl+F)"><i class="fas fa-magnifying-glass"></i><span>Buscar</span></button>
+        <button type="button" class="lbv-b" data-lbv="indice" aria-label="Ir al índice" title="Volver al índice"><i class="fas fa-list-ol"></i><span>Índice</span></button>
         <label class="lbv-ir"><i class="fas fa-list" aria-hidden="true"></i><span class="sr-only">Ir a</span><select data-lbv-ir disabled><option value="">Ir a…</option></select></label>
         <div class="lbv-zoom" role="group" aria-label="Zoom">
           <button type="button" class="lbv-b" data-lbv="menos" aria-label="Alejar"><i class="fas fa-minus"></i></button>
@@ -398,8 +402,27 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
         </div>
         <button type="button" class="lbv-b lbv-pri" data-lbv="bajar"><i class="fas ${tactil() ? 'fa-share-nodes' : 'fa-download'}"></i><span>${tactil() ? 'Compartir' : 'Descargar'}</span></button>
       </div>
-      <div class="lbv-vp"><div class="lbv-hoja"><div class="lbv-aviso"><i class="fas fa-spinner fa-spin"></i> Abriendo el PDF…</div></div></div>`;
+      <div class="lbv-cuerpo">
+        <aside class="lbv-panel" aria-label="Buscar en el libro">
+          <label class="lbv-q"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><span class="sr-only">Buscar en el libro</span><input type="search" data-lbv-q placeholder="Buscar hotel, destino, plan…" autocomplete="off"></label>
+          <div class="lbv-res" data-lbv-res></div>
+        </aside>
+        <div class="lbv-vp"><div class="lbv-hoja"><div class="lbv-aviso"><i class="fas fa-spinner fa-spin"></i> Abriendo el PDF…</div></div></div>
+      </div>`;
     const vp = el.querySelector('.lbv-vp'), hoja = el.querySelector('.lbv-hoja'), sel = el.querySelector('[data-lbv-ir]');
+    const qIn = el.querySelector('[data-lbv-q]'), res = el.querySelector('[data-lbv-res]'), ents = doc.lbEntradas || [];
+    const angosto = () => matchMedia('(max-width:899px)').matches;
+    if (!angosto()) el.classList.add('lbv-con-panel');
+    // Buscador lateral: resuelve contra el índice del propio PDF (destino/producto → página), sin leer el texto de las páginas.
+    const pintarRes = () => {
+      const ws = norm(qIn.value).split(/\s+/).filter(Boolean), hay = ws.length > 0;
+      const f = ents.filter(e => ws.every(w => e.b.includes(w))).slice(0, 200);
+      res.innerHTML = f.length ? f.map(e => `<button type="button" class="lbv-r" data-p="${e.p}" data-t="${e.t}"><i class="lbv-pt"></i><span><b>${esc(e.n)}</b>${hay && e.t !== 'destino' ? `<small>${esc(e.d)}</small>` : ''}</span><em>${e.p}</em></button>`).join('') : `<div class="lbv-nada">Nada coincide con «${esc(qIn.value)}».</div>`;
+    };
+    const panel = on => { el.classList.toggle('lbv-con-panel', on); if (on) { qIn.focus(); qIn.select(); } };
+    let tQ = 0;
+    qIn.addEventListener('input', () => { clearTimeout(tQ); tQ = setTimeout(pintarRes, 100); });
+    pintarRes();
     const s = visor = { el, vp, hoja, pdf: null, n: 0, ratio: Math.SQRT2, zoom: 1, pw: 0, ph: 0, paginas: [], lienzos: new Map(), claves: new Map(), enlaces: new Set(), destinos: new WeakMap(), ocupado: false, foco: document.activeElement };
     document.body.append(el); el.focus();
     s.soltarNav = capa?.(() => cerrarVisor(true));
@@ -481,17 +504,22 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     el.addEventListener('click', e => {
       const link = e.target.closest('.lbv-link');
       if (link && s.destinos.has(link)) { irDestino(s.destinos.get(link)); return; }
+      const r = e.target.closest('[data-p]');
+      if (r) { if (angosto()) el.classList.remove('lbv-con-panel'); irPagina(Number(r.dataset.p) - 1); return; }
       const b = e.target.closest('[data-lbv]');
       if (!b) { if (e.target === vp || e.target === hoja) cerrarVisor(); return; }
       const a = b.dataset.lbv;
       if (a === 'cerrar') cerrarVisor();
       else if (a === 'bajar') entregarPdf(doc);
+      else if (a === 'buscar') panel(!el.classList.contains('lbv-con-panel'));
+      else if (a === 'indice') { if (angosto()) el.classList.remove('lbv-con-panel'); irPagina((doc.lbIndice || 2) - 1); }
       else if (a === 'ajustar') zoomA(1);
       else zoomA(s.zoom * (a === 'mas' ? 1.25 : 0.8));
     });
     el.addEventListener('keydown', e => {
       if (e.key === 'Escape') { e.stopPropagation(); cerrarVisor(); return; }
-      if (e.target === sel || e.ctrlKey || e.metaKey) return;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); panel(true); return; }
+      if (e.target === sel || e.target === qIn || e.ctrlKey || e.metaKey) return;
       if (e.key === '+' || e.key === '=') zoomA(s.zoom * 1.25);
       else if (e.key === '-') zoomA(s.zoom * 0.8);
       else if (e.key === '0') zoomA(1);
@@ -807,9 +835,13 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       const ini = doc.getNumberOfPages();
       const probar = i => { nv = NIVELES[i]; fichaPdf(p, true); return doc.getNumberOfPages() - ini + 1; };
       const deshacer = () => { while (doc.getNumberOfPages() >= ini) doc.deletePage(doc.getNumberOfPages()); nuevaPagina(); };
+      // El nivel que entró queda en memoria: rearmar el PDF (otro filtro) no repite los intentos.
+      const clave = `${p.id}|${p.actualizado}|${p.n}`, previo = nivelDe.get(clave);
+      if (previo !== undefined) { probar(previo); nv = NIVELES[0]; return; }
       let mejor = 0, menos = probar(0), usado = 0;
       for (let i = 1; menos > 1 && i < NIVELES.length; i++) { deshacer(); usado = i; const k = probar(i); if (k < menos) { menos = k; mejor = i; } }
       if (usado !== mejor) { deshacer(); probar(mejor); }
+      nivelDe.set(clave, mejor);
       nv = NIVELES[0];
     };
 
@@ -818,7 +850,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       doc.addPage();
       const n = doc.getNumberOfPages();
       sinPie.add(n); paginaDe.set(d.ancla, n);
-      const img = foto(conFoto(d.prods)[0]?.foto, ANCHO_PAGINA);
+      const img = foto(conFoto(d.prods)[0]?.foto, ANCHO_PORT);
       fondoNoche();
       if (img) {
         cubrir(img, 0, 0, W, H);
@@ -891,6 +923,9 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       linea(d.nombre, d.ancla, true);
       d.prods.forEach(p => linea(p.nombre, p.ancla, false, p.tipo));
     }
+    // Para el buscador del visor: página de cada destino y producto.
+    doc.lbIndice = primeraIndice;
+    doc.lbEntradas = ds.flatMap(d => [{ n: d.nombre, d: d.nombre, t: 'destino', p: paginaDe.get(d.ancla), b: norm(d.nombre) }, ...d.prods.map(p => ({ n: p.nombre, d: d.nombre, t: p.tipo, p: paginaDe.get(p.ancla), b: p.buscar }))]).filter(e => e.p);
     if (doc.outline) {
       for (const d of ds) {
         const nodo = doc.outline.add(null, pdfTxt(d.nombre), { pageNumber: paginaDe.get(d.ancla) });
@@ -901,7 +936,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     /* Cabecera y pie: no van en la portada ni en las portadillas. */
     // Banda de marca: misma noche y misma franja naranja de la portada, con el logo de la agencia.
     const BANDA = 12.5;
-    const cabecera = derecha => {
+    const cabecera = (derecha, conIndice) => {
       fill(C.noche); doc.rect(0, 0, W, BANDA, 'F');
       fill(C.naranja); doc.rect(0, BANDA, W * 0.62, 0.8, 'F'); fill(C.hondo); doc.rect(W * 0.62, BANDA, W * 0.38, 0.8, 'F');
       let x = M;
@@ -911,19 +946,30 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       const xt = x + 52;
       draw([55, 62, 78]); doc.setLineWidth(0.25); doc.line(xt - 5, 3.2, xt - 5, BANDA - 3.2);
       espaciado('Tarifario', xt, 7.9, 7, C.tenue, 1.6);
-      if (derecha) espaciado(derecha, W - M, 7.9, 8.4, [255, 255, 255], 1.4, 'bold', true);
+      if (derecha) espaciado(derecha, W - M - (conIndice ? 28 : 0), 7.9, 8.4, [255, 255, 255], 1.4, 'bold', true);
+      if (conIndice) botonIndice(W - M - 23, 2.9, 23, 6.7, C.naranja);
+    };
+    // Botón «Índice»: pastilla con enlace a la página del índice, para volver y buscar otro producto.
+    const botonIndice = (x, y, w, h, c, a = 1) => {
+      opaco(a, () => { fill(c); doc.roundedRect(x, y, w, h, 1.6, 1.6, 'F'); });
+      fuente(6.6, 'bold'); color([255, 255, 255]); txt('ÍNDICE', x + w / 2 + 2.2, y + h / 2 + 1.1, { align: 'center' });
+      doc.setLineWidth(0.5); draw([255, 255, 255]);
+      doc.line(x + 3.6, y + h / 2 - 1.2, x + 5.8, y + h / 2 - 1.2); doc.line(x + 3.6, y + h / 2, x + 5.8, y + h / 2); doc.line(x + 3.6, y + h / 2 + 1.2, x + 5.8, y + h / 2 + 1.2);
+      doc.link(x, y, w, h, { pageNumber: primeraIndice });
     };
     const N = doc.getNumberOfPages();
     for (let i = 2; i <= N; i++) {
       if (sinPie.has(i)) continue;
       doc.setPage(i);
       const d = ds.findLast(x => paginaDe.get(x.ancla) < i);
-      cabecera(d ? d.nombre : i < primeraIndice + pagsIndice ? 'Contenido' : '');
+      cabecera(d ? d.nombre : i < primeraIndice + pagsIndice ? 'Contenido' : '', i >= primeraIndice + pagsIndice);
       draw(C.linea); doc.setLineWidth(0.2); doc.line(M, PIE - 4, W - M, PIE - 4);
       fuente(7.4); color(C.suave);
       txt(`Precios de venta · actualizado al ${fecha} · confirmar disponibilidad antes de cobrar`, M, PIE);
       fuente(7.6, 'bold'); color(C.tinta); txt(`${i} / ${N}`, W - M, PIE, { align: 'right' });
     }
+    // Portadillas (sin cabecera): pastilla translúcida arriba a la derecha.
+    for (const d of ds) { doc.setPage(paginaDe.get(d.ancla)); botonIndice(W - M - 23, M + 1.5, 23, 7, C.noche, 0.7); }
     return doc;
   }
 
