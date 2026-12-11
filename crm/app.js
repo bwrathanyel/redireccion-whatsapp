@@ -6696,9 +6696,19 @@ function rvEditarServicio(n) {
   if (s?.tipo === 'boleto_aereo' && !bolCatalogo) return bolAsegurarCatalogo().then(() => rvForm({ tipo: 'servicio', id: n }));
   return rvForm({ tipo: 'servicio', id: n });
 }
+// Servicio anterior que presta destino, fechas y pasajeros a uno nuevo (pedido del dueño 11-dic): el último
+// servicio vivo de la reserva o, si ninguno tiene fechas, el último igual. Solo aplica al abrir un servicio nuevo.
+function rvServicioReferencia() {
+  if (RV_FORM?.id) return null;
+  const ss = (RV_DET?.servicios || []).filter(x => !x.anulado_en && x.estado !== 'cancelado' && x.id !== RV_FORM?.id);
+  return ss.slice().reverse().find(x => x.fecha_inicio) || ss[ss.length - 1] || null;
+}
 function rvFormServicio(p) {
   const s = RV_FORM.id ? (RV_DET.servicios || []).find(x => x.id === RV_FORM.id) : null;
   if (RV_FORM.id && !s) { RV_FORM = null; return rvRenderServicios(); }
+  const ref = rvServicioReferencia();
+  const destinoId = s?.destino_id || ref?.destino_id || '';
+  const previo = ref ? [destinoId && 'destino', ref.fecha_inicio && 'fechas', (Number(ref.pax_adultos) || Number(ref.pax_ninos)) && 'pasajeros'].filter(Boolean) : [];
   if (rvVista() === 'boleteria') {
     p.innerHTML = `<div class="edit-box rv-form" data-rv-form><div class="eb-title"><i class="fas fa-ticket"></i> ${esc(s.detalle?.ruta || s.descripcion || 'Boleto aéreo')}</div>
       <label class="fl">Localizador <span style="font-weight:400">(opcional)</span></label><input class="ei" id="rv-s-localizador" maxlength="60" value="${esc(s.localizador || '')}">
@@ -6708,8 +6718,8 @@ function rvFormServicio(p) {
       ${rvBotones('guardar-servicio')}</div>`;
     return;
   }
-  const destinos = destinosPorGrupo(RV_DESTINOS || []).map(([g, ds]) => `<optgroup label="${esc(g)}">${ds.map(d => `<option value="${d.id}" ${d.id === s?.destino_id ? 'selected' : ''}>${esc(d.nombre)}</option>`).join('')}</optgroup>`).join('');
-  const sinCatalogo = s?.destino_id && !(RV_DESTINOS || []).some(d => d.id === s.destino_id) ? `<option value="${s.destino_id}" selected>${esc(s.destino || 'Destino ' + s.destino_id)}</option>` : '';
+  const destinos = destinosPorGrupo(RV_DESTINOS || []).map(([g, ds]) => `<optgroup label="${esc(g)}">${ds.map(d => `<option value="${d.id}" ${d.id === destinoId ? 'selected' : ''}>${esc(d.nombre)}</option>`).join('')}</optgroup>`).join('');
+  const sinCatalogo = destinoId && !(RV_DESTINOS || []).some(d => d.id === destinoId) ? `<option value="${destinoId}" selected>${esc(s?.destino || ref?.destino || 'Destino ' + destinoId)}</option>` : '';
   const tramosPrevios = s ? (s._importacion?.servicio.tramos || (RV_DET.tramos || []).filter(t => t.servicio_id === s.id)) : [];
   const esBoleto = s?.tipo === 'boleto_aereo';
   const t0 = tramosPrevios[0], tN = tramosPrevios[tramosPrevios.length - 1];
@@ -6726,6 +6736,7 @@ function rvFormServicio(p) {
       <div><label class="fl" for="rv-s-tipo">Tipo</label><select class="ei" id="rv-s-tipo">${rvOpts(RV_TIPOS, s?.tipo || RV_FORM.tipoInicial || 'hospedaje')}</select></div>
       <div><label class="fl" for="rv-s-estado">Estado</label><select class="ei" id="rv-s-estado">${rvOpts(RV_ESTADOS, s?.estado || 'cotizado')}</select></div>
     </div>
+    ${previo.length ? `<p class="csub rv-previo" style="margin:2px 0 10px"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Tomado del servicio anterior (${esc(rvServicioTitulo(ref))}): ${previo.join(', ')}. Puedes cambiarlo.</p>` : ''}
     <div id="rv-s-import" class="rvi" hidden></div>
     <div id="rv-s-base"><section class="rv-editor-bloque" aria-labelledby="rv-s-servicio-titulo">
     <h3 class="rv-editor-sub" id="rv-s-servicio-titulo"><i class="fas fa-compass" aria-hidden="true"></i> Selección del servicio</h3><div id="rv-s-top"></div>
@@ -6743,7 +6754,7 @@ function rvFormServicio(p) {
     <label class="fl" for="rv-s-desc">Descripción</label><input class="ei" id="rv-s-desc" maxlength="300" value="${esc(s?.descripcion || '')}" placeholder="Ej.: 3 noches en Los Roques, todo incluido">
     </section><section class="rv-editor-bloque" aria-labelledby="rv-s-viaje-titulo">
     <div class="rv-editor-linea"><h3 class="rv-editor-sub" id="rv-s-viaje-titulo"><i class="fas fa-calendar-days" aria-hidden="true"></i> Fechas y pasajeros</h3><button class="btn-sm" id="rv-s-contexto" type="button" hidden></button></div>
-    <div class="rv-fila" id="rv-s-fechas"><div><label class="fl" id="rv-s-lab-inicio" for="rv-s-inicio-btn">Desde</label><button type="button" class="ei rv-fecha" id="rv-s-inicio-btn" data-rv-cal="inicio" aria-controls="rv-s-cal" aria-expanded="false"></button><input id="rv-s-inicio" type="date" hidden value="${esc(s?.fecha_inicio || '')}"></div><div><label class="fl" id="rv-s-lab-fin" for="rv-s-fin-btn">Hasta</label><button type="button" class="ei rv-fecha" id="rv-s-fin-btn" data-rv-cal="fin" aria-controls="rv-s-cal" aria-expanded="false"></button><input id="rv-s-fin" type="date" hidden value="${esc(s?.fecha_fin || '')}"></div><div id="rv-s-calc"></div></div>
+    <div class="rv-fila" id="rv-s-fechas"><div><label class="fl" id="rv-s-lab-inicio" for="rv-s-inicio-btn">Desde</label><button type="button" class="ei rv-fecha" id="rv-s-inicio-btn" data-rv-cal="inicio" aria-controls="rv-s-cal" aria-expanded="false"></button><input id="rv-s-inicio" type="date" hidden value="${esc(s?.fecha_inicio || ref?.fecha_inicio || '')}"></div><div><label class="fl" id="rv-s-lab-fin" for="rv-s-fin-btn">Hasta</label><button type="button" class="ei rv-fecha" id="rv-s-fin-btn" data-rv-cal="fin" aria-controls="rv-s-cal" aria-expanded="false"></button><input id="rv-s-fin" type="date" hidden value="${esc(s?.fecha_fin || ref?.fecha_fin || '')}"></div><div id="rv-s-calc"></div></div>
     <div class="rv-cal" id="rv-s-cal" hidden></div>
     <div class="rv-hotel-sug" id="rv-s-fechas-aviso" aria-live="polite"></div>
     <div class="rv-hotel-sug" id="rv-s-vuelo-info"></div>
@@ -6753,7 +6764,7 @@ function rvFormServicio(p) {
     </div>
     <div id="rv-s-tramos-ayuda" class="csub" ${esBoleto && !tramosPrevios.length ? '' : 'hidden'}>Al guardar se cargan los tramos con la ruta, las fechas y las horas.</div>
     <div id="rv-s-tramos-existe" class="csub" ${esBoleto && tramosPrevios.length ? '' : 'hidden'}>Este boleto ya tiene ${tramosPrevios.length} tramo(s) cargado(s). Las fechas y horas se editan en Tramos.</div>
-    <div class="rv-fila"><div><label class="fl" for="rv-s-adultos">Adultos</label><input class="ei" id="rv-s-adultos" type="number" inputmode="numeric" min="0" max="99" step="1" value="${s?.pax_adultos ?? 0}"></div><div><label class="fl" for="rv-s-ninos">Niños</label><input class="ei" id="rv-s-ninos" type="number" inputmode="numeric" min="0" max="99" step="1" value="${s?.pax_ninos ?? 0}"></div><div id="rv-s-hora-box"><label class="fl" for="rv-s-hora">Hora</label><input class="ei" id="rv-s-hora" type="time" value="${esc(String(s?.hora || '').slice(0, 5))}"></div></div>
+    <div class="rv-fila"><div><label class="fl" for="rv-s-adultos">Adultos</label><input class="ei" id="rv-s-adultos" type="number" inputmode="numeric" min="0" max="99" step="1" value="${s?.pax_adultos ?? ref?.pax_adultos ?? 0}"></div><div><label class="fl" for="rv-s-ninos">Niños</label><input class="ei" id="rv-s-ninos" type="number" inputmode="numeric" min="0" max="99" step="1" value="${s?.pax_ninos ?? ref?.pax_ninos ?? 0}"></div><div id="rv-s-hora-box"><label class="fl" for="rv-s-hora">Hora</label><input class="ei" id="rv-s-hora" type="time" value="${esc(String(s?.hora || '').slice(0, 5))}"></div></div>
     ${s?.tipo === 'boleto_aereo' && rvAgente() ? `<label class="fl" for="rv-s-tl">Time limit (hora de Venezuela)</label><input class="ei" id="rv-s-tl" type="datetime-local" value="${esc(rvDtLocal(s.time_limit))}">` : ''}
     </section><div id="rv-s-detalle" class="rv-editor-bloque"></div></div>
     <section class="rv-editor-bloque rv-editor-precio" aria-labelledby="rv-s-precio-titulo">
@@ -6812,6 +6823,7 @@ function rvFormServicio(p) {
   if (RV_BORRADOR) efBorradorForm(s);
   rvRangoPintar(); rvHorasChips();
   rvImportMontar(p, s, tramosPrevios);
+  rvTrasladoRapido();
 }
 function rvContextoServicio() {
   if (!RV_FORM || RV_FORM.id) return {};
@@ -7273,6 +7285,34 @@ function rvTarCambiar() {
   Object.assign(st, { prod: null, tid: null, manual: false, total: null });
   const inp = document.getElementById('rv-s-tar-q'); if (inp) inp.value = '';
   rvTarSelPintar({ tarifas: [] }); rvTarCards(); rvTarSugerir(); inp?.focus();
+}
+// Botón «Traslado aeropuerto» (dueño 11-dic): como en Cotizaciones, el traslado llega armado y con su precio. Se
+// elige solo el traslado compartido aeropuerto→hotel del destino (la galería del tarifario confundía a los asesores),
+// con las fechas y los pasajeros que ya trae el formulario; «Cambiar» sigue disponible para otra unidad o tarifa.
+function rvTrasladoRapido() {
+  if (!RV_FORM || RV_FORM.id || RV_FORM.tipoInicial !== 'traslado_terrestre') return;
+  const form = RV_FORM;
+  // Salida desde el aeropuerto = llegada del vuelo; regreso desde el hotel = su salida.
+  const vivos = (RV_DET?.servicios || []).filter(x => !x.anulado_en && x.estado !== 'cancelado');
+  const hosp = vivos.find(x => x.tipo === 'hospedaje' && x.fecha_inicio && x.fecha_fin);
+  const bol = vivos.find(x => x.tipo === 'boleto_aereo' && x.fecha_inicio);
+  const poner = (id, v) => { const el = document.getElementById(id); if (!el || !v) return; el.value = v; el.dataset.auto = '1'; };
+  if (bol?.fecha_inicio) poner('rv-s-inicio', bol.fecha_inicio);
+  if (hosp?.fecha_fin && hosp.fecha_fin > (bol?.fecha_inicio || '')) poner('rv-s-fin', hosp.fecha_fin);
+  rvFechasAviso();
+  rvTarProductos().then(todos => {
+    const st = RV_FORM?.tar;
+    if (RV_FORM !== form || val('rv-s-tipo') !== 'traslado_terrestre' || !st || st.prod) return;
+    const dest = bolNorm(rvDestinoTxt());
+    if (!dest) return;
+    const orden = p => (/compartid/i.test(p.nombre) ? 0 : 2) + (/aeropuerto|airport/i.test(p.nombre) ? 0 : 1);
+    const cand = todos.filter(p => p.tipo === 'traslado' && bolNorm(p.destino || '') === dest
+      && /aeropuerto|airport/i.test(`${p.nombre} ${p.descripcion || ''}`));
+    if (!cand.length) return;
+    const persona = p => p.tarifas.some(t => t.precios.base === 'persona' && t.precios.modalidad !== 'disposicion');
+    const lista = cand.filter(persona), p = (lista.length ? lista : cand).sort((a, b) => orden(a) - orden(b))[0];
+    rvTarElegir(p);
+  }).catch(e => console.error('rvTarProductos', e));
 }
 // «Desde» de la tarjeta: el menor precio entre sus tarifas, con la unidad en que cobra.
 function rvTarDesde(p) {
@@ -46985,6 +47025,8 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-11', id: '2026-12-11-traslado-aeropuerto-simple', roles: ['admin', 'administrativo', 'asesor'], emoji: '🚐', titulo: 'Traslado aeropuerto en un toque', texto: 'En Reservas, «Traslado aeropuerto» abre el servicio ya armado como en Cotizaciones: elige solo el traslado compartido aeropuerto–hotel del destino, toma la llegada del vuelo y la salida del hotel, y deja el precio calculado. Con «Cambiar» eliges otra unidad o tarifa.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
+  { fecha: '2026-12-11', id: '2026-12-11-servicio-nuevo-autollenado', roles: ['admin', 'administrativo', 'asesor'], emoji: '✨', titulo: 'El segundo servicio llega casi listo', texto: 'Al agregar otro servicio a una reserva, el formulario arranca con el destino, las fechas y los pasajeros del servicio anterior, con una nota que dice de dónde salieron. También cambió de lugar la importación de documentos: ahora va debajo de la lista de viajeros, al final del paso 1.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-10', id: '2026-12-10-aviso-cupo-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad confirmada en la cotización', texto: 'Al cotizar una posada con cupo confirmado en BT Travel, ves el aviso con la hora, la habitación y el plan consultados. El aviso vuelve a pedir verificación si cambian los datos de la estadía. La consulta de cupo abre con la distribución de habitaciones en Automática.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-10', id: '2026-12-10-posadas-precio-cotizar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Precio y Cotizar en la búsqueda de posadas', texto: 'Mira el total de BT Travel para la estadía y toca «Cotizar» cuando haya cupo confirmado. Si ya tienes un alojamiento en la cotización, la nueva posada queda como opción aparte.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-10', id: '2026-12-10-pedir-confirmacion-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pide confirmación desde el resultado de BT Travel', texto: 'Cuando una posada aparece bajo solicitud, toca «Pedir confirmación». Ya van cargadas las fechas y los viajeros. Al enviar, se prepara Cotizaciones si estabas en otra sección y tienes el editor libre.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
