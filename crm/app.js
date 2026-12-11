@@ -4480,7 +4480,7 @@ let LIBRO_TARIFAS = null;
 const libroTarifas = () => LIBRO_TARIFAS ||= crearLibroTarifas({
   esc, error: errToast, raiz: document.getElementById('libro-tarifas-root'), fotoMini,
   cargarProductos: () => tarConsultaProductos(sb.from('productos').select(TAR_SEL_PRODUCTOS + ', producto_habitaciones(nombre,metros2,camas,capacidad_max,vista,amenities,descripcion)'))
-    .eq('solo_crm', false).in('tipo', ['hotel', 'paquete', 'excursion', 'traslado']).eq('es_boleteria', false).order('nombre'),
+    .in('tipo', ['hotel', 'paquete', 'excursion', 'traslado']).eq('es_boleteria', false).order('nombre'),
   cargarRanking: () => sb.rpc('libro_tarifas_ranking'),
   ensurePdf: ensureVoucherLibs, imagenLocal: cargarImagenBase64,
   abrirPdf: data => cargarPdfjs().then(lib => lib.getDocument({ data, worker: pdfWorker(lib) }).promise),
@@ -5637,7 +5637,7 @@ const pvHabTokens = s => cbTarNorm(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').fil
 async function pvHotelProducto(d) {
   if (/^\d{1,18}$/.test(String(d.producto_id ?? ''))) return Number(d.producto_id);
   const h = pvHabTokens(d.hotel); if (!h.length) return null;
-  PV_HOTELES ||= sb.from('productos').select('id,nombre').in('tipo', ['hotel', 'paquete']).or('activo.eq.true,solo_crm.eq.true').limit(2000)
+  PV_HOTELES ||= sb.from('productos').select('id,nombre').in('tipo', ['hotel', 'paquete']).eq('activo', true).limit(2000)
     .then(r => { if (r.error) { PV_HOTELES = null; return []; } return r.data || []; });
   const sub = (a, b) => a.every(w => b.includes(w));
   const c = (await PV_HOTELES).map(p => ({ id: Number(p.id), t: pvHabTokens(p.nombre) })).filter(p => p.t.length && (sub(p.t, h) || sub(h, p.t)))
@@ -6246,8 +6246,8 @@ async function rvGenerarVoucher(servicioId, btn) {
   const servs = (det.servicios || []).filter(s => !s.anulado_en && s.estado !== 'cancelado');
   // M2: el voucher de un servicio lleva solo ese servicio, su precio y lo pagado a él (antes, toda la reserva).
   const hosp = s0.tipo === 'hospedaje' ? s0 : null;
-  // El voucher de un hotel lleva su check-in y check-out, no las fechas de todo el viaje.
-  const fv = rvVoucherFechasViaje(hosp ? null : c, hosp ? {} : r, hosp);
+  // El voucher de un servicio lleva su propia fecha, no las fechas de todo el viaje.
+  const fv = rvVoucherFechasViaje(c, r, hosp, s0);
   if (s0.precio_usd_centavos == null) return errToast('Carga el precio del servicio antes de generar su voucher.');
   const total = Number(s0.precio_usd_centavos) / 100;
   const previo = btn ? btn.innerHTML : '';
@@ -6305,10 +6305,29 @@ async function rvGenerarVoucher(servicioId, btn) {
     soltar();
   }
 }
-const rvVoucherFechasViaje = (c, r, hosp) => {
-  const ini = c?.fecha_viaje_inicio || r.fecha_viaje_inicio, fin = c?.fecha_viaje_fin || r.fecha_viaje_fin;
-  return ini || fin ? { entrada: ini, salida: fin, etqEntrada: 'FECHA DE IDA', etqSalida: 'FECHA DE REGRESO' }
-    : { entrada: hosp?.fecha_inicio, salida: hosp?.fecha_fin, etqEntrada: 'CHECK-IN', etqSalida: 'CHECK-OUT' };
+// Fechas de la cabecera. El hospedaje manda con su check-in/out: las fechas de viaje de la reserva
+// pueden incluir otros servicios en días distintos (un full day en otra fecha), y unirlas hace
+// parecer un solo viaje lo que son servicios separados.
+const rvVoucherFechasViaje = (c, r, hosp, serv) => {
+  const rango = (ini, fin, etqA, etqB) => ({ entrada: ini || '', salida: fin || '', etqEntrada: etqA, etqSalida: etqB });
+  if (hosp?.fecha_inicio) return rango(hosp.fecha_inicio, hosp.fecha_fin, 'CHECK-IN', 'CHECK-OUT');
+  if (serv) return serv.fecha_fin && serv.fecha_fin !== serv.fecha_inicio
+    ? rango(serv.fecha_inicio, serv.fecha_fin, 'FECHA DE IDA', 'FECHA DE REGRESO')
+    : rango(serv.fecha_inicio, '', 'FECHA DEL SERVICIO', '');
+  const ini = c?.fecha_viaje_inicio || r?.fecha_viaje_inicio, fin = c?.fecha_viaje_fin || r?.fecha_viaje_fin;
+  return ini || fin ? rango(ini, fin, 'FECHA DE IDA', 'FECHA DE REGRESO')
+    : rango('', '', 'FECHA DE ENTRADA', 'FECHA DE SALIDA');
+};
+// Bloques de fechas contiguas: [27/12, 27/12] y [08/01, 10/01] son dos servicios, no un viaje.
+const rvVoucherBloques = ss => {
+  const iv = ss.map(s => [String(s.fecha_inicio || '').slice(0, 10), String(s.fecha_fin || s.fecha_inicio || '').slice(0, 10)])
+    .filter(([a]) => a).sort((a, b) => a[0].localeCompare(b[0]));
+  const out = [];
+  for (const [a, b] of iv) {
+    const u = out[out.length - 1];
+    if (u && a <= u[1]) { if (b > u[1]) u[1] = b; } else out.push([a, b]);
+  }
+  return out;
 };
 const rvVoucherFechaIso = iso => { const [y, m, d] = String(iso || '').split('-'); return d ? `${d}/${m}/${y}` : ''; };
 const rvVoucherRango = s => {
@@ -6327,9 +6346,11 @@ function rvArmarVoucherPaquete(datos) {
   const inicios = servs.map(s => s.fecha_inicio).filter(Boolean).sort();
   const fines = servs.map(s => s.fecha_fin || s.fecha_inicio).filter(Boolean).sort();
   const hosp = servs.find(s => s.tipo === 'hospedaje') || null;
-  // Fechas del voucher = Inicio/Fin del viaje (Resumen) como ida/regreso; sin ellas, check-in/out del hospedaje.
+  // Con hospedaje, la cabecera lleva su check-in/out; sin fechas, el primer bloque de servicios
+  // (nunca el rango entre servicios de fechas separadas).
   const fv = rvVoucherFechasViaje(c, r, hosp);
-  const entrada = fv.entrada || inicios[0], salida = fv.salida || fines[fines.length - 1];
+  const bloque = fv.entrada ? null : rvVoucherBloques(servs)[0];
+  const entrada = fv.entrada || bloque?.[0] || inicios[0], salida = fv.salida || bloque?.[1] || fines[fines.length - 1];
   const destinos = [...new Set(servs.map(s => s.destino).filter(Boolean))];
   const destinoBase = r.destino || c?.destino || destinos[0] || '';
   const hotel = hosp ? String(hosp.detalle?.hotel || hosp.descripcion || '').trim() : '';
@@ -13060,7 +13081,7 @@ let SH_HOTELES_CACHE = null;
 async function shHoteles() {
   if (SH_HOTELES_CACHE) return SH_HOTELES_CACHE;
   const { data, error } = await sb.from('productos')
-    .select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).or('activo.eq.true,solo_crm.eq.true').order('nombre');
+    .select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).eq('activo', true).order('nombre');
   if (error) { errToast('No se pudo cargar la lista de hoteles: ' + error.message); return []; }
   SH_HOTELES_CACHE = data || [];
   return SH_HOTELES_CACHE;
@@ -18944,7 +18965,7 @@ async function cargarHotelesOferta() {
   if (PO.hoteles) return;
   const { data, error } = await sb.from('productos')
     .select('id,nombre,destino,tipo,producto_fotos(storage_path,orden,activo,es_principal)')
-    .or('activo.eq.true,solo_crm.eq.true').eq('cliente_id', 1).neq('tipo', 'info').eq('producto_fotos.es_principal', true).order('destino').order('nombre');
+    .eq('activo', true).eq('cliente_id', 1).neq('tipo', 'info').eq('producto_fotos.es_principal', true).order('destino').order('nombre');
   if (error) throw error;
   PO.hoteles = data.map(p => {
     const f = (p.producto_fotos || []).find(x => x.activo !== false);
@@ -22552,7 +22573,7 @@ async function ssVerPdfOriginal() {
 
 async function ssProductosHotel() {
   if (SS_PRODUCTOS_CACHE) return SS_PRODUCTOS_CACHE;
-  const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').or('activo.eq.true,solo_crm.eq.true').order('nombre');
+  const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').eq('activo', true).order('nombre');
   if (error) { errToast('No se pudo cargar la lista de hoteles: ' + error.message); return []; }
   SS_PRODUCTOS_CACHE = data || [];
   return SS_PRODUCTOS_CACHE;
@@ -25693,7 +25714,7 @@ async function loadBtTravel() {
   const bt = PROV_CACHE.find(p => BT_NOMBRE_RE.test(p.nombre)) || null;
   const [rh, rs, rpdf, rcxp, rres] = await Promise.all([
     sb.from('productos').select('id,nombre,destino,producto_fotos(storage_path,orden,es_principal,activo),tarifas!inner(id,plan,vigente,fecha_fin,venta_hasta,fecha_venta_fin,incluye_tags,updated_at)')
-      .eq('tipo', 'hotel').or('activo.eq.true,solo_crm.eq.true').or('incluye_tags.cs.{todo_incluido},plan.ilike.*todo incluido*', { referencedTable: 'tarifas' }).order('nombre'),
+      .eq('tipo', 'hotel').eq('activo', true).or('incluye_tags.cs.{todo_incluido},plan.ilike.*todo incluido*', { referencedTable: 'tarifas' }).order('nombre'),
     sb.rpc('stop_sales_vigentes'),
     sb.rpc('stop_sales_pdf_actual'),
     sb.rpc('listar_cuentas_por_pagar'),
@@ -28970,9 +28991,9 @@ async function loadTarifario(silencioso) {
       error = await colgarBloquesYHoteles(data);
     }
   } else if (tarTab === 'boleteria') {
-    q = soloVivos(sb.from('productos').select(selProductos).eq('es_boleteria', true).eq('solo_crm', false)).order('nombre');
+    q = soloVivos(sb.from('productos').select(selProductos).eq('es_boleteria', true)).order('nombre');
   } else {
-    q = soloVivos(sb.from('productos').select(selProductos).eq('tipo', tarTab).eq('es_boleteria', false).eq('solo_crm', false)).order('nombre');
+    q = soloVivos(sb.from('productos').select(selProductos).eq('tipo', tarTab).eq('es_boleteria', false)).order('nombre');
   }
   if (q) ({ data, error } = await q);
   if (!error && tarTab === 'hotel') await tarPorConfirmarAplicar(data);
@@ -30527,7 +30548,7 @@ function paqSlug(titulo, existentes) {
 }
 async function paqForm(p) {
   if (!PAQ_HOTELES) {
-    const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').or('activo.eq.true,solo_crm.eq.true').order('destino').order('nombre');
+    const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').eq('activo', true).order('destino').order('nombre');
     if (error) { console.error(error); errToast('No se pudieron cargar los hoteles'); return; }
     PAQ_HOTELES = data || [];
   }
@@ -37926,7 +37947,7 @@ let vcServicios = [], vcServSuma = 0, vcTarifario = null, vcTarifarioPromesa = n
 function vcCargarTarifario() {
   if (vcTarifarioPromesa) return vcTarifarioPromesa;
   vcTarifarioPromesa = (async () => {
-    const { data: prods, error } = await sb.from('productos').select('id,tipo,nombre,destino').in('tipo', ['hotel', 'excursion', 'traslado', 'paquete']).or('activo.eq.true,solo_crm.eq.true').order('nombre');
+    const { data: prods, error } = await sb.from('productos').select('id,tipo,nombre,destino').in('tipo', ['hotel', 'excursion', 'traslado', 'paquete']).eq('activo', true).order('nombre');
     if (error) throw error;
     const ids = prods.filter(p => p.tipo !== 'hotel').map(p => p.id);
     const tars = ids.length ? await sb.from('tarifas').select('id,producto_id,titulo,plan,habitacion,precio_texto,moneda,precios').in('producto_id', ids).eq('vigente', true).order('id') : { data: [] };
@@ -38903,11 +38924,13 @@ function vcpDibujarVoucher(doc, v, ctx) {
   const filaStatus = ['STATUS / N° LOCALIZADOR', { content: status || '—', colSpan: 3, styles: { fontStyle: st('bold'), textColor: /ACTIV|CONFIRM/.test(status) ? VCP.verde : VCP.ambarOsc, charSpace: .6 } }];
   const etiquetaDetalle = txt(v.etiqueta_detalle) || (conHosp ? 'DETALLE DE LA RESERVA' : 'PASAJEROS');
   const etiquetaDestino = txt(v.etiqueta_destino) || 'DESTINO / HOSPEDAJE';
+  // Sin hora de check-in/out (voucher armado desde la reserva) la fecha ocupa la fila entera.
+  const filaFecha = (etq, fecha, hora, etqHora) => [txt(etq) || 'FECHA', ...(txt(hora) ? [txt(fecha) || '—', etqHora, txt(hora)] : [{ content: txt(fecha) || '—', colSpan: 3 }])];
   y = tabla(etiquetaDetalle, conHosp ? [
     [etiquetaDestino, { content: txt(v.destino_hospedaje) || '—', colSpan: 3, styles: { fontStyle: st('bold'), fontSize: 10.5 } }],
-    // Sin hora de check-in/out (voucher armado desde la reserva) la fecha ocupa la fila entera.
-    [txt(v.etiqueta_entrada) || 'FECHA DE ENTRADA', ...(txt(v.check_in) ? [txt(v.fecha_entrada) || '—', 'CHECK IN', txt(v.check_in)] : [{ content: txt(v.fecha_entrada) || '—', colSpan: 3 }])],
-    [txt(v.etiqueta_salida) || 'FECHA DE SALIDA', ...(txt(v.check_out) ? [txt(v.fecha_salida) || '—', 'CHECK OUT', txt(v.check_out)] : [{ content: txt(v.fecha_salida) || '—', colSpan: 3 }])],
+    filaFecha(v.etiqueta_entrada || 'FECHA DE ENTRADA', v.fecha_entrada, v.check_in, 'CHECK IN'),
+    // Un servicio de un solo día (full day) no tiene salida: se omite la fila en vez de mostrar «—».
+    ...(txt(v.etiqueta_salida) || txt(v.fecha_salida) ? [filaFecha(v.etiqueta_salida || 'FECHA DE SALIDA', v.fecha_salida, v.check_out, 'CHECK OUT')] : []),
     ['MODALIDAD', txt(v.modalidad) || '—', 'DURACIÓN', txt(v.total_dias) || '—'],
     ['HABITACIONES / CLASE', ancho(v.habitaciones)],
     ['ADULTOS', txt(v.adultos) || '—', 'NIÑOS', txt(v.ninos) || 'N/A'],
@@ -41472,7 +41495,7 @@ function cbHotelParecido(nombre, destino, productos) {
   return mejor && mejor.s >= 1 ? Number(mejor.p.id) : null;
 }
 async function cbHotelPorNombre(nombre, destino) {
-  const { data } = await sb.from('productos').select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).or('activo.eq.true,solo_crm.eq.true').limit(2000);
+  const { data } = await sb.from('productos').select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).eq('activo', true).limit(2000);
   return cbHotelParecido(nombre, destino, data || []);
 }
 // Solo elige hotel si la cotización aún no tiene uno ni viene un producto desde la ficha; el asesor puede cambiar todo después.
@@ -42032,7 +42055,7 @@ async function cbCargarProductos() {
   if (cbProductosListos) return;
   cbProductosListos = true;
   const [{ data, error }] = await Promise.all([
-    sb.from('productos').select('id,nombre,tipo,destino,iva_ya_incluido,producto_fotos(storage_path,orden,es_principal,activo)').in('tipo', ['hotel', 'paquete', 'excursion']).or('activo.eq.true,solo_crm.eq.true').order('nombre').limit(1000),
+    sb.from('productos').select('id,nombre,tipo,destino,iva_ya_incluido,producto_fotos(storage_path,orden,es_principal,activo)').in('tipo', ['hotel', 'paquete', 'excursion']).eq('activo', true).order('nombre').limit(1000),
     cbCargarHotSales(),
   ]);
   if (error) { cbProductosListos = false; return; }
