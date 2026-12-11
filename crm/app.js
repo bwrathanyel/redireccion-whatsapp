@@ -6360,9 +6360,11 @@ function rvArmarVoucherPaquete(datos) {
   // (nunca el rango entre servicios de fechas separadas).
   const fv = rvVoucherFechasViaje(c, r, hosp);
   const bloque = fv.entrada ? null : rvVoucherBloques(servs)[0];
-  const entrada = fv.entrada || bloque?.[0] || inicios[0], salida = fv.salida || bloque?.[1] || fines[fines.length - 1];
+  // Si la cabecera sale de las fechas del viaje, se respeta su salida (aunque falte): un servicio de un
+  // día no debe inventar un regreso con la última fecha de la reserva.
+  const entrada = fv.entrada || bloque?.[0] || inicios[0], salida = fv.entrada ? fv.salida : (bloque?.[1] || fines[fines.length - 1]);
   const destinos = [...new Set(servs.map(s => s.destino).filter(Boolean))];
-  const destinoBase = r.destino || c?.destino || destinos[0] || '';
+  const destinoBase = servs.length === 1 && !hosp ? (servs[0].destino || r.destino || c?.destino || '') : (r.destino || c?.destino || destinos[0] || '');
   const hotel = hosp ? String(hosp.detalle?.hotel || hosp.descripcion || '').trim() : '';
   const destino = [hotel, destinoBase].filter((x, i, a) => x && a.indexOf(x) === i).join(' · ') || 'Paquete turístico';
   const noches = Number(hosp?.detalle?.noches || 0);
@@ -6382,15 +6384,21 @@ function rvArmarVoucherPaquete(datos) {
     destino_hospedaje: destino,
     fecha_entrada: rvVoucherFechaIso(entrada), fecha_salida: rvVoucherFechaIso(salida),
     etiqueta_entrada: fv.etqEntrada, etiqueta_salida: fv.etqSalida, check_in: '', check_out: '',
-    modalidad: hosp?.detalle?.plan || 'Paquete turístico', habitaciones: hosp?.detalle?.habitacion || '',
+    modalidad: hosp?.detalle?.plan || (servs.length === 1 ? (RV_TIPOS[servs[0].tipo] || [])[0] : 'Paquete turístico') || '', habitaciones: hosp?.detalle?.habitacion || '',
     total_dias: noches ? `${noches} noches` : dias > 0 ? `${dias} noches` : '',
     adultos, ninos,
     status_reserva: servs.every(s => ['confirmado', 'emitido'].includes(s.estado)) ? 'CONFIRMADO' : 'PENDIENTE',
     total_general: total, monto_pagado: pagado, resta: Math.round((total - pagado) * 100) / 100,
     forma_pago: datos.formaPago || '', referencia_pago: datos.referencia || '',
     numero_factura: r.numero_factura || '',
-    titulo_voucher: 'VOUCHER DE PAQUETE TURÍSTICO', etiqueta_detalle: 'DETALLE DEL PAQUETE',
-    etiqueta_destino: 'DESTINO / PAQUETE', etiqueta_servicios: 'SERVICIOS DEL PAQUETE',
+    // Con un solo servicio el voucher se titula por su tipo (un full day es «VOUCHER DE FULL DAY»,
+    // no un paquete); con varios, el paquete.
+    titulo_voucher: servs.length === 1
+      ? (servs[0].tipo === 'otro' ? 'VOUCHER DE SERVICIO' : `VOUCHER DE ${(RV_TIPOS[servs[0].tipo] || [servs[0].tipo])[0].toUpperCase()}`)
+      : 'VOUCHER DE PAQUETE TURÍSTICO',
+    etiqueta_detalle: servs.length === 1 ? 'DETALLE DEL SERVICIO' : 'DETALLE DEL PAQUETE',
+    etiqueta_destino: servs.length === 1 ? 'DESTINO' : 'DESTINO / PAQUETE',
+    etiqueta_servicios: servs.length === 1 ? 'SERVICIO' : 'SERVICIOS DEL PAQUETE',
     servicios: servs.map(s => {
       const tks = (det.boletos || []).filter(b => b.servicio_id === s.id && b.numero_ticket).map(b => b.numero_ticket);
       const vuelos = s.tipo === 'boleto_aereo' ? (det.tramos || []).filter(t => t.servicio_id === s.id)
