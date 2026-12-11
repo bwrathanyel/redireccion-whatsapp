@@ -64,7 +64,7 @@ export async function verificarAbono(sb, id, aprobar, motivo = null) {
 const TIPO_SERV = { hospedaje: 'Hospedaje', boleto_aereo: 'Boleto aéreo', traslado_terrestre: 'Traslado', full_day: 'Full day', seguro: 'Seguro', otro: 'Otro' };
 // El abono en Bs se cobra a la tasa que se elija (pedido del dueño 30-oct); USDT es Binance P2P.
 const TASAS = { USD: 'BCV dólar', EUR: 'BCV euro', USDT: 'USDT' };
-const METODOS = ['Pago móvil', 'Zelle', 'Efectivo', 'Transferencia', 'TDC', 'Binance'];
+const METODOS = ['Pago móvil', 'Zelle', 'Efectivo', 'Transferencia', 'TDC', 'Binance', 'Bizum'];
 // Recargo que cobra el procesador y paga el cliente (dueño 8-dic). Espejo de recargo_metodo_pct en la base.
 const recargoPct = (metodo, moneda) => metodo === 'TDC' ? 3.5 : metodo === 'Binance' ? 2 : metodo === 'Transferencia' && moneda === 'USD' ? 3 : 0;
 const CSS = `
@@ -387,10 +387,11 @@ export function crearAbonos(c) {
     return `<div class="ab-form">
       ${ed ? `<p class="ab-fila-sub">Editando el pago de ${usd(ed.monto_usd)} del ${esc(c.fecha(ed.fecha))}. El recibo se vuelve a generar.</p>` : ''}
       <div class="ab-grid">
-        <div><label class="fl" for="ab-monto">Monto en dólares</label><input class="ei" id="ab-monto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="${ed ? esc(ed.moneda === 'VES' ? ed.monto_usd : ed.monto_original) : ''}"></div>
+        <div><label class="fl" for="ab-monto">Monto${est.moneda === 'EUR' ? ' en euros' : ' en dólares'}</label><input class="ei" id="ab-monto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="${ed ? esc(ed.moneda === 'VES' ? ed.monto_usd : ed.monto_original) : ''}"></div>
         <div><label class="fl" for="ab-moneda">Moneda</label><select class="ei" id="ab-moneda">
           <option value="USD"${est.moneda === 'USD' ? ' selected' : ''}>Dólares (USD)</option>
-          <option value="VES"${est.moneda === 'VES' ? ' selected' : ''}>Bolívares (VES)</option></select></div>
+          <option value="VES"${est.moneda === 'VES' ? ' selected' : ''}>Bolívares (VES)</option>
+          <option value="EUR"${est.moneda === 'EUR' ? ' selected' : ''}>Euros (EUR) · 1 a 1</option></select></div>
       </div>
       <div class="ab-tasa" id="ab-tasa-box" ${est.moneda === 'VES' ? '' : 'hidden'}>
         <div class="ab-chips" role="group" aria-label="Tasa del cobro">${Object.entries(TASAS).map(([t, n]) => `<button class="ab-chip ${t === est.tasaTipo ? 'on' : ''}" type="button" data-ab-accion="tasa" data-tasa="${t}"${tasaForm(t) || ed ? '' : ' disabled title="Sin tasa cargada"'}>${n}</button>`).join('')}</div>

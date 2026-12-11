@@ -5755,9 +5755,9 @@ const RV_DETALLE = {
 const RV_MONEDAS = ['USD', 'VES', 'EUR', 'USDT', 'COP'];
 // Datos capturados en la ventana del voucher de paquete, por reserva y por sesión.
 const RV_VOUCHER_PAQUETE = new Map();
-const RV_VOUCHER_PAGOS = ['Zelle', 'Pago móvil', 'Transferencia bancaria', 'Efectivo USD', 'Efectivo Bs', 'Binance / USDT', 'Punto de venta', 'Otro'];
+const RV_VOUCHER_PAGOS = ['Zelle', 'Pago móvil', 'Transferencia bancaria', 'Efectivo USD', 'Efectivo Bs', 'Binance / USDT', 'Punto de venta', 'Bizum', 'Otro'];
 // Método de los abonos (abonos.js, METODOS) -> opción equivalente del voucher, para no pedirlo dos veces.
-const RV_METODO_A_VOUCHER = { 'Pago móvil': 'Pago móvil', Zelle: 'Zelle', Efectivo: 'Efectivo USD', Transferencia: 'Transferencia bancaria', TDC: 'Punto de venta', Binance: 'Binance / USDT', 'Banesco Panamá': 'Transferencia bancaria' };
+const RV_METODO_A_VOUCHER = { 'Pago móvil': 'Pago móvil', Zelle: 'Zelle', Efectivo: 'Efectivo USD', Transferencia: 'Transferencia bancaria', TDC: 'Punto de venta', Binance: 'Binance / USDT', 'Banesco Panamá': 'Transferencia bancaria', Bizum: 'Bizum' };
 // Hay abonos guardados ya con la etiqueta del voucher ('Binance / USDT', 'Transferencia bancaria'): se aceptan tal cual.
 const rvFormaVoucher = m => RV_VOUCHER_PAGOS.includes(m) ? m : RV_METODO_A_VOUCHER[m] || '';
 const RV_TIPO_DOC = { cedula: 'Cédula', pasaporte: 'Pasaporte', rif: 'RIF', otro: 'Otro' };
@@ -6280,12 +6280,12 @@ async function rvGenerarVoucher(servicioId, btn) {
     destino_hospedaje: hosp ? (hosp.detalle?.hotel || hosp.descripcion || '') : (r.destino || c.destino || ''),
     fecha_entrada: fecha(fv.entrada), fecha_salida: fecha(fv.salida),
     etiqueta_entrada: fv.etqEntrada, etiqueta_salida: fv.etqSalida, check_in: '', check_out: '',
-    modalidad: hosp?.detalle?.plan || '', habitaciones: hosp?.detalle?.habitacion || '',
+    modalidad: hosp?.detalle?.plan || (RV_TIPOS[s0.tipo] || [])[0] || '', habitaciones: hosp?.detalle?.habitacion || '',
     total_dias: hosp?.detalle?.noches ? `${hosp.detalle.noches} noches` : '',
     adultos: s0.pax_adultos || r.pax_adultos || null,
     ninos: String(s0.pax_ninos || r.pax_ninos || ''),
     status_reserva: 'CONFIRMADO', total_general: total, monto_pagado: pagado, resta: Math.round((total - pagado) * 100) / 100,
-    forma_pago: rvFormaVoucher(abonoPago?.metodo) || String(abonoPago?.metodo || ''), referencia_pago: abonoPago?.referencia || '',
+    forma_pago: rvFormaVoucher(abonoPago?.metodo) || String(abonoPago?.metodo || ''), referencia_pago: abonoPago?.referencia || '', moneda_pago: abonoPago?.moneda || '',
     servicios: [s0].map(s => {
       const tks = (det.boletos || []).filter(b => b.servicio_id === s.id && b.numero_ticket).map(b => b.numero_ticket);
       const vuelos = s.tipo === 'boleto_aereo' ? (det.tramos || []).filter(t => t.servicio_id === s.id)
@@ -38937,9 +38937,16 @@ function vcpDibujarVoucher(doc, v, ctx) {
     filaFecha(v.etiqueta_entrada || 'FECHA DE ENTRADA', v.fecha_entrada, v.check_in, 'CHECK IN'),
     // Un servicio de un solo día (full day) no tiene salida: se omite la fila en vez de mostrar «—».
     ...(txt(v.etiqueta_salida) || txt(v.fecha_salida) ? [filaFecha(v.etiqueta_salida || 'FECHA DE SALIDA', v.fecha_salida, v.check_out, 'CHECK OUT')] : []),
-    ['MODALIDAD', txt(v.modalidad) || '—', 'DURACIÓN', txt(v.total_dias) || '—'],
-    ['HABITACIONES / CLASE', ancho(v.habitaciones)],
-    ['ADULTOS', txt(v.adultos) || '—', 'NIÑOS', txt(v.ninos) || 'N/A'],
+    // Las filas sin dato no se imprimen: el voucher de un full day no habla de habitaciones ni de duración.
+    ...(txt(v.modalidad) || txt(v.total_dias) ? [[
+      'MODALIDAD',
+      txt(v.total_dias) ? txt(v.modalidad) || '—' : { content: txt(v.modalidad) || '—', colSpan: 3 },
+      ...(txt(v.total_dias) ? ['DURACIÓN', txt(v.total_dias)] : []),
+    ]] : []),
+    ...(txt(v.habitaciones) ? [['HABITACIONES / CLASE', ancho(v.habitaciones)]] : []),
+    ...(txt(v.ninos) && txt(v.ninos) !== 'N/A'
+      ? [['ADULTOS', txt(v.adultos) || '—', 'NIÑOS', txt(v.ninos)]]
+      : [['ADULTOS', { content: txt(v.adultos) || '—', colSpan: 3 }]]),
     ...(Number(v.infantes) > 0 ? [['INFANTES', { content: txt(v.infantes) + ' (0-2 años)', colSpan: 3 }]] : []),
     filaStatus,
   ] : [
@@ -39032,7 +39039,8 @@ function vcpDibujarVoucher(doc, v, ctx) {
   const yp = y;
   tabla('FORMA DE PAGO', [
     ['MÉTODO', txt(v.forma_pago) || '—'],
-    ...(v.referencia_pago ? [['REF. PAGO MÓVIL', txt(v.referencia_pago)]] : []),
+    ...(txt(v.moneda_pago) && txt(v.moneda_pago) !== 'USD' ? [['MONEDA', txt(v.moneda_pago) === 'EUR' ? 'Euros (EUR) · sin conversión' : txt(v.moneda_pago)]] : []),
+    ...(v.referencia_pago ? [['REFERENCIA', txt(v.referencia_pago)]] : []),
   ], yp, { width: half, lab: 70, cols: 2 });
   resumen(yp, { left: VCP_X0 + half + 16, width: half, lab: 110, cols: 2 });
 }
