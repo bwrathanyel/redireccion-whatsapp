@@ -15324,9 +15324,10 @@ function efPintarViajeros(lead) {
   cont.innerHTML = Array.from({ length: total }, (_, i) => {
     const nino = i >= nAd, k = nino ? i - nAd + 1 : i + 1;
     const etiqueta = nino ? `Niño ${k}` : (i === 0 ? 'Adulto 1 (titular)' : `Adulto ${k}`);
+    const opc = i === 0 ? '' : ' <span class="ef-opc">(opcional)</span>';
     return `<div class="ef-viajero ef-fila" data-nino="${nino ? 1 : 0}" data-rvi-identidades="${esc(prev[i]?.identidades || '[]')}">
-      <div style="flex:3"><label class="fl-sub">${etiqueta}</label><input data-v="n" class="ei" placeholder="Nombre y apellido" autocomplete="off" value="${esc(prev[i]?.n || '')}"></div>
-      <div style="flex:2"><label class="fl-sub">Cédula${nino ? ' (si tiene)' : ''}</label><input data-v="c" class="ei" placeholder="V-12.345.678" autocomplete="off" value="${esc(prev[i]?.c || '')}"></div>
+      <div style="flex:3"><label class="fl-sub">${etiqueta}${opc}</label><input data-v="n" class="ei" placeholder="${i === 0 ? 'Nombre y apellido' : 'Nombre y apellido (opcional)'}" autocomplete="off" value="${esc(prev[i]?.n || '')}"></div>
+      <div style="flex:2"><label class="fl-sub">Cédula ${nino ? '(si tiene)' : i === 0 ? '(obligatoria)' : '(opcional)'}</label><input data-v="c" class="ei" placeholder="V-12.345.678" autocomplete="off" value="${esc(prev[i]?.c || '')}"></div>
     </div>`;
   }).join('');
 }
@@ -15334,15 +15335,18 @@ function efPintarViajeros(lead) {
 function efLeerViajeros() {
   const filas = [...document.querySelectorAll('#ef-viajeros .ef-viajero')];
   const viajeros = [];
-  for (const f of filas) {
+  for (const [i, f] of filas.entries()) {
     const n = f.querySelector('[data-v="n"]'), c = f.querySelector('[data-v="c"]');
-    const nom = n.value.trim().replace(/\s+/g, ' '), ced = c.value.trim(), nino = f.dataset.nino === '1';
+    const nom = n.value.trim().replace(/\s+/g, ' '), ced = c.value.trim(), nino = f.dataset.nino === '1', titular = i === 0;
     // Pasajero tomado de un boleto/documento: el ticket casi nunca trae cédula, así que no frena la creación (se completa luego en la reserva).
-    const deDocumento = JSON.parse(f.dataset.rviIdentidades || '[]').length > 0;
-    if (!nom) { n.focus(); return { error: 'Escribe el nombre de cada persona que viaja' }; }
-    if (!nino && !deDocumento && !/\d/.test(ced)) { c.focus(); return { error: `Falta la cédula de ${nom}` }; }
-    viajeros.push({ nom, ced, identidades: JSON.parse(f.dataset.rviIdentidades || '[]') });
+    const identidades = JSON.parse(f.dataset.rviIdentidades || '[]'), deDocumento = identidades.length > 0;
+    // Solo el titular es obligatorio (pedido del dueño 11-dic): las filas de los demás se pueden dejar vacías y no frenan la reserva.
+    if (!titular && !nom && !ced && !deDocumento) continue;
+    if (!nom) { n.focus(); return { error: titular ? 'Escribe el nombre del titular' : 'Falta el nombre de la persona que ya tiene la cédula' }; }
+    if (titular && !nino && !deDocumento && !/\d/.test(ced)) { c.focus(); return { error: 'Falta la cédula del titular' }; }
+    viajeros.push({ nom, ced, identidades });
   }
+  if (!viajeros.length) { document.querySelector('#ef-viajeros [data-v="n"]')?.focus(); return { error: 'Escribe el nombre del titular' }; }
   return { viajeros };
 }
 // Cédula venezolana (V-/E- + dígitos) se normaliza; cualquier otra cosa se guarda como pasaporte.
@@ -47079,6 +47083,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-11', id: '2026-12-11-viajeros-titular-obligatorio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧑‍🤝‍🧑', titulo: 'Solo el titular es obligatorio', texto: 'En «Crear reserva», del titular sí hacen falta nombre y cédula; los demás pasajeros son opcionales y se pueden completar después en la reserva. Cada fila lo indica y un aviso recuerda que los boletos y el voucher necesitan sus datos.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-11', id: '2026-12-11-traslado-aeropuerto-simple', roles: ['admin', 'administrativo', 'asesor'], emoji: '🚐', titulo: 'Traslado aeropuerto en un toque', texto: 'En Reservas, «Traslado aeropuerto» ya no abre el editor: agrega el servicio al momento, como en Cotizaciones. Toma el hotel, el vuelo, las fechas y los pasajeros de la reserva, y le pone el precio del traslado compartido del tarifario (si no lo encuentra, $20 por adulto y $12 por niño). Si hace falta, se ajusta con «Editar».', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-11', id: '2026-12-11-servicio-nuevo-autollenado', roles: ['admin', 'administrativo', 'asesor'], emoji: '✨', titulo: 'El segundo servicio llega casi listo', texto: 'Al agregar otro servicio a una reserva, el formulario arranca con el destino, las fechas y los pasajeros del servicio anterior, con una nota que dice de dónde salieron. También cambió de lugar la importación de documentos: ahora va debajo de la lista de viajeros, al final del paso 1.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-10', id: '2026-12-10-aviso-cupo-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad confirmada en la cotización', texto: 'Al cotizar una posada con cupo confirmado en BT Travel, ves el aviso con la hora, la habitación y el plan consultados. El aviso vuelve a pedir verificación si cambian los datos de la estadía. La consulta de cupo abre con la distribución de habitaciones en Automática.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },

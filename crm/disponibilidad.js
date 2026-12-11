@@ -123,6 +123,10 @@ const CSS = `
 .dp-mini-cab{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px}
 .dp-mini-cab b{flex:1;font-weight:800}
 .dp-mini-cab b i{margin-right:5px;opacity:.75}
+.dp-mini-tog{flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border:1px solid var(--line2);border-radius:7px;background:transparent;color:var(--muted);cursor:pointer;font-size:10px}
+.dp-mini-tog:hover{color:var(--accent-ink);border-color:var(--accent-ink)}
+.dp-mini-tog i{transition:transform .16s}
+.dp-mini-tog.open i{transform:rotate(180deg)}
 .dp-mini-l{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:2px 24px;margin:0;padding:0;list-style:none}
 .dp-mini-r{--c:var(--muted);position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto 24px;align-items:center;gap:0 7px;padding:4px 0 5px;font-size:11.5px;min-width:0}
 .dp-mini-r[data-c="verde"]{--c:var(--green)}.dp-mini-r[data-c="ambar"]{--c:var(--amber)}.dp-mini-r[data-c="rojo"]{--c:var(--danger)}
@@ -433,7 +437,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
   const sel = new Set();
-  let rank = [], rankDias = 90;
+  let rank = [], rankDias = 90, rankAbierto = true;
+  try { rankAbierto = localStorage.getItem('disp-rank-abierto') !== '0'; } catch { /* sin storage */ }
   if (!document.getElementById('dp-css')) { const st = document.createElement('style'); st.id = 'dp-css'; st.textContent = CSS; document.head.appendChild(st); }
 
   async function rpc(fn, args, silencio) {
@@ -692,7 +697,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     </article>`;
   }
 
-  let verResp = false, rendAbierto = false;
+  let verResp = false;
   const COL_PUNTO = { en_cola: '', tomada: 'tomada', consultando: 'consultando', respondida: 'disponible' };
   const GRUPOS = [['Esperando al admin', s => ['en_cola', 'tomada'].includes(s.estado)], ['Consultando al proveedor', s => s.estado === 'consultando'],
     ['Respondidas', s => s.estado === 'respondida'], ['Canceladas', s => s.estado === 'cancelada']];
@@ -722,8 +727,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const ancho = r.med_h == null ? 6 : Math.max(6, Math.round(100 * (1 - Math.min(r.med_h, tope) / (tope * 1.08))));
       return `<li class="dp-mini-r" data-c="${colorRank(r)}" style="--w:${ancho}%" title="${esc(`${r.consultas} consultas · ${r.sin_responder ? r.sin_responder + ' sin responder' : 'respondió todas'}`)}"><span class="dp-mini-p">${i + 1}</span><span class="dp-mini-n"><b>${esc(r.nombre)}</b><small>${esc(r.destino || 'Sin destino')}</small></span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em><button type="button" class="dp-pedir" data-mini data-pedir-rank="${esc(r.clave)}" title="Pedir disponibilidad a ${esc(r.nombre)}" aria-label="Pedir disponibilidad a ${esc(r.nombre)}"><i class="fas fa-calendar-plus"></i></button></li>`;
     };
-    box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Las 8 que responden más rápido · ${rankDias} días</b><button class="btn-sm" data-vista="proveedores">Ver ranking</button></div>
-      <ol class="dp-mini-l">${ocho.map(fila).join('')}</ol></div>`;
+    box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Las 8 que responden más rápido · ${rankDias} días</b><button type="button" class="btn-sm" data-vista="proveedores">Ver ranking</button><button type="button" class="dp-mini-tog${rankAbierto ? ' open' : ''}" data-rank-toggle aria-expanded="${rankAbierto}" aria-controls="dp-mini-l" aria-label="${rankAbierto ? 'Ocultar' : 'Mostrar'} ranking rápido" title="${rankAbierto ? 'Ocultar' : 'Mostrar'}"><i class="fas fa-chevron-down"></i></button></div>
+      ${rankAbierto ? `<ol class="dp-mini-l" id="dp-mini-l">${ocho.map(fila).join('')}</ol>` : ''}</div>`;
   }
   function pintar() {
     const abiertas = lista.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)), urg = abiertas.filter(s => s.urgente).length;
@@ -760,19 +765,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const box = document.getElementById('dp-met'); if (!box || !ultMet) return;
     const m = ultMet, min = v => v == null ? '—' : v < 60 ? Math.round(v) + ' min' : (v / 60).toFixed(1) + ' h';
     const kpi = (c, ic, t, v, s) => `<div class="dp-kpi" data-c="${c}"><i class="fas ${ic}"></i><div><small>${t}</small><b>${v}</b><span>${s}</span></div></div>`;
-    const filas = (xs, n, nom) => { const max = Math.max(1, ...xs.map(n)); return xs.map(x => `<div class="dp-rfila"><span>${esc(nom(x))}</span><em>${n(x)} · ${min(x.min_mediana)}</em><div class="dp-barrita"><i style="width:${Math.round(n(x) / max * 100)}%"></i></div></div>`).join('') || '<div class="dp-vacio">Sin datos</div>'; };
-    const pa = (m.por_admin || []).filter(a => !String(a.nombre || '').startsWith('__gate')), pp = (m.por_proveedor || []).slice(0, 6);
-    box.innerHTML = `<div class="dp-kpis">${kpi('acc', 'fa-inbox', 'Pendientes', m.pendientes ?? 0, `${m.en_cola ?? 0} en cola`)}${kpi('ambar', 'fa-hand', 'Hasta tomarla', min(m.min_tomar), 'mediana')}${kpi('azul', 'fa-stopwatch', 'Hasta responder', min(m.min_respuesta), 'mediana')}${kpi('verde', 'fa-circle-check', 'Disponible', m.pct_disponible != null ? Math.round(m.pct_disponible) + ' %' : '—', `de ${m.creadas ?? 0} pedidas`)}</div>
-      ${pa.length || pp.length ? `<details class="dp-rend"${rendAbierto ? ' open' : ''}><summary><i class="fas fa-chart-simple"></i> Rendimiento por admin y proveedor · 7 días</summary><div class="dp-rend-g">
-        <div><h4>Por admin <small>· respondidas · mediana</small></h4>${filas(pa, x => x.respondidas, x => x.nombre)}</div>
-        <div><h4>Por proveedor <small>· consultas · mediana</small></h4>${filas(pp, x => x.consultas, x => x.nombre || 'Sin proveedor')}</div></div></details>` : ''}`;
-    box.querySelector('details')?.addEventListener('toggle', e => { rendAbierto = e.target.open; });
+    box.innerHTML = `<div class="dp-kpis">${kpi('acc', 'fa-inbox', 'Pendientes', m.pendientes ?? 0, `${m.en_cola ?? 0} en cola`)}${kpi('ambar', 'fa-hand', 'Hasta tomarla', min(m.min_tomar), 'mediana')}${kpi('azul', 'fa-stopwatch', 'Hasta responder', min(m.min_respuesta), 'mediana')}${kpi('verde', 'fa-circle-check', 'Disponible', m.pct_disponible != null ? Math.round(m.pct_disponible) + ' %' : '—', `de ${m.creadas ?? 0} pedidas`)}</div>`;
   }
 
   raiz.addEventListener('click', async e => {
     const t = e.target.closest('button,[data-abrir],input'); if (!t) return;
     if (t.dataset.vista) { vista = t.dataset.vista; sel.clear(); return cargar(); }
     if (t.dataset.rankDias) { rankDias = +t.dataset.rankDias; return cargarRanking().then(pintar); }
+    if (t.dataset.rankToggle !== undefined) { rankAbierto = !rankAbierto; try { localStorage.setItem('disp-rank-abierto', rankAbierto ? '1' : '0'); } catch { /* sin storage */ } return rankMini(); }
     if (t.dataset.pedirRank !== undefined) { const r = rank.find(x => String(x.clave) === t.dataset.pedirRank); if (r) pedirDesdeRank(r); return; }
     if (t.dataset.col) { colMovil = t.dataset.col; return pintar(); }
     if (t.dataset.buscarBt !== undefined) return pedir({ buscarBt: true, destino: 'Los Roques' });
