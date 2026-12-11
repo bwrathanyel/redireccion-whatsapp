@@ -101,6 +101,19 @@ const CSS = `
 .dp-nada{display:flex;flex-direction:column;align-items:center;gap:9px;padding:28px 14px;border:1px dashed var(--line2);border-radius:14px;text-align:center;color:var(--muted)}
 .dp-nada>i{font-size:22px;color:var(--accent-ink)}
 .dp-nada p{max-width:440px;margin:0;font-size:12.5px;line-height:1.5}
+.dp-espera{font-style:normal;font-weight:800;white-space:nowrap}
+.dp-espera.rojo{color:var(--danger)}.dp-espera.ambar{color:var(--amber)}
+.dp-rank{display:flex;flex-direction:column;gap:9px}
+.dp-rank-top{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
+.dp-rank-top p{flex:1 1 260px;margin:0;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.dp-rank-l{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
+.dp-rank-i{--c:var(--muted);display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:3px 9px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:12px;background:var(--panel)}
+.dp-rank-i[data-c="verde"]{--c:var(--green)}.dp-rank-i[data-c="ambar"]{--c:var(--amber)}.dp-rank-i[data-c="rojo"]{--c:var(--danger)}
+.dp-rank-p{font-size:12px;font-weight:800;color:var(--muted);text-align:right}
+.dp-rank-n{min-width:0;display:flex;flex-direction:column;gap:1px}
+.dp-rank-n b{font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-rank-n small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-rank-i .dp-barrita{grid-column:1/-1;margin-top:2px}
 .dp-grupo{margin:0 0 22px}
 .dp-grupo>h3{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .dp-grupo>h3 span{padding:2px 7px;border-radius:999px;background:var(--line);font-size:11px;letter-spacing:0;color:var(--txt)}
@@ -349,6 +362,9 @@ const tono = n => [...String(n || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0
 const precioCorto = it => `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 0 })}`;
 const pronto = s => (new Date(s.check_in) - new Date(hoyISO())) / DIA <= 7;
 const viejo = it => it.respondida_en && ['disponible', 'alternativa'].includes(it.estado) && Date.now() - new Date(it.respondida_en) > DIA;
+// Ranking de proveedores (2026-12-18): cuánto suele tardar cada posada en responder, para
+// saber a quién reclamar primero cuando una solicitud se queda parada.
+const fmtH = h => h == null ? '—' : h < 1 ? Math.max(1, Math.round(h * 60)) + ' min' : h < 48 ? (h < 10 ? h.toFixed(1).replace('.0', '') : Math.round(h)) + ' h' : Math.round(h / 24) + ' d';
 const telWa = t => { let d = String(t || '').replace(/\D/g, ''); if (d.startsWith('0')) d = '58' + d.slice(1); return d.length >= 10 ? d : ''; };
 // Búsqueda de alojamiento por nombre (2026-12-07): el asesor escribe rápido y sale del campo sin tocar la lista.
 // Se ordena por qué tan bien calza el nombre y, si hay un ganador claro, se elige solo. Lo usan también Cotizaciones,
@@ -397,6 +413,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
   const sel = new Set();
+  let rank = [], rankDias = 90;
   if (!document.getElementById('dp-css')) { const st = document.createElement('style'); st.id = 'dp-css'; st.textContent = CSS; document.head.appendChild(st); }
 
   async function rpc(fn, args, silencio) {
@@ -415,7 +432,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     }
   }
   async function traer() {
-    const d = await rpc('disp_listar', { p_vista: vista, p_dias: 7 }, true);
+    const d = await rpc('disp_listar', { p_vista: vista === 'proveedores' ? 'tablero' : vista, p_dias: 7 }, true);
     if (d) lista = Array.isArray(d) ? d : [];
     badge();
   }
@@ -600,7 +617,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     vigilar();
     raiz.innerHTML = '<div class="dp-vacio">Cargando…</div>';
     await traer(); pintar();
-    if (admin) metricas();
+    if (admin) {
+      metricas();
+      cargarRanking().then(() => { if (raiz?.offsetParent) pintar(); });
+    }
+  }
+  async function cargarRanking() {
+    const r = await rpc('disp_ranking_proveedores', { p_dias: rankDias }, true);
+    if (r) rank = r.filas || [];
   }
 
   function chips(s) {
@@ -609,12 +633,24 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       s.no_leidos && `<span class="dp-chip azul"><i class="fas fa-comment"></i> ${s.no_leidos}</span>`, s.padre_id && `<span class="dp-chip">ALT. DE #${s.padre_id}</span>`].filter(Boolean).join('');
   }
   const ava = n => n ? `<span class="dp-ava" data-c="${tono(n)}" title="${esc(n)}">${esc(iniciales(n))}</span>` : '';
+  const rankDe = it => rank.find(r => r.clave === (it.proveedor_id ? 'p:' + it.proveedor_id : 'n:' + normAloj(it.alojamiento)));
+  // Tiempo que lleva esperando ese alojamiento, contra lo que ese proveedor suele tardar.
+  const esperaItem = it => {
+    const r = rankDe(it);
+    if (!r || !it.consultado_en || !['pendiente', 'consultando'].includes(it.estado)) return '';
+    const h = Math.max(0, (Date.now() - new Date(it.consultado_en)) / 36e5);
+    const tope = Math.max(4, (r.med_h ?? 8) * 3);
+    const atrasada = h > tope;
+    const ref = r.med_h != null ? ` · suele ${fmtH(r.med_h)}` : '';
+    const title = `Lleva ${fmtH(h)} sin respuesta.` + (r.med_h != null ? ` Mediana del proveedor: ${fmtH(r.med_h)} en ${r.consultas} consulta${r.consultas === 1 ? '' : 's'}.` : '');
+    return `<em class="dp-espera ${atrasada ? 'rojo' : 'ambar'}" title="${esc(title)}">${atrasada ? '⏰ ' : ''}${fmtH(h)}${ref}</em>`;
+  };
   function tarjeta(s, conSel) {
     const t = s.estado === 'en_cola' ? 'espera ' + hace(s.creado_en) : s.estado === 'respondida' ? 'hace ' + hace(s.respondida_en) : hace(s.tomada_en || s.creado_en);
     const items = (s.items || []).map(it => {
       const marcable = conSel && admin && ['pendiente', 'consultando'].includes(it.estado);
       const der = it.estado === 'disponible' && it.precio_confirmado != null ? `<em class="verde">${esc(precioCorto(it))}</em>`
-        : ['disponible', 'no_disponible', 'alternativa'].includes(it.estado) ? `<em class="${COLOR_ITEM[it.estado]}">${ESTADO_ITEM[it.estado]}</em>` : '';
+        : ['disponible', 'no_disponible', 'alternativa'].includes(it.estado) ? `<em class="${COLOR_ITEM[it.estado]}">${ESTADO_ITEM[it.estado]}</em>` : esperaItem(it);
       const txt = `<span class="dp-punto ${it.estado}" title="${ESTADO_ITEM[it.estado]}"></span><span>${esc(it.alojamiento)}</span>`;
       return `<li>${marcable ? `<label data-no-abrir><input type="checkbox" data-sel="${it.id}"${sel.has(it.id) ? ' checked' : ''} aria-label="Elegir ${esc(it.alojamiento)}">${txt}</label>` : txt}${der}</li>`;
     }).join('');
@@ -637,13 +673,41 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const GRUPOS = [['Esperando al admin', s => ['en_cola', 'tomada'].includes(s.estado)], ['Consultando al proveedor', s => s.estado === 'consultando'],
     ['Respondidas', s => s.estado === 'respondida'], ['Canceladas', s => s.estado === 'cancelada']];
   const nada = txt => `<div class="dp-nada"><i class="fas fa-calendar-check"></i><p>${txt}</p>${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>`;
+  // Ranking de proveedores: la posición sale del puntaje del RPC (55 % respondió + 45 % rapidez,
+  // suavizado para que una sola respuesta no encabece la lista).
+  function bandaRank(r) {
+    if (r.consultas < 3) return ['pocos datos', ''];
+    if (r.med_h == null) return ['sin respuesta', 'rojo'];
+    if (r.med_h <= 2) return ['rápida', 'verde'];
+    if (r.med_h <= 8) return ['normal', ''];
+    if (r.med_h <= 24) return ['lenta', 'ambar'];
+    return ['muy lenta', 'rojo'];
+  }
+  function vistaRanking() {
+    const filas = rank.map((r, i) => {
+      const [txt, col] = bandaRank(r);
+      const det = [`${r.consultas} consulta${r.consultas === 1 ? '' : 's'}`,
+        `mediana ${fmtH(r.med_h)}`,
+        `${r.pct_24h ?? 0} % en 24 h`,
+        r.max_h != null ? `peor ${fmtH(r.max_h)}` : null,
+        r.sin_responder ? `${r.sin_responder} sin responder` : null,
+        r.pct_disponible != null ? `${r.pct_disponible} % con cupo` : null,
+        r.ultima_respuesta ? `última ${hace(r.ultima_respuesta)}` : null].filter(Boolean).join(' · ');
+      return `<li class="dp-rank-i" data-c="${col}"><span class="dp-rank-p">${i + 1}</span><span class="dp-rank-n"><b>${esc(r.nombre)}</b><small>${esc(det)}</small></span><span class="dp-chip ${col}">${txt}</span><span class="dp-barrita" title="Puntaje ${r.indice}/100"><i style="width:${Math.max(0, Math.min(100, r.indice || 0))}%"></i></span></li>`;
+    }).join('');
+    const lentas = rank.filter(r => r.consultas >= 3 && (r.med_h == null || r.med_h > 24)).map(r => r.nombre);
+    return `<div class="dp-rank"><div class="dp-rank-top"><p>De la más rápida a la más lenta por lo que tardó en llegar cada respuesta: desde que se registra la consulta hasta que se carga la respuesta (no incluye la cola del admin). Menos de 3 consultas = pocos datos.${lentas.length ? `<br><b>Más de 24 h:</b> ${lentas.map(esc).join(', ')}.` : ''}</p>
+      <div class="dp-seg" role="group" aria-label="Período">${[30, 90, 180].map(d => `<button data-rank-dias="${d}" aria-pressed="${rankDias === d}">${d} días</button>`).join('')}</div></div>
+      ${rank.length ? `<ol class="dp-rank-l">${filas}</ol>` : '<div class="dp-nada"><i class="fas fa-stopwatch"></i><p>Todavía no hay consultas registradas en este período.</p></div>'}</div>`;
+  }
   function pintar() {
     const abiertas = lista.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)), urg = abiertas.filter(s => s.urgente).length;
     const sub = (abiertas.length ? plural(abiertas.length, 'abierta') + (urg ? ` · ${plural(urg, 'urgente')}` : '') : 'Nada pendiente') + ' · últimos 7 días';
     const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${sub}</p></div>
-      ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button></div>` : ''}
+      ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="proveedores" aria-pressed="${vista === 'proveedores'}">Proveedores</button></div>` : ''}
       ${puedeCrear ? '<button class="btn-acc" data-buscar-bt><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button class="btn-sm" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
       ${admin && vista === 'tablero' ? '<div id="dp-met"></div>' : ''}`;
+    if (vista === 'proveedores') { raiz.innerHTML = cab + vistaRanking(); return; }
     if (vista === 'tablero') {
       const por = Object.fromEntries(COLS.map(([k]) => [k, lista.filter(s => s.estado === k)]));
       por.respondida.sort((a, b) => String(b.respondida_en || '').localeCompare(String(a.respondida_en || '')));
@@ -682,6 +746,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   raiz.addEventListener('click', async e => {
     const t = e.target.closest('button,[data-abrir],input'); if (!t) return;
     if (t.dataset.vista) { vista = t.dataset.vista; sel.clear(); return cargar(); }
+    if (t.dataset.rankDias) { rankDias = +t.dataset.rankDias; return cargarRanking().then(pintar); }
     if (t.dataset.col) { colMovil = t.dataset.col; return pintar(); }
     if (t.dataset.buscarBt !== undefined) return pedir({ buscarBt: true, destino: 'Los Roques' });
     if (t.dataset.nueva !== undefined) return pedir({});
@@ -749,7 +814,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const full = esFullDay(s);
     const items = s.items.map((it, ix) => `<div class="dp-item${viejo(it) ? ' viejo' : ''}" data-item="${it.id}">
       <h5><span class="dp-punto ${it.estado}"></span><span>${esc(it.alojamiento)}</span><span class="dp-chip ${COLOR_ITEM[it.estado] || ''}">${ESTADO_ITEM[it.estado]}</span></h5>
-      <div class="dp-linea">${[it.plan, it.habitacion, it.proveedor_nombre].filter(Boolean).map(esc).join(' · ') || (full ? 'Full Day' : 'Sin plan ni habitación')}${it.consultado_en ? ' · consultado ' + hace(it.consultado_en) : ''}</div>
+      <div class="dp-linea">${[it.plan, it.habitacion, it.proveedor_nombre].filter(Boolean).map(esc).join(' · ') || (full ? 'Full Day' : 'Sin plan ni habitación')}${it.consultado_en ? ' · consultado ' + hace(it.consultado_en) : ''}${esperaItem(it) ? ' · ' + esperaItem(it) : ''}</div>
       ${it.precio_confirmado != null ? `<div class="dp-precio">${esc(precioTxt(it, full))}</div>` : ''}
       ${it.respuesta_texto ? `<div class="dp-linea">${esc(it.respuesta_texto)}</div>` : ''}
       ${viejo(it) ? '<div class="dp-linea">Respondida hace más de 24 h: puede haber cambiado.</div>' : ''}
@@ -906,10 +971,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (!ids.length) return error(ERRORES.sin_items);
     const fuente = sol ? [sol] : lista;
     const elegidos = fuente.flatMap(s => (s.items || []).filter(i => ids.includes(i.id)).map(i => ({ ...i, s })));
-    const grupos = [...elegidos.reduce((m, i) => { const k = i.proveedor_id || 'sin-' + i.id; if (!m.has(k)) m.set(k, []); m.get(k).push(i); return m; }, new Map()).values()];
+    const grupos = [...elegidos.reduce((m, i) => { const k = i.proveedor_id || 'sin-' + i.id; if (!m.has(k)) m.set(k, []); m.get(k).push(i); return m; }, new Map()).values()]
+      .sort((a, b) => (rankDe(b[0])?.indice ?? -1) - (rankDe(a[0])?.indice ?? -1));
     const texto = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : habLargo(i.s.habitaciones).replace(/\n/g, '\n  ')}`).join('\n\n') + '\n\n¡Gracias!';
     const v = panel(grupos.length > 1 ? `Consultar a ${grupos.length} proveedores` : 'Consultar al proveedor', grupos.map((g, k) => `<div class="dp-wa" data-g="${k}">
-      <div class="dp-cab"><span>${esc(g[0].proveedor_nombre || g[0].alojamiento)}</span><small>${g.every(i => esFullDay(i.s)) ? plural(g.length, 'excursión', 'excursiones') : plural(g.length, 'opción', 'opciones')}</small></div>
+      <div class="dp-cab"><span>${esc(g[0].proveedor_nombre || g[0].alojamiento)}</span><small>${g.every(i => esFullDay(i.s)) ? plural(g.length, 'excursión', 'excursiones') : plural(g.length, 'opción', 'opciones')}${rankDe(g[0])?.med_h != null ? ` · suele responder ${fmtH(rankDe(g[0]).med_h)}` : ''}</small></div>
       <label class="dp-campo"><span>WhatsApp del proveedor</span><input data-tel inputmode="tel" value="${esc(g[0].proveedor_telefono || '')}" placeholder="0414…"></label>
       ${g[0].proveedor_id && !g[0].proveedor_telefono ? '<div class="dp-linea">Sin teléfono en Proveedores: el que escribas se guarda.</div>' : ''}
       <label class="dp-campo"><span>Mensaje</span><textarea data-msg rows="8">${esc(texto(g))}</textarea></label>
