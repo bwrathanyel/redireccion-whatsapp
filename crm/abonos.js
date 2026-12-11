@@ -203,6 +203,8 @@ export function crearAbonos(c) {
         if (est.metodo === 'Pago móvil' && mon) { if (mon.value !== 'VES') est.fuente = 'USD'; mon.value = 'VES'; est.moneda = 'VES'; actualizarTasa(); }
         // Los métodos en divisas cobran en dólares: pasar a USD (pedido del dueño 4-nov).
         else if (['Zelle', 'Binance'].includes(est.metodo) && mon && mon.value !== 'USD') { mon.value = 'USD'; est.moneda = 'USD'; actualizarTasa(); }
+        // Bizum se cobra en euros (dueño 11-dic); euro y dólar van 1 a 1, sin conversión.
+        else if (est.metodo === 'Bizum' && mon && mon.value !== 'EUR') { mon.value = 'EUR'; est.moneda = 'EUR'; actualizarTasa(); }
         actualizarRecargo();
       }
       else if (a === 'tasa') {

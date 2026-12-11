@@ -38867,7 +38867,8 @@ function vcpDibujarVoucher(doc, v, ctx) {
   const [E, FZ] = VCP_DENSIDAD[ctx.z || 0];
   const nServ = Array.isArray(v.servicios) ? v.servicios.length : 0, pv = (nServ ? 4.5 : 6.5) * E, gap = (nServ ? 12 : 16) * E;
   const font = (s, size, rgb) => { doc.setFont(F, st(s)); doc.setFontSize(size); doc.setTextColor(...rgb); };
-  const usd = n => n != null && n !== '' ? `$${Number(n).toFixed(2)}` : '';
+  // Si el pago fue en euros, el documento se expresa en euros con el mismo número: la agencia trabaja 1 a 1.
+  const usd = n => n != null && n !== '' ? `${txt(v.moneda_pago) === 'EUR' ? '€' : '$'}${Number(n).toFixed(2)}` : '';
   const txt = s => String(s ?? '').trim();
   const borde = (x, y, w, h) => { doc.setDrawColor(...VCP.navy); doc.setLineWidth(.9); doc.rect(x, y, w, h, 'S'); };
   // Contorno por hoja: si una tabla salta de página, cada tramo queda enmarcado.
@@ -39039,7 +39040,7 @@ function vcpDibujarVoucher(doc, v, ctx) {
   const yp = y;
   tabla('FORMA DE PAGO', [
     ['MÉTODO', txt(v.forma_pago) || '—'],
-    ...(txt(v.moneda_pago) && txt(v.moneda_pago) !== 'USD' ? [['MONEDA', txt(v.moneda_pago) === 'EUR' ? 'Euros (EUR) · sin conversión' : txt(v.moneda_pago)]] : []),
+    ...(txt(v.moneda_pago) && txt(v.moneda_pago) !== 'USD' ? [['MONEDA', txt(v.moneda_pago) === 'EUR' ? 'Euros (EUR)' : txt(v.moneda_pago)]] : []),
     ...(v.referencia_pago ? [['REFERENCIA', txt(v.referencia_pago)]] : []),
   ], yp, { width: half, lab: 70, cols: 2 });
   resumen(yp, { left: VCP_X0 + half + 16, width: half, lab: 110, cols: 2 });
