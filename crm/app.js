@@ -4661,7 +4661,7 @@ async function loadPostventa(silencioso) {
     return;
   }
   // Las reservas de empresa viven solo en la pestaña Empresas; las históricas, en Históricos.
-  POSTVENTA = pvViajoPagado((bandeja.data || []).filter(c => c.empresa_id == null && !c.historico));
+  POSTVENTA = (bandeja.data || []).filter(c => c.empresa_id == null && !c.historico);
   if (!RV_DESTINOS && (esOficina() || ROL === 'asesor')) {
     const d = await sb.rpc('listar_destinos', { p_solo_activos: true });
     if (!d.error) RV_DESTINOS = d.data || [];
@@ -5060,23 +5060,8 @@ function pvViaje(c) {
   const h = -dFin;
   return { bucket: 'volvio', orden: h, ic: 'fa-house-chimney', col: 'var(--muted)', t: h === 1 ? 'Volvió ayer' : `Volvió hace ${lapso(h)}` };
 }
-// Nadie viaja sin pagar: si el viaje ya terminó y queda saldo, es un abono que no se cargó.
-// Se muestra como pagado (sin «Saldo»/«Cuotas vencidas», fuera de «con saldo»); el saldo
-// registrado queda en `saldo_sin_cargar` y el abono real se puede cargar desde Gestionar.
-// Empresas no: viajan a crédito y pagan la factura después, el saldo es real.
-function pvViajoPagado(lista) {
-  lista.forEach(c => {
-    if (c.empresa_id != null || pvViaje(c).bucket !== 'volvio') return;
-    const saldo = Number(c.saldo_pendiente) || 0;
-    if (saldo > 0) {
-      c.saldo_sin_cargar = saldo;
-      c.saldo_pendiente = 0;
-      c.monto_pagado = Math.max(Number(c.monto_pagado) || 0, Number(c.monto_total) || 0);
-    }
-    if (Array.isArray(c.falta_resumen)) c.falta_resumen = c.falta_resumen.filter(f => f.codigo !== 'saldo' && f.codigo !== 'cuotas');
-  });
-  return lista;
-}
+// El saldo de una reserva es siempre el real: si un viaje ya terminó con saldo, es un pago que
+// no se cargó y se ve como tal en la lista, igual que en el drawer y en Finanzas.
 function pvCardHtml(c, extra = '', accesos = false) {
     const ahora = Date.now();
     const etapa = PV_ETAPAS[c.etapa] || [c.etapa, 'fa-circle'];
@@ -5121,7 +5106,7 @@ async function pvBandejaCompleta() {
   const { data, error } = await sb.rpc('postventa_bandeja', { p_etapa: null, p_busqueda: null });
   if (error) { console.error('postventa_bandeja', error); return null; }
   if (!RV_DESTINOS) { const d = await sb.rpc('listar_destinos', { p_solo_activos: true }); if (!d.error) RV_DESTINOS = d.data || []; }
-  return pvViajoPagado(data || []);
+  return data || [];
 }
 /* ---------- Históricos (2026-11-13) ----------
    Reservas con viaje hasta el 30/09/2026 (reserva_historica en SQL, campo `historico` de
