@@ -4480,7 +4480,7 @@ let LIBRO_TARIFAS = null;
 const libroTarifas = () => LIBRO_TARIFAS ||= crearLibroTarifas({
   esc, error: errToast, raiz: document.getElementById('libro-tarifas-root'), fotoMini,
   cargarProductos: () => tarConsultaProductos(sb.from('productos').select(TAR_SEL_PRODUCTOS + ', producto_habitaciones(nombre,metros2,camas,capacidad_max,vista,amenities,descripcion)'))
-    .in('tipo', ['hotel', 'paquete', 'excursion', 'traslado']).eq('es_boleteria', false).order('nombre'),
+    .eq('solo_crm', false).in('tipo', ['hotel', 'paquete', 'excursion', 'traslado']).eq('es_boleteria', false).order('nombre'),
   cargarRanking: () => sb.rpc('libro_tarifas_ranking'),
   ensurePdf: ensureVoucherLibs, imagenLocal: cargarImagenBase64,
   abrirPdf: data => cargarPdfjs().then(lib => lib.getDocument({ data, worker: pdfWorker(lib) }).promise),
@@ -5637,7 +5637,7 @@ const pvHabTokens = s => cbTarNorm(s).replace(/[^a-z0-9 ]/g, ' ').split(' ').fil
 async function pvHotelProducto(d) {
   if (/^\d{1,18}$/.test(String(d.producto_id ?? ''))) return Number(d.producto_id);
   const h = pvHabTokens(d.hotel); if (!h.length) return null;
-  PV_HOTELES ||= sb.from('productos').select('id,nombre').in('tipo', ['hotel', 'paquete']).eq('activo', true).limit(2000)
+  PV_HOTELES ||= sb.from('productos').select('id,nombre').in('tipo', ['hotel', 'paquete']).or('activo.eq.true,solo_crm.eq.true').limit(2000)
     .then(r => { if (r.error) { PV_HOTELES = null; return []; } return r.data || []; });
   const sub = (a, b) => a.every(w => b.includes(w));
   const c = (await PV_HOTELES).map(p => ({ id: Number(p.id), t: pvHabTokens(p.nombre) })).filter(p => p.t.length && (sub(p.t, h) || sub(h, p.t)))
@@ -13087,7 +13087,7 @@ let SH_HOTELES_CACHE = null;
 async function shHoteles() {
   if (SH_HOTELES_CACHE) return SH_HOTELES_CACHE;
   const { data, error } = await sb.from('productos')
-    .select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).eq('activo', true).order('nombre');
+    .select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).or('activo.eq.true,solo_crm.eq.true').order('nombre');
   if (error) { errToast('No se pudo cargar la lista de hoteles: ' + error.message); return []; }
   SH_HOTELES_CACHE = data || [];
   return SH_HOTELES_CACHE;
@@ -18971,7 +18971,7 @@ async function cargarHotelesOferta() {
   if (PO.hoteles) return;
   const { data, error } = await sb.from('productos')
     .select('id,nombre,destino,tipo,producto_fotos(storage_path,orden,activo,es_principal)')
-    .eq('activo', true).eq('cliente_id', 1).neq('tipo', 'info').eq('producto_fotos.es_principal', true).order('destino').order('nombre');
+    .or('activo.eq.true,solo_crm.eq.true').eq('cliente_id', 1).neq('tipo', 'info').eq('producto_fotos.es_principal', true).order('destino').order('nombre');
   if (error) throw error;
   PO.hoteles = data.map(p => {
     const f = (p.producto_fotos || []).find(x => x.activo !== false);
@@ -22579,7 +22579,7 @@ async function ssVerPdfOriginal() {
 
 async function ssProductosHotel() {
   if (SS_PRODUCTOS_CACHE) return SS_PRODUCTOS_CACHE;
-  const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').eq('activo', true).order('nombre');
+  const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').or('activo.eq.true,solo_crm.eq.true').order('nombre');
   if (error) { errToast('No se pudo cargar la lista de hoteles: ' + error.message); return []; }
   SS_PRODUCTOS_CACHE = data || [];
   return SS_PRODUCTOS_CACHE;
@@ -25720,7 +25720,7 @@ async function loadBtTravel() {
   const bt = PROV_CACHE.find(p => BT_NOMBRE_RE.test(p.nombre)) || null;
   const [rh, rs, rpdf, rcxp, rres] = await Promise.all([
     sb.from('productos').select('id,nombre,destino,producto_fotos(storage_path,orden,es_principal,activo),tarifas!inner(id,plan,vigente,fecha_fin,venta_hasta,fecha_venta_fin,incluye_tags,updated_at)')
-      .eq('tipo', 'hotel').eq('activo', true).or('incluye_tags.cs.{todo_incluido},plan.ilike.*todo incluido*', { referencedTable: 'tarifas' }).order('nombre'),
+      .eq('tipo', 'hotel').or('activo.eq.true,solo_crm.eq.true').or('incluye_tags.cs.{todo_incluido},plan.ilike.*todo incluido*', { referencedTable: 'tarifas' }).order('nombre'),
     sb.rpc('stop_sales_vigentes'),
     sb.rpc('stop_sales_pdf_actual'),
     sb.rpc('listar_cuentas_por_pagar'),
@@ -28997,9 +28997,9 @@ async function loadTarifario(silencioso) {
       error = await colgarBloquesYHoteles(data);
     }
   } else if (tarTab === 'boleteria') {
-    q = soloVivos(sb.from('productos').select(selProductos).eq('es_boleteria', true)).order('nombre');
+    q = soloVivos(sb.from('productos').select(selProductos).eq('es_boleteria', true).eq('solo_crm', false)).order('nombre');
   } else {
-    q = soloVivos(sb.from('productos').select(selProductos).eq('tipo', tarTab).eq('es_boleteria', false)).order('nombre');
+    q = soloVivos(sb.from('productos').select(selProductos).eq('tipo', tarTab).eq('es_boleteria', false).eq('solo_crm', false)).order('nombre');
   }
   if (q) ({ data, error } = await q);
   if (!error && tarTab === 'hotel') await tarPorConfirmarAplicar(data);
@@ -30554,7 +30554,7 @@ function paqSlug(titulo, existentes) {
 }
 async function paqForm(p) {
   if (!PAQ_HOTELES) {
-    const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').eq('activo', true).order('destino').order('nombre');
+    const { data, error } = await sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').or('activo.eq.true,solo_crm.eq.true').order('destino').order('nombre');
     if (error) { console.error(error); errToast('No se pudieron cargar los hoteles'); return; }
     PAQ_HOTELES = data || [];
   }
@@ -37953,7 +37953,7 @@ let vcServicios = [], vcServSuma = 0, vcTarifario = null, vcTarifarioPromesa = n
 function vcCargarTarifario() {
   if (vcTarifarioPromesa) return vcTarifarioPromesa;
   vcTarifarioPromesa = (async () => {
-    const { data: prods, error } = await sb.from('productos').select('id,tipo,nombre,destino').in('tipo', ['hotel', 'excursion', 'traslado', 'paquete']).eq('activo', true).order('nombre');
+    const { data: prods, error } = await sb.from('productos').select('id,tipo,nombre,destino').in('tipo', ['hotel', 'excursion', 'traslado', 'paquete']).or('activo.eq.true,solo_crm.eq.true').order('nombre');
     if (error) throw error;
     const ids = prods.filter(p => p.tipo !== 'hotel').map(p => p.id);
     const tars = ids.length ? await sb.from('tarifas').select('id,producto_id,titulo,plan,habitacion,precio_texto,moneda,precios').in('producto_id', ids).eq('vigente', true).order('id') : { data: [] };
@@ -41501,7 +41501,7 @@ function cbHotelParecido(nombre, destino, productos) {
   return mejor && mejor.s >= 1 ? Number(mejor.p.id) : null;
 }
 async function cbHotelPorNombre(nombre, destino) {
-  const { data } = await sb.from('productos').select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).eq('activo', true).limit(2000);
+  const { data } = await sb.from('productos').select('id,nombre,destino').in('tipo', ['hotel', 'paquete']).or('activo.eq.true,solo_crm.eq.true').limit(2000);
   return cbHotelParecido(nombre, destino, data || []);
 }
 // Solo elige hotel si la cotización aún no tiene uno ni viene un producto desde la ficha; el asesor puede cambiar todo después.
@@ -42061,7 +42061,7 @@ async function cbCargarProductos() {
   if (cbProductosListos) return;
   cbProductosListos = true;
   const [{ data, error }] = await Promise.all([
-    sb.from('productos').select('id,nombre,tipo,destino,iva_ya_incluido,producto_fotos(storage_path,orden,es_principal,activo)').in('tipo', ['hotel', 'paquete', 'excursion']).eq('activo', true).order('nombre').limit(1000),
+    sb.from('productos').select('id,nombre,tipo,destino,iva_ya_incluido,producto_fotos(storage_path,orden,es_principal,activo)').in('tipo', ['hotel', 'paquete', 'excursion']).or('activo.eq.true,solo_crm.eq.true').order('nombre').limit(1000),
     cbCargarHotSales(),
   ]);
   if (error) { cbProductosListos = false; return; }
