@@ -17,7 +17,9 @@ export function crearFinanzasVenta(c) {
   const peq = (acc, ic, t, extra = '', cls = '') => btn(acc, ic, t, extra, ' vd-peq' + cls);
   // Panel universal (panel-universal.js): filas que abren su propia hoja, solo si app.js pasó el callback.
   const ir = (cb, acc, extra = '') => c[cb] ? { cls: ' pl-ir', at: ` role="button" tabindex="0" data-vd="${acc}"${extra}` } : { cls: '', at: '' };
-  const sinNeto = d => d.servicios.filter(s => s.costo_usd == null && n(s.precio_usd) > 0);
+  // IGTF y otros impuestos no llevan neto: no se le pagan a ningún proveedor. Contarlos como
+  // "sin neto" dejaba ventas con margen incompleto por una línea de 3 %.
+  const sinNeto = d => d.servicios.filter(s => s.costo_usd == null && n(s.precio_usd) > 0 && !/^igtf\b/i.test(String(s.descripcion || '').trim()));
   const titular = d => (d.pasajeros || []).find(p => p.titular) || null;
   const telWa = d => String(titular(d)?.telefono || d.contacto?.telefono || '').replace(/\D/g, '');
 
@@ -48,7 +50,9 @@ export function crearFinanzasVenta(c) {
 
   // Los números de la venta en un solo lugar: cuatro grandes y una línea chica con caja y comisión.
   function resumen(d, ab) {
-    const venta = n(d.total), neto = n(d.totales?.costo_neto), falta = sinNeto(d).length > 0;
+    const venta = n(d.total), conServ = d.servicios.length > 0;
+    const neto = conServ ? n(d.totales?.costo_neto) : n(d.costo_neto_ficha);
+    const falta = conServ ? sinNeto(d).length > 0 : d.costo_neto_ficha == null;
     const total = n(ab?.monto_total ?? venta), cobrado = n(ab?.monto_pagado ?? d.pagado), saldo = total - cobrado, p = pct(cobrado, total);
     const margen = venta - neto, caja = cobrado - n(d.totales?.prov_abonado);
     const cm = d.comision, cmTxt = !cm ? 'sin cargar' : `${money(n(cm.total))} · ${cm.estado === 'pagada' ? `pagada ${corta(cm.pagada_en)}` : cm.estado === 'verificada' ? 'verificada, por pagar' : cm.estado === 'enviada' ? 'por revisar' : cm.estado}`;
@@ -69,7 +73,13 @@ export function crearFinanzasVenta(c) {
     if (anuladaDe(f, d)) return '';
     const it = [], add = (t, sub, monto, col, extra = '') => it.push(`<li style="--c:${col}"><div class="vd-fila-txt"><b>${esc(t)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>${extra}${monto != null ? `<b class="vd-monto">${money(monto)}</b>` : ''}</li>`);
     const faltan = sinNeto(d).length;
-    if (faltan) add(`Cargar el neto de ${faltan} servicio${faltan === 1 ? '' : 's'}`, 'sin eso el margen no es real', null, 'var(--pink)', peq('reserva', 'fa-pen', 'Abrir reserva'));
+    if (!d.servicios.length) {
+      if (d.costo_neto_ficha == null) add('Cargar el neto de la venta', 'la reserva no tiene servicios: sin neto no hay margen', null, 'var(--pink)', c.editarNetoFicha ? peq('neto-ficha', 'fa-pen', 'Cargar neto') : '');
+    } else if (faltan) {
+      const primero = sinNeto(d)[0];
+      add(`Cargar el neto de ${faltan} servicio${faltan === 1 ? '' : 's'}`, 'sin eso el margen no es real', null, 'var(--pink)',
+        c.editarNeto ? peq('neto', 'fa-pen', 'Cargar neto', ` data-srv="${primero.servicio_id}"`) : peq('reserva', 'fa-pen', 'Abrir reserva'));
+    }
     const sinProv = d.servicios.filter(s => !s.proveedor_id && !s.cxp && n(s.costo_usd) > 0);
     if (sinProv.length) add('Asignar proveedor', `${sinProv.length === 1 ? sinProv[0].descripcion || sinProv[0].tipo : sinProv.length + ' servicios'} · se elige en Pago a proveedores`, sinProv.reduce((s, x) => s + n(x.costo_usd), 0), 'var(--pink)');
     const saldoCli = n(ab?.monto_total ?? d.total) - n(ab?.monto_pagado ?? d.pagado);
@@ -139,7 +149,7 @@ export function crearFinanzasVenta(c) {
 
   function proveedores(d) {
     const gs = grupos(d);
-    if (!gs.length) return `<section class="vd-sec"><h3>Pago a proveedores</h3><p class="vd-nota">La reserva no tiene servicios cargados.</p></section>`;
+    if (!gs.length) return `<section class="vd-sec"><h3>Pago a proveedores</h3><p class="vd-nota">La reserva no tiene servicios cargados.${d.costo_neto_ficha != null ? ` Neto de la ficha: ${money(n(d.costo_neto_ficha))}.` : ''}</p>${c.editarNetoFicha ? `<div class="vd-acc">${btn('neto-ficha', 'fa-pen-to-square', d.costo_neto_ficha != null ? 'Editar neto de la venta' : 'Cargar neto de la venta')}</div>` : ''}</section>`;
     const html = gs.map(gr => {
       const cxps = gr.items.map(i => i.cxp).filter(Boolean);
       const monto = cxps.reduce((s, x) => s + n(x.monto), 0), pagado = cxps.reduce((s, x) => s + n(x.abonado), 0), saldo = cxps.reduce((s, x) => s + Math.max(0, n(x.saldo)), 0);
@@ -155,6 +165,7 @@ export function crearFinanzasVenta(c) {
           <div class="vd-fila-txt"><b>${esc(desc)}</b><small>${[s?.seccion, s?.estado, s?.fecha_inicio ? fecha(s.fecha_inicio) : ''].filter(Boolean).map(esc).join(' · ')}</small>
             ${falta ? `<div class="vd-chips">${est('Sin neto', 'var(--pink)')}</div>` : ''}</div>
           <span class="vd-neto">Neto <b>${neto == null ? '—' : money(n(neto))}</b></span>
+          ${c.editarNeto && s ? peq('neto', 'fa-pen-to-square', falta ? 'Cargar neto' : 'Editar neto', ` data-srv="${s.servicio_id}"`) : ''}
         </li>${sinProv && s && n(s.costo_usd) > 0 ? `<li>${asignar(s)}</li>` : ''}`;
       }).join('');
       const pagosHtml = pagos.map(p => { const x = gr.id && p.pago_id ? ir('verPago', 'pago', ` data-pago="${p.pago_id}" data-prov="${gr.id}"`) : ir('', ''); return `<li class="vd-fila${x.cls}"${x.at}>
@@ -321,6 +332,15 @@ export function crearFinanzasVenta(c) {
       case 'cobro': { const a = ab?.abonos?.[Number(b.dataset.i)]; return a && c.verCobro?.(a, f); }
       case 'empresa': return c.verEmpresa?.(Number(b.dataset.emp));
       case 'asignar': return asignarProveedor(b, d, f);
+      case 'neto': {
+        const s = d.servicios.find(x => x.servicio_id === Number(b.dataset.srv));
+        if (!s || !c.editarNeto) return;
+        return Promise.resolve(c.editarNeto(s)).then(ok => { if (ok) refrescar(); });
+      }
+      case 'neto-ficha': {
+        if (!c.editarNetoFicha) return;
+        return Promise.resolve(c.editarNetoFicha(f)).then(ok => { if (ok) refrescar(); });
+      }
       case 'ver-comp': {
         const p = b.dataset.path, ext = (p.split('.').pop() || 'pdf').toLowerCase();
         return c.verComprobante?.(p, b, `${`${b.dataset.nombre || 'Comprobante'} ${f.reserva_codigo || ''}`.trim()}.${ext}`);

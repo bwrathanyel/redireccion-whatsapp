@@ -4327,6 +4327,7 @@ const finanzasPorPagar = () => FINANZAS_POR_PAGAR ||= crearFinanzasPorPagar({ sb
   raiz: document.getElementById('finanzas-por-pagar-root'), hoja: document.getElementById('pp-sheet-root'),
   abrirSheet: openSheet, cerrarSheet: closeSheet, hoy: hoyCaracas, uid: () => MI_USUARIO_ID,
   irTarifario: id => window.abrirProductoTarifario(id),
+  editarNeto: (c, provId) => editarNetoServicioFinanzas({ servicioId: c.servicio_id, descripcion: c.servicio, precio: c.precio, costo: c.monto, proveedorId: provId }),
   verVenta: (reservaId, codigo) => { const f = FACT_VENTAS_CACHE.find(x => Number(x.reserva_id) === reservaId); f ? panelU().nuevaVenta(f) : abrirReservaDeLead(reservaId, codigo); },
   alCambiar: () => loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null).then(() => PANEL_U?.refrescar()),
   leerComprobante: async file => { const { data, error } = await sb.functions.invoke('leer-comprobante', { body: { mime: file.type, imagen: await archivoABase64(file) } }); return error || !data?.ok ? null : data.datos; } });
@@ -4345,6 +4346,8 @@ const finanzasVenta = () => FINANZAS_VENTA ||= crearFinanzasVenta({ sb, esc, mon
   verCobro: (a, f) => panelU().cobro(a, f),
   verFactura: f => panelU().factura(f),
   verEmpresa: id => panelU().empresa(id),
+  editarNeto: s => editarNetoServicioFinanzas({ servicioId: s.servicio_id, descripcion: s.descripcion || s.tipo, precio: s.precio_usd, costo: s.costo_usd, proveedorId: s.proveedor_id }),
+  editarNetoFicha: f => editarNetoFichaFinanzas(f.reserva_id),
   empresaDe: reservaId => panelU().empresaDeReserva(reservaId),
   verReserva: (id, codigo, tab) => abrirReservaDeLead(id, codigo).then(() => { if (tab && RV_RESERVA_ID === id) rvTab(tab); }),
   verCliente: id => trasCerrarDrawer(() => abrirClienteDesdeFacturacion(id)),
@@ -4357,6 +4360,75 @@ const finanzasVenta = () => FINANZAS_VENTA ||= crearFinanzasVenta({ sb, esc, mon
   alCambiar: () => loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null),
   pdf: id => exportarVentaPdf(id),
   anular: id => anularFacturaUI(id) });
+// Editar el neto desde Finanzas, sin abrir la reserva: un servicio (Ventas o Pagos a
+// proveedores) o la ficha de una reserva sin servicios. Admin/administrativo, igual que
+// guardar_costo_servicio. La base sincroniza la cuenta por pagar y, si el neto baja de lo ya
+// pagado, el exceso pasa a saldo a favor del proveedor.
+async function editarNetoServicioFinanzas({ servicioId, descripcion, precio = null, costo = null, proveedorId = null } = {}) {
+  const id = Number(servicioId);
+  if (!id) { errToast('Ese neto no viene de un servicio de la reserva.'); return false; }
+  if (!PROV_CACHE.length) await loadProveedores();
+  const lista = PROV_CACHE.filter(p => p.activo !== false || p.id === proveedorId);
+  if (!lista.length) { errToast('No hay proveedores cargados'); return false; }
+  const r = await confirmarSheet({
+    titulo: 'Neto del servicio',
+    detalle: `${descripcion || 'Servicio'}${precio != null ? ` · se vende en ${money(Number(precio))}` : ''}${costo != null ? ` · neto actual ${money(Number(costo))}` : ''}. Si el neto baja de lo ya pagado, la diferencia queda a favor del proveedor.`,
+    textoOk: 'Guardar neto',
+    campos: [
+      { id: 'prov', label: 'Proveedor al que se le paga', tipo: 'select', requerido: true, valor: proveedorId ?? '',
+        opciones: lista.map(p => ({ v: p.id, t: p.nombre })) },
+      { id: 'modo', label: 'Cómo se calcula', tipo: 'radio', valor: 'manual',
+        opciones: [{ v: 'manual', t: 'Manual: escribo el neto' }, { v: 'auto', t: 'Automático: % del proveedor, producto o destino' }] },
+      { id: 'costo', label: 'Neto en USD', tipo: 'number', min: 0, step: '0.01', valor: costo ?? '',
+        requeridoSi: v => v.modo === 'manual' },
+    ],
+  });
+  if (!r) return false;
+  const prov = Number(r.prov) || null;
+  if (!prov) { errToast('Elige a qué proveedor se le paga'); return false; }
+  const costoNum = Number(String(r.costo ?? '').replace(',', '.'));
+  if (r.modo === 'manual' && !(costoNum >= 0)) { errToast('Escribe el neto'); return false; }
+  const res = r.modo === 'auto'
+    ? await sb.rpc('costo_servicio_auto', { p_servicio_id: id, p_proveedor_id: prov })
+    : await sb.rpc('guardar_costo_servicio', { p_servicio_id: id, p_proveedor_id: prov, p_costo: costoNum, p_moneda: 'USD', p_tasa: null });
+  if (res.error || res.data?.ok === false) { errToast('No se pudo guardar el neto: ' + (res.data?.error || res.error?.message || 'error')); return false; }
+  const s = res.data?.servicio;
+  okToast(r.modo === 'auto'
+    ? (res.data?.sin_regla ? 'Proveedor guardado. Sin % ni tarifa base, el neto queda vacío.' : 'Neto calculado con la regla del proveedor')
+    : (s?.costo_usd_centavos != null ? `Neto guardado: ${money(s.costo_usd_centavos / 100)}` : 'Neto guardado'));
+  await Promise.all([loadCuentasPorPagar(true), loadFacturas()]);
+  return true;
+}
+// Reservas sin servicios (5 facturas quedaron sin neto ni CxP): el neto vive en la ficha.
+async function editarNetoFichaFinanzas(reservaId) {
+  const rid = Number(reservaId);
+  if (!rid) return false;
+  const { data, error } = await sb.rpc('reserva_neto_ficha_datos', { p_reserva_id: rid });
+  if (error || !data?.ok) { errToast('No se pudo leer el neto de la reserva: ' + (data?.error || error?.message || 'error')); return false; }
+  if (!PROV_CACHE.length) await loadProveedores();
+  const actual = String(data.proveedor || '').trim();
+  const nombres = PROV_CACHE.filter(p => p.activo !== false || p.nombre === actual).map(p => p.nombre);
+  if (actual && !nombres.includes(actual)) nombres.unshift(actual);
+  const r = await confirmarSheet({
+    titulo: 'Neto de la venta',
+    detalle: `${data.codigo || 'Reserva'} · no tiene servicios cargados. El neto se guarda en la ficha y crea la cuenta por pagar del proveedor.`,
+    textoOk: 'Guardar neto',
+    campos: [
+      { id: 'prov', label: 'Proveedor al que se le paga', tipo: 'select', requerido: true, valor: actual,
+        opciones: [{ v: '', t: 'Elegí proveedor…' }, ...nombres.map(n => ({ v: n, t: n }))] },
+      { id: 'costo', label: 'Neto en USD', tipo: 'number', min: 0, step: '0.01', valor: data.costo_neto ?? '', requerido: true },
+    ],
+  });
+  if (!r) return false;
+  const nombre = String(r.prov || '').trim(), costo = Number(String(r.costo).replace(',', '.'));
+  if (!nombre) { errToast('Elige a qué proveedor se le paga'); return false; }
+  if (!(costo >= 0)) { errToast('Escribe el neto'); return false; }
+  const res = await sb.rpc('reserva_neto_ficha_guardar', { p_reserva_id: rid, p_costo: costo, p_proveedor: nombre });
+  if (res.error || res.data?.ok === false) { errToast('No se pudo guardar el neto: ' + (res.data?.error || res.error?.message || 'error')); return false; }
+  okToast(res.data?.cxp_id ? 'Neto guardado y cuenta por pagar actualizada' : 'Neto guardado. Sin cuenta por pagar: revisa el proveedor.');
+  await Promise.all([loadCuentasPorPagar(true), loadFacturas()]);
+  return true;
+}
 // Comprobantes y vouchers importados (bucket vouchers-pdf) se ven dentro del CRM: el PDF en el visor,
 // que se abre ya mientras se firma y se baja; la foto en el lightbox.
 async function abrirArchivoVouchers(path, btn, nombre) {
@@ -23959,13 +24031,18 @@ async function loadFacturas() {
   FACT_VENTAS_CACHE = (data || []).map(f => {
     const cxps = cxpsPorReserva.get(f.reserva_id) || [];
     const costoCxp = cxps.length ? sumar(cxps, 'monto_a_transferir') : null, costoReserva = f.reserva_costo == null ? null : Number(f.reserva_costo);
-    const conServ = Number(f.reserva_servicios_n) > 0 && f.reserva_costo_servicios != null;
+    const conServ = Number(f.reserva_servicios_n) > 0;
     const abonado = f.estado === 'pagada' ? Math.max(Number(f.monto_total) || 0, Number(f.reserva_pagado) || 0) : 0;
     const venta_total = Math.max(Number(f.reserva_total) || 0, Number(f.monto_total) || 0, abonado);
-    const precioBt = Number(f.reserva_precio_bt) || 0, fichaIncluyeBt = costoReserva != null && precioBt > 0 && costoReserva >= venta_total - precioBt;
+    // El neto sale de los servicios: son los que generan las cuentas por pagar y lo que se
+    // paga de verdad. La ficha (postventa_casos.costo_neto) solo manda en reservas sin
+    // servicios. Antes la ficha pisaba a los servicios y 9 ventas mostraban $2.334,39 menos
+    // de costo del real, inflando el margen. IGTF y demás impuestos no llevan neto: no se le
+    // pagan a ningún proveedor y no deben dejar la venta "sin neto".
+    const esImpuestoSrv = s => /^igtf\b/i.test(String(s?.desc || '').trim());
     let netosFaltan = 0, costo_neto;
-    if (costoReserva != null) { netosFaltan = fichaIncluyeBt ? 0 : Number(f.reserva_bt_sin_costo) || 0; costo_neto = costoReserva + (fichaIncluyeBt ? 0 : Number(f.reserva_costo_bt) || 0); }
-    else if (conServ) { netosFaltan = Number(f.servicios_sin_costo) || 0; costo_neto = Number(f.reserva_costo_servicios); }
+    if (conServ) { netosFaltan = (f.servicios || []).filter(s => s.costo == null && !esImpuestoSrv(s)).length; costo_neto = Number(f.reserva_costo_servicios) || 0; }
+    else if (costoReserva != null) { costo_neto = costoReserva; }
     else costo_neto = costoCxp;
     if (netosFaltan) costo_neto = null;
     const proveedor = [...new Set(cxps.map(c => c.proveedor).filter(Boolean))].join(' + ') || null;
@@ -23980,7 +24057,7 @@ async function loadFacturas() {
     });
     const prov_saldo = [...provs.values()].reduce((a, p) => a + p.saldo, 0);
     const neto_sin_proveedor = conServ ? Math.max(0, Number(f.reserva_costo_servicios) - provMonto) : 0;
-    const neto_estimado = costo_neto != null && Number(f.servicios_estimados) > 0 && (costoReserva == null || (!fichaIncluyeBt && Number(f.reserva_costo_bt) > 0));
+    const neto_estimado = costo_neto != null && Number(f.servicios_estimados) > 0;
     return { ...f, costo_neto, neto_estimado, netos_faltan: netosFaltan, proveedor, proveedor_pagado: cxps.length ? sumar(cxps, 'monto_abonado') : null, abonado, venta_total, margen: costo_neto != null ? venta_total - costo_neto : null,
       prov_monto: provMonto, prov_saldo, proveedores: [...provs.values()], prov_lineas: ventaProvLineas(f.servicios, provs), neto_sin_proveedor: neto_sin_proveedor > 0.5 ? neto_sin_proveedor : 0 };
   });
@@ -26647,17 +26724,26 @@ function setupEmpresas() {
    filtro principal (igual que el canal en Leads). El lead nace con su empresa
    (leads.empresa_id) y la reserva la hereda; todo lo que muestra sale de
    postventa_bandeja + listar_leads_empresas, sin tablas nuevas en pantalla. */
-let RE_EMPRESAS = [], RE_RESERVAS = [], RE_LEADS = [], RE_FACTURAS = [], RE_EMPRESA = '', RE_VISTA = 'reservas', RE_BUSCAR = '';
+let RE_EMPRESAS = [], RE_RESERVAS = [], RE_LEADS = [], RE_FACTURAS = [], RE_CXP = new Map(), RE_EMPRESA = '', RE_VISTA = 'reservas', RE_BUSCAR = '';
 const RE_ABIERTOS = new Set();
 async function loadReservasEmpresas() {
   const grid = document.getElementById('re-grid');
   if (!grid || !esOficina()) return;
   grid.innerHTML = '<div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div><div class="skel-card"></div>';
-  const [emp, bandeja, leads, fact] = await Promise.all([
+  const [emp, bandeja, leads, fact, cxp] = await Promise.all([
     sb.rpc('listar_empresas_cliente', { p_solo_activos: false }), pvBandejaCompleta(), sb.rpc('listar_leads_empresas'),
-    sb.rpc('listar_facturas_empresa'),
+    sb.rpc('listar_facturas_empresa'), sb.rpc('listar_cuentas_por_pagar'),
   ]);
   if (fact.error) console.error('reservas-empresas facturas', fact.error);
+  if (cxp.error) console.error('reservas-empresas cxp', cxp.error);
+  RE_CXP = new Map();
+  (cxp.error ? [] : (cxp.data || [])).forEach(c => {
+    if (c.reserva_id == null) return;
+    const m = RE_CXP.get(c.reserva_id) || { neto: 0, pagado: 0 };
+    m.neto += Number(c.monto_a_transferir) || 0;
+    m.pagado += Number(c.monto_abonado) || 0;
+    RE_CXP.set(c.reserva_id, m);
+  });
   RE_FACTURAS = fact.error ? [] : (fact.data || []).filter(f => f.estado !== 'anulada');
   if (emp.error || !bandeja || leads.error) {
     console.error('reservas-empresas', emp.error || leads.error);
@@ -26696,6 +26782,8 @@ function renderReservasEmpresas() {
       ['Cobrado', money(m.cobrado), 'fa-circle-check', 'var(--green)'],
       ['Vencido', money(m.vencido), 'fa-triangle-exclamation', 'var(--danger)'],
       ['Saldo por cobrar', money(m.porCobrar), 'fa-coins', 'var(--accent)'],
+      ['Neto', money(m.costo), 'fa-truck-field', 'var(--blue)'],
+      ['Margen', m.margen == null ? '—' : money(m.margen), 'fa-chart-line', m.margen != null && m.margen < 0 ? 'var(--danger)' : 'var(--green)'],
     ].map(kpi).join('');
   } else {
     const ahora = Date.now(), en14 = ahora + 14 * 864e5;
@@ -26736,14 +26824,31 @@ function reMontosEmpresa(reservas, facturas) {
   const conFactura = new Set(facturas.map(f => f.reserva_id).filter(Boolean));
   const pend = facturas.filter(f => f.estado === 'pendiente');
   const saldoSinFactura = reservas.filter(c => !conFactura.has(c.id)).reduce((s, c) => s + Math.max(0, n(c.monto_total) - n(c.monto_pagado)), 0);
+  // Costo real = cuentas por pagar de la reserva (lo que se le debe al proveedor). Si alguna
+  // reserva no tiene CxP (servicio sin proveedor o sin neto), el margen queda incompleto.
+  const costos = reservas.map(c => RE_CXP.get(c.id));
+  const conCosto = costos.filter(Boolean);
+  const costo = conCosto.reduce((s, x) => s + n(x.neto), 0);
+  const costoPagado = conCosto.reduce((s, x) => s + n(x.pagado), 0);
+  const vendido = reservas.reduce((s, c) => s + n(c.monto_total), 0);
+  const sinCosto = reservas.length - conCosto.length;
   return {
-    reservado: reservas.reduce((s, c) => s + n(c.monto_total), 0),
+    reservado: vendido,
     facturado: facturas.reduce((s, f) => s + n(f.total), 0),
     cobrado: facturas.filter(f => f.estado === 'pagada').reduce((s, f) => s + n(f.total), 0),
     vencido: pend.filter(f => f.vence < hoy).reduce((s, f) => s + n(f.total), 0),
     porCobrar: pend.reduce((s, f) => s + n(f.total), 0) + saldoSinFactura,
+    costo, costoPagado, sinCosto,
+    provSaldo: Math.max(0, costo - costoPagado),
+    margen: sinCosto === 0 && reservas.length ? vendido - costo : null,
     pendientes: pend,
   };
+}
+function reProveedorHtml(c, total) {
+  const x = RE_CXP.get(c.id);
+  if (!x) return '<div class="re-montos"><span>Neto<b>sin CxP</b></span><span>Pagado prov.<b>—</b></span><span>Margen<b>—</b></span></div>';
+  const margen = total - x.neto, pct = total > 0 ? Math.round(margen / total * 100) : 0;
+  return `<div class="re-montos"><span>Neto<b>${money(x.neto)}</b></span><span>Pagado prov.<b>${money(x.pagado)}</b></span><span>Margen<b class="${margen >= 0 ? 'lt-ok' : 'lt-debe'}">${money(margen)}</b> ${pct}%</span></div>`;
 }
 function reFichaHtml(e) {
   const m = reMontosEmpresa([], RE_FACTURAS.filter(f => f.empresa_id === e.id)), hoy = hoyCaracas();
@@ -26781,6 +26886,7 @@ function reCardHtml(c) {
       <div class="pv-dest"><i class="fas fa-location-dot" aria-hidden="true"></i> ${esc(c.destino || 'Destino sin definir')} · ${esc(pvRangoViaje(c.fecha_viaje_inicio, c.fecha_viaje_fin))}</div>
       <div class="pv-serv">${ref ? `<span><i class="fas fa-hashtag" aria-hidden="true"></i> OC <b>${esc(ref)}</b></span>` : ''}<span><i class="fas fa-user-tie" aria-hidden="true"></i> ${esc(c.asesor || 'Sin asesor')}</span></div>
       ${total > 0 ? reMontosHtml(total, Number(c.monto_pagado) || 0) : reFaltaMonto(c)}
+      ${reProveedorHtml(c, total)}
       <div class="pv-card-foot">${wa ? `<button class="pv-btn wa" data-pv-wa="${wa}" type="button" aria-label="WhatsApp de ${esc(c.nombre || 'cliente')}" title="Abrir WhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i></button>` : ''}${!f && total > 0 ? `<button class="pv-btn" data-re-facturar="${c.id}" type="button"><i class="fas fa-file-invoice" aria-hidden="true"></i> Facturar</button>` : ''}<button class="pv-btn primary" data-pv-open="${c.id}" type="button">Abrir reserva</button></div>
     </article>`;
 }
@@ -47083,6 +47189,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-11', id: '2026-12-11-neto-y-pagos-cruzados', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'El neto y lo pagado, conectados', texto: 'En Ventas el costo sale de los servicios de la reserva (lo que de verdad se le paga al proveedor) y no de la ficha vieja: 9 ventas mostraban $2.334 menos de costo y el margen estaba inflado. El neto se edita desde la venta y desde Pagos a proveedores, sin abrir la reserva. En Pagos a proveedores ya se ven las cuentas pagadas, cada pago con sus cuentas y un ajuste manual con motivo y auditoría. En Corporativo, cada reserva de empresa muestra su neto, lo pagado al proveedor y el margen.', donde: { sec: 'facturacion', label: 'Ir a Facturación' } },
   { fecha: '2026-12-11', id: '2026-12-11-viajeros-titular-obligatorio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧑‍🤝‍🧑', titulo: 'Solo el titular es obligatorio', texto: 'En «Crear reserva», del titular sí hacen falta nombre y cédula; los demás pasajeros son opcionales y se pueden completar después en la reserva. Cada fila lo indica y un aviso recuerda que los boletos y el voucher necesitan sus datos.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-11', id: '2026-12-11-traslado-aeropuerto-simple', roles: ['admin', 'administrativo', 'asesor'], emoji: '🚐', titulo: 'Traslado aeropuerto en un toque', texto: 'En Reservas, «Traslado aeropuerto» ya no abre el editor: agrega el servicio al momento, como en Cotizaciones. Toma el hotel, el vuelo, las fechas y los pasajeros de la reserva, y le pone el precio del traslado compartido del tarifario (si no lo encuentra, $20 por adulto y $12 por niño). Si hace falta, se ajusta con «Editar».', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-11', id: '2026-12-11-servicio-nuevo-autollenado', roles: ['admin', 'administrativo', 'asesor'], emoji: '✨', titulo: 'El segundo servicio llega casi listo', texto: 'Al agregar otro servicio a una reserva, el formulario arranca con el destino, las fechas y los pasajeros del servicio anterior, con una nota que dice de dónde salieron. También cambió de lugar la importación de documentos: ahora va debajo de la lista de viajeros, al final del paso 1.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },

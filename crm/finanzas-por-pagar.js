@@ -101,6 +101,9 @@ button.pp-estado{background:none;font:inherit;font-size:11px;font-weight:700;cur
 .pp-apl li span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pp-apl li small{color:var(--muted);margin-left:4px;font-size:11px}
 .pp-apl b{font-variant-numeric:tabular-nums}
+.pp-apl-det{grid-column:1/-1}
+.pp-apl-det summary{cursor:pointer;font-size:11.5px;color:var(--muted);padding:1px 0 0 9px}
+.pp-apl-det[open] summary{color:var(--accent);margin-bottom:2px}
 .pp-x{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:999px;background:none;color:var(--muted);cursor:pointer;transition:background .16s,color .16s}
 .pp-x:hover{background:var(--accent-soft);color:var(--txt)}
 .pp-sobra{font-size:12px;margin-top:4px}
@@ -212,10 +215,10 @@ const ERRORES = {
   proveedor_distinto: 'Esa cuenta es de otro proveedor.'
 };
 
-export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz, hoja, abrirSheet, cerrarSheet, hoy, uid, irTarifario, verVenta, leerComprobante, alCambiar }) {
+export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz, hoja, abrirSheet, cerrarSheet, hoy, uid, irTarifario, verVenta, leerComprobante, alCambiar, editarNeto }) {
   const admin = rol === 'admin';
   let pedido = 0, provs = null, salidas = [], servicios = [], catalogo = [], cuentas = [], salud = null, sinComp = null;
-  let vista = null, filtro = 'deuda', buscar = '', form = null, adjPend = null;
+  let vista = null, filtro = 'deuda', buscar = '', form = null, adjPend = null, verPagadas = false;
   const cxpDe = new Map(), movDe = new Map(), clasificadas = new Map(), sel = new Set();
   try { filtro = localStorage.getItem('pp_filtro') || 'deuda'; } catch {}
   const usd = n => '$' + Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -249,6 +252,11 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       case 'bandeja': return abrirBandeja(d.b);
       case 'pagar': return abrirPago({ proveedorId: id || provId });
       case 'pagar-cxp': return abrirPago({ proveedorId: provId, cxpId: id });
+      case 'neto': {
+        const c = (cxpDe.get(provId) || []).find(x => x.cxp_id === id);
+        if (!c || !editarNeto) return;
+        return Promise.resolve(editarNeto(c, provId)).then(ok => { if (ok) recargar(); });
+      }
       case 'pagar-sel': return abrirPago({ proveedorId: provId, preCxp: [...sel] });
       case 'usar': return usarSaldo([id], b);
       case 'usar-sel': return usarSaldo([...sel], b);
@@ -265,6 +273,12 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       case 'salida-hist': return enlazarHistorico(id, b);
       case 'salida-no': return noEsProveedor(id, b);
       case 'desclasificar': return desclasificar(id, b);
+      case 'ver-pagadas': {
+        verPagadas = !verPagadas; sel.clear();
+        if (provId) { cxpDe.delete(provId); return cargarDetalle(provId).then(() => pintarPanel()); }
+        return;
+      }
+      case 'ajustar': return ajustarPagado(id, b);
       case 'asignar': return asignarServicio(id, b);
       case 'tarifario': return irTarifario?.(id);
       case 'venta': return verVenta?.(id, d.cod);
@@ -318,7 +332,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   const recargar = () => { cargar(); alCambiar?.(); };
 
   async function cargarDetalle(provId) {
-    const [c, m] = await Promise.all([sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: provId }), sb.rpc('proveedor_movimientos_listar', { p_proveedor_id: provId })]);
+    const [c, m] = await Promise.all([sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: provId, p_incluir_pagadas: verPagadas }), sb.rpc('proveedor_movimientos_listar', { p_proveedor_id: provId })]);
     if (c.error || m.error) console.warn('detalle proveedor', (c.error || m.error).message);
     cxpDe.set(provId, c.data || []); movDe.set(provId, m.data || []);
   }
@@ -421,12 +435,12 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
         <div${fav > 0 ? ' data-c="green"' : ''}><span><i class="fas fa-piggy-bank" aria-hidden="true"></i>A favor</span><b class="${fav > 0 ? 'pp-verde' : 'pp-muted'}">${usd(fav)}</b></div>
         <div${x.proximo_viaje ? ' data-c="blue"' : ''}><span><i class="fas fa-plane-departure" aria-hidden="true"></i>Próximo viaje</span><b${x.proximo_viaje ? '' : ' class="pp-muted"'}>${dia(x.proximo_viaje)}</b></div></div>`;
     if (!cx || !mv) return `${cab}<div class="pp-vacio">Cargando…</div>`;
-    const pend = cx.filter(c => c.saldo > 0), cr = cx.filter(c => c.credito_por_conciliar > 0);
-    const elegibles = pend.filter(c => !c.sin_migrar), todas = elegibles.length > 0 && elegibles.every(c => sel.has(c.cxp_id));
+    const pend = verPagadas ? cx : cx.filter(c => c.saldo > 0), cr = cx.filter(c => c.credito_por_conciliar > 0);
+    const elegibles = pend.filter(c => !c.sin_migrar && !c.pagada), todas = elegibles.length > 0 && elegibles.every(c => sel.has(c.cxp_id));
     const selL = pend.filter(c => sel.has(c.cxp_id)), selTot = r2(selL.reduce((s, c) => s + Number(c.saldo), 0));
     return `${cab}
-      <div class="pp-sub">Cuentas pendientes${elegibles.length > 1 ? `<button type="button" class="pp-link" data-pp="sel-todas">${todas ? 'Ninguna' : 'Elegir todas'}</button>` : ''}</div>
-      ${pend.length ? `<div class="pp-cxps">${pend.map(c => cxpFila(c, fav)).join('')}</div>`
+      <div class="pp-sub">${verPagadas ? 'Todas las cuentas' : 'Cuentas pendientes'}${elegibles.length > 1 ? `<button type="button" class="pp-link" data-pp="sel-todas">${todas ? 'Ninguna' : 'Elegir todas'}</button>` : ''}<button type="button" class="pp-link" data-pp="ver-pagadas">${verPagadas ? 'Solo pendientes' : 'Ver pagadas'}</button></div>
+      ${pend.length ? `<div class="pp-cxps">${pend.map(c => cxpFila(c, fav, id)).join('')}</div>`
         : `<div class="pp-vacio">Nada pendiente con ${esc(x.nombre)}.${fav > 0 ? ' El saldo a favor queda para la próxima cuenta.' : ''}</div>`}
       ${selL.length ? `<div class="pp-barra" role="region" aria-label="Cuentas elegidas"><span><b>${selL.length}</b> elegida${selL.length === 1 ? '' : 's'} · ${usd(selTot)}</span>
         <div class="pp-barra-acc">${fav > 0 ? `<button type="button" class="inbox-btn" data-pp="usar-sel"><i class="fas fa-piggy-bank"></i> Usar saldo ${usd(Math.min(fav, selTot))}</button>` : ''}
@@ -439,15 +453,22 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       ${mv.length ? `<div class="pp-movs">${mv.map(m => movFila(m, id)).join('')}</div>` : '<div class="pp-vacio">Sin pagos registrados.</div>'}
       ${mv.length >= 500 ? '<p class="pp-nota">Se muestran los 500 movimientos más recientes.</p>' : ''}`;
   }
-  function cxpFila(c, fav) {
-    const on = sel.has(c.cxp_id), cod = esc(c.codigo || '—');
-    return `<div class="pp-cxp${on ? ' on' : ''}${c.sin_migrar ? ' off' : ''}">
-      <label class="pp-chk"><input type="checkbox" data-pp-sel="${c.cxp_id}"${on ? ' checked' : ''}${c.sin_migrar ? ' disabled' : ''} aria-label="Elegir ${cod}"></label>
+  function cxpFila(c, fav, provId) {
+    const on = sel.has(c.cxp_id), cod = esc(c.codigo || '—'), pagada = !!c.pagada;
+    const pagos = c.pagos || [];
+    const apl = pagos.length ? `<details class="pp-apl-det" style="grid-column:1/-1"><summary>${pagos.length} pago${pagos.length === 1 ? '' : 's'} · ${usd(pagos.reduce((s, p) => s + Number(p.monto_usd || 0), 0))}</summary>
+      <ul class="pp-apl">${pagos.map(p => `<li><span>${dia(p.fecha)}${p.referencia ? ` · ref. ${esc(p.referencia)}` : ''}${p.es_historico ? ' · histórico' : ''}</span><b>${usd(p.monto_usd)}</b>
+        ${admin ? `<button type="button" class="pp-x" data-pp="desaplicar" data-id="${p.aplicacion_id}" data-prov="${provId}" data-monto="${p.monto_usd}" data-cod="${esc(c.codigo || '')}" title="Quitar de esta cuenta: vuelve a saldo a favor" aria-label="Quitar ${usd(p.monto_usd)} de ${cod}"><i class="fas fa-xmark"></i></button>` : ''}</li>`).join('')}</ul></details>` : '';
+    const ajustar = admin ? `<button type="button" class="inbox-btn" data-pp="ajustar" data-id="${c.cxp_id}" title="Fijar a mano cuánto está pagado, con motivo y auditoría">Ajustar</button>` : '';
+    const neto = c.servicio_id && editarNeto ? `<button type="button" class="inbox-btn" data-pp="neto" data-id="${c.cxp_id}" title="Editar el neto de este servicio">Neto</button>` : '';
+    return `<div class="pp-cxp${on ? ' on' : ''}${c.sin_migrar || pagada ? ' off' : ''}">
+      <label class="pp-chk"><input type="checkbox" data-pp-sel="${c.cxp_id}"${on ? ' checked' : ''}${c.sin_migrar || pagada ? ' disabled' : ''} aria-label="Elegir ${cod}"></label>
       <div class="pp-cxp-q">${verVenta && c.reserva_id ? `<button type="button" class="pp-venta" data-pp="venta" data-id="${c.reserva_id}" data-cod="${esc(c.codigo || '')}" title="Abrir la venta: cobro al cliente y pagos">${cod}</button>` : `<b>${cod}</b>`} ${esc(c.cliente || '')}<small>${esc(c.servicio || '')}</small></div>
       <div class="pp-cxp-f${c.vencida ? ' pp-alerta' : ''}"><small>${c.vencida ? 'Viajó' : 'Viaja'}</small>${dia(c.fecha_inicio)}</div>
-      <div class="pp-cxp-m"><small>${Number(c.abonado) > 0 ? `pagado ${usd(c.abonado)} de ${usd(c.monto)}` : 'debo'}</small><b>${usd(c.saldo)}</b></div>
+      <div class="pp-cxp-m">${pagada ? `<small>pagado ${usd(c.abonado)}</small><b class="pp-verde">Pagada</b>`
+        : `<small>${Number(c.abonado) > 0 ? `pagado ${usd(c.abonado)} de ${usd(c.monto)}` : 'debo'}</small><b>${usd(c.saldo)}</b>`}</div>
       <div class="pp-cxp-a">${c.sin_migrar ? '<span class="pp-estado alerta" title="Abono cargado con el botón viejo: falta pasarlo a pagos">Abono viejo</span>'
-        : `${fav > 0 ? `<button type="button" class="inbox-btn" data-pp="usar" data-id="${c.cxp_id}" title="Cubrir con el saldo a favor">Usar saldo</button>` : ''}<button type="button" class="inbox-btn pp-pri" data-pp="pagar-cxp" data-id="${c.cxp_id}">Pagar</button>`}</div></div>`;
+        : `${neto}${pagada ? '' : `${fav > 0 ? `<button type="button" class="inbox-btn" data-pp="usar" data-id="${c.cxp_id}" title="Cubrir con el saldo a favor">Usar saldo</button>` : ''}<button type="button" class="inbox-btn pp-pri" data-pp="pagar-cxp" data-id="${c.cxp_id}">Pagar</button>`}${ajustar}`}</div>${apl}</div>`;
   }
   function movFila(m, provId) {
     const reemb = m.clase === 'reembolso', ini = m.clase === 'saldo_inicial';
@@ -559,6 +580,28 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const { data, error: e } = await sb.rpc('pago_proveedor_desaplicar', { p_aplicacion_id: aplId });
     if (e || !data?.ok) { if (btn.isConnected) btn.disabled = false; return error('No se pudo quitar: ' + msg(data, e)); }
     ok(`${usd(data.liberado)} volvieron a saldo a favor.`); recargar();
+  }
+  // Fija a mano cuánto está pagado (solo admin, motivo obligatorio). No rompe la conciliación:
+  // si sube crea un pago histórico aplicado a esta cuenta; si baja, el exceso vuelve a saldo a favor.
+  async function ajustarPagado(cxpId, btn) {
+    if (!admin || !vista?.id) return;
+    const c = (cxpDe.get(vista.id) || []).find(x => x.cxp_id === cxpId);
+    if (!c) return;
+    const r = await confirmar({ titulo: 'Ajustar lo pagado', textoOk: 'Guardar ajuste',
+      detalle: `${c.codigo || 'Cuenta'} · ${c.servicio || ''}. Hoy figura pagado ${usd(c.abonado)} de ${usd(c.monto)}. Queda auditado; si sube, se crea un pago histórico.`,
+      campos: [
+        { id: 'monto', label: 'Pagado (USD)', tipo: 'number', min: 0, max: c.monto, step: '0.01', valor: c.abonado, requerido: true },
+        { id: 'motivo', label: 'Motivo del ajuste', tipo: 'text', requerido: true, placeholder: 'Ej: pago de antes del sistema' },
+      ] });
+    if (!r) return;
+    const monto = Number(String(r.monto).replace(',', '.'));
+    if (!(monto >= 0 && monto <= Number(c.monto))) return error('El pagado no puede superar la cuenta.');
+    if (monto === Number(c.abonado)) return ok('No había nada que ajustar.');
+    btn.disabled = true;
+    const { data, error: e } = await sb.rpc('cxp_ajustar_pagado', { p_cxp_id: cxpId, p_nuevo_abonado: monto, p_motivo: r.motivo });
+    if (e || !data?.ok) { if (btn.isConnected) btn.disabled = false; return error('No se pudo ajustar: ' + msg(data, e)); }
+    ok(`Pagado ajustado a ${usd(data.abonado)}${Number(data.saldo) > 0.005 ? `; quedan ${usd(data.saldo)}` : ''}.`);
+    recargar();
   }
   async function anular(pagoId, provId, btn) {
     const m = (movDe.get(provId) || []).find(x => x.id === pagoId && x.clase !== 'reembolso');
