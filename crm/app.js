@@ -23924,7 +23924,7 @@ Object.keys(FACT_COLS).forEach(t => { EXPORTABLES[t] = { cols: FACT_COLS[t], fil
 const TOPE_PDF_EXPORT = 2000;
 // Mismos títulos de los menús de exportar, para que el archivo se llame como la
 // pantalla: "Lotus 360 - Comisiones - 2026-10-26.csv" en vez de "comisiones_2026-10-26".
-const EXPORT_NOMBRES = { leads: 'Leads', balance: 'Balance', ventas: 'Ventas', comisiones: 'Comisiones', cxp: 'Pagos a proveedores', 'cxp-sel': 'Pagos a proveedores seleccionados', asesores: 'Comisión por asesor', pagos: 'Pagos por verificar', informe: 'Informe diario', ranking: 'Ranking de asesores', cev: 'Clientes del evento' };
+const EXPORT_NOMBRES = { leads: 'Leads', balance: 'Balance', ventas: 'Ventas', comisiones: 'Comisiones', cxp: 'Cuentas por pagar', asesores: 'Comisión por asesor', pagos: 'Pagos por verificar', informe: 'Informe diario', ranking: 'Ranking de asesores', cev: 'Clientes del evento' };
 const nombreExport = (tabla, ext) => docNombre([EXPORT_NOMBRES[tabla] || tabla, docFecha(hoyCaracas())], ext);
 async function datosExport(tabla, formato) {
   const def = EXPORTABLES[tabla];
@@ -23934,14 +23934,7 @@ async function datosExport(tabla, formato) {
   if (!filas) return null;
   if (formato === 'pdf' && filas.length > TOPE_PDF_EXPORT) { errToast(`Son ${fmt(filas.length)} filas: para más de ${fmt(TOPE_PDF_EXPORT)} usa CSV o XLSX`); return null; }
   const celda = def.celda || ((c, r) => r[c] == null ? '' : String(r[c]));
-  const aoa = [def.cols.map(c => c[1]), ...filas.map(f => def.cols.map(c => celda(c[0], f, formato)))];
-  // Fila TOTAL opcional (solo importes): `totales` lista las columnas que suman.
-  if (def.totales && filas.length) {
-    const t = {};
-    def.totales.forEach(c => { t[c] = Math.round(filas.reduce((s, f) => s + (Number(f[c]) || 0), 0) * 100) / 100; });
-    aoa.push(def.cols.map(([c], i) => i === 0 ? 'TOTAL' : t[c] != null ? celda(c, t, formato) : ''));
-  }
-  return { cols: def.cols, aoa, anchos: def.anchos };
+  return { cols: def.cols, aoa: [def.cols.map(c => c[1]), ...filas.map(f => def.cols.map(c => celda(c[0], f)))] };
 }
 window.exportarCSV = async (tabla) => {
   const d = await datosExport(tabla, 'csv');
@@ -23979,15 +23972,11 @@ window.exportarXLSX = async (tabla, titulo) => {
   const d = await datosExport(tabla, 'xlsx');
   if (!d) return;
   const ws = XLSX.utils.aoa_to_sheet(d.aoa);
-  if (d.anchos) ws['!cols'] = d.anchos.map(wch => ({ wch }));
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, titulo.slice(0, 31));
   XLSX.writeFile(wb, nombreExport(tabla, 'xlsx'));
 };
 window.exportarPDF = async (tabla, titulo) => {
-  // Una tabla puede traer su propio PDF (con logo y diseño); si no, hoja imprimible.
-  const def = EXPORTABLES[tabla];
-  if (def?.pdf) return def.pdf(titulo);
   // La ventana se abre ANTES del await: abierta después de una espera, el
   // navegador ya no la considera un clic del usuario y la bloquea.
   const win = window.open('', '_blank');
@@ -24060,127 +24049,6 @@ EXPORTABLES.cev = {
   filas: () => CEV_LAST,
   celda: (c, r) => c === 'acepta_promos' ? siNo(r[c]) : r[c] == null ? '' : c === 'interes' ? (CEV_INTERES[r[c]] || r[c]) : c === 'creado_en' ? fmtFechaHoraCaracas(r[c]) : String(r[c]),
 };
-/* Pagos a proveedores: dos salidas. «Exportar todo» toma las cuentas del
-   proveedor abierto (lo que se ve, incluidas las pagadas si están a la vista);
-   «Exportar seleccionados» solo las casillas marcadas. Los datos viven en
-   finanzas-por-pagar.js (CXP_CACHE es otra cosa: alimenta Ventas). */
-const PP_COLS = [['proveedor', 'Proveedor'], ['codigo', 'Reserva'], ['cliente', 'Cliente'], ['servicio', 'Servicio'], ['fecha_inicio', 'Viaja'], ['monto', 'Monto'], ['abonado', 'Pagado'], ['saldo', 'Saldo'], ['estado', 'Estado']];
-const PP_ANCHOS = [22, 12, 24, 34, 11, 12, 12, 12, 11];
-const PP_MONEY = new Set(['monto', 'abonado', 'saldo']);
-const usdExport = n => '$' + Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const ppCelda = (c, r, formato) => {
-  const v = r[c];
-  if (v == null || v === '') return '';
-  // En PDF se ve como en pantalla; en Excel/CSV el importe va como número para poder sumarlo.
-  if (PP_MONEY.has(c)) return formato === 'pdf' ? usdExport(v) : Math.round(Number(v) * 100) / 100;
-  if (c === 'fecha_inicio') return `${String(v).slice(8, 10)}/${String(v).slice(5, 7)}/${String(v).slice(0, 4)}`;
-  return String(v);
-};
-function ppDatosExport(modo) {
-  const api = FINANZAS_POR_PAGAR || finanzasPorPagar();
-  return Promise.resolve(api.datosExport(modo)).then(d => {
-    if (!d) errToast(modo === 'sel' ? 'Marcá al menos una cuenta y volvé a intentar' : 'No hay cuentas pendientes para exportar');
-    return d;
-  });
-}
-const ppDefExport = modo => ({ cols: PP_COLS, anchos: PP_ANCHOS, totales: ['monto', 'abonado', 'saldo'],
-  filas: () => ppDatosExport(modo).then(d => d ? d.filas : null), celda: ppCelda, pdf: () => ppPdfCuentas(modo) });
-EXPORTABLES.cxp = ppDefExport('todo');
-EXPORTABLES['cxp-sel'] = ppDefExport('sel');
-// PDF con el mismo membrete de los comprobantes (logo, navy y naranja de Lotus).
-async function ppPdfCuentas(modo) {
-  const d = await ppDatosExport(modo);
-  if (!d) return;
-  if (d.filas.length > TOPE_PDF_EXPORT) { errToast(`Son ${fmt(d.filas.length)} cuentas: para más de ${fmt(TOPE_PDF_EXPORT)} usá Excel o CSV`); return; }
-  try { await ensureVoucherLibs(); } catch { errToast('No se pudo cargar el generador de PDF, revisá la conexión'); return; }
-  const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
-  const C = { navy: [15, 23, 42], naranja: [234, 118, 22], ambarOsc: [180, 83, 9], txt: [15, 23, 42], gris: [100, 116, 139], claro: [148, 163, 184], linea: [226, 232, 240], suave: [248, 250, 252], verde: [21, 128, 61], rojo: [220, 38, 38], blanco: [255, 255, 255] };
-  const tinte = (rgb, k) => rgb.map(c => Math.round(c + (255 - c) * k));
-  let F = 'helvetica', st = s => s === 'normal' ? 'normal' : 'bold';
-  const [fuentes, logo] = await Promise.all([cargarFuentesPdf().catch(() => null), cargarImagenBase64('logo-negro-pdf.png').catch(() => null)]);
-  if (fuentes) { try { fuentes.forEach(([a, e, b]) => { doc.addFileToVFS(a, b); doc.addFont(a, 'Poppins', e); }); F = 'Poppins'; st = s => s; } catch (_e) { /* sin Poppins sale en Helvetica */ } }
-  const font = (s, size, rgb) => { doc.setFont(F, st(s)); doc.setFontSize(size); doc.setTextColor(...rgb); };
-  const X0 = 40, X1 = 572, W = X1 - X0;
-  const generado = new Date().toLocaleString('es-VE', { timeZone: 'America/Caracas', day: '2-digit', month: '2-digit', year: 'numeric', hour: 'numeric', minute: '2-digit' });
-
-  // Cabecera: el membrete de siempre para que el proveedor reconozca el documento.
-  doc.setFillColor(...C.navy); doc.rect(0, 0, 612, 104, 'F');
-  doc.setFillColor(...C.naranja); doc.rect(0, 104, 612, 3, 'F');
-  doc.setFillColor(255, 255, 255); doc.circle(X0 + 32, 52, 32, 'F');
-  try { doc.addImage(logo, 'PNG', X0 + 3, 23, 58, 58); } catch (_e) { /* sin logo igual sale */ }
-  font('bold', 15, C.blanco); doc.text('Destino y Eventos', 118, 44);
-  font('bold', 15, C.naranja); doc.text('Lotus 360', 118, 62);
-  font('normal', 8, C.claro); doc.text('Agencia de viajes · destinoyeventoslotus360.com', 118, 79);
-  font('semibold', 7.5, C.claro); doc.text('PAGOS A PROVEEDORES', X1, 36, { align: 'right', charSpace: 1.4 });
-  font('bold', 20, C.blanco);
-  let fs = 20;
-  while (fs > 11 && doc.getTextWidth(pdfSinEmojis(d.proveedor)) > 250) { fs--; doc.setFontSize(fs); }
-  doc.text(pdfSinEmojis(d.proveedor), X1, 62, { align: 'right' });
-  font('normal', 8, C.claro);
-  doc.text(pdfSinEmojis(`${modo === 'sel' ? 'Solo las cuentas marcadas' : 'Todas las cuentas'} · ${d.filas.length} · ${generado}`), X1, 80, { align: 'right' });
-
-  // Resumen en tarjetas (mismo lenguaje que la pantalla: debo, pagado, a favor).
-  const tarjetas = [['CUENTAS', String(d.filas.length), C.navy], ['A PAGAR', usdExport(d.totales.saldo), C.naranja],
-    ['YA PAGADO', usdExport(d.totales.abonado), C.verde], ['A FAVOR', usdExport(d.favor), C.ambarOsc]];
-  const wc = (W - 24) / 4;
-  tarjetas.forEach(([t, v, rgb], i) => {
-    const x = X0 + i * (wc + 8), y = 130;
-    doc.setFillColor(...tinte(rgb, 0.9)); doc.roundedRect(x, y, wc, 44, 8, 8, 'F');
-    doc.setFillColor(...rgb); doc.roundedRect(x, y, 3, 44, 1.5, 1.5, 'F');
-    font('semibold', 7, C.gris); doc.text(t, x + 12, y + 16, { charSpace: 0.7 });
-    font('bold', 12.5, rgb); doc.text(v, x + 12, y + 34);
-  });
-
-  // Con «todo» la tabla lleva el proveedor; en la selección ya está en la cabecera.
-  const conProv = modo !== 'sel';
-  const cols = conProv ? ['Proveedor', 'Reserva', 'Cliente', 'Servicio', 'Viaja', 'Monto', 'Pagado', 'Saldo', 'Estado']
-    : ['Reserva', 'Cliente', 'Servicio', 'Viaja', 'Monto', 'Pagado', 'Saldo', 'Estado'];
-  const cuerpo = d.filas.map(f => [...(conProv ? [pdfSinEmojis(f.proveedor)] : []), pdfSinEmojis(f.codigo), pdfSinEmojis(f.cliente), pdfSinEmojis(f.servicio),
-    f.fecha_inicio ? ppCelda('fecha_inicio', f) : '—', usdExport(f.monto), usdExport(f.abonado), f.saldo > 0.004 ? usdExport(f.saldo) : '—', pdfSinEmojis(f.estado)]);
-  const colEstado = cols.length - 1;
-  const importes = [usdExport(d.totales.monto), usdExport(d.totales.abonado), usdExport(d.totales.saldo)];
-  const pie = Array(cols.length).fill('');
-  pie[0] = 'TOTAL';
-  importes.forEach((v, i) => { pie[cols.length - 4 + i] = v; });
-  doc.autoTable({
-    startY: 192,
-    margin: { left: X0, right: X0, top: 56, bottom: 56 },
-    head: [cols],
-    body: cuerpo,
-    foot: [pie],
-    styles: { font: F, fontSize: 7.8, cellPadding: 5, textColor: C.txt, lineColor: C.linea, lineWidth: 0.5, overflow: 'linebreak' },
-    headStyles: { fillColor: C.navy, textColor: C.blanco, fontStyle: st('bold'), fontSize: 7.2, cellPadding: 6 },
-    footStyles: { fillColor: C.suave, textColor: C.txt, fontStyle: st('bold'), lineColor: C.linea, lineWidth: 0.5 },
-    alternateRowStyles: { fillColor: [248, 250, 252] },
-    columnStyles: conProv
-      ? { 0: { cellWidth: 76, fontStyle: st('bold') }, 1: { cellWidth: 46, fontStyle: st('bold') }, 2: { cellWidth: 92 }, 3: { cellWidth: 96 }, 4: { cellWidth: 38 },
-        5: { cellWidth: 48, halign: 'right' }, 6: { cellWidth: 44, halign: 'right' }, 7: { cellWidth: 44, halign: 'right' }, 8: { cellWidth: 48 } }
-      : { 0: { cellWidth: 54, fontStyle: st('bold') }, 1: { cellWidth: 112 }, 2: { cellWidth: 116 }, 3: { cellWidth: 44 },
-        4: { cellWidth: 54, halign: 'right' }, 5: { cellWidth: 50, halign: 'right' }, 6: { cellWidth: 54, halign: 'right' }, 7: { cellWidth: 48 } },
-    didParseCell: h => {
-      if (h.section !== 'body' || h.column.index !== colEstado) return;
-      const e = h.cell.raw;
-      h.cell.styles.fontStyle = st('bold');
-      h.cell.styles.textColor = e === 'Vencida' ? C.rojo : e === 'Pagada' ? C.verde : e === 'Abono viejo' || e === 'Pagado de más' ? C.ambarOsc : C.gris;
-    },
-    didDrawPage: data => {
-      if (data.pageNumber === 1) return;
-      doc.setFillColor(...C.navy); doc.rect(0, 0, 612, 30, 'F');
-      font('semibold', 8, C.blanco); doc.text(pdfSinEmojis(`Pagos a proveedores · ${d.proveedor}`), X0, 19);
-      doc.setFillColor(...C.naranja); doc.rect(0, 30, 612, 2, 'F');
-    },
-  });
-
-  const paginas = doc.getNumberOfPages();
-  for (let i = 1; i <= paginas; i++) {
-    doc.setPage(i);
-    doc.setDrawColor(...C.linea); doc.setLineWidth(0.8); doc.line(X0, 748, X1, 748);
-    font('normal', 7, C.claro); doc.text(pdfSinEmojis(`Lotus 360 · Pagos a proveedores · ${generado}`), X0, 763);
-    doc.text(`Página ${i} de ${paginas}`, X1, 763, { align: 'right' });
-  }
-  await pdfEntregar(doc.output('blob'), docNombre(['Pagos a proveedores', d.proveedor, docFecha(hoyCaracas())], 'pdf'));
-}
 function setupExportes() {
   document.querySelectorAll('.export-dd-menu').forEach(el => popoverASheet(el, { abierto: n => n.classList.contains('show'), cerrar: n => n.classList.remove('show') }));
 }
@@ -40530,15 +40398,6 @@ const cbEmo = e => e ? `<span class="cb-emo" aria-hidden="true">${e}</span>` : '
 // Divisor fino entre grupos del servicio (2026-11-12): reemplaza los títulos «Viajeros» y «Tarifa», que gastaban una línea cada uno.
 const CB_SEP = '<div class="cb-sep cb-full" aria-hidden="true"></div>';
 const cbPlanEmoji = s => { const n = cbTarNorm(s); return /todo incluido|all inclusive/.test(n) ? '🍹' : /desayuno/.test(n) ? '☕' : /pension/.test(n) ? '🍽️' : /solo alojamiento|sin comida/.test(n) ? '🛏️' : '🍴'; };
-// Qué incluye cada plan, en el tooltip del chip: el aviso grande está arriba de la lista.
-const CB_PLAN_AYUDA = [
-  [/todo incluido|all inclusive/, 'Tres comidas + bebidas nacionales, snacks y actividades del hotel.'],
-  [/pension completa|full board/, 'Desayuno, almuerzo y cena. Las bebidas van aparte salvo que el hotel las incluya.'],
-  [/media pension|half board/, 'Desayuno + una comida principal al día (almuerzo o cena, según el hotel).'],
-  [/desayuno/, 'Habitación + desayuno. Almuerzo y cena aparte.'],
-  [/solo alojamiento|sin comida/, 'Solo la habitación. Sin comidas ni bebidas.'],
-];
-const cbPlanAyuda = s => { const n = cbTarNorm(s); return (CB_PLAN_AYUDA.find(([re]) => re.test(n)) || [])[1] || 'Cómo lo llama el hotel: revisá las condiciones de la tarifa.'; };
 const cbBonito = s => s && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : s;
 const cbSumarDias = (iso, n) => cbTarIso(cbTarFecha(iso) + n * 864e5);
 function cbMinNoches(it) {
@@ -42293,7 +42152,7 @@ function cbHotelSelectorHtml(it, i, campo, label) {
   if (!esPlan) return cbHabitacionHtml(it, i, opciones);
   const clave = esPlan ? cbTarPlanClave : cbTarNorm, actual = opciones.find(o => clave(o) === clave(it[campo]));
   const libre = it[campo + '_libre'] || (!!it[campo] && !actual), id = `cb-${campo}-${i}`;
-  if (!libre && !it._cargando && opciones.length && opciones.length <= 4) return `<div class="field cb-dos cb-hotel-selector" data-campo="plan"><span class="fl" id="${id}-l">${cbEmo('🍽️')}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="${id}-l">${opciones.map(o => `<button type="button" class="cb-chip" role="radio" aria-checked="${o === actual}" title="${esc(cbPlanAyuda(o))}" data-cb-plan="${esc(o)}">${cbPlanEmoji(o)} ${esc(cbBonito(o))}</button>`).join('')}<button type="button" class="cb-chip cb-chip-otro" role="radio" aria-checked="false" data-cb-plan="__manual__">✏️ Otro</button></div></div>`;
+  if (!libre && !it._cargando && opciones.length && opciones.length <= 4) return `<div class="field cb-dos cb-hotel-selector" data-campo="plan"><span class="fl" id="${id}-l">${cbEmo('🍽️')}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="${id}-l">${opciones.map(o => `<button type="button" class="cb-chip" role="radio" aria-checked="${o === actual}" data-cb-plan="${esc(o)}">${cbPlanEmoji(o)} ${esc(cbBonito(o))}</button>`).join('')}<button type="button" class="cb-chip cb-chip-otro" role="radio" aria-checked="false" data-cb-plan="__manual__">✏️ Otro</button></div></div>`;
   const vacio = it._cargando ? 'Cargando opciones…' : it._tarifaError ? 'Carga pendiente: reintenta o escribe el dato' : opciones.length ? `Selecciona ${esPlan ? 'el plan' : 'la habitación'}` : esPlan ? 'Plan no indicado en el tarifario' : 'Sin habitaciones cargadas';
   return `<div class="field cb-dos cb-hotel-selector" data-campo="${campo}"><label class="fl" for="${id}">${cbEmo('🍽️')}${label}</label><select id="${id}" class="ei" data-cb-campo="${campo}"${it._cargando ? ' disabled' : ''}>
     <option value=""${!libre && !actual ? ' selected' : ''}>${vacio}</option>${opciones.map(o => `<option value="${esc(o)}"${!libre && o === actual ? ' selected' : ''}>${esc(o)}</option>`).join('')}
@@ -42658,9 +42517,6 @@ async function cbCargarSeccion() {
   ['cb-fecha', 'cb-vence'].forEach(id => { document.getElementById(id).min = cbHoy(); });
   if (!cbListo) {
     cbListo = true;
-    // El aviso de planes arranca abierto en pantalla grande; en el celular no,
-    // para no empujar el formulario seis tarjetas hacia abajo (se abre con un toque).
-    if (matchMedia('(max-width:760px)').matches) document.getElementById('cb-planes-aviso')?.removeAttribute('open');
     const leadInput = document.getElementById('cb-lead-q'), leadBox = document.getElementById('cb-lead-res');
     leadInput.addEventListener('input', () => {
       cbLeadTk++; clearTimeout(cbLeadTimer); cbLeadsRes = [];
@@ -47633,7 +47489,6 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-11', id: '2026-12-11-exportar-pagos-proveedores', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: 'Exportar Pagos a proveedores', texto: 'En Facturación › Pagos a proveedores la barra ahora tiene dos salidas: «Exportar todo» baja todas las cuentas pendientes de todos los proveedores y «Exportar seleccionados» solo las casillas marcadas de la ficha abierta. En PDF sale con el membrete y el logo de la agencia, el resumen de lo que se debe, lo pagado y lo que está a favor; en Excel y CSV los importes van como números, con fila de totales.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-11', id: '2026-12-11-redactar-documentos', roles: ['admin'], emoji: '🖋️', titulo: 'Nuevo: Redactar documentos', texto: 'En Corporativo › Redactar documentos hay plantillas con el membrete de la empresa para propuestas de alianza, propuestas comerciales, confirmaciones de reserva, cartas de autorización y cartas genéricas. Elige una, completa los datos y genera el PDF para descargar o compartir por WhatsApp.', donde: { sec: 'documentos-generador', label: 'Ir a Redactar documentos' } },
   { fecha: '2026-12-11', id: '2026-12-11-reserva-en-pausa', roles: ['admin', 'administrativo', 'asesor'], emoji: '⏸️', titulo: 'Reservas en pausa', texto: 'Si un cliente ya pagó pero todavía no va a viajar, en «Cambiar estado» elige «En pausa». Puedes dejar la fecha en que viaja: ese día la reserva vuelve sola a «Listo para viajar». Si no la pones, queda pausada hasta que la reanudes a mano. En Reservas aparece su propio filtro y la tarjeta muestra hasta cuándo está en pausa.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-11', id: '2026-12-11-neto-y-pagos-cruzados', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'El neto y lo pagado, conectados', texto: 'En Ventas el costo sale de los servicios de la reserva (lo que de verdad se le paga al proveedor) y no de la ficha vieja: 9 ventas mostraban $2.334 menos de costo y el margen estaba inflado. El neto se edita desde la venta y desde Pagos a proveedores, sin abrir la reserva. En Pagos a proveedores ya se ven las cuentas pagadas, cada pago con sus cuentas y un ajuste manual con motivo y auditoría. En Corporativo, cada reserva de empresa muestra su neto, lo pagado al proveedor y el margen.', donde: { sec: 'facturacion', label: 'Ir a Facturación' } },
