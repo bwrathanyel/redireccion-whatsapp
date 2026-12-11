@@ -672,7 +672,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   const totalRep = () => r2(form.cxp.reduce((s, c) => s + Number(c.aplicar || 0), 0));
 
   async function cargarCxpForm() {
-    const f = form, { data } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: f.proveedorId });
+    const f = form, { data } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: f.proveedorId, p_incluir_pagadas: false });
     if (form !== f) return;
     f.cxp = (data || []).filter(c => c.saldo > 0).map(c => ({ ...c, on: f.pre.includes(c.cxp_id) && !c.sin_migrar, aplicar: 0 }));
     fijarMonto(); repartir(); pintarForm();
