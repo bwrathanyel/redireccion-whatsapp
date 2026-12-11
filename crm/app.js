@@ -6277,7 +6277,7 @@ async function rvGenerarVoucher(servicioId, btn) {
     cliente_nombre: (titular ? `${titular.nombre || ''} ${titular.apellido || ''}`.trim().toUpperCase() : '') || String(c.nombre || '').toUpperCase(),
     documento_identidad: titular ? [RV_TIPO_DOC[titular.tipo_documento] || '', titular.numero_documento].filter(Boolean).join(' ') : '',
     telefono: (titular?.telefono) || c.telefono || '', asesor_nombre: c.asesor || '',
-    destino_hospedaje: hosp ? (hosp.detalle?.hotel || hosp.descripcion || '') : (r.destino || c.destino || ''),
+    destino_hospedaje: hosp ? (hosp.detalle?.hotel || hosp.descripcion || '') : (s0.destino || (RV_DESTINOS || []).find(d => Number(d.id) === Number(s0.destino_id))?.nombre || r.destino || c.destino || ''),
     fecha_entrada: fecha(fv.entrada), fecha_salida: fecha(fv.salida),
     etiqueta_entrada: fv.etqEntrada, etiqueta_salida: fv.etqSalida, check_in: '', check_out: '',
     modalidad: hosp?.detalle?.plan || (RV_TIPOS[s0.tipo] || [])[0] || '', habitaciones: hosp?.detalle?.habitacion || '',
