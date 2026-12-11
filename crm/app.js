@@ -6286,6 +6286,10 @@ async function rvGenerarVoucher(servicioId, btn) {
     ninos: String(s0.pax_ninos || r.pax_ninos || ''),
     status_reserva: 'CONFIRMADO', total_general: total, monto_pagado: pagado, resta: Math.round((total - pagado) * 100) / 100,
     forma_pago: rvFormaVoucher(abonoPago?.metodo) || String(abonoPago?.metodo || ''), referencia_pago: abonoPago?.referencia || '', moneda_pago: abonoPago?.moneda || '',
+    // El título y las etiquetas van por tipo: un full day no es un voucher de hospedaje.
+    titulo_voucher: s0.tipo === 'otro' ? 'VOUCHER DE SERVICIO' : `VOUCHER DE ${(RV_TIPOS[s0.tipo] || [s0.tipo])[0].toUpperCase()}`,
+    etiqueta_detalle: hosp ? 'DETALLE DE LA RESERVA' : 'DETALLE DEL SERVICIO',
+    etiqueta_destino: hosp ? 'DESTINO / HOSPEDAJE' : 'DESTINO',
     servicios: [s0].map(s => {
       const tks = (det.boletos || []).filter(b => b.servicio_id === s.id && b.numero_ticket).map(b => b.numero_ticket);
       const vuelos = s.tipo === 'boleto_aereo' ? (det.tramos || []).filter(t => t.servicio_id === s.id)
