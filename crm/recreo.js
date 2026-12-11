@@ -117,7 +117,7 @@ export function crearRecreo({ sb, esc, ok, error, raiz }) {
   // Puente para el iframe del juego (mismo origen): usa la sesión ya abierta del CRM.
   window.recreoPuente = {
     rpc,
-    hoteles: () => hoteles ||= sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').eq('activo', true).order('nombre').limit(1000)
+    hoteles: () => hoteles ||= sb.from('productos').select('id,nombre,destino').eq('tipo', 'hotel').or('activo.eq.true,solo_crm.eq.true').order('nombre').limit(1000)
       .then(({ data }) => data || []),
     cerrar: () => cerrarJuego(),
     refrescar: () => cargar(true),
