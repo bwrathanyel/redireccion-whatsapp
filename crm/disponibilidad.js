@@ -107,13 +107,25 @@ const CSS = `
 .dp-rank-top{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .dp-rank-top p{flex:1 1 260px;margin:0;font-size:11.5px;line-height:1.45;color:var(--muted)}
 .dp-rank-l{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
-.dp-rank-i{--c:var(--muted);display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:3px 9px;align-items:center;padding:9px 11px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:12px;background:var(--panel)}
+.dp-rank-i{--c:var(--muted);display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:12px;background:var(--panel)}
 .dp-rank-i[data-c="verde"]{--c:var(--green)}.dp-rank-i[data-c="ambar"]{--c:var(--amber)}.dp-rank-i[data-c="rojo"]{--c:var(--danger)}
 .dp-rank-p{font-size:12px;font-weight:800;color:var(--muted);text-align:right}
 .dp-rank-n{min-width:0;display:flex;flex-direction:column;gap:1px}
-.dp-rank-n b{font-size:12.5px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-rank-n b{font-size:13px;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dp-rank-n small{font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dp-rank-i .dp-barrita{grid-column:1/-1;margin-top:2px}
+.dp-rank-h{display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
+.dp-rank-h b{font-size:15px;font-weight:800;color:var(--c);line-height:1.1;white-space:nowrap}
+.dp-rank-h small{font-size:10px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dp-mini{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
+.dp-mini-cab{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px}
+.dp-mini-cab b{flex:1;font-weight:800}
+.dp-mini-cab b i{margin-right:5px;opacity:.75}
+.dp-mini-g{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
+.dp-mini-g h4{margin:0 0 4px;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.dp-mini-r{display:flex;align-items:center;gap:7px;padding:3px 0;font-size:11.5px;min-width:0}
+.dp-mini-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-mini-r em{font-style:normal;font-weight:800;white-space:nowrap;color:var(--txt)}
+.dp-mini-r.rojo em{color:var(--danger)}
 .dp-grupo{margin:0 0 22px}
 .dp-grupo>h3{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .dp-grupo>h3 span{padding:2px 7px;border-radius:999px;background:var(--line);font-size:11px;letter-spacing:0;color:var(--txt)}
@@ -283,6 +295,7 @@ const CSS = `
   .dp-panel{border-left:0}
   .dp-resumen{flex-basis:100%}
   .dp-modos{grid-template-columns:1fr}
+  .dp-mini-g{grid-template-columns:1fr}
   .dp-ly{padding:9px}
 }
 `;
@@ -673,32 +686,30 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const GRUPOS = [['Esperando al admin', s => ['en_cola', 'tomada'].includes(s.estado)], ['Consultando al proveedor', s => s.estado === 'consultando'],
     ['Respondidas', s => s.estado === 'respondida'], ['Canceladas', s => s.estado === 'cancelada']];
   const nada = txt => `<div class="dp-nada"><i class="fas fa-calendar-check"></i><p>${txt}</p>${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>`;
-  // Ranking de proveedores: la posición sale del puntaje del RPC (55 % respondió + 45 % rapidez,
-  // suavizado para que una sola respuesta no encabece la lista).
-  function bandaRank(r) {
-    if (r.consultas < 3) return ['pocos datos', ''];
-    if (r.med_h == null) return ['sin respuesta', 'rojo'];
-    if (r.med_h <= 2) return ['rápida', 'verde'];
-    if (r.med_h <= 8) return ['normal', ''];
-    if (r.med_h <= 24) return ['lenta', 'ambar'];
-    return ['muy lenta', 'rojo'];
-  }
+  // Ranking de proveedores: se ordena por la mediana real de respuesta, de la más rápida a la
+  // más lenta; las que nunca respondieron quedan al final. Sin puntajes que haya que explicar.
+  const rankOrden = () => [...rank].sort((a, b) => (a.med_h ?? Infinity) - (b.med_h ?? Infinity) || b.consultas - a.consultas);
+  const colorRank = r => r.med_h == null ? 'rojo' : r.med_h <= 2 ? 'verde' : r.med_h <= 8 ? '' : r.med_h <= 24 ? 'ambar' : 'rojo';
   function vistaRanking() {
-    const filas = rank.map((r, i) => {
-      const [txt, col] = bandaRank(r);
-      const det = [`${r.consultas} consulta${r.consultas === 1 ? '' : 's'}`,
-        `mediana ${fmtH(r.med_h)}`,
-        `${r.pct_24h ?? 0} % en 24 h`,
-        r.max_h != null ? `peor ${fmtH(r.max_h)}` : null,
-        r.sin_responder ? `${r.sin_responder} sin responder` : null,
-        r.pct_disponible != null ? `${r.pct_disponible} % con cupo` : null,
-        r.ultima_respuesta ? `última ${hace(r.ultima_respuesta)}` : null].filter(Boolean).join(' · ');
-      return `<li class="dp-rank-i" data-c="${col}"><span class="dp-rank-p">${i + 1}</span><span class="dp-rank-n"><b>${esc(r.nombre)}</b><small>${esc(det)}</small></span><span class="dp-chip ${col}">${txt}</span><span class="dp-barrita" title="Puntaje ${r.indice}/100"><i style="width:${Math.max(0, Math.min(100, r.indice || 0))}%"></i></span></li>`;
+    const filas = rankOrden().map((r, i) => {
+      const col = colorRank(r), n = r.consultas;
+      const det = `${n} consulta${n === 1 ? '' : 's'} · ${r.sin_responder ? `${r.sin_responder} sin responder` : 'respondió todas'}${n < 3 ? ' · pocos datos' : ''}`;
+      return `<li class="dp-rank-i" data-c="${col}" title="Peor caso: ${fmtH(r.max_h)} · ${r.pct_disponible ?? 0} % con cupo · última respuesta ${r.ultima_respuesta ? hace(r.ultima_respuesta) : '—'}"><span class="dp-rank-p">${i + 1}</span><span class="dp-rank-n"><b>${esc(r.nombre)}</b><small>${esc(det)}</small></span><span class="dp-rank-h"><b>${r.med_h == null ? '—' : fmtH(r.med_h)}</b><small>${r.med_h == null ? 'sin respuesta' : 'mediana'}</small></span></li>`;
     }).join('');
     const lentas = rank.filter(r => r.consultas >= 3 && (r.med_h == null || r.med_h > 24)).map(r => r.nombre);
-    return `<div class="dp-rank"><div class="dp-rank-top"><p>De la más rápida a la más lenta por lo que tardó en llegar cada respuesta: desde que se registra la consulta hasta que se carga la respuesta (no incluye la cola del admin). Menos de 3 consultas = pocos datos.${lentas.length ? `<br><b>Más de 24 h:</b> ${lentas.map(esc).join(', ')}.` : ''}</p>
+    return `<div class="dp-rank"><div class="dp-rank-top"><p>De la que responde más rápido a la que más tarda. El tiempo va desde que se registra la consulta hasta que se carga la respuesta. Las que no contestaron quedan al final.${lentas.length ? `<br><b>Más de 24 h:</b> ${lentas.map(esc).join(', ')}.` : ''}</p>
       <div class="dp-seg" role="group" aria-label="Período">${[30, 90, 180].map(d => `<button data-rank-dias="${d}" aria-pressed="${rankDias === d}">${d} días</button>`).join('')}</div></div>
       ${rank.length ? `<ol class="dp-rank-l">${filas}</ol>` : '<div class="dp-nada"><i class="fas fa-stopwatch"></i><p>Todavía no hay consultas registradas en este período.</p></div>'}</div>`;
+  }
+  // Ventanita del tablero: las 3 más rápidas y las 3 más lentas, sin más números.
+  function rankMini() {
+    const box = document.getElementById('dp-rank-mini'); if (!box) return;
+    const todos = rankOrden(), conDatos = todos.filter(r => r.consultas >= 3), base = conDatos.length >= 4 ? conDatos : todos;
+    if (!base.length) { box.innerHTML = ''; return; }
+    const top = base.slice(0, 3), cola = base.slice(-3).filter(r => !top.includes(r)).reverse();
+    const fila = r => `<div class="dp-mini-r${r.med_h == null || r.med_h > 24 ? ' rojo' : ''}"><span>${esc(r.nombre)}</span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em></div>`;
+    box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Velocidad de respuesta · ${rankDias} días</b><button class="btn-sm" data-vista="proveedores">Ver ranking</button></div>
+      <div class="dp-mini-g"><div><h4>Más rápidas</h4>${top.map(fila).join('')}</div>${cola.length ? `<div><h4>Más lentas</h4>${cola.map(fila).join('')}</div>` : ''}</div></div>`;
   }
   function pintar() {
     const abiertas = lista.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)), urg = abiertas.filter(s => s.urgente).length;
@@ -706,7 +717,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${sub}</p></div>
       ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="proveedores" aria-pressed="${vista === 'proveedores'}">Proveedores</button></div>` : ''}
       ${puedeCrear ? '<button class="btn-acc" data-buscar-bt><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button class="btn-sm" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
-      ${admin && vista === 'tablero' ? '<div id="dp-met"></div>' : ''}`;
+      ${admin && vista === 'tablero' ? '<div id="dp-met"></div><div id="dp-rank-mini"></div>' : ''}`;
     if (vista === 'proveedores') { raiz.innerHTML = cab + vistaRanking(); return; }
     if (vista === 'tablero') {
       const por = Object.fromEntries(COLS.map(([k]) => [k, lista.filter(s => s.estado === k)]));
@@ -722,6 +733,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         <div class="dp-barra" id="dp-barra"${sel.size ? '' : ' hidden'}><span>${sel.size} alojamiento${sel.size === 1 ? '' : 's'} elegido${sel.size === 1 ? '' : 's'}</span>
           <button class="btn-sec" data-limpiar>Quitar selección</button><button class="btn-acc" data-juntas><i class="fa-brands fa-whatsapp"></i> Consultar juntas</button></div>`;
       metricasPintar();
+      rankMini();
     } else {
       raiz.innerHTML = cab + (lista.length ? GRUPOS.map(([t, f]) => { const xs = lista.filter(f); return xs.length ? `<section class="dp-grupo"><h3>${t}<span>${xs.length}</span></h3><div class="dp-lista">${xs.map(s => tarjeta(s, false)).join('')}</div></section>` : ''; }).join('')
         : nada('No tienes solicitudes en los últimos 7 días. Puedes pedir desde aquí, desde una cotización, desde el lead, desde la ficha del Tarifario o escribiéndole a Lyra por WhatsApp.'));
