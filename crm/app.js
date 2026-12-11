@@ -28392,6 +28392,18 @@ function tcIaBtnHtml(t, cls = 'tc-ia') {
   return `<button type="button" class="${cls} admin-only${on ? ' is-on' : ' is-off'}${forzada ? ' is-forzada' : ''}"${vencida ? ' disabled' : ''} data-ia-toggle="${t.id}" data-ia-on="${on ? 1 : 0}" aria-pressed="${on}" title="${esc(title)}"><i class="fas fa-robot"></i><span class="ia-lbl">${lbl}</span></button>`;
 }
 
+// Editor de TOP IA (2026-12-11): la lista corta de hoteles que el bot de ventas
+// ofrece. Vive en ia_top_productos; se escribe por RPC (la tabla es solo lectura
+// para staff). Este botón va en la tarjeta del hotel, en la pestaña Hoteles.
+function tcTopIaBtnHtml(x) {
+  if (!esOficina() || x.tipo !== 'hotel' || !iaTopIds) return '';
+  const on = iaTopIds.has(Number(x.id));
+  const title = on
+    ? 'La IA la ofrece (TOP IA). Click para sacarla de la lista'
+    : 'La IA no la ofrece. Click para sumarla a TOP IA';
+  return `<button type="button" class="tc-ia admin-only${on ? ' is-on' : ' is-off'}" data-top-ia="${x.id}" data-top-on="${on ? 1 : 0}" aria-pressed="${on}" title="${esc(title)}"><i class="fas fa-hotel"></i><span class="ia-lbl">${on ? 'En TOP IA' : 'Fuera de TOP IA'}</span></button>`;
+}
+
 // Marca una promo para la IA. estado: 'poner' | 'quitar' | null (auto).
 async function iaMarcar(id, estado, btn) {
   if (!esOficina()) return;
@@ -28405,6 +28417,23 @@ async function iaMarcar(id, estado, btn) {
   }
   iaAplicarEstadoLocal(id, estado, data.ia_orden ?? null);
   okToast(estado === 'poner' ? 'La IA la va a ofrecer' : estado === 'quitar' ? 'La IA no la va a ofrecer' : 'Vuelve a automático');
+}
+
+// Suma o saca un hotel de la lista corta que ofrece la IA (TOP IA).
+async function iaTopMarcar(productoId, activo, btn) {
+  if (!esOficina()) return;
+  const prev = btn ? btn.innerHTML : null;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>'; }
+  const { data, error } = await sb.rpc('catalogo_ia_top_marcar', { p_producto_id: productoId, p_activo: activo });
+  if (btn) { btn.disabled = false; btn.innerHTML = prev; }
+  if (error || !data || data.ok === false) {
+    errToast('No se pudo: ' + (error?.message || data?.error || 'TOP IA'));
+    return;
+  }
+  if (!iaTopIds) iaTopIds = new Set();
+  if (activo) iaTopIds.add(Number(productoId)); else iaTopIds.delete(Number(productoId));
+  okToast(activo ? 'La IA ahora la ofrece (TOP IA)' : 'La IA ya no la ofrece (fuera de TOP IA)');
+  if (tarTab === 'ia') renderTarifarioIA(); else renderTarifario();
 }
 
 // No setea vigente/revisado (ese es el punto de todo esto). Solo el eje IA.
@@ -28791,7 +28820,7 @@ async function loadTarifario(silencioso) {
   // TOP IA: la lista corta que el bot recorta (ia_top_productos). Solo se usa
   // para el badge informativo "Fuera de TOP IA" de la pestaña IA -- se trae una
   // vez y no bloquea nada si falla.
-  if (tarTab === 'ia' && iaTopIds === null) {
+  if ((tarTab === 'ia' || tarTab === 'hotel') && iaTopIds === null) {
     const { data: top } = await sb.from('ia_top_productos').select('producto_id').eq('activo', true);
     iaTopIds = new Set((top || []).map(r => Number(r.producto_id)));
   }
@@ -30733,7 +30762,7 @@ function tarCardHtml(x, mostrarDestino = false) {
   const tag = precio ? tcPrecioTagHtml(tarifaPrecio) : '';
   const ubic = tcUbicHtml(x);
   return `<div class="tar-item tar-card${nino ? ' tc-con-ninos' : ''}" data-id="${x.id}">
-    ${tarCardThumbHtml(fotosDe(x, 640)[0], false, destinoDe(x) || (mostrarDestino ? 'Otros' : ''), precio, tag + tcCmpBtnHtml(x) + tcHideBtnHtml(x.id, 'productos', 'activo'), precio ? tarFormaPagoHtml(tarFormaPago(tarifaPrecio, x)) : '')}
+    ${tarCardThumbHtml(fotosDe(x, 640)[0], false, destinoDe(x) || (mostrarDestino ? 'Otros' : ''), precio, tag + tcCmpBtnHtml(x) + tcHideBtnHtml(x.id, 'productos', 'activo') + tcTopIaBtnHtml(x), precio ? tarFormaPagoHtml(tarFormaPago(tarifaPrecio, x)) : '')}
     ${tarNinosHtml(nino, 'tc-ninos')}
     <div class="tc-body">
       <div class="tc-nombre">${esc(x.nombre)}</div>
@@ -33484,6 +33513,8 @@ function tarEngancharCarpeta() {
     if (mp) { e.stopPropagation(); if (!mp.disabled) tarDestacarTarifa(Number(mp.dataset.mpSet)); return; }
     const iaBtn = e.target.closest('[data-ia-toggle]');
     if (iaBtn) { e.stopPropagation(); iaMarcar(Number(iaBtn.dataset.iaToggle), iaBtn.dataset.iaOn === '1' ? 'quitar' : 'poner', iaBtn); return; }
+    const topBtn = e.target.closest('[data-top-ia]');
+    if (topBtn) { e.stopPropagation(); iaTopMarcar(Number(topBtn.dataset.topIa), topBtn.dataset.topOn !== '1', topBtn); return; }
     const ret = e.target.closest('[data-retirar-tarifa]');
     if (ret) { e.stopPropagation(); retirarTarifaVieja(Number(ret.dataset.retirarTarifa), ret); return; }
     const jun = e.target.closest('[data-juntar-queda]');
