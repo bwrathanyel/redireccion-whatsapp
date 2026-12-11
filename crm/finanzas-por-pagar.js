@@ -371,12 +371,27 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
         <div class="csub">Debo ${usd(t.p)}${t.v > 0 ? ` · <span class="pp-alerta">vencido ${usd(t.v)}</span>` : ''}${t.f > 0 ? ` · <span class="pp-verde">a favor ${usd(t.f)}</span>` : ''}</div></div>
         <button class="btn-sm lt-primario" type="button" data-pp="pagar"><i class="fas fa-plus"></i> Registrar pago</button></div>
       <div class="pp-cuerpo" data-vista="${vista ? 'panel' : 'lista'}"><aside class="pp-lado">${lado()}</aside><section class="pp-panel">${panel()}</section></div>`;
+    syncBarraExport();
   }
   function pintarPanel() {
     const p = raiz.querySelector('.pp-panel');
     if (!p) return pintar();
     p.innerHTML = panel();
     raiz.querySelectorAll('.pp-prov').forEach(b => { const on = vista?.t === 'prov' && Number(b.dataset.id) === vista.id; b.classList.toggle('on', on); b.setAttribute('aria-current', on); });
+    syncBarraExport();
+  }
+  // «Exportar seleccionados» vive en la barra de arriba (index.html), fuera del
+  // panel: se apaga y muestra cuántas hay cada vez que cambia la selección.
+  // «Exportar todo» no depende de la ficha: baja todas las cuentas pendientes.
+  function syncBarraExport() {
+    const b = document.getElementById('pp-exp-sel');
+    if (!b) return;
+    const n = vista?.t === 'prov' ? sel.size : 0;
+    b.disabled = !n;
+    if (!n) document.getElementById('export-menu-cxp-sel')?.classList.remove('show');
+    const lbl = b.querySelector('[data-pp-exp-lbl]');
+    if (lbl) lbl.textContent = n ? `Exportar seleccionados (${n})` : 'Exportar seleccionados';
+    b.title = n ? `Solo las ${n} cuenta${n === 1 ? '' : 's'} marcada${n === 1 ? '' : 's'}` : 'Marcá las cuentas que quieras exportar';
   }
 
   function lado() {
@@ -525,6 +540,52 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     if (!sinComp.length) return '<div class="pp-vacio">Todos los pagos tienen comprobante.</div>';
     return `<p class="pp-nota">Pagos y reembolsos guardados sin comprobante. Adjuntalo cuando lo tengas.</p>
       <div class="pp-movs">${sinComp.map(m => `<div class="pp-prov-tag">${esc(m.proveedor)}</div>${movFila(m, m.proveedor_id)}`).join('')}</div>`;
+  }
+
+  // ── Exportar ───────────────────────────────────────────────────────────────
+  // «Todo» = todas las cuentas pendientes de todos los proveedores (el informe
+  // completo, como el botón de antes); «sel» = solo las casillas marcadas de la
+  // ficha abierta. Con «Ver pagadas» a la vista, la exportación las incluye.
+  function filaExport(c, provId) {
+    const deMas = Number(c.credito_por_conciliar) > 0 && Number(c.saldo) <= 0;
+    return {
+      proveedor: nombreProv(provId), codigo: c.codigo || '—', cliente: c.cliente || '',
+      servicio: [c.servicio, c.empresa].filter(Boolean).join(' · '),
+      fecha_inicio: c.fecha_inicio || null,
+      monto: r2(c.monto), abonado: r2(c.abonado), saldo: r2(c.saldo),
+      estado: c.sin_migrar ? 'Abono viejo' : deMas ? 'Pagado de más' : c.pagada ? 'Pagada' : c.vencida ? 'Vencida' : 'Pendiente',
+    };
+  }
+  function paqueteExport(filas, proveedor) {
+    const t = filas.reduce((a, f) => (a.monto += f.monto, a.abonado += f.abonado, a.saldo += f.saldo, a), { monto: 0, abonado: 0, saldo: 0 });
+    return { filas, proveedor, totales: { monto: r2(t.monto), abonado: r2(t.abonado), saldo: r2(t.saldo) } };
+  }
+  async function datosExport(modo) {
+    if (!provs) return null;
+    const conCuentas = c => verPagadas || Number(c.saldo) > 0;
+    if (modo === 'sel') {
+      const cx = vista?.t === 'prov' ? cxpDe.get(vista.id) : null;
+      if (!cx || !sel.size) return null;
+      const filas = cx.filter(c => sel.has(c.cxp_id)).map(c => filaExport(c, vista.id));
+      if (!filas.length) return null;
+      const x = provs.find(p => p.proveedor_id === vista.id);
+      return { ...paqueteExport(filas, nombreProv(vista.id)), favor: r2(favor(x) + Number(x?.credito_por_conciliar || 0)) };
+    }
+    // Todo: se reusa lo ya cargado y se pide el detalle de los proveedores que falten.
+    const ps = provs.filter(x => cxpDe.has(x.proveedor_id) || Number(x.n_cxp) > 0);
+    const pares = await Promise.all(ps.map(async x => {
+      let cx = cxpDe.get(x.proveedor_id);
+      if (!cx) {
+        const { data, error } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: x.proveedor_id, p_incluir_pagadas: verPagadas });
+        if (error) console.warn('exportar cuentas', error.message);
+        cx = data || [];
+      }
+      return { id: x.proveedor_id, cx };
+    }));
+    const filas = pares.flatMap(({ id, cx }) => cx.filter(conCuentas).map(c => filaExport(c, id)));
+    if (!filas.length) return null;
+    const favorTotal = r2(provs.reduce((s, x) => s + favor(x) + Number(x.credito_por_conciliar || 0), 0));
+    return { ...paqueteExport(filas, 'Todos los proveedores'), favor: favorTotal };
   }
 
   // ── Acciones de la ficha ───────────────────────────────────────────────────
@@ -895,5 +956,5 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     recargar();
   }
 
-  return { cargar, abrirPago, abrirProveedor };
+  return { cargar, abrirPago, abrirProveedor, datosExport };
 }
