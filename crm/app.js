@@ -7433,6 +7433,14 @@ function rvTrasladoCalculo(p, A, N, tramos) {
   const ni = typeof pr.nino === 'string' && pr.nino.includes('%') ? monto * parseFloat(pr.nino) / 100 : pr.nino != null ? Number(pr.nino) : monto;
   return { tarifa: t, total: Math.round((A * monto + N * ni) * (pr.sentido === 'RT' ? 1 : tramos) * 100) / 100 };
 }
+// Proveedor por defecto del traslado (dueño 11-dic): Oasis Traslados al agregarlo, si el usuario
+// puede tocar el neto y el servicio todavía no tiene proveedor. Con neto automático del tarifario.
+const rvProveedorOasis = () => (RV_PROVEEDORES || []).find(p => /oasis/i.test(String(p.nombre || '')) && (p.tipos || []).includes('traslado_terrestre'))?.id || null;
+async function rvProveedorTrasladoPorDefecto(serv) {
+  const sid = Number(serv?.id) || 0, prov = rvProveedorOasis();
+  if (!sid || !prov || serv?.proveedor_id || serv?.anulado_en || !rvVeCostos()) return;
+  try { await sb.rpc('costo_servicio_auto', { p_servicio_id: sid, p_proveedor_id: prov }); } catch { /* el traslado ya quedó guardado */ }
+}
 // Botón «Traslado aeropuerto» (dueño 11-dic): como en Cotizaciones se agrega directo, sin abrir el editor. Toma el
 // hotel, el vuelo, las fechas y los pasajeros de la reserva; si el tarifario tiene el traslado compartido del destino
 // lo liga y usa su precio, si no aplica la tarifa fija de Cotizaciones ($20 adulto / $15 niño). Se ajusta con «Editar».
@@ -7472,6 +7480,7 @@ async function rvTrasladoAgregar(btn) {
   const { data, error } = await sb.rpc('guardar_servicio', { p_reserva_id: RV_RESERVA_ID, p_servicio_id: null, p_datos: datos });
   if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = previo; }
   if (error || !data?.ok) return errToast('No se pudo agregar el traslado: ' + rvErr(error, data));
+  await rvProveedorTrasladoPorDefecto(data?.servicio);
   rvTrasCambio();
   okToast(`Traslado agregado · ${money(precio)}`);
 }
@@ -8169,6 +8178,7 @@ async function rvGuardarServicio(btn) {
     if (r.falla) fallaTramos = r.falla;
     else if (r.aviso) aviso = [aviso, r.aviso].filter(Boolean).join(' · ');
   }
+  if (datos.tipo === 'traslado_terrestre' && sid) await rvProveedorTrasladoPorDefecto(res?.servicio || { id: sid });
   RV_FORM = null; rvTrasCambio();
   if (falla || fallaTramos) errToast(`${id ? 'Servicio actualizado' : 'Servicio agregado'}${falla ? ', pero el apartamento no se asignó: ' + falla : ''}${fallaTramos ? '; los tramos no se cargaron: ' + fallaTramos : ''}`);
   else okToast((id ? 'Servicio actualizado' : 'Servicio agregado') + aviso);
