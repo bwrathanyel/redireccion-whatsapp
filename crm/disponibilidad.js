@@ -542,10 +542,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         if (buscarPosadas) {
           const posadas = data.posadas || [];
           const pendientes = data.bajo_solicitud || [];
-          const confirmadasHtml = posadas.length ? listaPosadas(posadas) : '';
-          const pendientesHtml = pendientes.length
-            ? `${alPedirConfirmacion ? explicarConfirmacion : '<p>Estas posadas requieren confirmación del proveedor.</p>'}${listaPosadas(pendientes, 'onrequest')}` : '';
-          resultado.innerHTML = fuente + ((confirmadasHtml + pendientesHtml) || '<p>Sin posadas con cupo o bajo solicitud para estas fechas y viajeros.</p>');
+          const agotadas = data.sin_cupo || [];
+          const tituloBloque = texto => `<p class="dp-linea"><strong>${texto}</strong></p>`;
+          const bloques = [
+            posadas.length && tituloBloque(`Con cupo confirmado (${posadas.length})`) + listaPosadas(posadas),
+            pendientes.length && tituloBloque(`Bajo solicitud (${pendientes.length})`) + (alPedirConfirmacion ? explicarConfirmacion : '<p>Estas posadas requieren confirmación del proveedor.</p>') + listaPosadas(pendientes, 'onrequest'),
+            agotadas.length && tituloBloque(`Sin cupo para estas fechas (${agotadas.length})`) + '<p>BT Travel las conoce, pero no devolvió cupo ni tarifa para estas fechas.</p>' + listaPosadas(agotadas, 'sin_cupo'),
+          ].filter(Boolean).join('');
+          resultado.innerHTML = fuente + (bloques || '<p>BT Travel no devolvió posadas para estas fechas y viajeros.</p>');
           return;
         }
 
