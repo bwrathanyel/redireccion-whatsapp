@@ -4204,6 +4204,7 @@ const PV_ETAPAS = {
   COBRO_PENDIENTE: ['Cobro pendiente', 'fa-wallet'],
   CONFIRMACION_RESERVA: ['Confirmar reserva', 'fa-ticket'],
   DOCUMENTACION: ['Documentación', 'fa-folder-open'],
+  EN_PAUSA: ['En pausa', 'fa-circle-pause'],
   LISTO_PARA_VIAJAR: ['Listo para viajar', 'fa-suitcase-rolling'],
   EN_VIAJE: ['En viaje', 'fa-plane-departure'],
   SEGUIMIENTO_POSTVIAJE: ['Seguimiento', 'fa-heart'],
@@ -5040,6 +5041,7 @@ function pvRangoViaje(ini, fin) {
 // Dónde está el viaje respecto de hoy (días de calendario, hora local): texto del chip, color,
 // sección de la lista y clave de orden dentro de ella. `dias` solo existe si aún no salió.
 function pvViaje(c) {
+  if (c.etapa === 'EN_PAUSA') return { bucket: 'pausa', orden: 0, ic: 'fa-circle-pause', col: 'var(--amber)', t: c.pausada_hasta ? `En pausa hasta ${pvFecha(c.pausada_hasta)}` : 'En pausa' };
   const ini = String(c.fecha_viaje_inicio || '').slice(0, 10), fin = String(c.fecha_viaje_fin || '').slice(0, 10) || ini;
   if (!ini) return { bucket: 'sin', orden: 0 };
   const hoy = new Date(); hoy.setHours(12, 0, 0, 0);
@@ -5358,6 +5360,8 @@ function abrirPostventa(c, accionInicial = null) {
         <div id="pv-e-etapa-editor" hidden>
           <label class="fl" for="pv-e-etapa">Nuevo estado</label><select class="ei" id="pv-e-etapa" aria-describedby="pv-e-etapa-ayuda">${opt(PV_ETAPAS, c.etapa)}</select>
           <p class="csub" id="pv-e-etapa-ayuda">El estado se actualiza según pagos, servicios y fechas. Al guardar un estado distinto, se fija manualmente. También se guardan las demás ediciones del resumen.</p>
+          <label class="fl" for="pv-e-pausada-hasta" id="pv-e-pausada-lbl" hidden>En pausa hasta (opcional)</label><input class="ei" id="pv-e-pausada-hasta" type="date" value="${esc(c.pausada_hasta || '')}" hidden>
+          <p class="csub" id="pv-e-pausada-ayuda" hidden>Si no pones fecha, la reserva queda en pausa hasta que la reanudes a mano. Con fecha, vuelve sola a «Listo para viajar» ese día.</p>
           <div class="rs-quick"><button class="pv-btn primary" id="pv-e-etapa-guardar" type="button" disabled>Guardar cambio de estado</button><button class="pv-btn" id="pv-e-etapa-cancelar" type="button">Cancelar cambio</button></div>
           <div class="edit-err" id="pv-e-etapa-error" role="status"></div>
         </div>
@@ -5440,14 +5444,20 @@ function abrirPostventa(c, accionInicial = null) {
   document.getElementById('pv-e-total').addEventListener('input', pvDineroPintar);
   const etapa = document.getElementById('pv-e-etapa'), editor = document.getElementById('pv-e-etapa-editor');
   const cambiar = document.getElementById('pv-e-etapa-cambiar'), aplicar = document.getElementById('pv-e-etapa-guardar');
-  const etapaInicial = etapa.value;
+  const etapaInicial = etapa.value, pausaInput = document.getElementById('pv-e-pausada-hasta'), pausaInicial = pausaInput.value;
+  const pausaHasta = document.getElementById('pv-e-pausada-lbl'), pausaAyuda = document.getElementById('pv-e-pausada-ayuda');
+  const pintarPausa = () => {
+    const enPausa = etapa.value === 'EN_PAUSA';
+    pausaHasta.hidden = !enPausa; pausaInput.hidden = !enPausa; pausaAyuda.hidden = !enPausa;
+  };
   const editaEtapa = abrir => {
-    if (!abrir) { etapa.value = etapaInicial; aplicar.disabled = true; document.getElementById('pv-e-etapa-error').textContent = ''; }
+    if (!abrir) { etapa.value = etapaInicial; pausaInput.value = pausaInicial; aplicar.disabled = true; document.getElementById('pv-e-etapa-error').textContent = ''; }
     editor.hidden = !abrir; cambiar.setAttribute('aria-expanded', String(abrir));
+    pintarPausa();
     (abrir ? etapa : cambiar).focus();
   };
   cambiar.onclick = () => { if (cambiar.closest('.pv-reserva-accesos').getAttribute('aria-busy') !== 'true') editaEtapa(editor.hidden); };
-  etapa.onchange = () => { aplicar.disabled = etapa.value === etapaInicial; };
+  etapa.onchange = () => { aplicar.disabled = etapa.value === etapaInicial; pintarPausa(); };
   aplicar.onclick = () => guardarPostventa(false, true);
   document.getElementById('pv-e-etapa-cancelar').onclick = () => { if (aplicar.closest('.pv-reserva-accesos').getAttribute('aria-busy') !== 'true') editaEtapa(false); };
   const resumen = rvPanel('resumen');
@@ -5689,6 +5699,7 @@ async function guardarPostventa(marcarPagado, soloAcceso = false) {
       p_notas: val('pv-e-notas').trim() || null, p_incidencia_abierta: document.getElementById('pv-e-incidencia').checked,
       p_satisfaccion: val('pv-e-satisfaccion') ? Number(val('pv-e-satisfaccion')) : null, p_marcar_pagado: marcarPagado,
       p_costo_neto: costoNeto, p_reserva_id: PV_ACTUAL.id,
+      p_pausada_hasta: val('pv-e-pausada-hasta') || null,
     });
     if (apertura !== RV_APERTURA || !btn.isConnected) return;
     if (error || !data?.ok) { err.textContent = 'No se pudo guardar: ' + (errReserva(error, data) || 'error desconocido'); return; }
@@ -47228,6 +47239,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-11', id: '2026-12-11-reserva-en-pausa', roles: ['admin', 'administrativo', 'asesor'], emoji: '⏸️', titulo: 'Reservas en pausa', texto: 'Si un cliente ya pagó pero todavía no va a viajar, en «Cambiar estado» elige «En pausa». Puedes dejar la fecha en que viaja: ese día la reserva vuelve sola a «Listo para viajar». Si no la pones, queda pausada hasta que la reanudes a mano. En Reservas aparece su propio filtro y la tarjeta muestra hasta cuándo está en pausa.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-11', id: '2026-12-11-neto-y-pagos-cruzados', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'El neto y lo pagado, conectados', texto: 'En Ventas el costo sale de los servicios de la reserva (lo que de verdad se le paga al proveedor) y no de la ficha vieja: 9 ventas mostraban $2.334 menos de costo y el margen estaba inflado. El neto se edita desde la venta y desde Pagos a proveedores, sin abrir la reserva. En Pagos a proveedores ya se ven las cuentas pagadas, cada pago con sus cuentas y un ajuste manual con motivo y auditoría. En Corporativo, cada reserva de empresa muestra su neto, lo pagado al proveedor y el margen.', donde: { sec: 'facturacion', label: 'Ir a Facturación' } },
   { fecha: '2026-12-11', id: '2026-12-11-viajeros-titular-obligatorio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧑‍🤝‍🧑', titulo: 'Solo el titular es obligatorio', texto: 'En «Crear reserva», del titular sí hacen falta nombre y cédula; los demás pasajeros son opcionales y se pueden completar después en la reserva. Cada fila lo indica y un aviso recuerda que los boletos y el voucher necesitan sus datos.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-11', id: '2026-12-11-traslado-aeropuerto-simple', roles: ['admin', 'administrativo', 'asesor'], emoji: '🚐', titulo: 'Traslado aeropuerto en un toque', texto: 'En Reservas, «Traslado aeropuerto» ya no abre el editor: agrega el servicio al momento, como en Cotizaciones. Toma el hotel, el vuelo, las fechas y los pasajeros de la reserva, y le pone el precio del traslado compartido del tarifario (si no lo encuentra, $20 por adulto y $12 por niño). Si hace falta, se ajusta con «Editar».', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
