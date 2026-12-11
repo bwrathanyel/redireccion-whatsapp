@@ -34723,7 +34723,7 @@ async function fcEnviarFoto(chat, url, nombre, texto) {
 }
 const fcFotoNombre = (url, i) => {
   const limpio = String(url).split('?')[0].split('/').pop() || `foto-${i + 1}`;
-  return `${limpio.replace(/\.(jpe?g|png|webp)$/i, '') || `foto-${i + 1}`}.jpg`;
+  return `${limpio.replace(/\.(jpe?g|png|webp)$/i, '') || `foto-${i + 1}`}-${i + 1}.jpg`;
 };
 const fcMini = u => String(u).replace(/\/_d\/\d+\//, '/_d/256/');
 async function fcEnviarFotos(chat, urls, texto, onProgreso) {
