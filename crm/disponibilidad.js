@@ -120,12 +120,14 @@ const CSS = `
 .dp-mini-cab{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px}
 .dp-mini-cab b{flex:1;font-weight:800}
 .dp-mini-cab b i{margin-right:5px;opacity:.75}
-.dp-mini-g{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
-.dp-mini-g h4{margin:0 0 4px;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.dp-mini-r{display:flex;align-items:center;gap:7px;padding:3px 0;font-size:11.5px;min-width:0}
-.dp-mini-r span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dp-mini-r em{font-style:normal;font-weight:800;white-space:nowrap;color:var(--txt)}
-.dp-mini-r.rojo em{color:var(--danger)}
+.dp-mini-l{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:2px 24px;margin:0;padding:0;list-style:none}
+.dp-mini-r{--c:var(--muted);position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:0 7px;padding:4px 0 5px;font-size:11.5px;min-width:0}
+.dp-mini-r[data-c="verde"]{--c:var(--green)}.dp-mini-r[data-c="ambar"]{--c:var(--amber)}.dp-mini-r[data-c="rojo"]{--c:var(--danger)}
+.dp-mini-r::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--line)}
+.dp-mini-r::before{content:'';position:absolute;left:0;bottom:0;z-index:1;height:2px;border-radius:2px;width:var(--w,10%);background:var(--c)}
+.dp-mini-p{font-size:10px;font-weight:800;color:var(--muted);text-align:right}
+.dp-mini-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.dp-mini-r em{font-style:normal;font-weight:800;white-space:nowrap;color:var(--c)}
 .dp-grupo{margin:0 0 22px}
 .dp-grupo>h3{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .dp-grupo>h3 span{padding:2px 7px;border-radius:999px;background:var(--line);font-size:11px;letter-spacing:0;color:var(--txt)}
@@ -295,7 +297,7 @@ const CSS = `
   .dp-panel{border-left:0}
   .dp-resumen{flex-basis:100%}
   .dp-modos{grid-template-columns:1fr}
-  .dp-mini-g{grid-template-columns:1fr}
+  .dp-mini-l{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row}
   .dp-ly{padding:9px}
 }
 `;

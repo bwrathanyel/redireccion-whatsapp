@@ -6061,7 +6061,7 @@ function rvAccion(accion, id, btn) {
   switch (accion) {
     case 'menu': return rvMenuAbrir(btn);
     case 'nuevo-servicio': return rvForm({ tipo: 'servicio', id: null });
-    case 'nuevo-traslado': return rvForm({ tipo: 'servicio', id: null, tipoInicial: 'traslado_terrestre' });
+    case 'nuevo-traslado': return rvTrasladoAgregar(btn);
     case 'voucher': return rvGenerarVoucher(n, btn);
     case 'voucher-reserva': return rvGenerarVoucherReserva(btn);
     case 'editar-servicio': case 'emitir': return rvEditarServicio(n);
@@ -7286,9 +7286,70 @@ function rvTarCambiar() {
   const inp = document.getElementById('rv-s-tar-q'); if (inp) inp.value = '';
   rvTarSelPintar({ tarifas: [] }); rvTarCards(); rvTarSugerir(); inp?.focus();
 }
-// Botón «Traslado aeropuerto» (dueño 11-dic): como en Cotizaciones, el traslado llega armado y con su precio. Se
-// elige solo el traslado compartido aeropuerto→hotel del destino (la galería del tarifario confundía a los asesores),
-// con las fechas y los pasajeros que ya trae el formulario; «Cambiar» sigue disponible para otra unidad o tarifa.
+// Traslado compartido aeropuerto→hotel del tarifario para el destino del servicio (o de la reserva).
+function rvTrasladoTarifario(todos, dest) {
+  if (!dest) return null;
+  const orden = p => (/compartid/i.test(p.nombre) ? 0 : 2) + (/aeropuerto|airport/i.test(p.nombre) ? 0 : 1);
+  const cand = (todos || []).filter(p => p.tipo === 'traslado' && bolNorm(p.destino || '') === dest
+    && /aeropuerto|airport/i.test(`${p.nombre} ${p.descripcion || ''}`));
+  if (!cand.length) return null;
+  const persona = p => p.tarifas.some(t => t.precios.base === 'persona' && t.precios.modalidad !== 'disposicion');
+  const lista = cand.filter(persona);
+  return (lista.length ? lista : cand).sort((a, b) => orden(a) - orden(b))[0];
+}
+// Precio del traslado por pasajeros y tramos, con la misma cuenta que el editor (rvTarCalc).
+function rvTrasladoCalculo(p, A, N, tramos) {
+  const ts = (p?.tarifas || []).filter(t => t.precios && t.precios.base === 'persona' && t.precios.modalidad !== 'disposicion');
+  const pax = A + N;
+  const t = ts.find(t => pax >= (t.precios.pax_min ?? 1) && (t.precios.pax_max == null || pax <= t.precios.pax_max)) || ts[0];
+  if (!t || t.moneda !== 'USD') return null;
+  const pr = t.precios, monto = Number(pr.monto) || 0;
+  const ni = typeof pr.nino === 'string' && pr.nino.includes('%') ? monto * parseFloat(pr.nino) / 100 : pr.nino != null ? Number(pr.nino) : monto;
+  return { tarifa: t, total: Math.round((A * monto + N * ni) * (pr.sentido === 'RT' ? 1 : tramos) * 100) / 100 };
+}
+// Botón «Traslado aeropuerto» (dueño 11-dic): como en Cotizaciones se agrega directo, sin abrir el editor. Toma el
+// hotel, el vuelo, las fechas y los pasajeros de la reserva; si el tarifario tiene el traslado compartido del destino
+// lo liga y usa su precio, si no aplica la tarifa fija de Cotizaciones ($20 adulto / $12 niño). Se ajusta con «Editar».
+async function rvTrasladoAgregar(btn) {
+  if (!rvPuedeEditar()) return;
+  const ss = (RV_DET?.servicios || []).filter(x => !x.anulado_en && x.estado !== 'cancelado');
+  const hosp = ss.find(x => x.tipo === 'hospedaje' && x.fecha_inicio), bol = ss.find(x => x.tipo === 'boleto_aereo' && x.fecha_inicio);
+  const r = RV_DET?.reserva || {}, l = RV_BORRADOR ? EF_LEAD_ACTUAL || {} : {}, hoy = cbHoy();
+  const fecha = f => { const d = String(f || '').slice(0, 10); return d && d >= hoy ? d : ''; };
+  const ini = fecha(bol?.fecha_inicio) || fecha(hosp?.fecha_inicio) || fecha(r.fecha_viaje_inicio) || fecha(l.fecha_viaje_desde);
+  let fin = fecha(hosp?.fecha_fin) || fecha(bol?.fecha_fin) || fecha(r.fecha_viaje_fin) || fecha(l.fecha_viaje_hasta);
+  if (!(fin > ini)) fin = ini;
+  const adultos = Math.max(1, (RV_BORRADOR ? Number(val('ef-adultos')) : 0) || Number(hosp?.pax_adultos) || Number(bol?.pax_adultos) || Number(ss[0]?.pax_adultos) || 1);
+  const ninos = Math.max(0, (RV_BORRADOR ? Number(val('ef-ninos')) : 0) || Number(hosp?.pax_ninos) || 0);
+  const destinoId = Number(hosp?.destino_id) || Number(bol?.destino_id) || Number(ss[0]?.destino_id) || null;
+  const destNom = (RV_DESTINOS || []).find(d => d.id === destinoId)?.nombre || hosp?.destino || '';
+  const iata = String(bol?.detalle?.ruta || '').split('-')[1] || (RV_AEROPUERTO_DESTINO.find(([re]) => re.test(destNom)) || [])[1] || '';
+  const hotel = String(hosp?.detalle?.hotel || hosp?.descripcion || '').trim();
+  const apt = iata ? `aeropuerto ${iata}` : 'aeropuerto';
+  const desc = hotel ? `Traslado ${apt} – ${hotel} – ${apt}` : 'Traslado aeropuerto – hotel – aeropuerto';
+  const todos = await rvTarProductos().catch(() => []);
+  const prod = rvTrasladoTarifario(todos, bolNorm(destNom)), calc = prod ? rvTrasladoCalculo(prod, adultos, ninos, fin && fin > ini ? 2 : 1) : null;
+  const precio = calc ? calc.total : CB_TRASLADO_APTO.adulto * adultos + CB_TRASLADO_APTO.nino * ninos;
+  const datos = { tipo: 'traslado_terrestre', descripcion: desc, destino_id: destinoId, fecha_inicio: ini || null, fecha_fin: fin || null, hora: '',
+    pax_adultos: adultos, pax_ninos: ninos, localizador: '', estado: RV_BORRADOR ? 'solicitado' : 'cotizado', precio, precio_moneda: 'USD',
+    detalle: { origen: iata || 'Aeropuerto', destino: hotel || 'Hotel', ...(calc ? { producto_id: prod.id, tarifa_id: calc.tarifa.id } : {}) } };
+  if (RV_BORRADOR) {
+    RV_BORRADOR.servicios.push({ ...datos, id: -(++RV_BORRADOR.seq), origen: 'manual', anulado_en: null, precio_centavos: Math.round(precio * 100), apto: '' });
+    const eA = document.getElementById('ef-adultos'), eN = document.getElementById('ef-ninos');
+    if (eA && !eA.value) eA.value = adultos; if (eN && !eN.value) eN.value = ninos;
+    efPintarViajeros(); RV_FORM = null; efBorradorPintar();
+    okToast(`Traslado agregado · ${money(precio)}`);
+    return;
+  }
+  const previo = btn?.innerHTML;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Agregando...'; }
+  const { data, error } = await sb.rpc('guardar_servicio', { p_reserva_id: RV_RESERVA_ID, p_servicio_id: null, p_datos: datos });
+  if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = previo; }
+  if (error || !data?.ok) return errToast('No se pudo agregar el traslado: ' + rvErr(error, data));
+  rvTrasCambio();
+  okToast(`Traslado agregado · ${money(precio)}`);
+}
+// El editor de traslado abierto como servicio nuevo elige solo el traslado del tarifario (fallback si el botón no lo usó).
 function rvTrasladoRapido() {
   if (!RV_FORM || RV_FORM.id || RV_FORM.tipoInicial !== 'traslado_terrestre') return;
   const form = RV_FORM;
@@ -7303,15 +7364,8 @@ function rvTrasladoRapido() {
   rvTarProductos().then(todos => {
     const st = RV_FORM?.tar;
     if (RV_FORM !== form || val('rv-s-tipo') !== 'traslado_terrestre' || !st || st.prod) return;
-    const dest = bolNorm(rvDestinoTxt());
-    if (!dest) return;
-    const orden = p => (/compartid/i.test(p.nombre) ? 0 : 2) + (/aeropuerto|airport/i.test(p.nombre) ? 0 : 1);
-    const cand = todos.filter(p => p.tipo === 'traslado' && bolNorm(p.destino || '') === dest
-      && /aeropuerto|airport/i.test(`${p.nombre} ${p.descripcion || ''}`));
-    if (!cand.length) return;
-    const persona = p => p.tarifas.some(t => t.precios.base === 'persona' && t.precios.modalidad !== 'disposicion');
-    const lista = cand.filter(persona), p = (lista.length ? lista : cand).sort((a, b) => orden(a) - orden(b))[0];
-    rvTarElegir(p);
+    const p = rvTrasladoTarifario(todos, bolNorm(rvDestinoTxt()));
+    if (p) rvTarElegir(p);
   }).catch(e => console.error('rvTarProductos', e));
 }
 // «Desde» de la tarjeta: el menor precio entre sus tarifas, con la unidad en que cobra.
@@ -47025,7 +47079,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-11', id: '2026-12-11-traslado-aeropuerto-simple', roles: ['admin', 'administrativo', 'asesor'], emoji: '🚐', titulo: 'Traslado aeropuerto en un toque', texto: 'En Reservas, «Traslado aeropuerto» abre el servicio ya armado como en Cotizaciones: elige solo el traslado compartido aeropuerto–hotel del destino, toma la llegada del vuelo y la salida del hotel, y deja el precio calculado. Con «Cambiar» eliges otra unidad o tarifa.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
+  { fecha: '2026-12-11', id: '2026-12-11-traslado-aeropuerto-simple', roles: ['admin', 'administrativo', 'asesor'], emoji: '🚐', titulo: 'Traslado aeropuerto en un toque', texto: 'En Reservas, «Traslado aeropuerto» ya no abre el editor: agrega el servicio al momento, como en Cotizaciones. Toma el hotel, el vuelo, las fechas y los pasajeros de la reserva, y le pone el precio del traslado compartido del tarifario (si no lo encuentra, $20 por adulto y $12 por niño). Si hace falta, se ajusta con «Editar».', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-11', id: '2026-12-11-servicio-nuevo-autollenado', roles: ['admin', 'administrativo', 'asesor'], emoji: '✨', titulo: 'El segundo servicio llega casi listo', texto: 'Al agregar otro servicio a una reserva, el formulario arranca con el destino, las fechas y los pasajeros del servicio anterior, con una nota que dice de dónde salieron. También cambió de lugar la importación de documentos: ahora va debajo de la lista de viajeros, al final del paso 1.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-10', id: '2026-12-10-aviso-cupo-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad confirmada en la cotización', texto: 'Al cotizar una posada con cupo confirmado en BT Travel, ves el aviso con la hora, la habitación y el plan consultados. El aviso vuelve a pedir verificación si cambian los datos de la estadía. La consulta de cupo abre con la distribución de habitaciones en Automática.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-10', id: '2026-12-10-posadas-precio-cotizar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Precio y Cotizar en la búsqueda de posadas', texto: 'Mira el total de BT Travel para la estadía y toca «Cotizar» cuando haya cupo confirmado. Si ya tienes un alojamiento en la cotización, la nueva posada queda como opción aparte.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
