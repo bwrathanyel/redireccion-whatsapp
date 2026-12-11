@@ -4425,7 +4425,11 @@ async function editarNetoFichaFinanzas(reservaId) {
   if (!(costo >= 0)) { errToast('Escribe el neto'); return false; }
   const res = await sb.rpc('reserva_neto_ficha_guardar', { p_reserva_id: rid, p_costo: costo, p_proveedor: nombre });
   if (res.error || res.data?.ok === false) { errToast('No se pudo guardar el neto: ' + (res.data?.error || res.error?.message || 'error')); return false; }
-  okToast(res.data?.cxp_id ? 'Neto guardado y cuenta por pagar actualizada' : 'Neto guardado. Sin cuenta por pagar: revisa el proveedor.');
+  const norm = s => String(s || '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+  const registrado = PROV_CACHE.some(p => norm(p.nombre) === norm(nombre));
+  okToast(!res.data?.cxp_id ? 'Neto guardado. Sin cuenta por pagar: revisa el proveedor.'
+    : registrado ? 'Neto guardado y cuenta por pagar actualizada.'
+    : 'Neto guardado. Ese proveedor no está en Proveedores: la cuenta no aparece en Pagos hasta registrarlo.');
   await Promise.all([loadCuentasPorPagar(true), loadFacturas()]);
   return true;
 }
@@ -26905,6 +26909,9 @@ function reGrupoHtml(k, g) {
   const total = g.reduce((s, c) => s + n(c.monto_total), 0), pagado = g.reduce((s, c) => s + n(c.monto_pagado), 0);
   const sinMonto = g.filter(c => !(n(c.monto_total) > 0)).length, facturadas = g.filter(c => reFacturaDe(c.id)).length;
   const refs = [...new Set(g.map(reRefDe).filter(Boolean))];
+  const gCxp = g.map(c => RE_CXP.get(c.id)).filter(Boolean);
+  const gNeto = gCxp.reduce((s, x) => s + n(x.neto), 0), gNetoPag = gCxp.reduce((s, x) => s + n(x.pagado), 0);
+  const gMargen = gCxp.length === g.length && total > 0 ? total - gNeto : null;
   const fila = c => {
     const t = n(c.monto_total), f = reFacturaDe(c.id), ref = reRefDe(c);
     return `<li class="re-viajero"><div class="re-v-info"><b>${esc(c.nombre || 'Sin nombre')}</b><span>${esc(c.codigo || '')}${ref ? ' · OC ' + esc(ref) : ''} · ${t > 0 ? money(t) + (t > n(c.monto_pagado) ? ' · saldo ' + money(t - n(c.monto_pagado)) : '') : '<em>falta monto</em>'}</span></div>
@@ -26917,6 +26924,7 @@ function reGrupoHtml(k, g) {
       <div class="pv-serv">${refs.length ? `<span><i class="fas fa-hashtag" aria-hidden="true"></i> OC <b>${esc(refs.join(', '))}</b></span>` : ''}<span><i class="fas fa-file-invoice" aria-hidden="true"></i> ${facturadas} de ${g.length} facturadas</span></div>
       ${sinMonto ? `<div class="pv-falta"><span class="pv-falta-t">Falta monto</span><span>${sinMonto === g.length ? 'Ningún viajero tiene monto cargado' : `${sinMonto} de ${g.length} sin monto`}</span></div>` : ''}
       ${total > 0 ? reMontosHtml(total, pagado) : ''}
+      ${total > 0 ? `<div class="re-montos"><span>Neto<b>${gCxp.length ? money(gNeto) : 'sin CxP'}</b></span><span>Pagado prov.<b>${gCxp.length ? money(gNetoPag) : '—'}</b></span><span>Margen<b>${gMargen == null ? '—' : money(gMargen)}</b>${gMargen != null ? ` ${Math.round(gMargen / total * 100)}%` : ''}</span></div>` : ''}
       <button class="re-toggle" type="button" data-re-toggle="${esc(k)}" aria-expanded="${abierto}">${abierto ? 'Ocultar' : 'Ver'} viajeros <i class="fas fa-chevron-${abierto ? 'up' : 'down'}" aria-hidden="true"></i></button>
       ${abierto ? `<ul class="re-viajeros">${g.map(fila).join('')}</ul>` : ''}
     </article>`;

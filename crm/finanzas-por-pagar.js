@@ -463,7 +463,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const neto = c.servicio_id && editarNeto ? `<button type="button" class="inbox-btn" data-pp="neto" data-id="${c.cxp_id}" title="Editar el neto de este servicio">Neto</button>` : '';
     return `<div class="pp-cxp${on ? ' on' : ''}${c.sin_migrar || pagada ? ' off' : ''}">
       <label class="pp-chk"><input type="checkbox" data-pp-sel="${c.cxp_id}"${on ? ' checked' : ''}${c.sin_migrar || pagada ? ' disabled' : ''} aria-label="Elegir ${cod}"></label>
-      <div class="pp-cxp-q">${verVenta && c.reserva_id ? `<button type="button" class="pp-venta" data-pp="venta" data-id="${c.reserva_id}" data-cod="${esc(c.codigo || '')}" title="Abrir la venta: cobro al cliente y pagos">${cod}</button>` : `<b>${cod}</b>`} ${esc(c.cliente || '')}<small>${esc(c.servicio || '')}</small></div>
+      <div class="pp-cxp-q">${verVenta && c.reserva_id ? `<button type="button" class="pp-venta" data-pp="venta" data-id="${c.reserva_id}" data-cod="${esc(c.codigo || '')}" title="Abrir la venta: cobro al cliente y pagos">${cod}</button>` : `<b>${cod}</b>`} ${esc(c.cliente || '')}<small>${esc(c.servicio || '')}${c.empresa ? ' · ' + esc(c.empresa) : ''}</small></div>
       <div class="pp-cxp-f${c.vencida ? ' pp-alerta' : ''}"><small>${c.vencida ? 'Viajó' : 'Viaja'}</small>${dia(c.fecha_inicio)}</div>
       <div class="pp-cxp-m">${pagada ? `<small>pagado ${usd(c.abonado)}</small><b class="pp-verde">Pagada</b>`
         : `<small>${Number(c.abonado) > 0 ? `pagado ${usd(c.abonado)} de ${usd(c.monto)}` : 'debo'}</small><b>${usd(c.saldo)}</b>`}</div>
