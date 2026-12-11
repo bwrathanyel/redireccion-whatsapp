@@ -23377,12 +23377,12 @@ function ssClasificarProducto(h, ns, pdf) {
     if (es.every((e) => e === 'stop')) return { e: 'stop' };
     if (es.some((e) => e === 'conf')) return { e: 'conf' };
     if (es.every((e) => e === 'libre' || e === 'viejo')) return { e: 'libre' };
-    if (es.some((e) => e === 'libre')) return { e: 'libre' };
+    // Mezcla de bloqueo y sin dato: no se puede afirmar que quede libre.
     return { e: 'req' };
   });
   const cuenta = (e) => est.filter((x) => x.e === e).length;
   const libres = porHab.filter((x) => x.tipo === 'ok').length;
-  const tipo = libres ? 'ok' : porHab.every((x) => x.tipo === 'stop') ? 'stop' : porHab.some((x) => x.tipo === 'req') ? 'req' : 'nd';
+  const tipo = libres ? 'ok' : porHab.every((x) => x.tipo === 'stop') ? 'stop' : 'req';
   const confirmada = porHab.map((x) => x.confirmada).filter(Boolean).sort()[0];
   return { h, est, tipo, nStop: cuenta('stop'), nReq: cuenta('req'), nViejas: 0, nConf: cuenta('conf'), confirmada, habs, porHab, libres };
 }
