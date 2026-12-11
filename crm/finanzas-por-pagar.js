@@ -184,7 +184,8 @@ const SALUD = [['salida_wf_sin_clasificar', 'Salidas WF sin clasificar (más de 
   ['pago_proveedor_sin_comprobante', 'Pagos a proveedores sin comprobante', 'sincomp'],
   ['cxp_sin_proveedor', 'Cuentas por pagar sin proveedor', null], ['venta_sin_factura', 'Ventas cobradas sin factura pagada', null],
   ['pagado_sin_abono', 'Reservas con pago y sin abono registrado', null], ['abono_sin_comprobante', 'Abonos sin comprobante', null],
-  ['total_distinto_factura', 'Total de la reserva distinto al de la factura', null], ['reserva_sin_costo', 'Reservas facturadas sin costo', null]];
+  ['total_distinto_factura', 'Total de la reserva distinto al de la factura', null], ['reserva_sin_costo', 'Reservas facturadas sin costo', null],
+  ['ficha_distinta_servicios', 'Reservas con ficha distinta a sus servicios (aviso)', null]];
 const BANDEJAS = [['salidas', 'Salidas WF por clasificar', 'fa-building-columns'], ['servicios', 'Servicios sin proveedor', 'fa-circle-question'],
   ['sincomp', 'Pagos sin comprobante', 'fa-paperclip']];
 const FILTROS = [['deuda', 'Debo'], ['vencidas', 'Vencidas'], ['favor', 'A favor'], ['todos', 'Todos']];
@@ -216,7 +217,7 @@ const ERRORES = {
 };
 
 export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz, hoja, abrirSheet, cerrarSheet, hoy, uid, irTarifario, verVenta, leerComprobante, alCambiar, editarNeto }) {
-  const admin = rol === 'admin';
+  const admin = rol === 'admin', ajustable = admin || rol === 'administrativo';
   let pedido = 0, provs = null, salidas = [], servicios = [], catalogo = [], cuentas = [], salud = null, sinComp = null;
   let vista = null, filtro = 'deuda', buscar = '', form = null, adjPend = null, verPagadas = false;
   const cxpDe = new Map(), movDe = new Map(), clasificadas = new Map(), sel = new Set();
@@ -459,7 +460,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const apl = pagos.length ? `<details class="pp-apl-det" style="grid-column:1/-1"><summary>${pagos.length} pago${pagos.length === 1 ? '' : 's'} · ${usd(pagos.reduce((s, p) => s + Number(p.monto_usd || 0), 0))}</summary>
       <ul class="pp-apl">${pagos.map(p => `<li><span>${dia(p.fecha)}${p.referencia ? ` · ref. ${esc(p.referencia)}` : ''}${p.es_historico ? ' · histórico' : ''}</span><b>${usd(p.monto_usd)}</b>
         ${admin ? `<button type="button" class="pp-x" data-pp="desaplicar" data-id="${p.aplicacion_id}" data-prov="${provId}" data-monto="${p.monto_usd}" data-cod="${esc(c.codigo || '')}" title="Quitar de esta cuenta: vuelve a saldo a favor" aria-label="Quitar ${usd(p.monto_usd)} de ${cod}"><i class="fas fa-xmark"></i></button>` : ''}</li>`).join('')}</ul></details>` : '';
-    const ajustar = admin ? `<button type="button" class="inbox-btn" data-pp="ajustar" data-id="${c.cxp_id}" title="Fijar a mano cuánto está pagado, con motivo y auditoría">Ajustar</button>` : '';
+    const ajustar = ajustable ? `<button type="button" class="inbox-btn" data-pp="ajustar" data-id="${c.cxp_id}" title="Fijar a mano cuánto está pagado, con motivo y auditoría">Ajustar</button>` : '';
     const neto = c.servicio_id && editarNeto ? `<button type="button" class="inbox-btn" data-pp="neto" data-id="${c.cxp_id}" title="Editar el neto de este servicio">Neto</button>` : '';
     return `<div class="pp-cxp${on ? ' on' : ''}${c.sin_migrar || pagada ? ' off' : ''}">
       <label class="pp-chk"><input type="checkbox" data-pp-sel="${c.cxp_id}"${on ? ' checked' : ''}${c.sin_migrar || pagada ? ' disabled' : ''} aria-label="Elegir ${cod}"></label>
@@ -581,10 +582,10 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     if (e || !data?.ok) { if (btn.isConnected) btn.disabled = false; return error('No se pudo quitar: ' + msg(data, e)); }
     ok(`${usd(data.liberado)} volvieron a saldo a favor.`); recargar();
   }
-  // Fija a mano cuánto está pagado (solo admin, motivo obligatorio). No rompe la conciliación:
+  // Fija a mano cuánto está pagado (admin y administrativo, motivo obligatorio). No rompe la conciliación:
   // si sube crea un pago histórico aplicado a esta cuenta; si baja, el exceso vuelve a saldo a favor.
   async function ajustarPagado(cxpId, btn) {
-    if (!admin || !vista?.id) return;
+    if (!ajustable || !vista?.id) return;
     const c = (cxpDe.get(vista.id) || []).find(x => x.cxp_id === cxpId);
     if (!c) return;
     const r = await confirmar({ titulo: 'Ajustar lo pagado', textoOk: 'Guardar ajuste',
