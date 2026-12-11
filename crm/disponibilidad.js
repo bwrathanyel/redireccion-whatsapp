@@ -107,7 +107,7 @@ const CSS = `
 .dp-rank-top{display:flex;flex-wrap:wrap;align-items:center;gap:9px}
 .dp-rank-top p{flex:1 1 260px;margin:0;font-size:11.5px;line-height:1.45;color:var(--muted)}
 .dp-rank-l{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
-.dp-rank-i{--c:var(--muted);display:grid;grid-template-columns:26px minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:12px;background:var(--panel)}
+.dp-rank-i{--c:var(--muted);display:grid;grid-template-columns:26px minmax(0,1fr) auto auto;gap:3px 12px;align-items:center;padding:10px 12px;border:1px solid var(--line);border-left:3px solid var(--c);border-radius:12px;background:var(--panel)}
 .dp-rank-i[data-c="verde"]{--c:var(--green)}.dp-rank-i[data-c="ambar"]{--c:var(--amber)}.dp-rank-i[data-c="rojo"]{--c:var(--danger)}
 .dp-rank-p{font-size:12px;font-weight:800;color:var(--muted);text-align:right}
 .dp-rank-n{min-width:0;display:flex;flex-direction:column;gap:1px}
@@ -116,17 +116,22 @@ const CSS = `
 .dp-rank-h{display:flex;flex-direction:column;align-items:flex-end;gap:1px;text-align:right}
 .dp-rank-h b{font-size:15px;font-weight:800;color:var(--c);line-height:1.1;white-space:nowrap}
 .dp-rank-h small{font-size:10px;font-weight:700;color:var(--muted);white-space:nowrap}
+.dp-pedir{flex:none;display:grid;place-items:center;width:30px;height:30px;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--muted);cursor:pointer;font-size:11px;transition:color .16s,border-color .16s}
+.dp-pedir:hover{color:var(--accent-ink);border-color:var(--accent-ink)}
+.dp-pedir[data-mini]{width:24px;height:24px;border-radius:7px;font-size:10px}
 .dp-mini{margin:0 0 12px;padding:10px 12px;border:1px solid var(--line);border-radius:14px;background:var(--panel)}
 .dp-mini-cab{display:flex;align-items:center;gap:8px;margin:0 0 8px;font-size:12px}
 .dp-mini-cab b{flex:1;font-weight:800}
 .dp-mini-cab b i{margin-right:5px;opacity:.75}
 .dp-mini-l{display:grid;grid-template-columns:1fr 1fr;grid-template-rows:repeat(4,auto);grid-auto-flow:column;gap:2px 24px;margin:0;padding:0;list-style:none}
-.dp-mini-r{--c:var(--muted);position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto;align-items:center;gap:0 7px;padding:4px 0 5px;font-size:11.5px;min-width:0}
+.dp-mini-r{--c:var(--muted);position:relative;display:grid;grid-template-columns:16px minmax(0,1fr) auto 24px;align-items:center;gap:0 7px;padding:4px 0 5px;font-size:11.5px;min-width:0}
 .dp-mini-r[data-c="verde"]{--c:var(--green)}.dp-mini-r[data-c="ambar"]{--c:var(--amber)}.dp-mini-r[data-c="rojo"]{--c:var(--danger)}
 .dp-mini-r::after{content:'';position:absolute;left:0;right:0;bottom:0;height:2px;border-radius:2px;background:var(--line)}
 .dp-mini-r::before{content:'';position:absolute;left:0;bottom:0;z-index:1;height:2px;border-radius:2px;width:var(--w,10%);background:var(--c)}
 .dp-mini-p{font-size:10px;font-weight:800;color:var(--muted);text-align:right}
-.dp-mini-n{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600}
+.dp-mini-n{min-width:0;display:flex;flex-direction:column;line-height:1.2}
+.dp-mini-n b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:600}
+.dp-mini-n small{font-size:10px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dp-mini-r em{font-style:normal;font-weight:800;white-space:nowrap;color:var(--c)}
 .dp-grupo{margin:0 0 22px}
 .dp-grupo>h3{display:flex;align-items:center;gap:7px;margin:0 0 9px;font-size:9px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
@@ -649,6 +654,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const ava = n => n ? `<span class="dp-ava" data-c="${tono(n)}" title="${esc(n)}">${esc(iniciales(n))}</span>` : '';
   const rankDe = it => rank.find(r => r.clave === (it.proveedor_id ? 'p:' + it.proveedor_id : 'n:' + normAloj(it.alojamiento)));
+  // Para las sugerencias del formulario: la misma posada puede venir como proveedor o como producto.
+  const rankProd = p => rank.find(r => (r.producto_id && p.id && Number(r.producto_id) === Number(p.id))
+    || normAloj(r.producto_nombre || '') === normAloj(p.nombre) || normAloj(r.nombre) === normAloj(p.nombre));
+  const velProd = p => rankProd(p)?.med_h ?? 1e6;
   // Tiempo que lleva esperando ese alojamiento, contra lo que ese proveedor suele tardar.
   const esperaItem = it => {
     const r = rankDe(it);
@@ -695,8 +704,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   function vistaRanking() {
     const filas = rankOrden().map((r, i) => {
       const col = colorRank(r), n = r.consultas;
-      const det = `${n} consulta${n === 1 ? '' : 's'} · ${r.sin_responder ? `${r.sin_responder} sin responder` : 'respondió todas'}${n < 3 ? ' · pocos datos' : ''}`;
-      return `<li class="dp-rank-i" data-c="${col}" title="Peor caso: ${fmtH(r.max_h)} · ${r.pct_disponible ?? 0} % con cupo · última respuesta ${r.ultima_respuesta ? hace(r.ultima_respuesta) : '—'}"><span class="dp-rank-p">${i + 1}</span><span class="dp-rank-n"><b>${esc(r.nombre)}</b><small>${esc(det)}</small></span><span class="dp-rank-h"><b>${r.med_h == null ? '—' : fmtH(r.med_h)}</b><small>${r.med_h == null ? 'sin respuesta' : 'mediana'}</small></span></li>`;
+      const det = `${r.destino ? `${r.destino} · ` : ''}${n} consulta${n === 1 ? '' : 's'} · ${r.sin_responder ? `${r.sin_responder} sin responder` : 'respondió todas'}${n < 3 ? ' · pocos datos' : ''}`;
+      return `<li class="dp-rank-i" data-c="${col}" title="Peor caso: ${fmtH(r.max_h)} · ${r.pct_disponible ?? 0} % con cupo · última respuesta ${r.ultima_respuesta ? hace(r.ultima_respuesta) : '—'}"><span class="dp-rank-p">${i + 1}</span><span class="dp-rank-n"><b>${esc(r.nombre)}</b><small>${esc(det)}</small></span><span class="dp-rank-h"><b>${r.med_h == null ? '—' : fmtH(r.med_h)}</b><small>${r.med_h == null ? 'sin respuesta' : 'mediana'}</small></span><button type="button" class="dp-pedir" data-pedir-rank="${esc(r.clave)}" title="Pedir disponibilidad a ${esc(r.nombre)}" aria-label="Pedir disponibilidad a ${esc(r.nombre)}"><i class="fas fa-calendar-plus"></i></button></li>`;
     }).join('');
     const lentas = rank.filter(r => r.consultas >= 3 && (r.med_h == null || r.med_h > 24)).map(r => r.nombre);
     return `<div class="dp-rank"><div class="dp-rank-top"><p>De la que responde más rápido a la que más tarda. El tiempo va desde que se registra la consulta hasta que se carga la respuesta. Las que no contestaron quedan al final.${lentas.length ? `<br><b>Más de 24 h:</b> ${lentas.map(esc).join(', ')}.` : ''}</p>
@@ -711,7 +720,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const ocho = base.slice(0, 8), tope = Math.max(...ocho.map(r => r.med_h ?? 72), 1);
     const fila = (r, i) => {
       const ancho = r.med_h == null ? 6 : Math.max(6, Math.round(100 * (1 - Math.min(r.med_h, tope) / (tope * 1.08))));
-      return `<li class="dp-mini-r" data-c="${colorRank(r)}" style="--w:${ancho}%" title="${esc(`${r.consultas} consultas · ${r.sin_responder ? r.sin_responder + ' sin responder' : 'respondió todas'}`)}"><span class="dp-mini-p">${i + 1}</span><span class="dp-mini-n">${esc(r.nombre)}</span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em></li>`;
+      return `<li class="dp-mini-r" data-c="${colorRank(r)}" style="--w:${ancho}%" title="${esc(`${r.consultas} consultas · ${r.sin_responder ? r.sin_responder + ' sin responder' : 'respondió todas'}`)}"><span class="dp-mini-p">${i + 1}</span><span class="dp-mini-n"><b>${esc(r.nombre)}</b><small>${esc(r.destino || 'Sin destino')}</small></span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em><button type="button" class="dp-pedir" data-mini data-pedir-rank="${esc(r.clave)}" title="Pedir disponibilidad a ${esc(r.nombre)}" aria-label="Pedir disponibilidad a ${esc(r.nombre)}"><i class="fas fa-calendar-plus"></i></button></li>`;
     };
     box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Las 8 que responden más rápido · ${rankDias} días</b><button class="btn-sm" data-vista="proveedores">Ver ranking</button></div>
       <ol class="dp-mini-l">${ocho.map(fila).join('')}</ol></div>`;
@@ -764,6 +773,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const t = e.target.closest('button,[data-abrir],input'); if (!t) return;
     if (t.dataset.vista) { vista = t.dataset.vista; sel.clear(); return cargar(); }
     if (t.dataset.rankDias) { rankDias = +t.dataset.rankDias; return cargarRanking().then(pintar); }
+    if (t.dataset.pedirRank !== undefined) { const r = rank.find(x => String(x.clave) === t.dataset.pedirRank); if (r) pedirDesdeRank(r); return; }
     if (t.dataset.col) { colMovil = t.dataset.col; return pintar(); }
     if (t.dataset.buscarBt !== undefined) return pedir({ buscarBt: true, destino: 'Los Roques' });
     if (t.dataset.nueva !== undefined) return pedir({});
@@ -1219,6 +1229,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const lugarDe = p => [...new Set([p.localidad, p.destino].filter(Boolean))].join(' · ');
 
+  function pedirDesdeRank(r) {
+    pedir({ destino: r.destino || '', items: [{ producto_id: r.producto_id || undefined, alojamiento: r.producto_nombre || r.nombre, tipo: TIPOS.includes(r.tipo) ? r.tipo : 'posada', destino: r.destino || '' }] });
+  }
+
   function pedir({ editar, lead, cotizacion, producto, buscarBt = false, consultarBt = false, confirmarBt = false, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
     if (!puedeCrear) return error('Tu rol no pide disponibilidad');
     const s = editar || {}, hoy = hoyISO();
@@ -1447,7 +1461,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     };
     async function sugerir(q) {
       const dl = normAloj(f.destino.value), cerca = p => !!dl && normAloj(p.destino) === dl;
-      return rankAloj(await catalogo(), q).sort((a, b) => b.s - a.s || cerca(b.p) - cerca(a.p) || a.k - b.k).slice(0, 8);
+      return rankAloj(await catalogo(), q).sort((a, b) => b.s - a.s || cerca(b.p) - cerca(a.p) || (velProd(a.p) - velProd(b.p)) || a.k - b.k).slice(0, 8);
     }
     // Al salir del campo (o enviar) con texto escrito y sin elegir: se toma el alojamiento si el match es claro.
     async function autoElegir(inp) {
