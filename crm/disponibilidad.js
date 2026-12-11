@@ -1304,7 +1304,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     // «A confirmar» sí se pide. Al editar sin tocar las fechas no se vuelve a evaluar.
     const vers = new Map(), btnEnv = v.querySelector('[data-enviar]'), etiqEnv = btnEnv.innerHTML;
     let ssTk = 0, ssActivo = false, modo = { t: 'enviar' };
-    const claveSs = a => `${a.producto_id}|${f.check_in.value}|${f.check_out.value}`;
+    const claveSs = a => `${a.producto_id}|${f.check_in.value}|${f.check_out.value}|${a.habitacion || ''}`;
     const verDe = a => (ssActivo && a?.producto_id && vers.get(claveSs(a))) || null;
     // Solo la solicitud puntual que abrió el cotizador reconsulta un stop sale de Los Roques.
     const reconfirmar = (a, x) => x?.roques && reconfirmarRoques
@@ -1355,7 +1355,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const tk = ++ssTk, ci = f.check_in.value, co = f.check_out.value;
       const activo = !full && !!ci && co > ci && !(editar && ci === s.check_in && co === s.check_out);
       if (activo) await Promise.all(opcionesActivas.filter(a => a.producto_id && (fresco || !vers.has(claveSs(a)))).map(async a => {
-        const k = claveSs(a), x = await veredictoStop({ producto_id: a.producto_id, destino: a.destino, check_in: ci, check_out: co }, fresco);
+        const k = claveSs(a), x = await veredictoStop({ producto_id: a.producto_id, destino: a.destino, check_in: ci, check_out: co, habitacion: a.habitacion || null }, fresco);
         vers.set(k, x);
       }));
       if (tk !== ssTk || !v.isConnected) return;
