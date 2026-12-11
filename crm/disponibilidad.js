@@ -703,15 +703,18 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       <div class="dp-seg" role="group" aria-label="Período">${[30, 90, 180].map(d => `<button data-rank-dias="${d}" aria-pressed="${rankDias === d}">${d} días</button>`).join('')}</div></div>
       ${rank.length ? `<ol class="dp-rank-l">${filas}</ol>` : '<div class="dp-nada"><i class="fas fa-stopwatch"></i><p>Todavía no hay consultas registradas en este período.</p></div>'}</div>`;
   }
-  // Ventanita del tablero: las 3 más rápidas y las 3 más lentas, sin más números.
+  // Ventanita del tablero: las 8 que más rápido responden, en orden, con una barra que se lee de un vistazo.
   function rankMini() {
     const box = document.getElementById('dp-rank-mini'); if (!box) return;
-    const todos = rankOrden(), conDatos = todos.filter(r => r.consultas >= 3), base = conDatos.length >= 4 ? conDatos : todos;
+    const todos = rankOrden(), conDatos = todos.filter(r => r.consultas >= 3), base = conDatos.length >= 8 ? conDatos : todos;
     if (!base.length) { box.innerHTML = ''; return; }
-    const top = base.slice(0, 3), cola = base.slice(-3).filter(r => !top.includes(r)).reverse();
-    const fila = r => `<div class="dp-mini-r${r.med_h == null || r.med_h > 24 ? ' rojo' : ''}"><span>${esc(r.nombre)}</span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em></div>`;
-    box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Velocidad de respuesta · ${rankDias} días</b><button class="btn-sm" data-vista="proveedores">Ver ranking</button></div>
-      <div class="dp-mini-g"><div><h4>Más rápidas</h4>${top.map(fila).join('')}</div>${cola.length ? `<div><h4>Más lentas</h4>${cola.map(fila).join('')}</div>` : ''}</div></div>`;
+    const ocho = base.slice(0, 8), tope = Math.max(...ocho.map(r => r.med_h ?? 72), 1);
+    const fila = (r, i) => {
+      const ancho = r.med_h == null ? 6 : Math.max(6, Math.round(100 * (1 - Math.min(r.med_h, tope) / (tope * 1.08))));
+      return `<li class="dp-mini-r" data-c="${colorRank(r)}" style="--w:${ancho}%" title="${esc(`${r.consultas} consultas · ${r.sin_responder ? r.sin_responder + ' sin responder' : 'respondió todas'}`)}"><span class="dp-mini-p">${i + 1}</span><span class="dp-mini-n">${esc(r.nombre)}</span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em></li>`;
+    };
+    box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Las 8 que responden más rápido · ${rankDias} días</b><button class="btn-sm" data-vista="proveedores">Ver ranking</button></div>
+      <ol class="dp-mini-l">${ocho.map(fila).join('')}</ol></div>`;
   }
   function pintar() {
     const abiertas = lista.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)), urg = abiertas.filter(s => s.urgente).length;
