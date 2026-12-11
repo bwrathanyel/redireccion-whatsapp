@@ -6253,7 +6253,7 @@ async function rvGenerarVoucher(servicioId, btn) {
   const previo = btn ? btn.innerHTML : '';
   if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Voucher...'; }
   const soltar = () => { if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = previo; } };
-  let pagado = 0;
+  let pagado = 0, abonoPago = null;
   try {
     const { data: lista, error } = await sb.rpc('reserva_abonos_lista', { p_reserva_id: c.id });
     if (error) throw error;
@@ -6263,7 +6263,13 @@ async function rvGenerarVoucher(servicioId, btn) {
     const hosps = servs.filter(s => s.tipo === 'hospedaje').sort((a, b) => a.id - b.id);
     const absorbe = (servs.length === 1 ? servs[0] : hosps[0])?.id === s0.id;
     const sinFila = absorbe ? Math.max(0, Number(lista?.monto_pagado ?? r.monto_pagado ?? 0) - suma(vig)) : 0;
-    pagado = Math.min(total, Math.round((suma(vig.filter(a => Number(a.servicio_id) === s0.id || (absorbe && !a.servicio_id))) + sinFila) * 100) / 100);
+    const propio = vig.filter(a => Number(a.servicio_id) === s0.id || (absorbe && !a.servicio_id));
+    // Pago único al crear la reserva: quedó cargado a otro servicio y este no tiene abonos propios. El
+    // cliente ya pagó, así que se acredita hasta el precio del servicio en vez de mostrarle una deuda.
+    const pagadoReserva = Number(lista?.monto_pagado ?? r.monto_pagado ?? 0) || suma(vig);
+    const cuenta = propio.length ? suma(propio) + sinFila : pagadoReserva;
+    pagado = Math.min(total, Math.round(cuenta * 100) / 100);
+    abonoPago = (propio.length ? propio : vig).slice(-1)[0] || null;
   } catch (e) { soltar(); return errToast('No pude leer los abonos: ' + (e?.message || e)); }
   const fecha = s => s ? pvFecha(s) : '';
   const v = {
@@ -6279,7 +6285,7 @@ async function rvGenerarVoucher(servicioId, btn) {
     adultos: s0.pax_adultos || r.pax_adultos || null,
     ninos: String(s0.pax_ninos || r.pax_ninos || ''),
     status_reserva: 'CONFIRMADO', total_general: total, monto_pagado: pagado, resta: Math.round((total - pagado) * 100) / 100,
-    forma_pago: '', referencia_pago: '',
+    forma_pago: rvFormaVoucher(abonoPago?.metodo) || String(abonoPago?.metodo || ''), referencia_pago: abonoPago?.referencia || '',
     servicios: [s0].map(s => {
       const tks = (det.boletos || []).filter(b => b.servicio_id === s.id && b.numero_ticket).map(b => b.numero_ticket);
       const vuelos = s.tipo === 'boleto_aereo' ? (det.tramos || []).filter(t => t.servicio_id === s.id)
