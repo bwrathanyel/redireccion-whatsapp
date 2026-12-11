@@ -10,6 +10,7 @@ import { crearAdsMeta } from './ads-meta.js';
 import { crearMarketing } from './marketing.js';
 import { crearCostosDigitales } from './costos-digitales.js';
 import { crearDocumentosEmpresa } from './documentos-empresa.js';
+import { crearDocumentosGenerador } from './documentos-generador.js';
 import { crearMetodosPago } from './metodos-pago.js';
 import { crearIaPublicaciones } from './ia-publicaciones.js';
 import { crearRecreo } from './recreo.js';
@@ -2097,7 +2098,7 @@ function manejarDeepLinkAsistencia() {
 const IR_SECCIONES = [
   'hoy', 'dashboard', 'mis-ventas', 'leads', 'clientes-asignados', 'mis-notas', 'pipeline', 'postventa', 'historicos',
   'web-reasignados', 'contactos-directos', 'repartir', 'prospeccion', 'llamadas', 'tarifario', 'libro-tarifas', 'galeria', 'stop-sales',
-  'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa',
+  'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'documentos-generador', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa',
   'mensajes', 'whatsapp', 'wa-bandeja', 'app-chat', 'dms', 'correo', 'clientes-eventos', 'tareas', 'gestion-personal', 'informe-diario',
   'rendimiento-ia', 'costos-digitales', 'ia-publicaciones', 'ia-atencion', 'propuestas', 'asistente', 'consultor-ia', 'voz-ia', 'redes', 'ads', 'contenido',
   'manual', 'actualizaciones'
@@ -4317,6 +4318,11 @@ let MARKETING = null;
 const marketing = () => MARKETING ||= crearMarketing({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL, raiz: document.getElementById('contenido-root'), verPdf });
 let DOCUMENTOS_EMPRESA = null;
 const documentosEmpresa = () => DOCUMENTOS_EMPRESA ||= crearDocumentosEmpresa({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL, raiz: document.getElementById('documentos-empresa-root'), supabaseUrl: SUPABASE_URL, supabaseKey: SUPABASE_KEY });
+let DOCUMENTOS_GENERADOR = null;
+const documentosGenerador = () => DOCUMENTOS_GENERADOR ||= crearDocumentosGenerador({ raiz: document.getElementById('documentos-generador-root'),
+  esc, ok: okToast, error: errToast, librerias: ensureVoucherLibs, fuentes: cargarFuentesPdf,
+  membrete: (doc, ctx) => vcpMembrete(doc, ctx), logo: () => cargarImagenBase64('logolotus-integrado.png'),
+  entregar: (blob, nombre) => docEntregarBlob(blob, nombre, 'application/pdf'), limpiarTexto: pdfSinEmojis });
 let COSTOS_DIGITALES = null;
 const costosDigitales = () => COSTOS_DIGITALES ||= crearCostosDigitales({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, hoy: hoyCaracas, rol: ROL, raiz: document.getElementById('costos-digitales-root'),
   leadsMes: async (desde, hasta) => { const { data, error } = await sb.rpc('panel_rendimiento_ia', { p_cliente_slug: 'lotus', p_desde: desde, p_hasta: hasta }); if (error) throw error; return data?.resumen?.leads_calificados; } });
@@ -43796,6 +43802,7 @@ const NAV_ITEMS = [
   { sec: 'bt-travel', icon: 'fas fa-umbrella-beach', label: 'BT Travel', padre: 'grp-directorio', roles: 'nav-admin-only', sub: 'Hoteles todo incluido, stop sales, reservas y pagos' },
   // Documentos (2026-11-15): admin todo; asesor, administrativo y boletería solo leen lo marcado visible.
   { sec: 'documentos-empresa', icon: 'fas fa-folder-open', label: 'Documentos', padre: 'grp-directorio', roles: 'nav-boleteria-ok nav-modo-boleteria-ok', sub: 'RIF, registro, contratos y pólizas de la empresa' },
+  { sec: 'documentos-generador', icon: 'fas fa-pen-nib', label: 'Redactar documentos', padre: 'grp-directorio', roles: 'nav-admin-only', sub: 'Propuestas, cartas y confirmaciones con el membrete de la empresa' },
   { sec: 'propuestas', icon: 'fas fa-handshake', label: 'Alianzas y propuestas', padre: 'grp-directorio', roles: 'nav-admin-only nav-administrativo-no', sub: 'Quienes escriben al bot para ofrecer algo' },
   { sec: 'rendimiento-ia', icon: 'fas fa-chart-line', label: 'Rendimiento IA', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Ventas, calidad, errores y costos' },
   { sec: 'ia-publicaciones', icon: 'fas fa-toggle-on', label: 'Respuestas por publicación', padre: 'grp-ia', roles: 'nav-admin-only nav-administrativo-no', sub: 'Encender o apagar la IA en los comentarios de cada post' },
@@ -44417,6 +44424,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'ads') adsMeta().cargar();
   if (sec === 'contenido') marketing().cargar();
   if (sec === 'documentos-empresa') documentosEmpresa().cargar();
+  if (sec === 'documentos-generador') documentosGenerador().cargar();
   if (sec === 'metodos-pago') metodosPago().cargar();
   if (sec === 'ia-publicaciones') iaPublicaciones().cargar();
   if (sec === 'tasas') tasasCalc().cargar();
@@ -47284,6 +47292,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-11', id: '2026-12-11-redactar-documentos', roles: ['admin'], emoji: '🖋️', titulo: 'Nuevo: Redactar documentos', texto: 'En Corporativo › Redactar documentos hay plantillas con el membrete de la empresa para propuestas de alianza, propuestas comerciales, confirmaciones de reserva, cartas de autorización y cartas genéricas. Elige una, completa los datos y genera el PDF para descargar o compartir por WhatsApp.', donde: { sec: 'documentos-generador', label: 'Ir a Redactar documentos' } },
   { fecha: '2026-12-11', id: '2026-12-11-reserva-en-pausa', roles: ['admin', 'administrativo', 'asesor'], emoji: '⏸️', titulo: 'Reservas en pausa', texto: 'Si un cliente ya pagó pero todavía no va a viajar, en «Cambiar estado» elige «En pausa». Puedes dejar la fecha en que viaja: ese día la reserva vuelve sola a «Listo para viajar». Si no la pones, queda pausada hasta que la reanudes a mano. En Reservas aparece su propio filtro y la tarjeta muestra hasta cuándo está en pausa.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-11', id: '2026-12-11-neto-y-pagos-cruzados', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'El neto y lo pagado, conectados', texto: 'En Ventas el costo sale de los servicios de la reserva (lo que de verdad se le paga al proveedor) y no de la ficha vieja: 9 ventas mostraban $2.334 menos de costo y el margen estaba inflado. El neto se edita desde la venta y desde Pagos a proveedores, sin abrir la reserva. En Pagos a proveedores ya se ven las cuentas pagadas, cada pago con sus cuentas y un ajuste manual con motivo y auditoría. En Corporativo, cada reserva de empresa muestra su neto, lo pagado al proveedor y el margen.', donde: { sec: 'facturacion', label: 'Ir a Facturación' } },
   { fecha: '2026-12-11', id: '2026-12-11-viajeros-titular-obligatorio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧑‍🤝‍🧑', titulo: 'Solo el titular es obligatorio', texto: 'En «Crear reserva», del titular sí hacen falta nombre y cédula; los demás pasajeros son opcionales y se pueden completar después en la reserva. Cada fila lo indica y un aviso recuerda que los boletos y el voucher necesitan sus datos.', donde: { sec: 'leads', label: 'Ir a Leads' } },
