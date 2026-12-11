@@ -4,8 +4,14 @@
 // mismo visor/entrega de los demás documentos. No guarda historial: generar, ver y compartir.
 const CSS = `
 .dg-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:10px}
-.dg-card{display:flex;align-items:center;gap:13px;width:100%;min-height:84px;padding:13px;border:1px solid var(--line);border-radius:14px;background:var(--panel);color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,transform .16s,box-shadow .16s}
-.dg-card:hover,.dg-card:focus-visible{border-color:var(--accent);box-shadow:0 8px 22px rgba(0,0,0,.12);transform:translateY(-1px)}
+.dg-card{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden;transition:border-color .16s,box-shadow .16s,transform .16s}
+.dg-card:hover,.dg-card:focus-within{border-color:var(--accent);box-shadow:0 8px 22px rgba(0,0,0,.12);transform:translateY(-1px)}
+.dg-card-btn{display:flex;align-items:center;gap:13px;width:100%;min-height:84px;padding:13px;border:0;background:transparent;color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.dg-card-btn:hover{background:color-mix(in srgb,var(--txt) 4%,transparent)}
+.dg-card-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dg-ejemplo{display:flex;align-items:center;gap:7px;width:100%;min-height:38px;padding:0 13px;border:0;border-top:1px solid var(--line);background:transparent;color:var(--muted);font:inherit;font-size:11.5px;font-weight:700;cursor:pointer;text-align:left}
+.dg-ejemplo:hover{background:var(--accent-soft);color:var(--accent-ink)}
+.dg-ejemplo-form{margin-left:auto;align-self:center;width:auto;min-height:40px;padding:0 12px;border:1px solid var(--line2);border-radius:10px;background:var(--panel-solid);color:var(--txt)}
 .dg-ico{flex:0 0 44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--accent-soft);color:var(--accent-ink);font-size:17px}
 .dg-card-t{flex:1;min-width:0;display:flex;flex-direction:column;gap:3px}
 .dg-card-t b{font-size:13.5px}
@@ -46,6 +52,14 @@ const PLANTILLAS = [
     id: 'alianza', nombre: 'Propuesta de alianza', icono: 'fa-handshake',
     descripcion: 'Para proponer una alianza estratégica a otra empresa, marca o creador.',
     titulo: 'PROPUESTA DE ALIANZA ESTRATÉGICA',
+    ejemplo: {
+      destinatario: 'María Pérez', empresa: 'Viajes Caribe C.A.', cargo: 'Gerente de Alianzas · +58 412 555 0101',
+      asunto: 'Alianza para la promoción de destinos',
+      cuerpo: 'Reciba un cordial saludo de parte de Destino y Eventos Lotus 360. Admiramos el trabajo que realiza Viajes Caribe C.A. y creemos que podemos construir juntos una alianza que beneficie a ambos clientes. Nuestra agencia cuenta con una comunidad de más de 900 mil seguidores y una operación consolidada en Los Roques, Margarita y la costa venezolana.',
+      beneficios: 'Visibilidad de su marca en nuestras redes y campañas.\nTarifas preferenciales para sus clientes.\nAtención personalizada de nuestro equipo de reservas.\nContenido conjunto para promocionar destinos.',
+      condiciones: 'La alianza se formalizará con un acuerdo escrito. Cada parte conserva su autonomía comercial y sus políticas de precios.',
+      vigencia: '30 días desde la fecha', firma: 'Bwrathanyel Quintero', cargo_firma: 'Director de Operaciones',
+    },
     campos: [
       { k: 'destinatario', t: 'Nombre del destinatario', req: true, ph: 'Ej.: María Pérez' },
       { k: 'empresa', t: 'Empresa o marca', ph: 'Ej.: Viajes Caribe C.A.' },
@@ -63,6 +77,14 @@ const PLANTILLAS = [
     id: 'comercial', nombre: 'Propuesta comercial', icono: 'fa-file-invoice-dollar',
     descripcion: 'Cotización formal de servicios turísticos para una empresa.',
     titulo: 'PROPUESTA COMERCIAL',
+    ejemplo: {
+      empresa: 'Corporación Andes C.A.', rif: 'J-30123456-7', contacto: 'Luis Rueda · Gerente de Compras · +58 414 555 0202',
+      asunto: 'Propuesta de viaje corporativo a Los Roques',
+      servicios: 'Hospedaje 4 noches en posada con desayuno y cena.\nTraslados aeropuerto–hotel–aeropuerto.\nExcursión a Cayo de Agua para 12 personas.\nSeguro de asistencia en viaje.',
+      monto: 'USD 4.500,00', forma_pago: '50% al confirmar y 50% 15 días antes del viaje.', vigencia: '15 días desde la fecha',
+      condiciones: 'Tarifas sujetas a disponibilidad al momento de la confirmación. No incluye gastos personales.',
+      firma: 'Bwrathanyel Quintero', cargo_firma: 'Director de Operaciones',
+    },
     campos: [
       { k: 'empresa', t: 'Empresa / institución', req: true },
       { k: 'rif', t: 'RIF de la empresa' },
@@ -81,6 +103,13 @@ const PLANTILLAS = [
     id: 'reserva', nombre: 'Confirmación de reserva', icono: 'fa-hotel',
     descripcion: 'Confirma al cliente los servicios, fechas y montos de su reserva.',
     titulo: 'CONFIRMACIÓN DE RESERVA',
+    ejemplo: {
+      cliente: 'Ana Martínez', documento: 'V-18.765.432', telefono: '+58 412 555 0303', reserva: 'R-000512',
+      destino: 'Los Roques · Posada Lagunita', fechas: 'del 08 al 12 de enero de 2027', pax: '2 adultos y 1 niño',
+      servicios: 'Hospedaje 4 noches en habitación doble.\nDesayuno y cena incluidos.\nTraslado aeropuerto–posada–aeropuerto.\nExcursión a Cayo de Agua.',
+      monto: 'USD 1.850,00', forma_pago: 'Abono de USD 925,00 recibido; saldo al check-in.', asesor: 'Bwrathanyel Quintero',
+      firma: 'Bwrathanyel Quintero', cargo_firma: 'Director de Operaciones',
+    },
     campos: [
       { k: 'cliente', t: 'Nombre del cliente', req: true },
       { k: 'documento', t: 'Documento de identidad' },
@@ -99,6 +128,13 @@ const PLANTILLAS = [
     id: 'autorizacion', nombre: 'Carta de autorización', icono: 'fa-file-signature',
     descripcion: 'Autoriza a una persona a gestionar o recibir algo en nombre propio.',
     titulo: 'CARTA DE AUTORIZACIÓN',
+    ejemplo: {
+      autorizante: 'Bwrathanyel Quintero', doc_autorizante: 'V-15.123.456', autorizado: 'Carlos Méndez', doc_autorizado: 'V-19.876.543',
+      motivo: 'Retirar en nuestra oficina los documentos de reserva y los vouchers del paquete R-000512, así como realizar los trámites de confirmación con los proveedores.',
+      vigencia: 'Hasta el 31 de enero de 2027',
+      observaciones: 'La persona autorizada debe presentar su cédula de identidad al momento de retirar los documentos.',
+      firma: 'Bwrathanyel Quintero', cargo_firma: 'Director de Operaciones',
+    },
     campos: [
       { k: 'autorizante', t: 'Quién autoriza', req: true },
       { k: 'doc_autorizante', t: 'Documento de quien autoriza' },
@@ -115,6 +151,11 @@ const PLANTILLAS = [
     id: 'carta', nombre: 'Carta genérica', icono: 'fa-envelope-open-text',
     descripcion: 'Una carta formal con membrete para cualquier comunicación.',
     titulo: 'CARTA',
+    ejemplo: {
+      destinatario: 'Señores Hotel Lagunita', cargo: 'Departamento de Reservas', asunto: 'Solicitud de confirmación de disponibilidad',
+      cuerpo: 'Por medio de la presente solicitamos la confirmación de disponibilidad para el grupo de 12 personas que viajará a Los Roques entre el 08 y el 12 de enero de 2027.\n\nAgradecemos indicarnos las tarifas aplicables, la política de cancelación y los datos para realizar el depósito.\n\nQuedamos atentos a su respuesta.',
+      firma: 'Bwrathanyel Quintero', cargo_firma: 'Director de Operaciones',
+    },
     campos: [
       { k: 'destinatario', t: 'Destinatario', req: true },
       { k: 'cargo', t: 'Cargo o empresa' },
@@ -163,11 +204,14 @@ export function crearDocumentosGenerador({ raiz, esc, ok, error, librerias, fuen
     const panel = $('#dg-panel');
     if (!panel) return;
     panel.innerHTML = `<div class="dg-grid">${PLANTILLAS.map(p => `
-      <button class="dg-card" type="button" data-dg="${p.id}">
-        <span class="dg-ico"><i class="fas ${p.icono}"></i></span>
-        <span class="dg-card-t"><b>${esc(p.nombre)}</b><small>${esc(p.descripcion)}</small></span>
-        <i class="fas fa-arrow-right dg-flecha"></i>
-      </button>`).join('')}</div>`;
+      <div class="dg-card">
+        <button class="dg-card-btn" type="button" data-dg="${p.id}">
+          <span class="dg-ico"><i class="fas ${p.icono}"></i></span>
+          <span class="dg-card-t"><b>${esc(p.nombre)}</b><small>${esc(p.descripcion)}</small></span>
+          <i class="fas fa-arrow-right dg-flecha"></i>
+        </button>
+        <button class="dg-ejemplo" type="button" data-dg-ejemplo="${p.id}"><i class="fas fa-eye"></i> Ver ejemplo</button>
+      </div>`).join('')}</div>`;
   }
 
   function campoHtml(c) {
@@ -189,6 +233,7 @@ export function crearDocumentosGenerador({ raiz, esc, ok, error, librerias, fuen
       <div class="dg-form-cab">
         <button class="dg-volver" type="button" data-dg-volver><i class="fas fa-arrow-left"></i> Plantillas</button>
         <div><h3><i class="fas ${p.icono}"></i> ${esc(p.nombre)}</h3><div class="ria-sub">${esc(p.descripcion)}</div></div>
+        <button class="dg-ejemplo dg-ejemplo-form" type="button" data-dg-ejemplo="${p.id}"><i class="fas fa-eye"></i> Ver ejemplo</button>
       </div>
       <div class="dg-form">${p.campos.map(campoHtml).join('')}</div>
       <div class="dg-acciones">
@@ -199,9 +244,10 @@ export function crearDocumentosGenerador({ raiz, esc, ok, error, librerias, fuen
   }
 
   function clic(e) {
-    const b = e.target.closest('[data-dg],[data-dg-volver],[data-dg-generar],[data-dg-limpiar]');
+    const b = e.target.closest('[data-dg],[data-dg-ejemplo],[data-dg-volver],[data-dg-generar],[data-dg-limpiar]');
     if (!b) return;
     if (b.dataset.dg) abrirPlantilla(b.dataset.dg);
+    else if (b.dataset.dgEjemplo) verEjemplo(b.dataset.dgEjemplo);
     else if (b.hasAttribute('data-dg-volver')) pintarTarjetas();
     else if (b.hasAttribute('data-dg-generar')) generar();
     else if (b.hasAttribute('data-dg-limpiar')) {
@@ -209,6 +255,20 @@ export function crearDocumentosGenerador({ raiz, esc, ok, error, librerias, fuen
       raiz.querySelectorAll('#dg-panel [data-campo]').forEach(el => { el.value = ''; });
       raiz.querySelector('#dg-panel [data-campo]')?.focus();
     }
+  }
+
+  async function renderPdf(t, d) {
+    await librerias();
+    const { jsPDF } = window.jspdf;
+    let fs = [], F = 'helvetica', st = s => (s === 'normal' || s === 'medium' ? 'normal' : 'bold');
+    try { fs = await fuentes(); F = 'Poppins'; st = s => s; } catch (_e) { /* sin Poppins sale en Helvetica */ }
+    const doc = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
+    fs.forEach(([a, e, b]) => { doc.addFileToVFS(a, b); doc.addFont(a, 'Poppins', e); });
+    let logoData = null;
+    try { const l = await logo(); if (String(l).startsWith('data:image/png')) logoData = l; } catch (_e) { /* sin logo el membrete igual sale */ }
+    doc.setProperties({ title: t.nombre, author: EMPRESA.nombre, creator: 'CRM Lotus 360' });
+    dibujar(doc, t, d, { F, st, logo: logoData });
+    return doc.output('blob');
   }
 
   async function generar() {
@@ -222,22 +282,26 @@ export function crearDocumentosGenerador({ raiz, esc, ok, error, librerias, fuen
     const antes = btn ? btn.innerHTML : '';
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando…'; }
     try {
-      await librerias();
-      const { jsPDF } = window.jspdf;
-      let fs = [], F = 'helvetica', st = s => (s === 'normal' || s === 'medium' ? 'normal' : 'bold');
-      try { fs = await fuentes(); F = 'Poppins'; st = s => s; } catch (_e) { /* sin Poppins sale en Helvetica */ }
-      const doc = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
-      fs.forEach(([a, e, b]) => { doc.addFileToVFS(a, b); doc.addFont(a, 'Poppins', e); });
-      let logoData = null;
-      try { const l = await logo(); if (String(l).startsWith('data:image/png')) logoData = l; } catch (_e) { /* sin logo el membrete igual sale */ }
-      doc.setProperties({ title: t.nombre, author: EMPRESA.nombre, creator: 'CRM Lotus 360' });
-      dibujar(doc, t, d, { F, st, logo: logoData });
-      await entregar(doc.output('blob'), nombreArchivo(t, d));
+      await entregar(await renderPdf(t, d), nombreArchivo(t, d));
       ok('Documento generado');
     } catch (e) {
       error('No se pudo generar el documento' + (e?.message ? `: ${e.message}` : ''));
     } finally {
       if (btn) { btn.disabled = false; btn.innerHTML = antes; }
+    }
+  }
+
+  let ejemploCargando = false;
+  async function verEjemplo(id) {
+    const t = PLANTILLAS.find(p => p.id === id);
+    if (!t || !t.ejemplo || ejemploCargando) return;
+    ejemploCargando = true;
+    try {
+      await entregar(await renderPdf(t, t.ejemplo), `Ejemplo - ${slug(t.nombre)}.pdf`);
+    } catch (e) {
+      error('No se pudo abrir el ejemplo' + (e?.message ? `: ${e.message}` : ''));
+    } finally {
+      ejemploCargando = false;
     }
   }
 
