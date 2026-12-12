@@ -7391,13 +7391,63 @@ html.tip-presionando,html.tip-presionando *{-webkit-user-select:none;user-select
 .ss-filtro-activo{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12px;color:var(--muted);margin:-4px 0 14px}
 .ss-filtro-activo b{color:var(--txt)}
 .ss-admin>summary .ss-admin-meta{text-transform:none;letter-spacing:0;font-weight:500;color:var(--muted2)}
-.ss-steps{display:flex;gap:7px;flex-wrap:wrap;list-style:none;margin:11px 0 14px;padding:0}
-.ss-steps li{display:flex;align-items:center;gap:7px;font-size:11.5px;font-weight:700;color:var(--muted2);border:1px solid var(--line);border-radius:999px;padding:4px 11px 4px 4px}
-.ss-steps li span{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;font-size:10.5px;font-weight:800;background:rgba(255,255,255,.06)}
-.ss-steps li.on{color:var(--txt);border-color:var(--accent)}
-.ss-steps li.on span{background:var(--accent);color:var(--on-accent)}
-.ss-steps li.ok{color:var(--muted)}
-.ss-steps li.ok span{background:color-mix(in srgb,var(--green) 22%,transparent);color:var(--green)}
+/* --- Carga del PDF de Stop Sales: panel compacto (rediseño 2026-12-12) --- */
+.ssl{display:grid;gap:12px}
+.ssl-drop{display:flex;align-items:center;gap:12px;padding:13px 15px;cursor:pointer;
+  border:1px dashed rgba(var(--accent-rgb),.42);border-radius:14px;
+  background:linear-gradient(180deg,var(--accent-soft),rgba(var(--accent-rgb),0) 78%);
+  transition:border-color .16s,background-color .16s,transform .16s}
+.ssl-drop:hover{border-color:var(--accent);transform:translateY(-1px)}
+.ssl-drop.cargando{opacity:.55;pointer-events:none}
+.ssl-drop-ic{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;
+  background:var(--accent);color:var(--on-accent);font-size:17px;box-shadow:0 8px 18px rgba(var(--accent-rgb),.22)}
+.ssl-drop-tx{flex:1;min-width:0;display:grid;gap:2px}
+.ssl-drop-tx b{font-size:13px;font-weight:800}
+.ssl-drop-tx small{font-size:11.5px;color:var(--muted);line-height:1.4}
+.ssl-drop-btn{flex:none;border:1px solid var(--line2);border-radius:999px;padding:7px 13px;
+  font-size:11.5px;font-weight:800;color:var(--accent-ink);background:rgba(var(--ink-rgb),.04)}
+.ssl-note{display:flex;gap:8px;align-items:flex-start;padding:0 2px;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.ssl-note i{color:var(--accent-ink);margin-top:2px}
+.ssl-card{border:1px solid var(--line);border-radius:14px;background:rgba(var(--ink-rgb),.025);padding:14px 16px}
+.ssl-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap}
+.ssl-head h2{margin:0;font-size:14px;display:flex;align-items:center;gap:8px}
+.ssl-count{margin-left:auto;border-radius:999px;padding:3px 9px;font-size:10px;font-weight:800;
+  letter-spacing:.08em;text-transform:uppercase;color:var(--accent-ink);background:var(--accent-soft)}
+.ssl-sub{margin-top:3px;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.ssl-sub b{color:var(--txt)}
+.ssl-map{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:11px}
+.ssl-map-item{display:grid;gap:6px;min-width:0;border:1px solid var(--line);border-radius:12px;
+  padding:10px 11px;background:rgba(var(--ink-rgb),.02)}
+.ssl-map-item header{display:flex;align-items:center;gap:8px;min-width:0}
+.ssl-map-item header b{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;font-weight:800}
+.ssl-map-item header .badge-st{flex:none;margin-left:auto}
+.ssl-map-item select{width:100%;height:38px;font-size:12px}
+.ssl-map-foot{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:10px;font-size:11.5px;color:var(--muted)}
+.ssl-link{border:0;background:none;padding:4px 0;font:inherit;font-weight:800;color:var(--accent-ink);cursor:pointer}
+.ssl-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-top:11px}
+.ssl-kpi{border:1px solid var(--line);border-radius:12px;padding:9px 11px;background:rgba(var(--ink-rgb),.02)}
+.ssl-kpi b{display:block;font-size:19px;font-weight:800;line-height:1.1}
+.ssl-kpi span{font-size:9.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted2)}
+.ssl-kpi.grave b{color:var(--danger)}
+.ssl-kpi.aviso b{color:var(--amber)}
+.ssl-tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:11px}
+.ssl-hots{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-top:7px}
+.ssl-hots .dsec{margin:0;border-radius:12px;background:rgba(var(--ink-rgb),.02)}
+.ssl-hots .dsec>summary{padding:9px 11px;font-size:12px}
+.ssl-hots .dsec-body{padding:0 11px 10px}
+.ssl-pub{position:sticky;bottom:8px;z-index:2;display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  padding:11px 13px;border:1px solid var(--line2);border-radius:14px;background:var(--panel);
+  backdrop-filter:blur(10px);box-shadow:0 12px 30px rgba(0,0,0,.22)}
+.ssl-pub-tx{flex:1;min-width:180px;font-size:11.5px;line-height:1.4;color:var(--muted)}
+.ssl-pub-tx b{color:var(--txt)}
+.ssl-pub .dbtn.save{min-height:40px;padding:0 15px;border-radius:10px;font-size:12px;white-space:nowrap}
+@media(max-width:760px){
+  .ssl-map,.ssl-hots{grid-template-columns:1fr}
+  .ssl-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .ssl-drop{flex-wrap:wrap}
+  .ssl-drop-btn{width:100%;text-align:center}
+  .ssl-pub{position:static}
+}
 @media(max-width:760px){
   .ss-verif-form{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
   .ss-verif-form .ss-verif-hotel{grid-column:1/-1}
@@ -14712,30 +14762,22 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       <details class="dsec ss-admin" id="ss-admin-box" style="margin-top:14px">
         <summary><i class="fas fa-cloud-arrow-up dsec-ic"></i> Cargar PDF nuevo de BT Travel <span class="ss-admin-meta" id="ss-admin-ultima"></span><i class="fas fa-chevron-down dsec-arrow"></i></summary>
         <div class="dsec-body">
-        <ol class="ss-steps" id="ss-steps">
-          <li data-paso="1" class="on"><span>1</span> Subir el PDF</li>
-          <li data-paso="2"><span>2</span> Confirmar hoteles nuevos</li>
-          <li data-paso="3"><span>3</span> Revisar y publicar</li>
-        </ol>
-        <div class="ce-intro">
-          Cuando BT Travel mande el PDF nuevo por mail, súbelo acá. El sistema lo lee solo y te muestra
-          lo que entendió: <b>nada se publica hasta que lo revises y confirmes</b>. Si aparece un hotel que
-          todavía no conoce, te pide que elijas a cuál del tarifario corresponde (se recuerda para la próxima).
-        </div>
+        <div class="ssl">
+          <label class="ssl-drop" id="ss-drop">
+            <input type="file" id="ss-file" accept="application/pdf" hidden>
+            <span class="ssl-drop-ic"><i class="fas fa-cloud-arrow-up"></i></span>
+            <span class="ssl-drop-tx"><b>Subí el PDF de Stop Sales</b><small>El que manda BT Travel por mail. Se lee solo y nada se publica sin tu confirmación.</small></span>
+            <span class="ssl-drop-btn">Elegir PDF</span>
+          </label>
+          <div class="ssl-note"><i class="fas fa-circle-info"></i><span>Los hoteles nuevos que no mapees se ignoran en esta carga; el resto se publica igual. «No lo tengo» se recuerda para no volver a preguntarlo.</span></div>
 
-        <label class="fl-drop" id="ss-drop">
-          <input type="file" id="ss-file" accept="application/pdf" hidden>
-          <i class="fas fa-cloud-arrow-up"></i>
-          <b>Elige el PDF de Stop Sales</b>
-          <span>El que manda BT Travel por mail</span>
-        </label>
-
-        <div id="ss-alerta"></div>
-        <div id="ss-mapeo"></div>
-        <div id="ss-preview"></div>
-        <div id="ss-publicar-box" style="display:none;margin-top:14px">
-          <div class="csub" style="margin-bottom:8px"><i class="fas fa-triangle-exclamation" style="color:#f59e0b"></i> Publicar reemplaza los bloqueos del PDF anterior de BT. Los bloqueos manuales y los «no disponible» de Disponibilidad se conservan.</div>
-          <button class="dbtn save" id="ss-publicar"><i class="fas fa-check"></i> Confirmar y publicar</button>
+          <div id="ss-alerta"></div>
+          <div id="ss-mapeo"></div>
+          <div id="ss-preview"></div>
+          <div id="ss-publicar-box" class="ssl-pub" style="display:none">
+            <div class="ssl-pub-tx"><b>Publicar reemplaza los bloqueos del PDF anterior de BT.</b> Los manuales y los «no disponible» de Disponibilidad se conservan.</div>
+            <button class="dbtn save" id="ss-publicar"><i class="fas fa-check"></i> Confirmar y publicar</button>
+          </div>
         </div>
         </div>
       </details>

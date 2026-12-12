@@ -22841,34 +22841,47 @@ function ssTextoLibre(iso) {
 async function ssPintarMapeo() {
   const box = document.getElementById('ss-mapeo');
   const hoteles = await ssProductosHotel();
-  box.innerHTML = `<div class="card" style="margin-top:12px">
-    <h2><i class="fas fa-link"></i> Hoteles nuevos -- confirma a qué hotel del tarifario corresponde cada uno</h2>
-    <div class="csub">Se recuerda para la próxima carga. "No lo tengo" también se recuerda, así no se vuelve a preguntar por un hotel que no vendemos.</div>
-    <div id="ss-mapeo-filas" style="margin-top:12px;display:flex;flex-direction:column;gap:10px"></div>
+  const n = SS_DATA.sin_mapear.length;
+  box.innerHTML = `<div class="ssl-card" style="margin-top:12px">
+    <div class="ssl-head"><h2><i class="fas fa-link"></i> Hoteles nuevos</h2><span class="ssl-count">${n}</span></div>
+    <div class="ssl-sub">Elegí a qué hotel del tarifario corresponde cada uno. <b>Si lo dejás sin asignar, se ignora en esta carga</b>; «No lo tengo» se recuerda para las próximas.</div>
+    <div class="ssl-map" id="ss-mapeo-filas"></div>
+    <div class="ssl-map-foot">
+      <button type="button" class="ssl-link" id="ss-ignorar-todos"><i class="fas fa-forward"></i> Ignorar los ${n} en esta carga</button>
+      <span>El resto se publica normalmente.</span>
+    </div>
   </div>`;
   const filas = document.getElementById('ss-mapeo-filas');
   filas.innerHTML = SS_DATA.sin_mapear.map((bt) => {
     const candidatos = SS_DATA.candidatos[bt] || [];
     const idsCandidatos = new Set(candidatos.map((c) => c.producto_id));
     const opciones = [
-      `<option value="">— elige un hotel —</option>`,
+      `<option value="">— Ignorar en esta carga —</option>`,
       ...candidatos.map((c) => `<option value="${c.producto_id}">★ ${esc(c.nombre)}${c.destino ? ` (${esc(c.destino)})` : ''}</option>`),
       candidatos.length ? `<option disabled>──────────</option>` : '',
       ...hoteles.filter((h) => !idsCandidatos.has(h.id)).map((h) => `<option value="${h.id}">${esc(h.nombre)}${h.destino ? ` (${esc(h.destino)})` : ''}</option>`),
       `<option disabled>──────────</option>`,
-      `<option value="ninguno">No lo tengo / no corresponde a ningún hotel nuestro</option>`,
+      `<option value="ninguno">No lo tengo (recordar)</option>`,
     ].join('');
-    return `<div class="vig-item">
-      <div class="vig-top"><div class="vig-nombre">${esc(bt)}</div><span class="vig-tipo">Sin mapear</span></div>
-      <select class="ei" data-ss-mapeo="${esc(bt)}" style="margin-top:8px">${opciones}</select>
+    const elegido = SS_MAPEOS[bt];
+    const valor = elegido === null ? 'ninguno' : elegido === undefined ? '' : String(elegido);
+    return `<div class="ssl-map-item">
+      <header><b title="${esc(bt)}">${esc(bt)}</b><span class="badge-st" style="color:var(--amber);background:color-mix(in srgb,var(--amber) 18%,transparent)">Sin mapear</span></header>
+      <select class="ei" data-ss-mapeo="${esc(bt)}" data-valor="${esc(valor)}">${opciones}</select>
     </div>`;
   }).join('');
   filas.querySelectorAll('[data-ss-mapeo]').forEach((sel) => {
+    sel.value = sel.dataset.valor || '';
     sel.addEventListener('change', () => {
       const bt = sel.dataset.ssMapeo;
       SS_MAPEOS[bt] = sel.value === '' ? undefined : sel.value === 'ninguno' ? null : Number(sel.value);
       ssActualizarBotonPublicar();
     });
+  });
+  document.getElementById('ss-ignorar-todos')?.addEventListener('click', () => {
+    for (const bt of SS_DATA.sin_mapear) SS_MAPEOS[bt] = undefined;
+    ssPintarMapeo();
+    ssActualizarBotonPublicar();
   });
 }
 
@@ -22900,14 +22913,14 @@ function ssAgruparPorHotel(filas, campoNombre) {
 // varios hoteles no es un muro de texto, pero lo urgente salta a la vista.
 function ssTarjetaHotelPreview(g) {
   const grave = g.peor === 'stop_sale';
-  return `<details class="dsec" ${grave ? 'open' : ''} style="margin-bottom:8px">
-    <summary><i class="fas ${grave ? 'fa-ban' : 'fa-clock'} dsec-ic" style="color:${grave ? '#ef4444' : '#e0a030'}"></i> ${esc(g.nombre)}
+  return `<details class="dsec">
+    <summary><i class="fas ${grave ? 'fa-ban' : 'fa-clock'} dsec-ic" style="color:${grave ? 'var(--danger)' : 'var(--amber)'}"></i> ${esc(g.nombre)}
       <span class="vig-tipo">${g.rangos.length}</span>
       <i class="fas fa-chevron-down dsec-arrow"></i></summary>
     <div class="dsec-body">
       ${g.rangos.map((r) => `<div class="vig-texto" style="display:flex;align-items:center;gap:8px;padding:3px 0;flex-wrap:wrap">
         ${ssBadge(r.estado)}<span>${fmtDiaCorto(r.fecha_desde)} → ${fmtDiaCorto(r.fecha_hasta)}</span>
-        ${r.problemas?.length ? `<i class="fas fa-triangle-exclamation" style="color:#f59e0b" title="${esc(r.problemas.join(', '))}"></i>` : ''}
+        ${r.problemas?.length ? `<i class="fas fa-triangle-exclamation" style="color:var(--amber)" title="${esc(r.problemas.join(', '))}"></i>` : ''}
       </div>`).join('')}
     </div>
   </details>`;
@@ -22926,32 +22939,48 @@ function ssPintarPreview() {
     .map((p) => { const nombre = SS_MESES[p.mes - 1]; return `${nombre[0].toUpperCase()}${nombre.slice(1)} ${p.anio}`; })
     .join(' · ');
 
-  box.innerHTML = `<div class="card" style="margin-top:12px">
-    <h2><i class="fas fa-table-cells"></i> Lo que se leyó del PDF</h2>
-    <div class="csub">Compara contra el PDF original antes de confirmar. Toca un hotel para ver sus fechas.</div>
-    <div class="csub"><b>Meses leídos:</b> ${esc(meses)}</div>
-    <div class="vig-resumen" style="margin-top:12px">
-      <div class="vig-kpi"><b>${filas.length}</b><span>Bloqueo(s)</span></div>
-      <div class="vig-kpi ${hotelesStop ? 'grave' : ''}"><b>${hotelesStop}</b><span>Hoteles sin cupo (stop sale)</span></div>
-      <div class="vig-kpi ${hotelesOnRequest ? 'aviso' : ''}"><b>${hotelesOnRequest}</b><span>Solo a confirmar (on request)</span></div>
+  box.innerHTML = `<div class="ssl-card" style="margin-top:12px">
+    <div class="ssl-head"><h2><i class="fas fa-table-cells"></i> Lo que se leyó del PDF</h2><span class="ssl-count">${grupos.length} hoteles</span></div>
+    <div class="ssl-sub"><b>Meses:</b> ${esc(meses)} · Toca un hotel para ver sus fechas.</div>
+    <div class="ssl-kpis">
+      <div class="ssl-kpi"><b>${filas.length}</b><span>Bloqueos</span></div>
+      <div class="ssl-kpi ${hotelesStop ? 'grave' : ''}"><b>${hotelesStop}</b><span>Sin cupo (stop sale)</span></div>
+      <div class="ssl-kpi ${hotelesOnRequest ? 'aviso' : ''}"><b>${hotelesOnRequest}</b><span>Solo a confirmar</span></div>
+      <div class="ssl-kpi"><b>${grupos.length}</b><span>Hoteles leídos</span></div>
     </div>
-    <div style="margin-top:14px">${grupos.map(ssTarjetaHotelPreview).join('')}</div>
+    <div class="ssl-tools">
+      <button type="button" class="ssl-link" id="ss-expandir"><i class="fas fa-angles-down"></i> Expandir todo</button>
+      <button type="button" class="ssl-link" id="ss-contraer"><i class="fas fa-angles-up"></i> Contraer todo</button>
+    </div>
+    <div class="ssl-hots" id="ss-hots">${grupos.map(ssTarjetaHotelPreview).join('')}</div>
   </div>`;
+  document.getElementById('ss-expandir').onclick = () => box.querySelectorAll('#ss-hots details').forEach((d) => { d.open = true; });
+  document.getElementById('ss-contraer').onclick = () => box.querySelectorAll('#ss-hots details').forEach((d) => { d.open = false; });
 }
 
 function ssActualizarBotonPublicar() {
-  const faltan = SS_DATA.sin_mapear.filter((bt) => SS_MAPEOS[bt] === undefined);
   const box = document.getElementById('ss-publicar-box');
   const btn = document.getElementById('ss-publicar');
-  box.style.display = SS_DATA ? '' : 'none';
-  ssPaso(faltan.length ? 2 : 3);
-  if (faltan.length) {
+  if (!SS_DATA) { box.style.display = 'none'; return; }
+  const mapeoTotal = { ...SS_DATA.mapeo_existente, ...SS_MAPEOS };
+  const publicables = SS_DATA.paginas.flatMap((p) => p.filas)
+    .filter((f) => { const pid = mapeoTotal[f.hotel]; return pid != null && pid !== '__ignorar'; }).length;
+  const faltan = SS_DATA.sin_mapear.filter((bt) => SS_MAPEOS[bt] === undefined).length;
+  box.style.display = publicables ? '' : 'none';
+  ssPaso(publicables ? 3 : 1);
+  if (!publicables) {
     btn.disabled = true;
-    btn.innerHTML = `<i class="fas fa-hourglass-half"></i> Faltan ${faltan.length} hotel(es) por confirmar arriba`;
-  } else {
-    btn.disabled = false;
-    btn.innerHTML = `<i class="fas fa-check"></i> Confirmar y publicar`;
+    btn.innerHTML = '<i class="fas fa-ban"></i> No hay bloqueos para publicar';
+    return;
   }
+  btn.disabled = false;
+  btn.innerHTML = faltan
+    ? `<i class="fas fa-check"></i> Publicar e ignorar ${faltan}`
+    : `<i class="fas fa-check"></i> Confirmar y publicar`;
+  const tx = box.querySelector('.ssl-pub-tx');
+  if (tx) tx.innerHTML = faltan
+    ? `<b>${faltan} hotel(es) sin mapear se ignoran en esta carga.</b> El resto se publica y reemplaza los bloqueos del PDF anterior de BT.`
+    : `<b>Publicar reemplaza los bloqueos del PDF anterior de BT.</b> Los manuales y los «no disponible» de Disponibilidad se conservan.`;
 }
 
 document.getElementById('ss-publicar')?.addEventListener('click', ssPublicar);
@@ -22962,21 +22991,27 @@ async function ssPublicar() {
   btn.disabled = true; btn.innerHTML = 'Publicando... <i class="fas fa-spinner fa-spin"></i>';
 
   // 1) Confirmar los mapeos nuevos de esta carga (incluye "no lo tengo" = null).
+  //    Los que quedaron sin asignar o en "Ignorar en esta carga" no se guardan.
   for (const bt of SS_DATA.sin_mapear) {
     const pid = SS_MAPEOS[bt];
+    if (pid === undefined || pid === '__ignorar') continue;
     const { error } = await sb.rpc('stop_sales_mapeo_confirmar', { p_bt_nombre: bt, p_producto_id: pid });
     if (error) { errToast(`No se pudo confirmar "${bt}": ` + error.message); btn.disabled = false; ssActualizarBotonPublicar(); return; }
   }
 
   // 2) Resolver producto_id final por fila (mapeo ya existente + lo recién
-  //    confirmado) y armar las filas a publicar -- las de hoteles marcados
-  //    "no lo tengo" (producto_id null) se excluyen, no se inventan.
+  //    confirmado) y armar las filas a publicar -- las de hoteles ignorados o
+  //    marcados "no lo tengo" (producto_id null) se excluyen, no se inventan.
   const mapeoTotal = { ...SS_DATA.mapeo_existente, ...SS_MAPEOS };
+  const ignorados = SS_DATA.sin_mapear.filter((bt) => {
+    const pid = SS_MAPEOS[bt];
+    return pid === undefined || pid === '__ignorar';
+  }).length;
   const filas = [];
   for (const p of SS_DATA.paginas) {
     for (const f of p.filas) {
       const pid = mapeoTotal[f.hotel];
-      if (pid == null) continue;
+      if (pid == null || pid === '__ignorar') continue;
       filas.push({ producto_id: pid, fecha_desde: f.fecha_desde, fecha_hasta: f.fecha_hasta, estado: f.estado });
     }
   }
@@ -23002,7 +23037,7 @@ async function ssPublicar() {
   btn.disabled = false;
   if (error) { errToast('No se pudo publicar: ' + error.message); ssActualizarBotonPublicar(); return; }
 
-  okToast(`Publicado: ${data.insertados} bloqueo(s) en ${new Set(filas.map((f) => f.producto_id)).size} hotel(es)`);
+  okToast(`Publicado: ${data.insertados} bloqueo(s) en ${new Set(filas.map((f) => f.producto_id)).size} hotel(es)${ignorados ? ` · ${ignorados} ignorado(s)` : ''}`);
   SS_DATA = null; SS_MAPEOS = {}; SS_ARCHIVO_ACTUAL = null; SS_PDF_ACTUAL = null;
   document.getElementById('ss-preview').innerHTML = '';
   document.getElementById('ss-mapeo').innerHTML = '';
@@ -47720,6 +47755,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-12', id: '2026-12-12-stop-sales-carga-compacta', roles: ['admin'], emoji: '📥', titulo: 'Carga de Stop Sales más compacta', texto: 'La carga del PDF de BT Travel ahora es un panel corto: subes el archivo, ves los totales y los hoteles en dos columnas plegables, y publicas desde una barra fija. Si aparece un hotel nuevo que no está en el tarifario, ya no bloquea la publicación: se ignora en esa carga y el resto se publica igual. «No lo tengo» se sigue recordando para las próximas.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-11', id: '2026-12-11-exportar-pagos-proveedores', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: 'Exportar Pagos a proveedores', texto: 'En Facturación › Pagos a proveedores la barra ahora tiene dos salidas: «Exportar todo» baja todas las cuentas pendientes de todos los proveedores y «Exportar seleccionados» solo las casillas marcadas de la ficha abierta. En PDF sale con el membrete y el logo de la agencia, el resumen de lo que se debe, lo pagado y lo que está a favor; en Excel y CSV los importes van como números, con fila de totales.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-11', id: '2026-12-11-plan-del-hotel', roles: ['admin', 'administrativo', 'asesor'], emoji: '🍽️', titulo: 'Qué incluye cada plan del hotel', texto: 'En Cotizaciones, cada hotel o paquete muestra dentro de su tarjeta qué incluye cada plan según el tarifario de ese alojamiento (solo alojamiento, desayuno, media pensión, pensión completa, todo incluido…). El plan elegido queda resaltado, primero salen las comidas y bebidas, y si el hotel no lo detalla la tarjeta lo dice para no prometer de más.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-11', id: '2026-12-11-redactar-documentos', roles: ['admin'], emoji: '🖋️', titulo: 'Nuevo: Redactar documentos', texto: 'En Corporativo › Redactar documentos hay plantillas con el membrete de la empresa para propuestas de alianza, propuestas comerciales, confirmaciones de reserva, cartas de autorización y cartas genéricas. Elige una, completa los datos y genera el PDF para descargar o compartir por WhatsApp.', donde: { sec: 'documentos-generador', label: 'Ir a Redactar documentos' } },
