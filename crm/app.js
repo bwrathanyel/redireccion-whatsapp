@@ -25842,6 +25842,7 @@ function abrirProveedorSheet(id = null) {
   const p = id == null ? null : PROV_CACHE.find(x => x.id === id);
   if (id != null && !p) return;
   PROV_EDITANDO = p;
+  PROV_CUENTAS = null;
   document.getElementById('prov-sheet-title').innerHTML = `<i class="fas fa-truck-field"></i> ${p ? esc(p.nombre) : 'Nuevo proveedor'}`;
   const tipos = new Set(p?.tipos || []);
   document.getElementById('prov-tipos').innerHTML = PROV_TIPOS.map(([k, l, i]) =>
@@ -25964,7 +25965,7 @@ window.abrirProductoTarifario = async id => {
   TAR_DRAWER_ITEM = data;
   tarAbrirEditorFicha(id);
 };
-let PROV_RES = null, PROV_TAB = 'ficha';
+let PROV_RES = null, PROV_TAB = 'ficha', PROV_CUENTAS = null;
 function provTab(tab) {
   PROV_TAB = tab;
   document.getElementById('prov-ficha').hidden = tab !== 'ficha';
@@ -25972,6 +25973,7 @@ function provTab(tab) {
   document.querySelectorAll('#prov-tabs [data-prov-tab]').forEach(b => b.classList.toggle('on', b.dataset.provTab === tab));
   if (tab === 'margen') provPintarMargen();
   else if (tab === 'productos') provPintarProductos();
+  else if (tab === 'cuentas') provPintarCuentas();
   else if (tab !== 'ficha') provPintarReservas(tab);
 }
 function provServExtra(s) {
@@ -25991,8 +25993,8 @@ async function provCargarReservas(p) {
   const tabs = document.getElementById('prov-tabs');
   const pintarTabs = cuenta => {
     const nMargen = prvCasosDe(p.id).length;
-    tabs.innerHTML = [['ficha', 'Ficha'], ['margen', 'Margen'], ['productos', 'Productos'], ['todas', 'Todas las reservas'], ...(p.tipos || []).map(t => [t, PROV_TIPO_LABEL[t] || t])]
-      .map(([k, l]) => `<button class="pv-stage${k === PROV_TAB ? ' on' : ''}" type="button" data-prov-tab="${k}">${esc(l)}${k === 'margen' ? (nMargen ? ' · ' + nMargen : '') : k !== 'ficha' && k !== 'productos' && cuenta ? ' · ' + (cuenta[k] || 0) : ''}</button>`).join('');
+    tabs.innerHTML = [['ficha', 'Ficha'], ['cuentas', 'Por pagar'], ['margen', 'Margen'], ['productos', 'Productos'], ['todas', 'Todas las reservas'], ...(p.tipos || []).map(t => [t, PROV_TIPO_LABEL[t] || t])]
+      .map(([k, l]) => `<button class="pv-stage${k === PROV_TAB ? ' on' : ''}" type="button" data-prov-tab="${k}">${esc(l)}${k === 'margen' ? (nMargen ? ' · ' + nMargen : '') : k !== 'ficha' && k !== 'productos' && k !== 'cuentas' && cuenta ? ' · ' + (cuenta[k] || 0) : ''}</button>`).join('');
     tabs.querySelectorAll('[data-prov-tab]').forEach(b => b.onclick = () => provTab(b.dataset.provTab));
   };
   PROV_RES = null;
@@ -26023,6 +26025,57 @@ function provPintarReservas(tab) {
     : pvGrupoDe(s.reserva);
   pvGruposGrid(cont, lista.map(s => ({ reserva: s.reserva, grupo: grupo(s), extra: provServExtra(s) })), 'proveedor-sheet',
     'Sin reservas con este proveedor. Se enlazan al asignarle proveedor a un servicio de la reserva.');
+}
+/* Conexión Proveedores ↔ Finanzas (2026-12-12): la ficha muestra lo mismo que
+   «Pagos a proveedores» (por_pagar_proveedores_listar / por_pagar_cxp_listar),
+   sin guardar otra copia de las cuentas ni recalcular saldos en el navegador. */
+async function provPintarCuentas() {
+  const cont = document.getElementById('prov-reservas-box'), p = PROV_EDITANDO;
+  if (!cont || !p) return;
+  if (!PROV_CUENTAS || PROV_CUENTAS.prov !== p.id) {
+    cont.innerHTML = '<div class="pv-empty" style="padding:18px">Cargando cuentas por pagar…</div>';
+    const [r, c] = await Promise.all([
+      sb.rpc('por_pagar_proveedores_listar'),
+      sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: p.id, p_incluir_pagadas: false }),
+    ]);
+    if (PROV_EDITANDO?.id !== p.id) return;
+    if (r.error || c.error) {
+      console.error('proveedor cuentas', r.error || c.error);
+      cont.innerHTML = '<div class="pv-empty" style="padding:18px">No se pudieron cargar las cuentas. Solo admin y administrativo ven pagos a proveedores.</div>';
+      return;
+    }
+    PROV_CUENTAS = {
+      prov: p.id,
+      resumen: (r.data || []).find(x => Number(x.proveedor_id) === Number(p.id)) || null,
+      cxp: Array.isArray(c.data) ? c.data : [],
+    };
+  }
+  const s = PROV_CUENTAS.resumen || {}, cxp = PROV_CUENTAS.cxp;
+  const kpi = (t, v, c) => `<div style="min-width:104px;flex:1 1 104px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)"><span style="display:block;font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)">${t}</span><b style="display:block;margin-top:2px;font-size:15px;color:${c || 'var(--txt)'}">${v}</b></div>`;
+  const filas = cxp.map(x => {
+    const venc = !!x.vencida, cod = x.codigo || 'Sin código';
+    return `<button class="prv-caso" type="button" data-prov-cuentas="venta" data-id="${x.reserva_id || ''}" data-cod="${esc(cod)}" style="--mc:${venc ? 'var(--amber)' : 'var(--green)'}" title="Abrir la reserva">
+      <span><b>${esc(cod)} · ${esc(x.cliente || 'Sin cliente')}</b><small>${esc(x.servicio || 'Servicio')}${x.empresa ? ' · ' + esc(x.empresa) : ''}</small></span>
+      <span class="prv-caso-motivo"><small>${x.fecha_inicio ? (venc ? 'Venció ' : 'Viaja ') + pvFecha(x.fecha_inicio) : 'Sin fecha'} · pagado ${money(x.abonado)} de ${money(x.monto)}</small></span>
+      <span class="prv-caso-pct">${money(x.saldo)}</span>
+    </button>`;
+  }).join('');
+  cont.innerHTML = `<div class="prv-ficha-m">
+    <div style="display:flex;gap:7px;flex-wrap:wrap">
+      ${kpi('Debo', money(s.pendiente), Number(s.pendiente) > 0 ? 'var(--accent)' : 'var(--green)')}
+      ${kpi('Vencido', Number(s.vencido) > 0 ? money(s.vencido) : '—', Number(s.vencido) > 0 ? 'var(--amber)' : 'var(--green)')}
+      ${kpi('A favor', money(s.saldo_a_favor), Number(s.saldo_a_favor) > 0 ? 'var(--green)' : 'var(--muted)')}
+      ${kpi('Cuentas', fmt(Number(s.n_cxp) || 0))}
+      ${kpi('Último pago', s.ultimo_pago ? pvFecha(s.ultimo_pago) : '—')}
+      ${Number(s.n_sin_comprobante) > 0 ? kpi('Sin comprobante', fmt(s.n_sin_comprobante), 'var(--amber)') : ''}
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn-sm lt-primario" type="button" data-prov-cuentas="pagar"><i class="fas fa-money-bill-transfer"></i> Registrar pago</button>
+      <button class="btn-sm" type="button" data-prov-cuentas="finanzas"><i class="fas fa-coins"></i> Abrir en Finanzas</button>
+    </div>
+    ${cxp.length ? `<div class="prv-casos">${filas}</div>` : '<div class="pv-empty" style="padding:18px">Sin cuentas pendientes con este proveedor.</div>'}
+    <div class="csub">El detalle completo, los comprobantes y los pagos ya hechos están en Finanzas › Pagos a proveedores.</div>
+  </div>`;
 }
 /* ---------- BT Travel (Corporativo, 2026-09-25) ----------
    "De BT" = hotel con alguna tarifa de tag todo_incluido (decisión del dueño:
@@ -26236,6 +26289,24 @@ function setupProveedores() {
     if (prvManejarEdicion(e)) return;
     const usar = e.target.closest('[data-prv-usar]');
     if (usar) { prvUsarMargen(Number(usar.dataset.prvId), usar.dataset.prvUsar, Number(usar.dataset.pct)); return; }
+    const cu = e.target.closest('[data-prov-cuentas]');
+    if (cu) {
+      const p = PROV_EDITANDO; if (!p) return;
+      const pid = p.id, acc = cu.dataset.provCuentas;
+      if (acc === 'venta') {
+        const rid = Number(cu.dataset.id);
+        closeSheet('proveedor-sheet');
+        if (rid) abrirReservaDeLead(rid, cu.dataset.cod || undefined);
+        return;
+      }
+      closeSheet('proveedor-sheet');
+      if (acc === 'pagar') { finanzasPorPagar().abrirPago({ proveedorId: pid }); return; }
+      activateSection('facturacion');
+      document.querySelector('#fact-tabs .seg[data-fact-tab="cxp"]')?.click();
+      const api = finanzasPorPagar();
+      Promise.resolve(api.cargar()).then(() => api.abrirProveedor(pid));
+      return;
+    }
     const c = e.target.closest('[data-prv-lead]'); if (c) { closeSheet('proveedor-sheet'); abrirClienteDesdeFacturacion(Number(c.dataset.prvLead)); }
   });
   document.getElementById('prov-reservas-box').addEventListener('keydown', prvManejarEdicion);
@@ -27081,6 +27152,16 @@ function setupEmpresas() {
     const id = EMP_EDITANDO?.id;
     closeSheet('empresa-sheet');
     if (id != null) { activateSection('facturas-empresa'); facturasEmpresa().facturarA(id); }
+  });
+  // Conexión Directorio › Empresas ↔ Reservas › Empresas (2026-12-12): la ficha
+  // del directorio abre la misma empresa en su vista de reservas y finanzas.
+  document.getElementById('emp-ver-reservas')?.addEventListener('click', () => {
+    const id = EMP_EDITANDO?.id;
+    if (id == null) return;
+    closeSheet('empresa-sheet');
+    RE_EMPRESA = String(id);
+    if (currentSec === 'reservas-empresas') loadReservasEmpresas();
+    else activateSection('reservas-empresas');
   });
 }
 /* ---------- Reservas de empresas (pestaña de Reservas; solo admin) ----------
