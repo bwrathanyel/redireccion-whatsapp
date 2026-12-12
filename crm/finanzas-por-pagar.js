@@ -185,6 +185,7 @@ const SALUD = [['salida_wf_sin_clasificar', 'Salidas WF sin clasificar (más de 
   ['cxp_sin_proveedor', 'Cuentas por pagar sin proveedor', null], ['venta_sin_factura', 'Ventas cobradas sin factura pagada', null],
   ['pagado_sin_abono', 'Reservas con pago y sin abono registrado', null], ['abono_sin_comprobante', 'Abonos sin comprobante', null],
   ['total_distinto_factura', 'Total de la reserva distinto al de la factura', null], ['reserva_sin_costo', 'Reservas facturadas sin costo', null],
+  ['factura_empresa_sin_reserva', 'Facturas a empresas sin reserva vinculada', 'facturas-empresa'],
   ['ficha_distinta_servicios', 'Reservas con ficha distinta a sus servicios (aviso)', null]];
 const BANDEJAS = [['salidas', 'Salidas WF por clasificar', 'fa-building-columns'], ['servicios', 'Servicios sin proveedor', 'fa-circle-question'],
   ['sincomp', 'Pagos sin comprobante', 'fa-paperclip']];
@@ -216,7 +217,7 @@ const ERRORES = {
   proveedor_distinto: 'Esa cuenta es de otro proveedor.'
 };
 
-export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz, hoja, abrirSheet, cerrarSheet, hoy, uid, irTarifario, verVenta, leerComprobante, alCambiar, editarNeto }) {
+export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz, hoja, abrirSheet, cerrarSheet, hoy, uid, irTarifario, irFacturasEmpresa, verVenta, leerComprobante, alCambiar, editarNeto }) {
   const admin = rol === 'admin', ajustable = admin || rol === 'administrativo';
   let pedido = 0, provs = null, salidas = [], servicios = [], catalogo = [], cuentas = [], salud = null, sinComp = null;
   let vista = null, filtro = 'deuda', buscar = '', form = null, adjPend = null, verPagadas = false;
@@ -250,7 +251,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       case 'prov': return abrirProveedor(id);
       case 'volver': vista = null; sel.clear(); return pintar();
       case 'filtro': filtro = d.f; try { localStorage.setItem('pp_filtro', filtro); } catch {} return pintar();
-      case 'bandeja': return abrirBandeja(d.b);
+      case 'bandeja': if (d.b === 'facturas-empresa') { irFacturasEmpresa?.(); return; } return abrirBandeja(d.b);
       case 'pagar': return abrirPago({ proveedorId: id || provId });
       case 'pagar-cxp': return abrirPago({ proveedorId: provId, cxpId: id });
       case 'neto': {

@@ -4334,6 +4334,7 @@ const finanzasPorPagar = () => FINANZAS_POR_PAGAR ||= crearFinanzasPorPagar({ sb
   raiz: document.getElementById('finanzas-por-pagar-root'), hoja: document.getElementById('pp-sheet-root'),
   abrirSheet: openSheet, cerrarSheet: closeSheet, hoy: hoyCaracas, uid: () => MI_USUARIO_ID,
   irTarifario: id => window.abrirProductoTarifario(id),
+  irFacturasEmpresa: () => activateSection('facturas-empresa'),
   editarNeto: (c, provId) => editarNetoServicioFinanzas({ servicioId: c.servicio_id, descripcion: c.servicio, precio: c.precio, costo: c.monto, proveedorId: provId }),
   verVenta: (reservaId, codigo) => { const f = FACT_VENTAS_CACHE.find(x => Number(x.reserva_id) === reservaId); f ? panelU().nuevaVenta(f) : abrirReservaDeLead(reservaId, codigo); },
   alCambiar: () => loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null).then(() => PANEL_U?.refrescar()),
