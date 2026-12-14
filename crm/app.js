@@ -41182,6 +41182,7 @@ function cbLimpiarItem(it) {
     if (it.garantia) o.garantia = String(it.garantia);
     if (it.tarifas_contexto) o.tarifas_contexto = it.tarifas_contexto;
     o.tarifa_manual = !!it.tarifa_manual; o.habitacion_manual = !!it.habitacion_manual;
+    if (it.plan_auto === false) o.plan_auto = false;
     o.tarifa_nino_auto = it.tarifa_nino_auto === true; if (it.tarifa_nino_tramos) o.tarifa_nino_tramos = true;
     if (it.tarifa_nino_contexto) o.tarifa_nino_contexto = it.tarifa_nino_contexto;
     const tramo = t => ({ desde: t.desde, hasta: t.hasta, noches: Number(t.noches), tarifa: Number(t.tarifa), tarifa_nino: cbTarNinoTramo(it, t), ...(t.paquete ? { paquete: true } : {}), ...(cbNinosEscala(it, t) ? { ninos_escala: t.ninos_escala } : {}), tarifa_habitacion: cbTarNum(t.tarifa_habitacion), ...(t.grupos?.length ? { grupos: t.grupos.map(g => ({ adultos: Number(g.adultos), habs: Number(g.habs), tarifa: Number(g.tarifa), ...(g.variante ? { variante: g.variante } : {}) })) } : {}), ...(Number(t.pax_adic) > 0 ? { pax_adic: Number(t.pax_adic), tarifa_pax_adic: cbTarNum(t.tarifa_pax_adic) } : {}), ...(Number(t.sencilla) > 0 ? { sencilla: Number(t.sencilla), recargo_sencilla: cbTarNum(t.recargo_sencilla) } : {}), tarifa_id: t.tarifa_id || null, fuente_archivo: t.fuente_archivo || null });
@@ -42293,7 +42294,7 @@ function cbTragarClickFantasma() {
 async function cbHotelElegir(card, id) {
   const i = +card.dataset.i, it = cbItems[i], p = cbHoteles.get(Number(id)); if (!it || !p) return;
   const carga = (it._cargaHotel || 0) + 1;
-  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', habitacion_manual: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '' });
+  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', habitacion_manual: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '', plan_auto: true });
   try {
     cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
     const [, , garantia] = await Promise.all([cbTraerTarifas(p.id), cbTraerHabitaciones(p.id), cbTraerGarantia(p.id).catch(() => '')]);
@@ -42383,6 +42384,17 @@ function cbHotelRecalcular(it, aplicar = false) {
     return;
   }
   const filas = cbHotelFilas(it);
+  // El plan automático (el primero del tarifario) puede no vender las fechas pedidas
+  // (Caribana: temporada baja 2027 vs paquetes de Navidad/Año Nuevo). Se cambia al primer
+  // plan que sí las cubre; si el asesor eligió un plan a mano (`plan_auto === false`), se respeta.
+  if (it.plan_auto !== false && it.ida && it.vuelta && Number.isFinite(cbTarFecha(it.ida))) {
+    const noches = cbTarNoches(it.ida, it.vuelta), planes = cbTarOpciones(filas, 'plan');
+    const cubre = plan => cbTarDelPlan(filas, plan).some(t => noches.length && noches.some(n => cbTarAmplitud(t, n) !== null));
+    if (planes.length > 1 && noches.length && !cubre(it.plan)) {
+      const alt = planes.find(cubre);
+      if (alt) { it.plan = alt; it.hab = ''; it.habitacion_manual = false; }
+    }
+  }
   if (!it.hab || (!it.habitacion_manual && !it.tarifa_manual)) {
     const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
     const actual = opciones.find(h => cbTarNorm(h) === cbTarNorm(it.hab));
@@ -42577,7 +42589,7 @@ function cbHotelCambiarOpcion(it, campo, valor) {
   it[campo + '_libre'] = valor === '__manual__';
   if (valor === '__manual__') { if (campo === 'hab') { it.hab = ''; it.habitacion_manual = true; it.tramos = []; it.tarifa = ''; it.tarifa_manual = false; it.tarifa_variante = ''; } return; }
   it[campo] = valor;
-  if (campo === 'plan') { it.hab = ''; it.habitacion_manual = false; it.hab_libre = false; }
+  if (campo === 'plan') { it.plan_auto = false; it.hab = ''; it.habitacion_manual = false; it.hab_libre = false; }
   else it.habitacion_manual = true;
   it.tarifa_variante = '';
   if (campo === 'hab' || campo === 'plan') { it.tarifa_manual = false; it.tarifa = ''; it.tramos = []; it.unidad_manual = false; it._unidadEditar = false; }
