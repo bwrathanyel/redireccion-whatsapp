@@ -41318,7 +41318,7 @@ function cbItemHtml(it, i) {
   const boleto = tipo === 'boleto', campos = CB_TIPOS[tipo].campos.filter(c => !(boleto && c[0] === 'ruta'));
   const combo = hotel && cbEsCombo(it);
   const pax = CB_TIPOS[tipo].pax && tipo !== 'ferry' ? cbPaxHtml(it, i, tipo) : null;
-  const puedeCombinar = hotel && it.producto_id && cbPorNoche(it) && !paqueteFijo && !combo;
+  const puedeCombinar = hotel && it.producto_id && cbPorNoche(it) && !paqueteFijo && !combo && Number(it.adultos) >= 2;
   const cuerpo = tipo === 'ferry' ? cbFerryHtml(it, i, f) : hotel
     ? cbHotelHtml(it, i) + cbHotelSelectorHtml(it, i, 'plan', 'Plan', true) + (combo ? cbComboHabitacionesHtml(it, i) : cbHotelSelectorHtml(it, i, 'hab', 'Habitación', true)) + cbPlanesAvisoHtml(it) + cbFechasHtml(it, i, f)
       + pax.cuentas + (puedeCombinar ? `<div class="cb-full"><button type="button" class="cb-link" onclick="cbOtraHabitacion(${i})" title="Agrega otra habitación dentro de este mismo hospedaje, con su propio tipo y adultos"><i class="fas fa-plus" aria-hidden="true"></i> Combinar con otra habitación (ej. 1 doble + 1 triple)</button></div>` : '') + cbTrasladosHotelHtml(it) + CB_SEP + chipUnidad + selUnidad
@@ -41654,7 +41654,7 @@ const cbComboSync = it => {
   lista.forEach(r => { r.adultos = Math.max(1, Math.min(99, Math.floor(Number(r.adultos) || 1))); });
   it.hab = lista[0].hab || it.hab || '';
   it.habitaciones = lista.length;
-  it.adultos = lista.reduce((s, r) => s + r.adultos, 0);
+  it.adultos = lista.reduce((s, r) => s + r.adultos, 0) + (Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0);
   it.habitaciones_fijas = true; it.habitacion_manual = true;
   delete it.reparto_adultos; delete it.habitaciones_antes; delete it._habCambio;
   if (it.auto) ['adultos', 'ninos', 'infantes', 'habitaciones'].forEach(k => delete it.auto[k]);
@@ -41668,40 +41668,51 @@ const cbComboAplicar = (i, focusSel = null) => {
 };
 window.cbOtraHabitacion = i => {
   const it = cbItems[i]; if (!it || it.tipo !== 'hotel' || cbEsCombo(it)) return;
-  const filas = cbHotelFilas(it), opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
-  const habActual = it.hab || opciones[0] || '';
-  const a = Math.max(1, Number(it.adultos) || 1), max = Number(it._maxHab) || 0;
-  const quedan = max && a > max ? max : Math.max(1, a - 1), pasan = Math.max(1, a - quedan);
-  const hab2 = opciones.find(o => cbTarNorm(o) !== cbTarNorm(habActual)) || habActual;
-  it.habitaciones_lista = [{ hab: habActual, adultos: quedan }, { hab: hab2, adultos: pasan }];
+  const filas = cbHotelFilas(it), hoy = cbHoy();
+  const lista = cbHotelArmarCombo(it, filas, hoy, Math.max(2, cbHabitaciones(it)));
+  if (!lista || lista.length < 2) { errToast('No hay una combinación lógica de habitaciones para esa cantidad de personas en este hotel.'); return; }
+  it.habitaciones_lista = lista;
   it.tarifa_manual = false; it.tramos = []; it.tarifa = ''; it.tarifa_variante = ''; it.variante_auto = false;
-  it.unidad_manual = false; it._unidadEditar = false;
+  it.unidad_manual = false; it._unidadEditar = false; delete it._habCambio;
   cbComboAplicar(i, '[data-cb-combo-hab-abrir="1"]');
 };
 window.cbComboAgregar = i => {
   const it = cbItems[i], lista = it && cbComboLista(it); if (!lista) return;
-  const opciones = cbTarOpciones(cbTarDelPlan(cbHotelFilas(it), it.plan), 'habitacion');
-  const hab = opciones.find(o => lista.every(r => cbTarNorm(r.hab) !== cbTarNorm(o))) || opciones[0] || lista.at(-1)?.hab || it.hab || '';
-  const donante = lista.find(r => r.adultos > 1);
-  if (donante) donante.adultos--;
-  lista.push({ hab, adultos: 1 });
-  cbComboAplicar(i, `[data-cb-combo-hab-abrir="${lista.length - 1}"]`);
+  const filas = cbHotelFilas(it), total = Number(it.adultos) || 0;
+  if (total < lista.length + 1) { errToast('Cada habitación necesita al menos un adulto. Suma un adulto antes de agregar otra habitación.'); return; }
+  const nuevas = cbHotelArmarCombo(it, filas, cbHoy(), lista.length + 1);
+  if (!nuevas) { errToast('No se encontró una combinación lógica de habitaciones para esa cantidad de personas.'); return; }
+  it.habitaciones_lista = nuevas;
+  cbComboAplicar(i, `[data-cb-combo-hab-abrir="${nuevas.length - 1}"]`);
 };
 window.cbComboQuitar = (i, j) => {
   const it = cbItems[i], lista = it && it.habitaciones_lista; if (!Array.isArray(lista) || lista.length <= 1 || j < 0 || j >= lista.length) return;
-  lista.splice(j, 1);
-  if (lista.length === 1) {
-    const r = lista[0];
+  const totalPersonas = Number(it.adultos) || 0, restantes = lista.length - 1;
+  if (restantes === 1) {
     delete it.habitaciones_lista; delete it.habitaciones_fijas;
-    it.hab = r.hab || it.hab || ''; it.adultos = Math.max(1, Math.floor(Number(r.adultos) || 1)); it.habitaciones = 1;
-    it.habitacion_manual = true;
+    it.habitacion_manual = false; it.hab_libre = false; it.tarifa_manual = false;
+    it.tramos = []; it.tarifa = ''; it.tarifa_variante = ''; it.variante_auto = false;
+    it.habitaciones = 1; it.habitaciones_auto = false; delete it.habitaciones_antes; delete it.reparto_adultos; delete it._habCambio;
+    it.adultos = totalPersonas;
+    cbComboAplicar(i);
+    return;
   }
+  const nuevas = cbHotelArmarCombo({ ...it, adultos: totalPersonas, habitaciones: restantes }, cbHotelFilas(it), cbHoy(), restantes);
+  if (nuevas) it.habitaciones_lista = nuevas; else lista.splice(j, 1);
   cbComboAplicar(i);
 };
 window.cbComboSet = (i, j, campo, valor, enfocar = true) => {
   const it = cbItems[i], lista = it && it.habitaciones_lista, r = lista?.[j]; if (!r) return;
-  if (campo === 'adultos') r.adultos = Math.max(1, Math.min(99, Math.floor(Number(valor) || 1)));
-  else if (campo === 'hab') r.hab = String(valor || '');
+  if (campo === 'adultos') {
+    r.adultos = Math.max(1, Math.min(99, Math.floor(Number(valor) || 1)));
+    if (r.manual) {
+      // La habitación elegida a mano se respeta solo si sigue aceptando la nueva ocupación.
+      const filas = cbHotelFilas(it), mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
+      const efectivo = r.adultos + (j === 0 ? mayores : 0);
+      const hasKids = j === 0 && (Number(it.ninos) > 0 || Number(it.infantes) > 0);
+      if (!cbHotelProbarHabCombo(it, r.hab, efectivo, hasKids, filas, cbHoy())) delete r.manual;
+    }
+  } else if (campo === 'hab') { r.hab = String(valor || ''); r.manual = true; }
   cbComboAplicar(i, enfocar ? (campo === 'hab' ? `[data-cb-combo-hab-abrir="${j}"]` : `[data-cb-combo-adultos="${j}"]`) : null);
 };
 window.cbQuitarItem = i => { cbItems.splice(i, 1); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); };
@@ -42615,6 +42626,170 @@ function cbHotelAjustarSalida(it, salidas) {
   if (it.auto) { delete it.auto.ida; delete it.auto.vuelta; }
   return true;
 }
+// ── Elección lógica de habitación según ocupación (2026-12-14, dueño) ──────────────
+// Un huésped por habitación cuando se combina: 5 personas → 3 + 2 (triple + doble), no 4 + 1.
+// El tipo de habitación se elige entre los que aceptan esa cantidad (mín/máx del tarifario),
+// por precio y, a igualdad, por la capacidad más ajustada (5 → Estudio antes que Apartamento).
+const cbHotelDatosHab = (it, hab, filas) => {
+  const rows = cbTarDelPlan(filas, it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(hab));
+  const porHab = cbPorHabitacion(it);
+  const caps = rows.map(t => cbTarCupoMax(t, porHab)).filter(n => n > 0);
+  return { cap: caps.length ? Math.max(...caps) : 0, minPax: Math.max(0, ...rows.map(t => cbTarMinPax(t))) };
+};
+const cbHotelSubItem = (it, hab, adultos, conNinos, unaSola) => {
+  const x = { ...it, hab, adultos: Math.max(1, Math.floor(Number(adultos) || 1)), habitaciones: 1,
+    habitaciones_fijas: !!unaSola, habitaciones_auto: false, habitacion_manual: true,
+    ninos: conNinos ? Math.max(0, Math.floor(Number(it.ninos) || 0)) : 0,
+    infantes: conNinos ? Math.max(0, Math.floor(Number(it.infantes) || 0)) : 0,
+    edades_ninos: conNinos ? [...(it.edades_ninos || [])] : [],
+    ninos_mayores: conNinos ? [...(it.ninos_mayores || [])] : [],
+    tarifa_variante: '', variante_auto: false, tarifa_manual: false, tramos: [], tarifas_contexto: '',
+    tarifa: '', tarifa_avisos: [], cenas: [], _supOfertas: [], _aviso: '', _sugerencia: null,
+    early_checkin: false, late_checkout: false };
+  ['habitaciones_lista','reparto_adultos','habitaciones_antes','_habCambio','_maxHab','_unidadPendiente','_unidadOrigen','_salidaFija','_salidaAjustada','_minNoches','_desactualizado','tramo_salida','_rangoNino'].forEach(k => delete x[k]);
+  return x;
+};
+// Candidato para el servicio de una habitación (puede subir Habitaciones solo si no cabe en una).
+function cbHotelProbarHabAuto(it, hab, filas, hoy, idx) {
+  const x = cbHotelSubItem(it, hab, it.adultos, true, false);
+  cbHotelUnidad(x, filas);
+  const res = cbTarSugerir({ ...x, empate_mayor: true }, filas, hoy, TAR_OCUPACION);
+  if (!res.ok) return null;
+  const total = cbTarImporte({ ...x, tramos: res.tramos });
+  const datos = cbHotelDatosHab(x, hab, filas);
+  return { hab, idx, habs: Math.max(1, cbHabitaciones(x)), total, cap: Number(x._maxHab) || datos.cap || 0, minPax: datos.minPax, res };
+}
+// Candidato para UNA fila de habitación combinada (con sus adultos y, en la primera, niños).
+function cbHotelProbarHabCombo(it, hab, adultos, conNinos, filas, hoy, idx = 0) {
+  const x = cbHotelSubItem(it, hab, adultos, conNinos, true);
+  if (cbPorHabitacion(it)) {
+    const util = filas.filter(t => cbTarUtil(t, hoy));
+    const propias = cbTarDelPlan(util, it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(hab));
+    x.tarifa_variante = cbVarianteAuto(propias, adultos) || ''; x.variante_auto = true;
+  }
+  const res = cbTarSugerir(x, filas, hoy, TAR_OCUPACION);
+  if (!res.ok) return null;
+  const datos = cbHotelDatosHab(x, hab, filas);
+  if ((datos.cap && adultos > datos.cap) || (datos.minPax && cbPersonasOcupacion(x) < datos.minPax)) return null;
+  const total = cbTarImporte({ ...x, tramos: res.tramos });
+  return { hab, idx, total, cap: datos.cap, minPax: datos.minPax, res };
+}
+// Mejor tipo de habitación para UNA habitación con `adultos` personas (y niños si es la primera fila).
+function cbHotelHabParaOcupacion(it, adultos, conNinos, filas, hoy, opciones) {
+  const opts = opciones || cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+  const validos = [];
+  opts.forEach((h, idx) => { const ev = cbHotelProbarHabCombo(it, h, adultos, conNinos, filas, hoy, idx); if (ev) validos.push(ev); });
+  if (validos.length) {
+    validos.sort((a, b) => (a.total - b.total) || ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
+    return validos[0];
+  }
+  // Sin fechas o sin tarifa para esas fechas: decidir por capacidad y mínimo de personas.
+  const muestra = cbHotelSubItem(it, opts[0] || '', adultos, conNinos, true);
+  const personas = cbPersonasOcupacion(muestra);
+  const est = opts.map((h, idx) => {
+    const d = cbHotelDatosHab(it, h, filas);
+    if (!d.cap || adultos > d.cap) return null;
+    if (d.minPax && personas < d.minPax) return null;
+    return { hab: h, idx, total: 0, cap: d.cap, minPax: d.minPax };
+  }).filter(Boolean).sort((a, b) => ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
+  return est[0] || null;
+}
+// Servicio de hotel con habitación automática: menor cantidad de habitaciones, menor precio total
+// y, a igualdad, la habitación cuya capacidad queda más ajustada a la ocupación.
+function cbHotelElegirHabAuto(it, filas, hoy) {
+  const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+  if (!opciones.length) return '';
+  const adultos = Math.max(1, Math.floor(Number(it.adultos) || 1));
+  const conFechas = cbTarNoches(it.ida, it.vuelta).length > 0;
+  const evaluados = opciones.map((h, idx) => conFechas ? cbHotelProbarHabAuto(it, h, filas, hoy, idx) : null).filter(Boolean);
+  if (evaluados.length) {
+    evaluados.sort((a, b) => (a.habs - b.habs) || (a.total - b.total) || ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
+    return evaluados[0].hab;
+  }
+  const personas = cbPersonasOcupacion(it);
+  const est = opciones.map((h, idx) => {
+    const d = cbHotelDatosHab(it, h, filas);
+    if (!d.cap) return null;
+    if (d.minPax && personas < d.minPax) return null;
+    return { hab: h, idx, habs: Math.max(1, Math.ceil(adultos / d.cap)), cap: d.cap };
+  }).filter(Boolean);
+  est.sort((a, b) => (a.habs - b.habs) || ((a.cap >= adultos ? a.cap : 1e9) - (b.cap >= adultos ? b.cap : 1e9)) || ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
+  return est[0]?.hab || it.hab || opciones[0];
+}
+// Reparte `adultos` en `habsPedidas` habitaciones lo más parejo posible y asigna a cada una el
+// tipo que le corresponde (doble, triple, estudio…). Devuelve filas [{hab, adultos}] o null.
+function cbHotelArmarCombo(it, filas, hoy, habsPedidas) {
+  const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+  if (!opciones.length) return null;
+  const total = Math.max(0, Math.floor(Number(it.adultos) || 0));
+  if (total < 2) return null;
+  const mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
+  const H0 = Math.min(total, Math.max(2, Number(habsPedidas) || cbHabitaciones(it) || 2));
+  const intentos = [];
+  for (let h = H0; h >= 2; h--) intentos.push(h);
+  for (let h = H0 + 1; h <= Math.min(total, 8); h++) intentos.push(h);
+  const memo = new Map();
+  const mejorPara = (adultos, conNinos) => {
+    const key = `${adultos}|${conNinos ? 1 : 0}`;
+    if (!memo.has(key)) memo.set(key, cbHotelHabParaOcupacion(it, adultos, conNinos, filas, hoy, opciones));
+    return memo.get(key);
+  };
+  for (const h of intentos) {
+    if (h > total || h < 2) continue;
+    const particiones = [];
+    const gen = (resto, quedan, maxPart, acc) => {
+      if (quedan === 1) {
+        if (resto >= 1 && resto <= maxPart) { acc.push(resto); particiones.push(acc.slice()); acc.pop(); }
+        return;
+      }
+      const maxX = Math.min(maxPart, resto - (quedan - 1));
+      for (let x = maxX; x >= 1; x--) {
+        if (resto - x < quedan - 1 || resto - x > x * (quedan - 1)) continue;
+        acc.push(x); gen(resto - x, quedan - 1, x, acc); acc.pop();
+      }
+    };
+    gen(total, h, total, []);
+    const sq = p => p.reduce((s, x) => s + (x - total / h) ** 2, 0);
+    particiones.sort((a, b) => ((a[0] - a[h - 1]) - (b[0] - b[h - 1])) || (sq(a) - sq(b)) || (b.join(',').localeCompare(a.join(','))));
+    const hasKids = Number(it.ninos) > 0 || Number(it.infantes) > 0;
+    for (const parts of particiones) {
+      if (mayores && parts[0] <= mayores) continue;
+      const armadas = [];
+      let ok = true;
+      for (let i = 0; i < h; i++) {
+        const best = mejorPara(parts[i], i === 0 && hasKids);
+        if (!best) { ok = false; break; }
+        // La primera fila guarda los adultos propios; los menores convertidos en adultos los suma el motor.
+        armadas.push({ hab: best.hab, adultos: i === 0 ? parts[0] - mayores : parts[i] });
+      }
+      if (!ok || armadas.some(r => r.adultos < 1)) continue;
+      const res = cbTarSugerirCombinado({ ...it, habitaciones_lista: armadas }, filas, hoy, TAR_OCUPACION);
+      if (res.ok) return armadas;
+    }
+  }
+  return null;
+}
+// En una combinación existente: cada fila automática toma el tipo que corresponde a su ocupación;
+// la elegida a mano se respeta mientras siga en el plan (si cambia la ocupación, cbComboSet la revisa).
+function cbComboNormalizar(it, filas, hoy) {
+  const lista = cbComboLista(it); if (!lista) return;
+  const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+  const mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
+  const hasKids = Number(it.ninos) > 0 || Number(it.infantes) > 0;
+  lista.forEach((r, j) => {
+    r.adultos = Math.max(1, Math.min(99, Math.floor(Number(r.adultos) || 1)));
+    const enPlan = opciones.find(o => cbTarNorm(o) === cbTarNorm(r.hab));
+    if (r.manual && enPlan) return;
+    const best = cbHotelHabParaOcupacion(it, r.adultos + (j === 0 ? mayores : 0), j === 0 && hasKids, filas, hoy, opciones);
+    if (best) r.hab = best.hab;
+    else if (!enPlan && opciones.length) r.hab = opciones[0];
+    else if (!r.hab) r.hab = opciones[0] || '';
+    if (!enPlan) delete r.manual;
+  });
+  it.hab = lista[0].hab || it.hab || '';
+  it.habitaciones = lista.length;
+  it.habitacion_manual = true;
+}
 function cbHotelRecalcular(it, aplicar = false) {
   if (it.tipo !== 'hotel') return;
   const combo = cbEsCombo(it);
@@ -42622,7 +42797,7 @@ function cbHotelRecalcular(it, aplicar = false) {
     it.habitaciones_lista.forEach(r => { r.adultos = Math.max(1, Math.floor(Number(r.adultos) || 1)); });
     it.hab = it.habitaciones_lista[0].hab || it.hab || '';
     it.habitaciones = it.habitaciones_lista.length;
-    it.adultos = it.habitaciones_lista.reduce((s, r) => s + r.adultos, 0);
+    it.adultos = it.habitaciones_lista.reduce((s, r) => s + r.adultos, 0) + (Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0);
     it.habitacion_manual = true;
   }
   cbNinosPorEdad(it);
@@ -42644,22 +42819,26 @@ function cbHotelRecalcular(it, aplicar = false) {
     }
   }
   if (combo) {
-    const opHab = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
-    if (opHab.length) it.habitaciones_lista.forEach(r => { r.hab = opHab.find(o => cbTarNorm(o) === cbTarNorm(r.hab)) || opHab[0]; });
-    it.hab = it.habitaciones_lista[0].hab || it.hab || '';
-    it.habitaciones = it.habitaciones_lista.length;
-    it.habitacion_manual = true;
+    cbComboNormalizar(it, filas, cbHoy());
   } else if (!it.hab || (!it.habitacion_manual && !it.tarifa_manual)) {
     const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
-    const actual = opciones.find(h => cbTarNorm(h) === cbTarNorm(it.hab));
-    const preferidas = actual ? [actual, ...opciones.filter(h => h !== actual)] : opciones;
     const hoy = cbHoy();
-    it.hab = preferidas.find(h => {
-      const prueba = { ...it, hab: h };
-      cbHotelUnidad(prueba, filas);
-      return cbTarSugerir({ ...prueba, empate_mayor: true }, filas, hoy, TAR_OCUPACION).ok;
-    }) || preferidas[0] || '';
-    if (it.hab) it.hab_libre = false;
+    if (cbPorNoche(it) || !it.unidad) {
+      const nueva = cbHotelElegirHabAuto(it, filas, hoy);
+      if (nueva) {
+        if (cbTarNorm(nueva) !== cbTarNorm(it.hab)) { it.tarifa_variante = ''; it.variante_auto = false; }
+        it.hab = nueva; it.hab_libre = false;
+      } else if (!it.hab && opciones.length) it.hab = opciones[0];
+    } else {
+      const actual = opciones.find(h => cbTarNorm(h) === cbTarNorm(it.hab));
+      const preferidas = actual ? [actual, ...opciones.filter(h => h !== actual)] : opciones;
+      it.hab = preferidas.find(h => {
+        const prueba = { ...it, hab: h };
+        cbHotelUnidad(prueba, filas);
+        return cbTarSugerir({ ...prueba, empate_mayor: true }, filas, hoy, TAR_OCUPACION).ok;
+      }) || preferidas[0] || '';
+      if (it.hab) it.hab_libre = false;
+    }
   }
   const salidas = cbSalidasHotel(it, filas);
   if (salidas.length) {
@@ -48276,6 +48455,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-14', id: '2026-12-14-habitacion-logica-ocupacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Habitaciones automáticas según la cantidad de personas', texto: 'En Cotizaciones, al sumar o bajar adultos la habitación del hotel cambia sola a la que corresponde a esa ocupación (por ejemplo, 4 a 6 personas toma el Estudio y 7 o más el Apartamento). Al pulsar «Combinar con otra habitación» se reparte el grupo de forma pareja y se elige el tipo de cada habitación: 5 personas quedan como una doble y una triple, 7 como un Estudio y una triple, y así con cada configuración del hotel. Si cambias los adultos de una habitación o quitas una, el reparto se ajusta manteniendo la cantidad de personas.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-combinar-habitaciones-mismo-servicio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Combinar habitaciones en un solo hospedaje', texto: 'En Cotizaciones, «Combinar con otra habitación» ya no crea otro servicio: agrega las habitaciones dentro de la misma tarjeta del hotel. Cada una elige su tipo y sus adultos; comparten hotel, plan, fechas y niños; el precio, el desglose y el PDF suman todas las habitaciones y puedes agregar o quitar habitaciones ahí mismo.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-cotizador-hotel-compacto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Cotizador: el hospedaje se adapta al hotel', texto: 'En Cotizaciones, la tarjeta del hotel ahora ocupa menos alto y cambia según el alojamiento: si hay un solo plan o una sola habitación se muestra como dato fijo; con varios planes van en una fila de chips (o selector si el nombre es largo); «Qué incluye» queda plegado en una línea y al abrirlo muestra solo lo que diferencia a cada plan, sin repetir piscina, wifi y lo demás que traen todos. Los paquetes con salida fija muestran solo las salidas, sin repetir check-in y check-out.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-stop-sales-editar-cupo', roles: ['admin', 'administrativo'], emoji: '🛠️', titulo: 'Editar el cupo desde Stop Sales', texto: 'En Stop Sales, al consultar fechas o en el detalle del calendario, oficina ve un botón para cambiar el cupo de esas noches: «Quitar stop sale» si el hotel confirmó que sí tiene, «Marcar sin cupo» si no, o «Editar cupo» para ajustar las noches. Se abre una hoja con las noches ya cargadas para confirmar o corregir el rango; el cambio queda registrado a tu nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
