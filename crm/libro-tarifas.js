@@ -121,7 +121,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     // política de niños, «otras» del bloque y condiciones sueltas de cada tarifa (dueño 2026-12-09).
     const bs = [...new Set(filas.map(T.bloque).filter(Boolean))];
     const extra = [
-      ...filas.flatMap(T.condiciones).map(c => c.txt),
+      ...filas.flatMap(T.condiciones).map(c => c.txt).filter(txt => !/^mínimo \d+ noches?$/i.test(String(txt || '').trim())),
       ...bs.map(b => b.ninos?.politica && `Niños${b.ninos.chd_desde != null ? ` ${b.ninos.chd_desde}–${b.ninos.chd_hasta ?? ''} años` : ''}: ${b.ninos.politica}`),
       ...bs.flatMap(b => b.otras || []),
       ...filas.flatMap(t => Array.isArray(t.incluye_tags) ? t.incluye_tags : []).filter(s => /^regalo/i.test(String(s))).map(s => T.oracion(String(s))),
