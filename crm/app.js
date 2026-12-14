@@ -39825,6 +39825,8 @@ const cbTotalPax = it => { if (!cbEsPax(it)) return Number(it.cant) || 0; const 
 // check-out (sin fechas, 1). Los ítems hotel guardados antes no traen `unidad`: su tarifa ya era el
 // total de la estadía por persona (los asesores multiplicaban a mano), así que se leen como 'persona'.
 const cbPorHabitacion = it => it.tipo === 'hotel' && it.unidad === 'habitacion_noche';
+const cbComboLista = it => Array.isArray(it?.habitaciones_lista) && it.habitaciones_lista.length > 1 && it.habitaciones_lista.every(r => r && typeof r === 'object') ? it.habitaciones_lista : null;
+const cbEsCombo = it => !!cbComboLista(it);
 const cbHabitaciones = it => it.habitaciones === undefined ? 1 : Number(it.habitaciones) || 0;
 const cbHabitacionesTexto = it => `${cbHabitaciones(it)} ${cbHabitaciones(it) === 1 ? 'habitación' : 'habitaciones'}`;
 const cbPorNoche = it => it.tipo === 'hotel' && ['persona_noche', 'habitacion_noche'].includes(it.unidad);
@@ -39916,7 +39918,11 @@ async function cbCambiarMoneda(m) {
 }
 const cbTarFecha = s => { const ms = /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? Date.parse(s + 'T00:00:00Z') : NaN; return Number.isFinite(ms) && new Date(ms).toISOString().slice(0, 10) === s ? ms : NaN; };
 const cbTarIso = ms => new Date(ms).toISOString().slice(0, 10);
-const cbTarContexto = it => [it.producto_id, cbTarPlanClave(it.plan), cbTarNorm(it.hab), it.ida, it.vuelta, cbPorHabitacion(it) ? (it.tarifa_variante || '') + (Number(it.adultos) % (cbHabitaciones(it) || 1) ? `~${it.adultos}/${cbHabitaciones(it)}` : '') : it.adultos + (cbHabitaciones(it) > 1 ? '/' + cbHabitaciones(it) : ''), it.unidad].join('|');
+const cbTarContexto = it => {
+  const combo = cbComboLista(it);
+  return [it.producto_id, cbTarPlanClave(it.plan), cbTarNorm(it.hab), it.ida, it.vuelta,
+    combo ? `combo:${combo.map(r => `${cbTarNorm(r.hab)}x${Number(r.adultos) || 1}`).join(',')}` : cbPorHabitacion(it) ? (it.tarifa_variante || '') + (Number(it.adultos) % (cbHabitaciones(it) || 1) ? `~${it.adultos}/${cbHabitaciones(it)}` : '') : it.adultos + (cbHabitaciones(it) > 1 ? '/' + cbHabitaciones(it) : ''), it.unidad].join('|');
+};
 // Los suplementos del tarifario solo traen texto (todos los obligatorios son cenas del 24/12 o 31/12, medido
 // 2026-11-13): sin esto se avisaba de Navidad en cualquier fecha. Sin fecha reconocible, se sigue avisando.
 const CB_SUP_EVENTOS = [
@@ -40146,9 +40152,14 @@ function cbReparto(it) {
   return r;
 }
 const cbRepartoGrupos = it => [...cbReparto(it).reduce((m, r) => m.set(r.adultos, (m.get(r.adultos) || 0) + 1), new Map())].map(([adultos, habs]) => ({ adultos, habs }));
-const cbRepartoTexto = it => cbHabitaciones(it) > 1 ? cbReparto(it).map((r, i) => `Hab. ${i + 1}: ${r.adultos} adulto${r.adultos === 1 ? '' : 's'}${r.ninos ? ` + ${r.ninos} niño${r.ninos === 1 ? '' : 's'}` : ''}`).join(' · ') : '';
+const cbRepartoTexto = it => {
+  const combo = cbComboLista(it);
+  if (combo) return combo.map((r, i) => `Hab. ${i + 1}: ${cbBonito(r.hab)} (${Number(r.adultos) || 1} adulto${Number(r.adultos) === 1 ? '' : 's'})`).join(' · ');
+  return cbHabitaciones(it) > 1 ? cbReparto(it).map((r, i) => `Hab. ${i + 1}: ${r.adultos} adulto${r.adultos === 1 ? '' : 's'}${r.ninos ? ` + ${r.ninos} niño${r.ninos === 1 ? '' : 's'}` : ''}`).join(' · ') : '';
+};
 function cbHotelUnidad(it, filas) {
-  const candidatas = cbTarDelPlan(filas, it.plan).filter(t => !it.hab || cbTarNorm(t.habitacion) === cbTarNorm(it.hab));
+  const combo = cbComboLista(it), habsCombo = combo ? [...new Set(combo.map(r => cbTarNorm(r.hab)).filter(Boolean))] : null;
+  const candidatas = cbTarDelPlan(filas, it.plan).filter(t => combo ? habsCombo.includes(cbTarNorm(t.habitacion)) : (!it.hab || cbTarNorm(t.habitacion) === cbTarNorm(it.hab)));
   const noches = cbTarNoches(it.ida, it.vuelta);
   const aplican = candidatas.filter(t => !noches.length || noches.some(n => cbTarAmplitud(t, n) !== null));
   // Varias unidades entre temporadas de la misma habitación: manda la mayoritaria, sin preguntar.
@@ -40163,6 +40174,8 @@ function cbHotelUnidad(it, filas) {
   if (!it.unidad_manual && base && it.unidad !== base) {
     it.unidad = base; it.tarifa = ''; it.tramos = []; it.tarifa_manual = false; delete it.tarifa_variante;
   }
+  // Varias habitaciones combinadas: cada una cotiza aparte su tipo y ocupación; no se tocan cantidad ni reparto.
+  if (combo) { it._maxHab = 0; delete it.reparto_adultos; return; }
   // Más adultos de los que admite la habitación (5 en una STANDART de Margarita Village, que llega a
   // cuádruple): sube «Habitaciones» a lo justo, ceil(adultos / máximo), y la baja de nuevo hasta lo que
   // había puesto el asesor si después quita adultos (pedido del dueño 2026-11-11). Con PAX ADIC la
@@ -40396,7 +40409,65 @@ function cbTarDesempatar(precisas, noche, totalNoches, hoy = cbHoy()) {
   r = angostar(r, x => cbEsPreventa(x.t) && (x.t.venta_hasta || x.t.fecha_venta_fin || '9999-12-31') >= hoy);
   return r;
 }
+// Hospedaje con varias habitaciones (1 doble + 1 triple, etc.) dentro del MISMO servicio:
+// cada habitación cotiza con su tipo y ocupación, y se suman en los mismos tramos/grupos.
+function cbTarSugerirCombinado(it, filas, hoy, ocupaciones) {
+  const lista = cbComboLista(it), fallo = texto => ({ ok: false, texto });
+  if (!lista) return fallo('No hay habitaciones combinadas para cotizar.');
+  if (!cbPorNoche(it)) return fallo('La estadía completa con varias habitaciones se cotiza manualmente.');
+  const noches = cbTarNoches(it.ida, it.vuelta);
+  if (!noches.length) return fallo(it.ida && it.vuelta ? 'Las fechas deben sumar de 1 a 366 noches.' : 'Elige el check-in y las noches: la tarifa sale sola.');
+  const porHab = cbPorHabitacion(it);
+  const base = { ...it };
+  ['habitaciones_lista', 'reparto_adultos', 'habitaciones_auto', 'habitaciones_antes', '_habCambio', '_maxHab', 'tarifa_variante', 'variante_auto', 'tramos'].forEach(k => delete base[k]);
+  const util = filas.filter(t => cbTarUtil(t, hoy));
+  const mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
+  const subs = lista.map((r, idx) => {
+    const x = { ...base, hab: r.hab, adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) + (idx === 0 ? mayores : 0), habitaciones: 1,
+      ninos: idx === 0 ? Number(it.ninos) || 0 : 0, infantes: idx === 0 ? Number(it.infantes) || 0 : 0,
+      edades_ninos: idx === 0 ? it.edades_ninos : [], ninos_mayores: idx === 0 ? it.ninos_mayores : [],
+      habitacion_manual: true, tarifa_variante: '', variante_auto: false };
+    if (porHab) {
+      const propias = cbTarDelPlan(util, it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(r.hab));
+      x.tarifa_variante = cbVarianteAuto(propias, x.adultos) || '';
+    }
+    return x;
+  });
+  const res = subs.map(x => cbTarSugerir(x, filas, hoy, ocupaciones));
+  const malo = res.findIndex(r => !r.ok);
+  if (malo >= 0) return fallo(`${res.length > 1 ? `${cbBonito(lista[malo].hab)}: ` : ''}${res[malo].texto}`);
+  const armar = (partes, desde, hasta, n) => {
+    const grupos = partes.map((t, idx) => {
+      const r = lista[idx], extra = porHab ? Math.round(((Number(t.pax_adic) || 0) * (Number(t.tarifa_pax_adic) || 0) + (Number(t.sencilla) || 0) * (Number(t.recargo_sencilla) || 0)) * 100) / 100 : 0;
+      const v = subs[idx].tarifa_variante;
+      return { adultos: subs[idx].adultos, habs: 1, tarifa: Math.round(((Number(t.tarifa) || 0) + extra) * 100) / 100, hab: r.hab, ...(porHab && v ? { variante: v } : {}) };
+    });
+    const p0 = partes[0];
+    return { desde, hasta, noches: n, tarifa: Number(p0.tarifa) || 0, tarifa_nino: p0.tarifa_nino ?? null, ...(p0.ninos_escala ? { ninos_escala: p0.ninos_escala } : {}), grupos,
+      tarifa_id: p0.tarifa_id ?? null, tarifa_ids: [...new Set(partes.map(t => t.tarifa_id).filter(Boolean))], fuente_archivo: p0.fuente_archivo ?? null,
+      iva_en_bs: partes.some(t => t.iva_en_bs), moneda: p0.moneda || 'USD' };
+  };
+  const tramos = [];
+  for (const noche of noches) {
+    const partes = res.map(r => r.tramos.find(t => t.desde <= noche && noche < t.hasta));
+    if (partes.some(t => !t)) return fallo('No se pudo armar la tarifa combinada de las habitaciones.');
+    const sig = partes.map(t => [t.tarifa_id, t.tarifa, t.tarifa_nino, t.pax_adic || 0, t.tarifa_pax_adic || 0, t.sencilla || 0, t.recargo_sencilla || 0].join('|')).join('||');
+    const ultimo = tramos.at(-1);
+    if (ultimo && ultimo._sig === sig) { ultimo.noches++; ultimo.hasta = cbTarIso(cbTarFecha(noche) + 864e5); }
+    else tramos.push({ ...armar(partes, noche, cbTarIso(cbTarFecha(noche) + 864e5), 1), _sig: sig });
+  }
+  tramos.forEach(t => { delete t._sig; });
+  const sals = res.map(r => r.salida).filter(Boolean);
+  const salida = sals.length === lista.length ? armar(sals, it.vuelta, cbTarIso(cbTarFecha(it.vuelta) + 864e5), 1) : null;
+  const claveCena = c => c.clave || `${c.fecha || 'unico'}|${cbTarNorm(c.nombre)}`;
+  const unicos = arr => [...new Map(arr.map(c => [claveCena(c), c])).values()];
+  const cenas = unicos(res.flatMap(r => r.cenas || []));
+  const opcionales = unicos(res.flatMap(r => r.opcionales || [])).filter(c => !cenas.some(x => x.fecha && x.fecha === c.fecha));
+  const avisos = [...new Set(res.flatMap(r => r.avisos || []))];
+  return { ok: true, tramos, salida, cenas, opcionales, avisos };
+}
 function cbTarSugerir(it, filas, hoy, ocupaciones) {
+  if (cbEsCombo(it)) return cbTarSugerirCombinado(it, filas, hoy, ocupaciones);
   const noches = cbTarNoches(it.ida, it.vuelta), fallo = texto => ({ ok: false, texto });
   if (!noches.length) return fallo(it.ida && it.vuelta ? 'Las fechas deben sumar de 1 a 366 noches.' : 'Elige el check-in y las noches: la tarifa sale sola.');
   if (!cbPorNoche(it) && !(it.unidad === 'persona' && filas.some(cbTarPaqueteNoches))) return fallo('La estadía completa se cotiza manualmente.');
@@ -40777,7 +40848,9 @@ function cbEnfocarServicio(it, campo) {
   docEnfocar(card?.querySelector(`[data-k="${campo}"]`) || card?.querySelector('input,select'));
 }
 function cbResumenServicio(it) {
-  return [cbTitulo(it) || 'Servicio sin descripción', it.plan, it.hab, it.ida && cbFechaLarga(it.ida), it.vuelta && 'al ' + cbFechaLarga(it.vuelta), cbEsPax(it) ? cbPaxTexto(it) : it.cant ? it.cant + ' unidad(es)' : ''].filter(Boolean).join(' · ');
+  const combo = cbEsCombo(it);
+  const aloj = combo ? it.habitaciones_lista.map(r => `${cbBonito(r.hab)} (${r.adultos})`).join(' + ') : it.hab;
+  return [cbTitulo(it) || 'Servicio sin descripción', it.plan, aloj, it.ida && cbFechaLarga(it.ida), it.vuelta && 'al ' + cbFechaLarga(it.vuelta), cbEsPax(it) ? cbPaxTexto(it) : it.cant ? it.cant + ' unidad(es)' : ''].filter(Boolean).join(' · ');
 }
 function cbResumenCliente(plegar = false) {
   const nombre = val('cb-cliente').trim();
@@ -40815,17 +40888,44 @@ function cbMinNoches(it) {
 }
 const cbStepHtml = (i, k, valor, min, nombre) => `<div class="cb-step"><button type="button" class="cb-step-b" data-cb-step="-1" aria-label="Menos ${nombre}">−</button><input id="cb-${k}-${i}" class="ei" data-k="${k}" type="number" inputmode="numeric" min="${min}" step="1" placeholder="0" value="${esc(String(valor ?? ''))}"><button type="button" class="cb-step-b" data-cb-step="1" aria-label="Más ${nombre}">+</button></div>`;
 function cbPaxHtml(it, i, tipo) {
-  const hotel = tipo === 'hotel', porHab = cbPorHabitacion(it), noche = hotel && cbPorNoche(it);
-  const cuentas = CB_PAX_CAMPOS.map(([c, , lc, , min]) => `<div class="field cb-cuenta"><label class="fl" for="cb-${c}-${i}">${cbEmo(CB_PAX_EMOJI[c])}${lc}${hotel && c === 'infantes' && it.infantes_gratis ? ' <small class="cb-nota" title="Gratis en el hotel">gratis</small>' : ''}</label>${cbStepHtml(i, c, it[c], min, lc.toLowerCase())}</div>`).join('')
-    + (hotel && it.unidad !== 'persona' ? `<div class="field cb-cuenta"><label class="fl" for="cb-habitaciones-${i}">${cbEmo('🚪')}Habitaciones</label>${cbStepHtml(i, 'habitaciones', it.habitaciones ?? 1, 1, 'habitaciones')}</div>` : '');
+  const hotel = tipo === 'hotel', combo = hotel && cbEsCombo(it), porHab = cbPorHabitacion(it), noche = hotel && cbPorNoche(it);
+  const camposPax = combo ? CB_PAX_CAMPOS.filter(([c]) => c !== 'adultos') : CB_PAX_CAMPOS;
+  const cuentas = camposPax.map(([c, , lc, , min]) => `<div class="field cb-cuenta"><label class="fl" for="cb-${c}-${i}">${cbEmo(CB_PAX_EMOJI[c])}${lc}${hotel && c === 'infantes' && it.infantes_gratis ? ' <small class="cb-nota" title="Gratis en el hotel">gratis</small>' : ''}</label>${cbStepHtml(i, c, it[c], min, lc.toLowerCase())}</div>`).join('')
+    + (hotel && !combo && it.unidad !== 'persona' ? `<div class="field cb-cuenta"><label class="fl" for="cb-habitaciones-${i}">${cbEmo('🚪')}Habitaciones</label>${cbStepHtml(i, 'habitaciones', it.habitaciones ?? 1, 1, 'habitaciones')}</div>` : '');
   const precios = CB_PAX_CAMPOS.map(([c, t, lc, lt]) => {
     if (porHab && t !== 'tarifa_nino') return '';
+    if (combo && c === 'adultos' && !porHab) return '';
     const oculto = (c !== 'adultos' && !(Number(it[c]) > 0)) || (hotel && ((t === 'tarifa_infante' && it.infantes_gratis) || ((t === 'tarifa' || t === 'tarifa_nino') && it.tramos?.length > 1)));
     const label = noche ? `${{ adultos: 'Adulto', ninos: 'Niño', infantes: 'Infante' }[c]} por noche` : lt.replace(' (USD)', '');
     const prom = t === 'tarifa_nino' && !oculto && cbNinosEscala(it, it.tramos?.[0]);
     return `<div class="field cb-precio${oculto ? ' cb-oculto' : ''}" data-pax-precio="${c}"><label class="fl" for="cb-${t}-${i}">${cbEmo(CB_PAX_EMOJI[c])}${label}${prom ? ` <small class="cb-nota" title="${esc(cbNinosEscalaTxt(prom))}">promedio</small>` : ''}</label><div class="cb-usd"><span aria-hidden="true">$</span><input id="cb-${t}-${i}" class="ei" data-k="${t}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="${hotel ? cbPlaceholderTarifa(it) : '0.00'}" value="${esc(String(it[t] ?? ''))}"></div></div>`;
   }).join('');
   return { cuentas: `${CB_SEP}<div class="cb-cuentas cb-full">${cuentas}</div>${hotel ? cbEdadesHtml(it, i) : ''}`, precios: `<div class="cb-precios cb-full">${precios}</div>` };
+}
+// Varias habitaciones dentro del mismo hospedaje: cada fila elige tipo y adultos; el plan, fechas y niños son del servicio.
+function cbComboHabitacionesHtml(it, i) {
+  const lista = it.habitaciones_lista || [];
+  const opciones = cbTarOpciones(cbTarDelPlan(cbHotelFilas(it), it.plan), 'habitacion');
+  return `<div class="field cb-full cb-combo-habs" role="group" aria-label="Habitaciones del hospedaje">
+    <span class="fl">${cbEmo('🛏️')}Habitaciones <small>${lista.length} en este servicio</small></span>
+    <div class="cb-combo-lista">${lista.map((r, j) => {
+      const actual = r.hab || opciones[0] || '';
+      const opc = actual && !opciones.some(o => cbTarNorm(o) === cbTarNorm(actual)) ? [actual, ...opciones] : (opciones.length ? opciones : [actual]);
+      return `<div class="cb-combo-hab" data-combo-fila="${j}">
+        <span class="cb-combo-n" aria-hidden="true">Hab. ${j + 1}</span>
+        <select id="cb-combo-hab-${i}-${j}" class="ei cb-combo-tipo" data-cb-combo-hab="${j}" aria-label="Tipo de habitación ${j + 1}">${opc.map(o => `<option value="${esc(o)}"${cbTarNorm(o) === cbTarNorm(actual) ? ' selected' : ''}>${esc(cbBonito(o))}</option>`).join('')}</select>
+        <div class="field cb-combo-adultos"><label class="fl" for="cb-combo-adultos-${i}-${j}">${cbEmo('🧑')}Adultos</label>
+          <div class="cb-step" role="group" aria-label="Adultos en habitación ${j + 1}">
+            <button type="button" class="cb-step-b" data-cb-combo-step="-1" data-j="${j}" aria-label="Un adulto menos en habitación ${j + 1}">−</button>
+            <input id="cb-combo-adultos-${i}-${j}" class="ei" data-cb-combo-adultos="${j}" type="number" inputmode="numeric" min="1" max="99" step="1" value="${esc(String(r.adultos ?? 1))}">
+            <button type="button" class="cb-step-b" data-cb-combo-step="1" data-j="${j}" aria-label="Un adulto más en habitación ${j + 1}">+</button>
+          </div>
+        </div>
+        <button type="button" class="cb-combo-quitar" data-cb-combo-quitar="${j}" title="Quitar esta habitación" aria-label="Quitar habitación ${j + 1}"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+      </div>`;
+    }).join('')}</div>
+    <div class="cb-combo-pie"><button type="button" class="cb-link" data-cb-combo-add><i class="fas fa-plus" aria-hidden="true"></i> Agregar otra habitación</button><small>Mismo hotel, plan y fechas; cada habitación con su tipo y adultos.</small></div>
+  </div>`;
 }
 // Stop Sales en Cotizaciones: el precio se calcula igual. El bloqueo impide emitir la cotización, no consultar el precio.
 let cbStops = null;
@@ -41005,8 +41105,8 @@ function cbDesgloseHtml(it) {
   const gs = !varios && it.tramos?.[0]?.grupos?.length ? it.tramos[0].grupos : null, extras = cbHotelExtras(it), base = total - extras.reduce((s, e) => s + e.monto, 0);
   const escalaNinos = !varios && cbNinosEscala(it, it.tramos?.[0]), ninosParte = escalaNinos ? cbNinosEscalaTxt(escalaNinos, false) : x(p.n, 'niño', 'niños', Number(it.tarifa_nino));
   const partes = (varios ? [`${it.tramos.length} temporadas, ${cbNochesTexto(noches)}`]
-    : cbPorHabitacion(it) ? [...(gs ? gs.map(g => x(g.habs, `hab. de ${g.adultos}`, `hab. de ${g.adultos}`, Number(g.tarifa))) : [x(cbHabitaciones(it), 'hab.', 'hab.', Number(it.tarifa))]), x(Number(it.tramos?.[0]?.pax_adic) || 0, 'adulto extra', 'adultos extra', Number(it.tramos?.[0]?.tarifa_pax_adic)), x(Number(it.tramos?.[0]?.sencilla) || 0, 'recargo sencilla', 'recargos sencilla', Number(it.tramos?.[0]?.recargo_sencilla)), ninosParte]
-    : [...(gs ? gs.map(g => x(g.adultos * g.habs, 'adulto', 'adultos', Number(g.tarifa))) : [x(p.a, 'adulto', 'adultos', Number(it.tarifa))]), ninosParte, it.tipo === 'hotel' && it.infantes_gratis ? (p.i ? `${p.i} ${p.i === 1 ? 'infante' : 'infantes'} gratis` : '') : x(p.i, 'infante', 'infantes', Number(it.tarifa_infante))]).filter(Boolean);
+    : cbPorHabitacion(it) ? [...(gs ? gs.map(g => g.hab ? `${g.habs} × ${cbBonito(g.hab)} (${g.adultos} adulto${g.adultos === 1 ? '' : 's'}) × ${m(g.tarifa)}` : x(g.habs, `hab. de ${g.adultos}`, `hab. de ${g.adultos}`, Number(g.tarifa))) : [x(cbHabitaciones(it), 'hab.', 'hab.', Number(it.tarifa))]), x(Number(it.tramos?.[0]?.pax_adic) || 0, 'adulto extra', 'adultos extra', Number(it.tramos?.[0]?.tarifa_pax_adic)), x(Number(it.tramos?.[0]?.sencilla) || 0, 'recargo sencilla', 'recargos sencilla', Number(it.tramos?.[0]?.recargo_sencilla)), ninosParte]
+    : [...(gs ? gs.map(g => g.hab ? `${g.adultos * g.habs} adulto${g.adultos * g.habs === 1 ? '' : 's'} en ${cbBonito(g.hab)} × ${m(g.tarifa)}` : x(g.adultos * g.habs, 'adulto', 'adultos', Number(g.tarifa))) : [x(p.a, 'adulto', 'adultos', Number(it.tarifa))]), ninosParte, it.tipo === 'hotel' && it.infantes_gratis ? (p.i ? `${p.i} ${p.i === 1 ? 'infante' : 'infantes'} gratis` : '') : x(p.i, 'infante', 'infantes', Number(it.tarifa_infante))]).filter(Boolean);
   const porNoche = cbPorNoche(it) && !varios ? ` → ${m(base / noches)} por noche × ${cbNochesTexto(noches)}` : '';
   const masExtras = extras.map(e => ` + ${e.nombre.toLowerCase()} ${m(e.monto)}`).join('');
   return `<div class="cb-desglose cb-full"><span class="cb-emo" aria-hidden="true">🧾</span><span>${esc(partes.join(' + ') + porNoche + masExtras)}<b>${m(total)}</b></span></div>`;
@@ -41108,13 +41208,14 @@ function cbTarjetaHtml(it, i) {
   const tipo = CB_TIPOS[it.tipo] ? it.tipo : 'boleto', hotel = tipo === 'hotel', p = hotel ? cbProductoDe(it) : null;
   const foto = p && ordenarFotos(p.producto_fotos || [])[0], s = cbStopDe(it), total = cbImporte(it), n = +cbNoches(it.ida, it.vuelta) || 0;
   const alerta = s ? `<span class="cb-tj-alerta" style="--c:${s.stop.length ? 'var(--danger)' : 'var(--amber)'}">${s.stop.length ? 'No vender · sin cupo ' + s.stop.map(cbDiaMes).join(', ') : 'Consultar cupo · ' + s.rq.map(cbDiaMes).join(', ')}</span>` : '';
-  const l1 = hotel ? [it.plan, it.hab].filter(Boolean).map(cbBonito).join(' · ') : [CB_TIPOS[tipo].nombre, cbOpcionDe(it) ? 'Opción ' + cbOpcionDe(it) : ''].filter(Boolean).join(' · ');
+  const combo = hotel && cbEsCombo(it);
+  const l1 = hotel ? [it.plan, combo ? `${it.habitaciones_lista.length} habitaciones` : it.hab].filter(Boolean).map(cbBonito).join(' · ') : [CB_TIPOS[tipo].nombre, cbOpcionDe(it) ? 'Opción ' + cbOpcionDe(it) : ''].filter(Boolean).join(' · ');
   const fechas = it.ida ? cbDiaMes(it.ida) + (it.vuelta && it.vuelta !== it.ida ? ' → ' + cbDiaMes(it.vuelta) : '') : '';
   const l2 = [fechas, hotel && n ? cbNochesTexto(n) : '', cbEsPax(it) ? cbPaxTexto(it) : Number(it.cant) > 1 ? it.cant + ' unidades' : ''].filter(Boolean).join(' · ');
   const xNoche = cbPorHabitacion(it) ? 'hab/noche' : cbPorNoche(it) ? 'adulto/noche' : 'por persona';
   const chips = [
     it.garantia ? `<span class="cb-tj-chip cb-tj-am">Garantía ${esc(cbGarantiaMonto(it.garantia) || '')} al llegar</span>` : '',
-    hotel && Number(it.tarifa) > 0 && !(it.tramos?.length > 1) ? `<span class="cb-tj-chip">$${cbMonto(it.tarifa)} ${xNoche}</span>` : '',
+    hotel && !combo && Number(it.tarifa) > 0 && !(it.tramos?.length > 1) ? `<span class="cb-tj-chip">$${cbMonto(it.tarifa)} ${xNoche}</span>` : '',
     hotel && it.tramos?.length > 1 ? `<span class="cb-tj-chip">${it.tramos.length} tarifas en la estadía</span>` : ''].join('');
   const img = foto ? `<img class="cb-tj-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="54" height="54" alt="" decoding="async" onerror="this.replaceWith(Object.assign(document.createElement('span'),{className:'cb-tj-foto',textContent:'${CB_TIPO_EMOJI[tipo]}'}))">` : `<span class="cb-tj-foto" aria-hidden="true">${CB_TIPO_EMOJI[tipo]}</span>`;
   return `<button type="button" class="cb-tarjeta" data-cb-abrir aria-label="Editar servicio ${i + 1}: ${esc(cbTitulo(it) || CB_TIPOS[tipo].nombre)}">${alerta}<span class="cb-tj-main">${img}<span class="cb-tj-txt"><b>${esc(cbTitulo(it) || (hotel ? 'Hotel sin elegir' : CB_TIPOS[tipo].nombre))}</b>${l1 ? `<small>${esc(l1)}</small>` : ''}${l2 ? `<small>${esc(l2)}</small>` : ''}</span><span class="cb-tj-precio${total > 0 ? '' : ' cb-tj-falta'}">${total > 0 ? '$' + cbMonto(total) : cbFaltaTexto(it)}</span></span>${chips ? `<span class="cb-tj-meta">${chips}</span>` : ''}</button>`;
@@ -41192,18 +41293,20 @@ function cbItemHtml(it, i) {
   const chipUnidad = unidadDetectada ? `<div class="field cb-dos"><span class="fl">${cbEmo('💵')}Tarifa</span><span class="ei cb-unidad-chip">${paqueteFijo || !porHab ? '🧑' : '🚪'} ${TAR_UNIDAD_TEXTO[paqueteFijo ? 'persona' : it.unidad]}${paqueteFijo ? '' : '<button type="button" class="cb-link" data-cb-unidad-cambiar aria-label="Cambiar la unidad de la tarifa">cambiar</button>'}</span></div>` : '';
   const selUnidad = hotel && !unidadDetectada ? `<div class="field cb-dos"><label class="fl" for="cb-unidad-${i}">${cbEmo('💵')}Tarifa por</label><select id="cb-unidad-${i}" class="ei" data-k="unidad">${it._unidadPendiente ? '<option value="" selected disabled>Elige la unidad</option>' : ''}${[['persona_noche', 'Persona por noche'], ['habitacion_noche', 'Habitación por noche'], ['persona', 'Persona (estadía completa)']].map(([k, t]) => `<option value="${k}"${!it._unidadPendiente && (it.unidad || 'persona') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
   const boleto = tipo === 'boleto', campos = CB_TIPOS[tipo].campos.filter(c => !(boleto && c[0] === 'ruta'));
+  const combo = hotel && cbEsCombo(it);
   const pax = CB_TIPOS[tipo].pax && tipo !== 'ferry' ? cbPaxHtml(it, i, tipo) : null;
+  const puedeCombinar = hotel && it.producto_id && cbPorNoche(it) && !paqueteFijo && !combo;
   const cuerpo = tipo === 'ferry' ? cbFerryHtml(it, i, f) : hotel
-    ? cbHotelHtml(it, i) + cbHotelSelectorHtml(it, i, 'plan', 'Plan', true) + cbHotelSelectorHtml(it, i, 'hab', 'Habitación', true) + cbPlanesAvisoHtml(it) + cbFechasHtml(it, i, f)
-      + pax.cuentas + (it.producto_id ? `<div class="cb-full"><button type="button" class="cb-link" onclick="cbOtraHabitacion(${i})" title="Agrega otra habitación del mismo hotel y fechas, con su propio tipo y personas">+ Combinar con otra habitación (ej. 1 doble + 1 triple)</button></div>` : '') + cbTrasladosHotelHtml(it) + CB_SEP + chipUnidad + selUnidad
-      + (porHab ? cbHotelVariantesHtml(it, i) + (it.tramos?.length > 1 ? '' : f('tarifa', 'Habitación por noche (USD)', `type="number" inputmode="decimal" min="0" step="0.01" placeholder="${cbPlaceholderTarifa(it)}"`, ' cb-dos')) : '')
+    ? cbHotelHtml(it, i) + cbHotelSelectorHtml(it, i, 'plan', 'Plan', true) + (combo ? cbComboHabitacionesHtml(it, i) : cbHotelSelectorHtml(it, i, 'hab', 'Habitación', true)) + cbPlanesAvisoHtml(it) + cbFechasHtml(it, i, f)
+      + pax.cuentas + (puedeCombinar ? `<div class="cb-full"><button type="button" class="cb-link" onclick="cbOtraHabitacion(${i})" title="Agrega otra habitación dentro de este mismo hospedaje, con su propio tipo y adultos"><i class="fas fa-plus" aria-hidden="true"></i> Combinar con otra habitación (ej. 1 doble + 1 triple)</button></div>` : '') + cbTrasladosHotelHtml(it) + CB_SEP + chipUnidad + selUnidad
+      + (porHab ? (combo ? '' : cbHotelVariantesHtml(it, i)) + (it.tramos?.length > 1 || combo ? '' : f('tarifa', 'Habitación por noche (USD)', `type="number" inputmode="decimal" min="0" step="0.01" placeholder="${cbPlaceholderTarifa(it)}"`, ' cb-dos')) : '')
       + pax.precios + cbHotelPrecioHtml(it, i) + cbSuplementosHtml(it) + cbDesgloseHtml(it) + cbSugeridoHtml(it, i)
       + (porHab ? '<small class="cb-full cb-condicion">Precio por habitación: niños y adultos adicionales se suman aparte según el tarifario.</small>' : '')
     : (boleto ? cbRutaHtml(it) + (it.ruta_libre ? f('ruta', 'Ruta anterior (se reemplaza al elegir origen y destino)', 'placeholder="CCS-PTY-MIA"', ' cb-full') : '') : '')
       + campos.map((c, j) => j === 0 && cbEsExc({ tipo }) ? cbExcPickerHtml(it, i) : j === 0 && CB_CON_PRODUCTO.includes(tipo) ? f(c[0], c[1], c[2] + ` list="cb-productos-${i}" autocomplete="off"`) + `<datalist id="cb-productos-${i}">${cbOpcionesProducto(it)}</datalist>` : boleto ? f(...c, { vuelta: ' cb-vuelta cb-col2', vuelta_hora: ' cb-vuelta' }[c[0]] || '') : f(...c)).join('')
       + (pax ? pax.cuentas + CB_SEP + cbExcHtml(it, i) + pax.precios + cbDesgloseHtml(it) : '')
       + (boleto ? `<div class="cb-ref cb-full">${cbRefHtml(it)}</div>` : '');
-  return `<div class="cb-item${hotel ? ' cb-servicio-hotel' : ''}${it._plegado ? ' cb-plegado' : ''}${boleto && it.viaje === 'ow' ? ' cb-ow' : ''}${i === cbHojaAbierta ? ' cb-hoja-abierta' : ''}" data-i="${i}">
+  return `<div class="cb-item${hotel ? ' cb-servicio-hotel' : ''}${combo ? ' cb-con-combo' : ''}${it._plegado ? ' cb-plegado' : ''}${boleto && it.viaje === 'ow' ? ' cb-ow' : ''}${i === cbHojaAbierta ? ' cb-hoja-abierta' : ''}" data-i="${i}">
     ${cbTarjetaHtml(it, i)}
     <div class="cb-hoja-cab"><b>${esc(CB_TIPOS[tipo].nombre)} · servicio ${i + 1}</b>${cbItems.length > 1 ? `<button type="button" class="cb-link" data-cb-hoja-quitar>Quitar</button>` : ''}</div>
     <div class="cb-item-cab"><span class="cb-item-tit"><b>${i + 1}.</b><select class="ei cb-tipo" data-k="tipo" aria-label="Tipo de servicio ${i + 1}">${opciones}</select>${cbOpcionSelectHtml(it, i)}</span><span class="cb-item-acc"><b class="cb-importe" title="Importe del servicio">${cbImporteTexto(it)}</b><button type="button" class="btn-sm cb-plegar" data-cb-plegar aria-controls="cb-item-campos-${i}" aria-expanded="${!it._plegado}">${it._plegado ? 'Editar' : 'Contraer'}</button>${cbItems.length > 1 ? `<button class="cb-item-quitar" type="button" title="Quitar servicio" aria-label="Quitar servicio ${i + 1}" onclick="cbQuitarItem(${i})"><i class="fas fa-trash"></i></button>` : ''}</span></div>
@@ -41254,7 +41357,7 @@ function cbLimpiarItem(it) {
     if (it.plan_auto === false) o.plan_auto = false;
     o.tarifa_nino_auto = it.tarifa_nino_auto === true; if (it.tarifa_nino_tramos) o.tarifa_nino_tramos = true;
     if (it.tarifa_nino_contexto) o.tarifa_nino_contexto = it.tarifa_nino_contexto;
-    const tramo = t => ({ desde: t.desde, hasta: t.hasta, noches: Number(t.noches), tarifa: Number(t.tarifa), tarifa_nino: cbTarNinoTramo(it, t), ...(t.paquete ? { paquete: true } : {}), ...(cbNinosEscala(it, t) ? { ninos_escala: t.ninos_escala } : {}), tarifa_habitacion: cbTarNum(t.tarifa_habitacion), ...(t.grupos?.length ? { grupos: t.grupos.map(g => ({ adultos: Number(g.adultos), habs: Number(g.habs), tarifa: Number(g.tarifa), ...(g.variante ? { variante: g.variante } : {}) })) } : {}), ...(Number(t.pax_adic) > 0 ? { pax_adic: Number(t.pax_adic), tarifa_pax_adic: cbTarNum(t.tarifa_pax_adic) } : {}), ...(Number(t.sencilla) > 0 ? { sencilla: Number(t.sencilla), recargo_sencilla: cbTarNum(t.recargo_sencilla) } : {}), tarifa_id: t.tarifa_id || null, fuente_archivo: t.fuente_archivo || null });
+    const tramo = t => ({ desde: t.desde, hasta: t.hasta, noches: Number(t.noches), tarifa: Number(t.tarifa), tarifa_nino: cbTarNinoTramo(it, t), ...(t.paquete ? { paquete: true } : {}), ...(cbNinosEscala(it, t) ? { ninos_escala: t.ninos_escala } : {}), tarifa_habitacion: cbTarNum(t.tarifa_habitacion), ...(t.grupos?.length ? { grupos: t.grupos.map(g => ({ adultos: Number(g.adultos), habs: Number(g.habs), tarifa: Number(g.tarifa), ...(g.hab ? { hab: g.hab } : {}), ...(g.variante ? { variante: g.variante } : {}) })) } : {}), ...(Number(t.pax_adic) > 0 ? { pax_adic: Number(t.pax_adic), tarifa_pax_adic: cbTarNum(t.tarifa_pax_adic) } : {}), ...(Number(t.sencilla) > 0 ? { sencilla: Number(t.sencilla), recargo_sencilla: cbTarNum(t.recargo_sencilla) } : {}), tarifa_id: t.tarifa_id || null, ...(t.tarifa_ids?.length ? { tarifa_ids: t.tarifa_ids } : {}), fuente_archivo: t.fuente_archivo || null });
     if (Array.isArray(it.reparto_adultos) && it.reparto_adultos.length) o.reparto_adultos = it.reparto_adultos.map(Number);
     if (it.tramos?.length) o.tramos = it.tramos.map(tramo);
     if (it.tramo_salida && it.tramos?.length) o.tramo_salida = tramo(it.tramo_salida);
@@ -41262,6 +41365,7 @@ function cbLimpiarItem(it) {
     if (it.early_checkin) o.early_checkin = true;
     if (it.late_checkout) o.late_checkout = true;
     if (it.habitaciones_auto) { o.habitaciones_auto = true; o.habitaciones_antes = Number(it.habitaciones_antes) || 1; }
+    if (cbEsCombo(it)) o.habitaciones_lista = it.habitaciones_lista.map(r => ({ hab: String(r.hab || ''), adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) }));
     if (it.tarifa_avisos?.length) o.tarifa_avisos = [...it.tarifa_avisos];
   }
   return Object.assign(o, { cant: o.adultos + o.ninos + o.infantes });
@@ -41275,8 +41379,9 @@ function cbDetalle(it) {
     add('AEROLÍNEA', U(it.aerolinea)); add('FECHA DE IDA', cbFechaCorta(it.ida)); add('HORARIO', U(it.ida_hora)); add('FECHA DE VUELTA', cbFechaCorta(it.vuelta)); add('HORARIO', U(it.vuelta_hora));
   } else if (tipo === 'hotel' || tipo === 'paquete') {
     d.push(`${tipo === 'hotel' ? 'HOSPEDAJE' : 'PAQUETE'}: ${U(it.nombre)}`);
-    add('PLAN', U(it.plan)); add('HABITACIÓN', U(it.hab)); add(tipo === 'hotel' ? 'CHECK-IN' : 'ENTRADA', cbFechaCorta(it.ida)); add(tipo === 'hotel' ? 'CHECK-OUT' : 'SALIDA', cbFechaCorta(it.vuelta)); add('NOCHES', cbNoches(it.ida, it.vuelta));
-    if (tipo === 'hotel') add('DISTRIBUCIÓN', U(cbRepartoTexto(it)));
+    const combo = cbEsCombo(it);
+    add('PLAN', U(it.plan)); if (combo) add('HABITACIONES', U(cbRepartoTexto(it))); else add('HABITACIÓN', U(it.hab)); add(tipo === 'hotel' ? 'CHECK-IN' : 'ENTRADA', cbFechaCorta(it.ida)); add(tipo === 'hotel' ? 'CHECK-OUT' : 'SALIDA', cbFechaCorta(it.vuelta)); add('NOCHES', cbNoches(it.ida, it.vuelta));
+    if (tipo === 'hotel' && !combo) add('DISTRIBUCIÓN', U(cbRepartoTexto(it)));
     if (cbPorHabitacion(it)) { add('TARIFA', `$${cbMonto(it.tarifa)} POR HABITACIÓN POR NOCHE × ${U(cbHabitacionesTexto(it))} × ${U(cbNochesTexto(cbNochesCobro(it)))}`); add('PASAJEROS', cbPaxTexto(it)); if (+it.ninos && +it.tarifa_nino) add('NIÑOS', `$${cbMonto(it.tarifa_nino)} POR NIÑO POR NOCHE`); }
     else if (cbPorNoche(it)) { const p = cbPax(it); add('TARIFA', p.n || p.i ? 'POR PERSONA POR NOCHE' : `$${cbMonto(it.tarifa)} POR PERSONA POR NOCHE × ${U(cbNochesTexto(cbNochesCobro(it)))}`); }
     else if (it.tramos?.[0]?.paquete) { const t = it.tramos[0]; add('TARIFA', `PAQUETE ${t.noches + 1} DÍAS / ${U(cbNochesTexto(t.noches))} · $${cbMonto(it.tarifa)} POR PERSONA`); if (t.incluye?.length) add('INCLUYE', U(t.incluye.join(', '))); }
@@ -41301,7 +41406,8 @@ function cbDetalleCliente(it) {
   const f = cbFechaCorta, con = (...p) => p.filter(Boolean).join(' '), n = +cbNoches(it.ida, it.vuelta);
   if (tipo === 'boleto') { if (it.viaje === 'ow') add('', 'Solo ida'); add('Aerolínea', it.aerolinea); add('Ida', con(f(it.ida), it.ida_hora)); add('Vuelta', con(f(it.vuelta), it.vuelta_hora)); }
   else if (tipo === 'hotel' || tipo === 'paquete') {
-    add('Plan', it.plan); add('Habitación', it.hab);
+    const combo = cbEsCombo(it);
+    add('Plan', it.plan); if (combo) add('Habitaciones', it.habitaciones_lista.map(r => `${cbBonito(r.hab)} (${r.adultos} adulto${r.adultos === 1 ? '' : 's'})`).join(' + ')); else add('Habitación', it.hab);
     if (it.ida) add('', `${f(it.ida)}${it.vuelta ? ' al ' + f(it.vuelta) : ''}${n ? ` · ${n} noche${n === 1 ? '' : 's'}` : ''}`);
   } else if (tipo === 'traslado') { add('Fecha', con(f(it.ida), it.ida_hora)); add('Regreso', con(f(it.vuelta), it.vuelta_hora)); }
   else if (tipo === 'ferry') {
@@ -41312,12 +41418,12 @@ function cbDetalleCliente(it) {
   else add('Fecha', f(it.ida));
   const ninosTxt = (q, v, e) => e ? cbNinosEscalaTxt(e) : v === null ? `${q} ${q === 1 ? 'niño' : 'niños'} · precio por confirmar` : v === 0 ? `${q} ${q === 1 ? 'niño' : 'niños'} gratis` : `${q} ${q === 1 ? 'niño' : 'niños'} × $${cbMonto(v)} por noche`;
   const adultosTxt = q => `${q} ${q === 1 ? 'adulto' : 'adultos'}`;
-  if (it.tipo === 'hotel' && cbHabitaciones(it) > 1) add('Distribución', cbRepartoTexto(it));
+  if (it.tipo === 'hotel' && cbHabitaciones(it) > 1 && !cbEsCombo(it)) add('Distribución', cbRepartoTexto(it));
   if (cbPorHabitacion(it)) {
-    add('Habitaciones', cbHabitacionesTexto(it)); if (it.tarifa_variante && !it.tramos?.some(t => t.grupos?.length)) add('Variante de tarifa', cbTarVarianteNombre(it.tarifa_variante)); add('Pasajeros', cbPaxTexto(it));
+    if (!cbEsCombo(it)) add('Habitaciones', cbHabitacionesTexto(it)); if (it.tarifa_variante && !it.tramos?.some(t => t.grupos?.length)) add('Variante de tarifa', cbTarVarianteNombre(it.tarifa_variante)); add('Pasajeros', cbPaxTexto(it));
     const ninos = +it.ninos || 0, nino = t => cbTarNum(t ? cbTarNinoTramo(it, t) : it.tarifa_nino);
     if (it.tramos?.length) it.tramos.forEach(t => {
-      add('', `${f(t.desde)} al ${f(t.hasta)} · ${t.grupos?.length ? t.grupos.map(g => `${g.habs} hab. de ${adultosTxt(g.adultos)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por noche' : `$${cbMonto(t.tarifa)} por habitación por noche × ${cbHabitacionesTexto(it)}`} × ${cbNochesTexto(t.noches)}`);
+      add('', `${f(t.desde)} al ${f(t.hasta)} · ${t.grupos?.length ? t.grupos.map(g => g.hab ? `${g.habs} × ${cbBonito(g.hab)} (${adultosTxt(g.adultos)}) × $${cbMonto(g.tarifa)}` : `${g.habs} hab. de ${adultosTxt(g.adultos)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por noche' : `$${cbMonto(t.tarifa)} por habitación por noche × ${cbHabitacionesTexto(it)}`} × ${cbNochesTexto(t.noches)}`);
       if (+t.pax_adic) add('', `${t.pax_adic} adulto${+t.pax_adic === 1 ? '' : 's'} adicional${+t.pax_adic === 1 ? '' : 'es'} × $${cbMonto(t.tarifa_pax_adic)} por noche`);
       if (+t.sencilla) add('', `Ocupación sencilla: ${t.sencilla} hab. × $${cbMonto(t.recargo_sencilla)} por noche`);
       if (ninos && nino(t) !== null) add('', ninosTxt(ninos, nino(t), cbNinosEscala(it, t)));
@@ -41330,7 +41436,7 @@ function cbDetalleCliente(it) {
     // Una línea por tramo con adultos y niños juntos: así se ve cómo cuadra una estadía que cruza dos tarifas.
     it.tramos.forEach(t => add('', `${f(t.desde)} al ${f(t.hasta)} · ${cbNochesTexto(t.noches)} · ${[
       t.tarifa_habitacion != null ? `${adultosTxt(+it.adultos)}, habitación $${cbMonto(t.tarifa_habitacion)} por noche`
-        : t.grupos?.length ? t.grupos.map(g => `${adultosTxt(g.adultos * g.habs)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por persona por noche'
+        : t.grupos?.length ? t.grupos.map(g => g.hab ? `${cbBonito(g.hab)}: ${adultosTxt(g.adultos * g.habs)} × $${cbMonto(g.tarifa)}` : `${adultosTxt(g.adultos * g.habs)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por persona por noche'
         : `${adultosTxt(+it.adultos)} × $${cbMonto(t.tarifa)} ${t.paquete ? 'por persona, paquete completo' : 'por persona por noche'}`,
       +it.ninos ? ninosTxt(+it.ninos, cbTarNinoTramo(it, t), cbNinosEscala(it, t)) : ''].filter(Boolean).join(' + ')}`));
     if (+it.infantes) add('', `${it.infantes} infantes · alojamiento gratis`);
@@ -41518,22 +41624,62 @@ const cbTrasladosHotelHtml = it => {
   const ts = cbTrasladosHotel(it.producto_id);
   return ts.length ? `<div class="cb-full cb-traslados-hotel">${ts.map(t => { const on = cbTrasladoHotelIdx(t) >= 0; return `<button type="button" class="cb-traslado-chip${on ? ' on' : ''}" aria-pressed="${on}" onclick="cbAgregarTrasladoHotel(${Number(it.producto_id)}, '${t.clave}', true)" title="${on ? 'Quitar el traslado de la cotización' : 'Agregar el traslado como otro servicio de la cotización'}"><i class="fas fa-${on ? 'check' : 'plus'}" aria-hidden="true"></i>Traslado a ${esc(t.nombre)} · $${t.pareja} pareja${on ? '<span class="cb-traslado-quitar">Quitar</span>' : ''}</button>`; }).join('')}</div>` : '';
 };
-// Habitaciones distintas en un mismo hotel (dueño 2026-12-08): 5 personas = 1 doble + 1 triple, no 3 dobles con
-// una cama sobrando. Parte el servicio en dos del mismo hotel, plan y fechas: el primero se queda con lo que
-// cabe en su habitación y el nuevo con el resto, cada uno con su habitación y su gente fijas (sin sincronizar).
+// Habitaciones distintas dentro del MISMO servicio de hospedaje (1 doble + 1 triple, etc.):
+// el hotel, plan, fechas y niños son del servicio; cada habitación elige su tipo y sus adultos.
+const cbComboSync = it => {
+  const lista = cbComboLista(it); if (!lista) return null;
+  lista.forEach(r => { r.adultos = Math.max(1, Math.min(99, Math.floor(Number(r.adultos) || 1))); });
+  it.hab = lista[0].hab || it.hab || '';
+  it.habitaciones = lista.length;
+  it.adultos = lista.reduce((s, r) => s + r.adultos, 0);
+  it.habitaciones_fijas = true; it.habitacion_manual = true;
+  delete it.reparto_adultos; delete it.habitaciones_antes; delete it._habCambio;
+  if (it.auto) ['adultos', 'ninos', 'infantes', 'habitaciones'].forEach(k => delete it.auto[k]);
+  return lista;
+};
+const cbComboAplicar = (i, focusSel = null) => {
+  const it = cbItems[i]; if (!it) return;
+  cbComboSync(it);
+  cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
+  if (focusSel) document.querySelector(`#cb-items .cb-item[data-i="${i}"] ${focusSel}`)?.focus({ preventScroll: true });
+};
 window.cbOtraHabitacion = i => {
-  const it = cbItems[i]; if (!it || it.tipo !== 'hotel') return;
+  const it = cbItems[i]; if (!it || it.tipo !== 'hotel' || cbEsCombo(it)) return;
+  const filas = cbHotelFilas(it), opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+  const habActual = it.hab || opciones[0] || '';
   const a = Math.max(1, Number(it.adultos) || 1), max = Number(it._maxHab) || 0;
   const quedan = max && a > max ? max : Math.max(1, a - 1), pasan = Math.max(1, a - quedan);
-  const nuevo = cbItemVacio('hotel');
-  ['nombre', 'producto_id', 'plan', 'ida', 'vuelta', 'opcion'].forEach(k => { if (it[k] !== undefined) nuevo[k] = it[k]; });
-  cbAutoIniciar(nuevo);
-  Object.assign(nuevo, { adultos: pasan, ninos: 0, infantes: 0, habitaciones: 1 });
-  if (a > 1) Object.assign(it, { adultos: quedan, habitaciones: 1, habitaciones_auto: false });
-  delete it.habitaciones_antes;
-  [it, nuevo].forEach(x => { if (x.auto) ['adultos', 'ninos', 'infantes', 'habitaciones'].forEach(k => delete x.auto[k]); });
-  cbItems.splice(i + 1, 0, nuevo);
-  cbHotelRecalcular(it); cbHotelRecalcular(nuevo); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(i + 1);
+  const hab2 = opciones.find(o => cbTarNorm(o) !== cbTarNorm(habActual)) || habActual;
+  it.habitaciones_lista = [{ hab: habActual, adultos: quedan }, { hab: hab2, adultos: pasan }];
+  it.tarifa_manual = false; it.tramos = []; it.tarifa = ''; it.tarifa_variante = ''; it.variante_auto = false;
+  it.unidad_manual = false; it._unidadEditar = false;
+  cbComboAplicar(i, '[data-cb-combo-hab="1"]');
+};
+window.cbComboAgregar = i => {
+  const it = cbItems[i], lista = it && cbComboLista(it); if (!lista) return;
+  const opciones = cbTarOpciones(cbTarDelPlan(cbHotelFilas(it), it.plan), 'habitacion');
+  const hab = opciones.find(o => lista.every(r => cbTarNorm(r.hab) !== cbTarNorm(o))) || opciones[0] || lista.at(-1)?.hab || it.hab || '';
+  const donante = lista.find(r => r.adultos > 1);
+  if (donante) donante.adultos--;
+  lista.push({ hab, adultos: 1 });
+  cbComboAplicar(i, `[data-cb-combo-hab="${lista.length - 1}"]`);
+};
+window.cbComboQuitar = (i, j) => {
+  const it = cbItems[i], lista = it && it.habitaciones_lista; if (!Array.isArray(lista) || lista.length <= 1 || j < 0 || j >= lista.length) return;
+  lista.splice(j, 1);
+  if (lista.length === 1) {
+    const r = lista[0];
+    delete it.habitaciones_lista; delete it.habitaciones_fijas;
+    it.hab = r.hab || it.hab || ''; it.adultos = Math.max(1, Math.floor(Number(r.adultos) || 1)); it.habitaciones = 1;
+    it.habitacion_manual = true;
+  }
+  cbComboAplicar(i);
+};
+window.cbComboSet = (i, j, campo, valor) => {
+  const it = cbItems[i], lista = it && it.habitaciones_lista, r = lista?.[j]; if (!r) return;
+  if (campo === 'adultos') r.adultos = Math.max(1, Math.min(99, Math.floor(Number(valor) || 1)));
+  else if (campo === 'hab') r.hab = String(valor || '');
+  cbComboAplicar(i, campo === 'hab' ? `[data-cb-combo-hab="${j}"]` : `[data-cb-combo-adultos="${j}"]`);
 };
 window.cbQuitarItem = i => { cbItems.splice(i, 1); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); };
 // Cotizar desde una solicitud de boletería (2026-10-15): precarga cliente, ruta,
@@ -42365,7 +42511,7 @@ async function cbHotelElegir(card, id) {
   const carga = (it._cargaHotel || 0) + 1;
   Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', variante_auto: false, habitacion_manual: false, habitaciones: 1, habitaciones_auto: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '', plan_auto: true });
   // Hotel nuevo = cotización nueva: no arrastrar habitaciones/variante/reparto del hotel anterior.
-  ['habitaciones_antes', 'reparto_adultos', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches'].forEach(k => delete it[k]);
+  ['habitaciones_antes', 'reparto_adultos', 'habitaciones_lista', 'habitaciones_fijas', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches'].forEach(k => delete it[k]);
   try {
     cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
     const [, , garantia] = await Promise.all([cbTraerTarifas(p.id), cbTraerHabitaciones(p.id), cbTraerGarantia(p.id).catch(() => '')]);
@@ -42448,6 +42594,14 @@ function cbHotelAjustarSalida(it, salidas) {
 }
 function cbHotelRecalcular(it, aplicar = false) {
   if (it.tipo !== 'hotel') return;
+  const combo = cbEsCombo(it);
+  if (combo) {
+    it.habitaciones_lista.forEach(r => { r.adultos = Math.max(1, Math.floor(Number(r.adultos) || 1)); });
+    it.hab = it.habitaciones_lista[0].hab || it.hab || '';
+    it.habitaciones = it.habitaciones_lista.length;
+    it.adultos = it.habitaciones_lista.reduce((s, r) => s + r.adultos, 0);
+    it.habitacion_manual = true;
+  }
   cbNinosPorEdad(it);
   if (!it.producto_id) {
     it._desactualizado = !!it.tarifas_contexto && it.tarifas_contexto !== cbTarContexto(it);
@@ -42463,10 +42617,16 @@ function cbHotelRecalcular(it, aplicar = false) {
     const cubre = plan => cbTarDelPlan(filas, plan).some(t => noches.length && noches.some(n => cbTarAmplitud(t, n) !== null));
     if (planes.length > 1 && noches.length && !cubre(it.plan)) {
       const alt = planes.find(cubre);
-      if (alt) { it.plan = alt; it.hab = ''; it.habitacion_manual = false; }
+      if (alt) { it.plan = alt; if (!combo) { it.hab = ''; it.habitacion_manual = false; } }
     }
   }
-  if (!it.hab || (!it.habitacion_manual && !it.tarifa_manual)) {
+  if (combo) {
+    const opHab = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+    if (opHab.length) it.habitaciones_lista.forEach(r => { r.hab = opHab.find(o => cbTarNorm(o) === cbTarNorm(r.hab)) || opHab[0]; });
+    it.hab = it.habitaciones_lista[0].hab || it.hab || '';
+    it.habitaciones = it.habitaciones_lista.length;
+    it.habitacion_manual = true;
+  } else if (!it.hab || (!it.habitacion_manual && !it.tarifa_manual)) {
     const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
     const actual = opciones.find(h => cbTarNorm(h) === cbTarNorm(it.hab));
     const preferidas = actual ? [actual, ...opciones.filter(h => h !== actual)] : opciones;
@@ -42485,7 +42645,7 @@ function cbHotelRecalcular(it, aplicar = false) {
   } else delete it._salidaFija;
   cbHotelUnidad(it, filas);
   // La habitación elegida a mano por el asesor se respeta; la automática se cambia si otra aloja al grupo.
-  if (!it.habitacion_manual) cbHotelMejorHab(it, filas, cbHoy()); else delete it._habCambio;
+  if (!combo && !it.habitacion_manual) cbHotelMejorHab(it, filas, cbHoy()); else delete it._habCambio;
   const s = !it.hab
     ? { ok: false, texto: 'No hay una tarifa aplicable a este plan y alojamiento. Confirma el precio antes de ingresarlo manualmente.' }
     : cbTarSugerir({ ...it, empate_mayor: true }, filas, cbHoy(), TAR_OCUPACION);
@@ -42538,7 +42698,7 @@ function cbHotelRecalcular(it, aplicar = false) {
 // Sin check-in todavía (2026-12-01): si la variante tiene un único precio en el tarifario vigente, se muestra
 // ya en «Habitación por noche» en vez de 0. Al elegir fechas, cbTarSugerir lo reemplaza por el de esas noches.
 function cbTarPrecioSinFechas(it, filas, hoy) {
-  if (!cbPorHabitacion(it) || !it.hab || cbTarNoches(it.ida, it.vuelta).length) return null;
+  if (cbEsCombo(it) || !cbPorHabitacion(it) || !it.hab || cbTarNoches(it.ida, it.vuelta).length) return null;
   const cand = cbTarDelPlan(filas.filter(t => cbTarUtil(t, hoy)), it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(it.hab));
   const grupos = cbRepartoGrupos(it);
   const variante = it.tarifa_variante || (grupos.length === 1 ? cbVarianteAuto(cand, grupos[0].adultos) : '');
@@ -42697,8 +42857,10 @@ function cbHotelCambiarOpcion(it, campo, valor) {
   it[campo + '_libre'] = valor === '__manual__';
   if (valor === '__manual__') { if (campo === 'hab') { it.hab = ''; it.habitacion_manual = true; it.tramos = []; it.tarifa = ''; it.tarifa_manual = false; it.tarifa_variante = ''; } return; }
   it[campo] = valor;
-  if (campo === 'plan') { it.plan_auto = false; it.hab = ''; it.habitacion_manual = false; it.hab_libre = false; }
-  else it.habitacion_manual = true;
+  if (campo === 'plan') {
+    it.plan_auto = false;
+    if (!cbEsCombo(it)) { it.hab = ''; it.habitacion_manual = false; it.hab_libre = false; }
+  } else if (!cbEsCombo(it)) it.habitacion_manual = true;
   it.tarifa_variante = ''; it.variante_auto = false;
   if (campo === 'hab' || campo === 'plan') { it.tarifa_manual = false; it.tarifa = ''; it.tramos = []; it.unidad_manual = false; it._unidadEditar = false; }
   cbHotelRecalcular(it);
@@ -42723,7 +42885,7 @@ function cbTramosHtml(it) {
 function cbFormaPagoHtml(it) {
   if (it._cargando || !it.producto_id || !it.tramos?.length) return '';
   const filas = cbHotelTarifas.get(Number(it.producto_id)) || [], prod = cbProductoDe(it);
-  const ids = new Set([...it.tramos, ...(it.tramo_salida ? [it.tramo_salida] : [])].map(t => t.tarifa_id));
+  const ids = new Set([...it.tramos, ...(it.tramo_salida ? [it.tramo_salida] : [])].flatMap(t => [t.tarifa_id, ...(t.tarifa_ids || [])]).filter(Boolean));
   const formas = new Map(filas.filter(t => ids.has(t.id)).map(t => tarFormaPago(t, prod)).filter(Boolean).map(f => [f.pago + '|' + f.iva, f]));
   return formas.size ? `<div class="cb-pago">${[...formas.values()].map(f => tarFormaPagoHtml(f, 'tc-pago cb-pago-chip')).join('')}</div>` : '';
 }
@@ -42733,7 +42895,7 @@ const cbPlaceholderTarifa = it => cbMinNochesActivo(it) ? `Mín. ${it._minNoches
 // Condiciones del tarifario y ajustes que el cotizador ya aplicó solo: informan, no piden revisar nada.
 const CB_AVISO_AUTO = /^Cambió a |subió sola a |^Ocupación sencilla: la tarifa es por habitación|^Se ajustó a la salida fija/;
 function cbAvisoEsInfo(it, a) {
-  const ids = new Set([...(it.tramos || []), ...(it.tramo_salida ? [it.tramo_salida] : [])].map(t => t.tarifa_id));
+  const ids = new Set([...(it.tramos || []), ...(it.tramo_salida ? [it.tramo_salida] : [])].flatMap(t => [t.tarifa_id, ...(t.tarifa_ids || [])]).filter(Boolean));
   return CB_AVISO_AUTO.test(a) || (cbHotelTarifas.get(Number(it.producto_id)) || []).some(t => ids.has(t.id) && (t.condiciones || []).includes(a));
 }
 function cbHotelAvisoTarifasHtml(it) {
@@ -43157,6 +43319,15 @@ async function cbCargarSeccion() {
         document.querySelector(sel)?.focus({ preventScroll: true }); return;
       }
       const it = cbItems[+card.dataset.i], viaje = e.target.closest('[data-viaje]'), ref = e.target.closest('.cb-ref-usar');
+      const comboStep = e.target.closest('[data-cb-combo-step]');
+      if (comboStep) {
+        const j = +comboStep.dataset.j, r = it.habitaciones_lista?.[j];
+        if (r) window.cbComboSet(+card.dataset.i, j, 'adultos', (Number(r.adultos) || 1) + Number(comboStep.dataset.cbComboStep));
+        return;
+      }
+      if (e.target.closest('[data-cb-combo-add]')) { window.cbComboAgregar(+card.dataset.i); return; }
+      const comboQuitar = e.target.closest('[data-cb-combo-quitar]');
+      if (comboQuitar) { window.cbComboQuitar(+card.dataset.i, +comboQuitar.dataset.cbComboQuitar); return; }
       const salida = e.target.closest('[data-cb-salida]');
       if (salida) {
         const elegida = cbSalidasHotel(it).find(s => s.desde === salida.dataset.cbSalida);
@@ -43276,6 +43447,7 @@ async function cbCargarSeccion() {
           delete it.producto_id; it.tramos = []; if (!it.tarifa_manual) it.tarifa = '';
           it._cargaHotel = (it._cargaHotel || 0) + 1; it._cargando = false; it._tarifaError = false;
           it.plan = ''; it.hab = ''; it.plan_libre = false; it.hab_libre = false; it.tarifa_avisos = [];
+          delete it.habitaciones_lista; delete it.habitaciones_fijas;
           it.unidad_manual = false; it._unidadPendiente = true; it.tarifa_variante = '';
           card.querySelectorAll('.cb-hotel-selector').forEach(el => {
             const campo = el.dataset.campo || el.querySelector('select')?.dataset.cbCampo || 'hab';
@@ -43329,6 +43501,9 @@ async function cbCargarSeccion() {
       const it = cbItems[+card.dataset.i];
       if (e.target.dataset.cbExc !== undefined) { Object.assign(it, { exc_tarifa_id: Number(e.target.value), _excManual: false }); cbExcRefrescar(it); return; }
       if (it.tipo !== 'hotel') return;
+      const comboHab = e.target.dataset.cbComboHab, comboAd = e.target.dataset.cbComboAdultos;
+      if (comboHab !== undefined) { window.cbComboSet(+card.dataset.i, +comboHab, 'hab', e.target.value); return; }
+      if (comboAd !== undefined) { window.cbComboSet(+card.dataset.i, +comboAd, 'adultos', e.target.value); return; }
       const edad = e.target.dataset.edad ?? e.target.dataset.edadMayor;
       if (edad !== undefined) {
         const v = e.target.value.trim(), j = +edad;
@@ -43351,7 +43526,7 @@ async function cbCargarSeccion() {
       if (k === 'unidad' && cbSalidasHotel(it).length) { it.unidad = 'persona'; it.unidad_manual = false; }
       else if (k === 'unidad' && !it.unidad_manual) { it.unidad = e.target.value; it.unidad_manual = true; it._unidadPendiente = false; it.tarifa_manual = false; it.tarifa = ''; it.tramos = []; it.tarifas_contexto = ''; }
       if (['nombre', 'ida', 'vuelta', 'adultos', 'plan', 'hab', 'unidad', 'tarifa', 'tarifa_variante', 'habitaciones'].includes(k)) {
-        if (k === 'plan' && !it.tarifa_manual && cbTarOpciones(cbHotelFilas(it), 'plan').length) { it.hab = ''; it.habitacion_manual = false; }
+        if (k === 'plan' && !it.tarifa_manual && cbTarOpciones(cbHotelFilas(it), 'plan').length && !cbEsCombo(it)) { it.hab = ''; it.habitacion_manual = false; }
         cbHotelRecalcular(it); cbRenderItems(); cbProgramarBorrador();
       }
     });
@@ -48038,6 +48213,8 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-14', id: '2026-12-14-combinar-habitaciones-mismo-servicio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Combinar habitaciones en un solo hospedaje', texto: 'En Cotizaciones, «Combinar con otra habitación» ya no crea otro servicio: agrega las habitaciones dentro de la misma tarjeta del hotel. Cada una elige su tipo y sus adultos; comparten hotel, plan, fechas y niños; el precio, el desglose y el PDF suman todas las habitaciones y puedes agregar o quitar habitaciones ahí mismo.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
+  { fecha: '2026-12-14', id: '2026-12-14-cotizador-hotel-compacto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Cotizador: el hospedaje se adapta al hotel', texto: 'En Cotizaciones, la tarjeta del hotel ahora ocupa menos alto y cambia según el alojamiento: si hay un solo plan o una sola habitación se muestra como dato fijo; con varios planes van en una fila de chips (o selector si el nombre es largo); «Qué incluye» queda plegado en una línea y al abrirlo muestra solo lo que diferencia a cada plan, sin repetir piscina, wifi y lo demás que traen todos. Los paquetes con salida fija muestran solo las salidas, sin repetir check-in y check-out.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-stop-sales-editar-cupo', roles: ['admin', 'administrativo'], emoji: '🛠️', titulo: 'Editar el cupo desde Stop Sales', texto: 'En Stop Sales, al consultar fechas o en el detalle del calendario, oficina ve un botón para cambiar el cupo de esas noches: «Quitar stop sale» si el hotel confirmó que sí tiene, «Marcar sin cupo» si no, o «Editar cupo» para ajustar las noches. Se abre una hoja con las noches ya cargadas para confirmar o corregir el rango; el cambio queda registrado a tu nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-14', id: '2026-12-14-pagos-proveedores-espacio', roles: ['admin', 'administrativo'], emoji: '🖥️', titulo: 'Pagos a proveedores aprovecha toda la ventana', texto: 'En Facturación › Pagos a proveedores, «Exportar todo» y «Exportar seleccionados» ahora están a la derecha de las subpestañas y desaparece la barra que ocupaba una fila extra. La lista de proveedores y la ficha tienen scroll propio y la pantalla llena el alto de la ventana: el buscador y los filtros quedan siempre arriba, y al cambiar de proveedor no se pierde la posición de la lista.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-14', id: '2026-12-14-pagos-proveedores-marcas', roles: ['admin', 'administrativo'], emoji: '🎨', titulo: 'Cada proveedor con su color', texto: 'En Facturación › Pagos a proveedores cada proveedor muestra su logo (y si no tiene, un sello con sus iniciales) con un borde animado en sus colores. Al abrir su ficha, el encabezado, las cuentas y los botones de pago toman esa misma identidad para distinguir de un vistazo con quién estás trabajando.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },

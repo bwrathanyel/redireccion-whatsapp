@@ -5429,6 +5429,7 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-hotel-field{grid-column:1/-1}
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-plan-field{grid-column:span 4}
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-hab-field{grid-column:span 2}
+  #sec-cotizacion-boletos .cb-servicio-hotel.cb-con-combo .cb-item-grid>.field.cb-plan-field{grid-column:1/-1}
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;align-self:center}
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-chips>.fl{flex:none;margin:0}
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-chips .cb-chips{flex:1;min-width:0;gap:4px}
@@ -5533,6 +5534,28 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 #sec-cotizacion-boletos .cb-servicio-hotel .cb-hab-fija>.fl{flex:none;margin:0}
 #sec-cotizacion-boletos .cb-servicio-hotel .cb-sel-fija{flex:1;min-width:0;display:flex;align-items:center;min-height:var(--cb-h,38px);padding:0 11px;border:1px dashed var(--line2);border-radius:10px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #sec-cotizacion-boletos .cb-servicio-hotel .cb-hab-fija .cb-hab-ver{position:static;margin:0;flex:none}
+/* Varias habitaciones dentro del mismo hospedaje (1 doble + 1 triple, etc.). */
+.cb-combo-habs{padding:8px 10px;border:1px solid var(--line2);border-radius:11px;background:rgba(var(--accent-rgb),.04)}
+.cb-combo-habs>.fl{display:flex;align-items:center;gap:5px;margin-bottom:6px}
+.cb-combo-habs>.fl small{font-weight:500;font-size:10.5px;color:var(--muted);letter-spacing:0;text-transform:none}
+.cb-combo-lista{display:flex;flex-direction:column;gap:6px}
+.cb-combo-hab{display:grid;grid-template-columns:auto minmax(0,1fr) 150px 28px;gap:8px;align-items:center}
+.cb-combo-n{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
+.cb-combo-tipo{width:100%;min-width:0}
+.cb-combo-adultos{display:flex;align-items:center;gap:7px;min-width:0}
+.cb-combo-adultos>.fl{flex:none;margin:0;font-size:11px}
+.cb-combo-adultos .cb-step{flex:1;min-width:0}
+.cb-combo-quitar{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:999px;background:none;color:var(--muted);cursor:pointer;transition:background .16s,color .16s}
+.cb-combo-quitar:hover{background:color-mix(in srgb,var(--danger) 14%,transparent);color:var(--danger)}
+.cb-combo-quitar:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cb-combo-pie{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:6px}
+.cb-combo-pie .cb-link{padding:3px 8px;font-size:12px}
+.cb-combo-pie small{font-size:11px;color:var(--muted)}
+#sec-cotizacion-boletos .cb-servicio-hotel.cb-con-combo .cb-cuentas{grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:560px){
+  .cb-combo-hab{grid-template-columns:auto minmax(0,1fr) 28px;grid-template-areas:"n tipo quitar" "adultos adultos adultos"}
+  .cb-combo-n{grid-area:n}.cb-combo-tipo{grid-area:tipo}.cb-combo-adultos{grid-area:adultos}.cb-combo-quitar{grid-area:quitar}
+}
 @media(max-width:720px){.cb-planes-hotel>summary{padding:7px 9px}.cb-ph-res{flex-wrap:wrap;white-space:normal;row-gap:1px}.cb-ph-lista li{grid-template-columns:1fr;gap:1px}.cb-ph-comun{grid-template-columns:1fr;gap:2px}}
 .cb-ferry-px{margin-left:4px;font-weight:500;opacity:.8;font-variant-numeric:tabular-nums}
 .cb-ferry-aviso:empty{display:none}
