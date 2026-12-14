@@ -29,6 +29,7 @@ const CSS = `
 .pp-logo::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 80% at 20% 0%,rgba(255,255,255,.42),transparent 58%);pointer-events:none}
 .pp-logo>span{position:relative;z-index:1;text-shadow:0 1px 1px rgba(0,0,0,.18)}
 .pp-logo-img{background:rgba(255,255,255,.94);padding:4px}
+.pp-logo-img.pp-logo-oscuro{background:#0f1b26;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 5px 12px -5px color-mix(in srgb,var(--b1) 65%,transparent)}
 .pp-logo-img::after{display:none}
 .pp-logo-img img{display:block;width:100%;height:100%;object-fit:contain;border-radius:7px}
 .pp-prov-n{min-width:0}
@@ -254,16 +255,38 @@ const ERRORES = {
   proveedor_distinto: 'Esa cuenta es de otro proveedor.'
 };
 
-// Identidad visual de proveedores: sello con iniciales y paleta propia por nombre. Si se agrega un
-// logo real a LOGO_PROVEEDOR (ej.: 1: 'img/proveedores/bt-travel.png'), se muestra esa imagen y se le
-// extraen dos colores dominantes (una sola vez, guardados en localStorage; si falla, queda la paleta).
+// Identidad visual de proveedores: logo real (webs y perfiles oficiales, 14/12/2026) o, si no tiene,
+// sello con iniciales y paleta propia por nombre. Al logo real se le extraen dos colores dominantes
+// (una sola vez, guardados en localStorage; si falla, queda la paleta). El segundo valor pide fondo oscuro.
 const PALETAS_MARCA = [
   ['#ff7a59', '#ff3d7f'], ['#22d3ee', '#3b82f6'], ['#a78bfa', '#ec4899'], ['#34d399', '#0ea5e9'],
   ['#fbbf24', '#f97316'], ['#e879f9', '#6366f1'], ['#a3e635', '#10b981'], ['#38bdf8', '#6366f1'],
   ['#fb7185', '#fb923c'], ['#2dd4bf', '#6366f1'], ['#fde047', '#f59e0b'], ['#60a5fa', '#a855f7'],
   ['#f472b6', '#c084fc'], ['#4ade80', '#84cc16'], ['#f43f5e', '#f59e0b'], ['#06b6d4', '#10b981']
 ];
-const LOGO_PROVEEDOR = {};
+const LOGO_PROVEEDOR = {
+  1: ['img/proveedores/bt-travel.png'],
+  2: ['img/proveedores/campamento-morichal.png'],
+  3: ['img/proveedores/hesperia.png', 'oscuro'],
+  4: ['img/proveedores/hotel-plaza-milla.png'],
+  5: ['img/proveedores/margarita-village.png', 'oscuro'],
+  6: ['img/proveedores/posada-acuario.png', 'oscuro'],
+  8: ['img/proveedores/posada-gremary.png'],
+  11: ['img/proveedores/oasis-travel.png'],
+  12: ['img/proveedores/hesperia.png', 'oscuro'],
+  13: ['img/proveedores/refugio-mifafi.png'],
+  18: ['img/proveedores/ciudad-flamingo.png'],
+  20: ['img/proveedores/caribbean-suites.png'],
+  22: ['img/proveedores/hacienda-san-jose.png'],
+  67: ['img/proveedores/la-corsaria.png'],
+  71: ['img/proveedores/paradise-hoteles.png'],
+  105: ['img/proveedores/plus-travel-assist.png'],
+  119: ['img/proveedores/renta-beach.png'],
+  122: ['img/proveedores/tajamar.png'],
+  126: ['img/proveedores/caribbean-suites.png']
+};
+const logoSrc = id => LOGO_PROVEEDOR[id]?.[0];
+const logoOscuro = id => LOGO_PROVEEDOR[id]?.[1] === 'oscuro';
 const MARCAS_MISMAS = ['hesperia', 'caribbean'];
 const normMarca = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const hashMarca = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 33) + t.charCodeAt(i)) >>> 0; return h; };
@@ -337,17 +360,17 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   const favor = x => Number(x?.saldo_a_favor || 0);
   const cuentaDefecto = () => cuentas.find(c => /wells/i.test(c.nombre))?.id || cuentas.find(c => c.moneda === 'USD')?.id || cuentas[0]?.id || null;
   const marcaDe = (id, nombre) => {
-    const src = LOGO_PROVEEDOR[id], cols = src ? coloresGuardados(src) : null;
+    const src = logoSrc(id), cols = src ? coloresGuardados(src) : null;
     if (cols) return { c1: cols[0], c2: cols[1], ink: tintaMarca(...cols) };
     const par = PALETAS_MARCA[hashMarca(semillaMarca(nombre, id)) % PALETAS_MARCA.length];
     return { c1: par[0], c2: par[1], ink: tintaMarca(par[0], par[1]) };
   };
   const varsMarca = m => `--b1:${m.c1};--b2:${m.c2};--bink:${m.ink}`;
-  const logoProv = (id, nombre) => LOGO_PROVEEDOR[id]
-    ? `<span class="pp-logo pp-logo-img" aria-hidden="true"><img src="${esc(LOGO_PROVEEDOR[id])}" alt="" loading="lazy" decoding="async"></span>`
+  const logoProv = (id, nombre) => logoSrc(id)
+    ? `<span class="pp-logo pp-logo-img${logoOscuro(id) ? ' pp-logo-oscuro' : ''}" aria-hidden="true"><img src="${esc(logoSrc(id))}" alt="" loading="lazy" decoding="async"></span>`
     : `<span class="pp-logo" aria-hidden="true"><span>${esc(inicialesMarca(nombre))}</span></span>`;
   const pedirColorLogo = id => {
-    const src = LOGO_PROVEEDOR[id];
+    const src = logoSrc(id);
     if (!src || coloresGuardados(src) || coloresLogo.has('pidiendo:' + src)) return;
     coloresLogo.set('pidiendo:' + src, true);
     extraerColoresLogo(src).then(cols => {
