@@ -26,6 +26,42 @@ const pdfTxt = s => String(s ?? '').replace(/[≤]/g, '<=').replace(/[≥]/g, '>
   .split('').filter(c => c.charCodeAt(0) <= 0xff || WIN_EXTRA.includes(c)).join('');
 const fmtFechaHora = d => d.toLocaleString('es-VE', { day: 'numeric', month: 'long', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: 'America/Caracas' });
 
+/* Tarifas por persona por noche con capacidad (Playa del Sur, 2026-12-14): un mismo precio
+   por persona en todas las ocupaciones (pax_4..pax_10 → total = N × tarifa) o una base para
+   2 adultos + persona adicional + niño de 0 a 5 incluido (dbl + pax_adicional). Cuando TODAS
+   las filas del plan encajan, la tabla se arma limpia —Temporada | Habitación | Capacidad |
+   Precio— en vez de una columna por cada PAX, y el plan se rotula «Por persona, por noche». */
+const PERSONA_PAX = /^pax_([1-9]\d*)$/;
+const PERSONA_ADIC = new Set(['pax_adic', 'pax_adicional', 'pax_adic_12', 'extra_pax', 'adic_adt', 'persona_adicional', 'tpl_qdpl_pax_adicional']);
+const PERSONA_NINO = /^(?:\d+(?:er|do|to)_)?(?:chd|ninos?)(?:_\d{1,2}_\d{1,2})?$/i;
+const personaNum = (t, k) => { const v = t?.precios?.[k]; if (v === null || v === '' || v === undefined || typeof v === 'boolean') return null; const n = Number(v); return Number.isFinite(n) ? n : null; };
+export function modoPersona(t) {
+  const p = t?.precios;
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  const positivas = Object.keys(p).filter(k => k !== 'base' && !PERSONA_NINO.test(k) && (personaNum(t, k) ?? 0) > 0);
+  if (!positivas.length) return null;
+  if (positivas.every(k => PERSONA_PAX.test(k))) {
+    const ns = positivas.map(k => +PERSONA_PAX.exec(k)[1]).sort((a, b) => a - b);
+    if (ns.some((n, i) => i && n !== ns[i - 1] + 1)) return null;
+    const unit = personaNum(t, positivas[0]) / (+PERSONA_PAX.exec(positivas[0])[1]);
+    if (!positivas.every(k => Math.abs(personaNum(t, k) / (+PERSONA_PAX.exec(k)[1]) - unit) < 0.005)) return null;
+    return { tipo: 'pp', min: ns[0], max: ns[ns.length - 1], unit: Math.round(unit * 100) / 100 };
+  }
+  const dblK = positivas.find(k => k === 'dbl' || k === 'doble'), adicK = positivas.find(k => PERSONA_ADIC.has(k));
+  if (!dblK || !adicK || positivas.some(k => k !== dblK && k !== adicK)) return null;
+  const ninoK = Object.keys(p).find(k => PERSONA_NINO.test(k) && /_(\d{1,2})_(\d{1,2})$/.test(k) && personaNum(t, k) === 0);
+  const nm = ninoK && /_(\d{1,2})_(\d{1,2})$/.exec(ninoK);
+  const base = personaNum(t, dblK), adic = personaNum(t, adicK);
+  return { tipo: 'a2', base, adic, min: 2, max: 3, unit: Math.round(base / 2 * 100) / 100, nino: nm ? [+nm[1], +nm[2]] : null };
+}
+export const personaCapacidad = m => m.tipo === 'pp' ? (m.min === m.max ? `${m.min} personas` : `${m.min} a ${m.max} personas`) : `Hasta ${m.max} personas`;
+export function personaPrecio(m, moneda, T) {
+  const monto = n => T.monto({ moneda, precios: { v: n } }, 'v');
+  if (m.tipo === 'pp') return { monto: monto(m.unit), unidad: 'por persona/noche', detalle: '' };
+  return { monto: monto(m.base), unidad: 'por noche (2 adultos)',
+    detalle: [`Persona adicional +${monto(m.adic)}`, m.nino ? `Niño de ${m.nino[0]} a ${m.nino[1]} años incluido` : ''].filter(Boolean).join(' · ') };
+}
+
 export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRanking, ensurePdf, imagenLocal, fotoMini, abrirPdf, capa, t: T }) {
   let datos = null, cargando = null, cargadoEn = null;
   const filtro = { q: '', tipo: '' };
@@ -51,7 +87,22 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     const p = T.precio(t, 'dbl'), dia = T.diaDe(t);
     const otros = preciosVenta(t).filter(q => q.k !== p.k).map(q => `${corto(q.k)} ${T.monto(t, q.k)}`);
     const lista = preciosVenta(t), ps = lista.length ? Object.fromEntries(lista.map(q => [q.k, T.monto(t, q.k)])) : { _: p.txt };
-    return { dia: dia?.etq || '', monto: p.txt, etq: p.k ? (p.k === 'dbl' ? '' : corto(p.k)) : p.etq, otros, ps };
+    return { dia: dia?.etq || '', monto: p.txt, etq: p.k ? (p.k === 'dbl' ? '' : corto(p.k)) : p.etq, otros, ps, modo: modoPersona(t), moneda: t.moneda || 'USD' };
+  }
+  function grillaPersona(q) {
+    return q.temporadas.map((f, r) => ({
+      f,
+      filas: q.habs.flatMap((h, c) => (q.celdas[r][c] || []).map(cs => {
+        if (!cs.modo) return null;
+        return { hab: h.completo || h.nom, cap: personaCapacidad(cs.modo), modo: cs.modo, moneda: cs.moneda, dia: cs.dia || '' };
+      }).filter(Boolean)),
+    })).filter(g => g.filas.length);
+  }
+  function planPersonaTabla(q) {
+    return `<table class="lb-tabla lb-grid lb-persona"><thead><tr><th scope="col">Vigencia</th><th scope="col">Habitación</th><th scope="col">Capacidad</th><th scope="col">Precio por persona / noche</th></tr></thead>${grillaPersona(q).map(({ f, filas }) => `<tbody${f.hoy ? ' class="lb-hoy"' : ''}>${filas.map((x, i) => {
+      const p = personaPrecio(x.modo, x.moneda, T);
+      return `<tr>${i ? '' : `<th scope="rowgroup" rowspan="${filas.length}" class="lb-vig"><span class="lb-temp">${esc(f.nom)}${f.hoy ? '<span class="lb-chip-hoy">Hoy</span>' : ''}</span>${f.fechas ? `<span class="lb-fechas">${esc(f.fechas)}</span>` : ''}${f.min ? `<span class="lb-fechas">Mínimo ${esc(f.min)} noche${String(f.min) === '1' ? '' : 's'}</span>` : ''}</th>`}<td class="lb-hab">${esc(x.hab)}${x.dia ? `<span class="lb-cap">${esc(x.dia)}</span>` : ''}</td><td class="lb-cap2">${esc(x.cap)}</td><td><div class="lb-precio"><b>${esc(p.monto)}</b><span class="lb-etq">${esc(p.unidad)}</span>${p.detalle ? `<small>${esc(p.detalle)}</small>` : ''}</div></td></tr>`;
+    }).join('')}</tbody>`).join('')}</table>`;
   }
   function preciosDe(t) {
     const ps = preciosVenta(t).map(q => [T.etiqueta(q.k), T.monto(t, q.k)]);
@@ -63,7 +114,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
   }
   function armarPlan(x, plan, filas) {
     const nombre = plan === T.sinPlan ? 'Tarifas' : T.oracion(plan);
-    const unidad = UNIDAD[T.unidad(filas[0]).unidad] || '';
+    const unidadBase = UNIDAD[T.unidad(filas[0]).unidad] || '';
     const { lineas, comunes } = T.notasPlan(filas);
     const ninos = [...new Set(filas.map(T.ninoGratis).filter(Boolean).map(n => n.label))];
     // Todo lo que trae el tarifario, no solo lo común a todas las filas: suplementos, mínimos,
@@ -73,6 +124,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       ...filas.flatMap(T.condiciones).map(c => c.txt),
       ...bs.map(b => b.ninos?.politica && `Niños${b.ninos.chd_desde != null ? ` ${b.ninos.chd_desde}–${b.ninos.chd_hasta ?? ''} años` : ''}: ${b.ninos.politica}`),
       ...bs.flatMap(b => b.otras || []),
+      ...filas.flatMap(t => Array.isArray(t.incluye_tags) ? t.incluye_tags : []).filter(s => /^regalo/i.test(String(s))).map(s => T.oracion(String(s))),
       ...filas.map(t => typeof t.condiciones === 'string' ? t.condiciones : ''),
     ].map(x => String(x || '').trim()).filter(Boolean);
     const notas = [...new Set([...lineas.map(T.oracion), ...comunes.map(c => c.txt), ...ninos, ...extra])];
@@ -81,19 +133,22 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     if (!g) {
       const lista = filas.slice().sort((a, b) => (a.orden_pdf ?? 0) - (b.orden_pdf ?? 0) || a.id - b.id)
         .map(t => ({ titulo: T.oracion(t.titulo || t.habitacion || 'Tarifa'), fechas: fechasDe(t), precios: preciosDe(t) }));
-      return { nombre, unidad, lista, incluye, notas, buscar: lista.map(l => l.titulo).join(' ') };
+      return { nombre, unidad: unidadBase, lista, incluye, notas, buscar: lista.map(l => l.titulo).join(' ') };
     }
     const temporadas = g.filas.map(f => { const r = T.resumenTemp(f); return { k: f.k, nom: T.nombreTemp(f.t, x.nombre), fechas: fechasDe(f.t), min: r.minCol, hoy: r.hoy }; });
     const habs = g.cols.map(c => {
       const caps = c.tarifas.map(T.capacidad).filter(Boolean).map(k => k.max);
-      return { k: c.k, nom: T.nombreHab(c.t), cap: caps.length ? Math.max(...caps) : null };
+      return { k: c.k, nom: T.nombreHab(c.t), completo: T.oracion(String(c.t.habitacion || '').trim()) || T.nombreHab(c.t), cap: caps.length ? Math.max(...caps) : null };
     });
     const celdas = temporadas.map(f => habs.map(c => {
       const key = f.k + '|' + c.k, ts = g.dias?.get(key) || [g.celdas.get(key)].filter(Boolean);
       return ts.length ? ts.map(celda) : null;
     }));
+    const modos = filas.map(modoPersona);
+    const persona = x.tipo === 'hotel' && modos.every(Boolean) && modos.some(m => m.tipo === 'pp');
+    const unidad = persona ? 'Por persona, por noche' : unidadBase;
     const conMin = temporadas.some(f => f.min);
-    return { nombre, unidad, temporadas, habs, celdas, conMin, incluye, notas, buscar: [...temporadas.map(f => f.nom), ...habs.map(h => h.nom)].join(' ') };
+    return { nombre, unidad, persona, temporadas, habs, celdas, conMin, incluye, notas, buscar: [...temporadas.map(f => f.nom), ...habs.map(h => h.completo || h.nom)].join(' ') };
   }
   // Vista de tarifario de operador: una fila por habitación y una columna por ocupación (SGL, DBL, TPL... y niños).
   const ocupacion = k => k === '_' ? 'Precio' : corto(k);
@@ -167,6 +222,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
     const ksL = q.lista && columnasLista(q);
     const tabla = q.lista
       ? `<table class="lb-tabla lb-grid lb-lista"><thead><tr><th scope="col">Tarifa</th><th scope="col">Vigencia</th>${(ksL || ['Precios']).map(k => `<th scope="col" class="lb-num">${esc(k)}</th>`).join('')}</tr></thead><tbody>${q.lista.map(l => `<tr><th scope="row">${esc(l.titulo)}</th><td class="lb-fechas">${esc(l.fechas || '—')}</td>${ksL ? ksL.map(k => num(l.precios.find(([e]) => e === k)?.[1], k)).join('') : `<td>${l.precios.length ? l.precios.map(([e, m]) => `<span class="lb-par"><span>${esc(e)}</span><b>${esc(m)}</b></span>`).join('') : 'Consultar'}</td>`}</tr>`).join('')}</tbody></table>`
+      : q.persona ? planPersonaTabla(q)
       : (({ ks, grupos }) => `<table class="lb-tabla lb-grid"><thead><tr><th scope="col">Vigencia</th><th scope="col">Habitación</th>${ks.map(k => `<th scope="col" class="lb-num">${esc(ocupacion(k))}</th>`).join('')}</tr></thead>${grupos.map(({ f, filas }) => `<tbody${f.hoy ? ' class="lb-hoy"' : ''}>${filas.map((x, i) => `<tr>${i ? '' : `<th scope="rowgroup" rowspan="${filas.length}" class="lb-vig"><span class="lb-temp">${esc(f.nom)}${f.hoy ? '<span class="lb-chip-hoy">Hoy</span>' : ''}</span>${f.fechas ? `<span class="lb-fechas">${esc(f.fechas)}</span>` : ''}${f.min ? `<span class="lb-fechas">Mínimo ${esc(f.min)} noche${String(f.min) === '1' ? '' : 's'}</span>` : ''}</th>`}<td class="lb-hab">${esc(x.hab)}${x.cap ? `<span class="lb-cap">máx. ${x.cap}</span>` : ''}</td>${ks.map(k => num(x.ps[k], ocupacion(k))).join('')}</tr>`).join('')}</tbody>`).join('')}</table>`)(grillaPlan(q));
     return `<section class="lb-plan">
       <header class="lb-plan-cab"><h4>${esc(q.nombre)}</h4>${q.unidad ? `<span>${esc(q.unidad)}</span>` : ''}</header>
@@ -753,7 +809,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
 
     const planPdf = q => {
       // Título + cabecera + primera temporada juntos: si no, la cabecera queda huérfana al pie.
-      const fila = nv.f * 0.41 + 2 * nv.pad, primeras = q.lista ? 2 : grillaPlan(q).grupos[0]?.filas.length || 1;
+      const fila = nv.f * 0.41 + 2 * nv.pad, primeras = q.lista ? 2 : q.persona ? grillaPersona(q)[0]?.filas.length || 1 : grillaPlan(q).grupos[0]?.filas.length || 1;
       espacio(nv.plan * 0.62 + nv.fc * 0.41 + 2 * nv.padc + primeras * fila + 2);
       fuente(nv.plan, 'bold'); color(C.tinta); txt(mayus(q.nombre), M, y + 4);
       if (q.unidad) { fuente(nv.fc, 'bold'); color(C.suave); txt(mayus(q.unidad), W - M, y + 4, { align: 'right' }); }
@@ -764,6 +820,24 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
         const body = q.lista.map(l => [{ content: pdfTxt(l.titulo), styles: { halign: 'left', fontStyle: 'bold' } }, pdfTxt(l.fechas || '—'),
           ...(ks ? ks.map(k => { const m = l.precios.find(([e]) => e === k)?.[1]; return m ? { content: pdfTxt(m), styles: { fontStyle: 'bold' } } : '—'; }) : [pdfTxt(l.precios.map(([e, m]) => `${e} ${m}`).join('\n') || 'Consultar')])]);
         tabla([['Tarifa', 'Vigencia', ...(ks || ['Precios'])]], [...body, ...filasNota(notas, n)], { columnStyles: { 0: { cellWidth: 78 }, 1: { cellWidth: 52 } } });
+        return;
+      }
+      if (q.persona) {
+        const body = grillaPersona(q).flatMap(({ f, filas }) => {
+          const vig = [mayus(f.nom), f.hoy ? 'Vigente hoy' : '', f.fechas, f.min ? `Mínimo ${f.min} noche${String(f.min) === '1' ? '' : 's'}` : ''].filter(Boolean).map(pdfTxt).join('\n');
+          return filas.map((x, i) => {
+            const p = personaPrecio(x.modo, x.moneda, T);
+            const precio = `${p.monto} ${p.unidad}${p.detalle ? '\n' + p.detalle : ''}`;
+            return [
+              ...(i ? [] : [{ content: vig, rowSpan: filas.length, lbHoy: f.hoy, styles: f.hoy ? { fillColor: C.crema } : {} }]),
+              { content: pdfTxt(`${x.hab}${x.dia ? ` · ${x.dia}` : ''}`), styles: { fontStyle: 'bold' } },
+              pdfTxt(x.cap),
+              { content: pdfTxt(precio), styles: { halign: 'left', fontStyle: p.detalle ? 'normal' : 'bold' } },
+            ];
+          });
+        });
+        tabla([['Vigencia', 'Habitación', 'Capacidad', 'Precio por persona / noche']], [...body, ...filasNota(notas, 4)],
+          { columnStyles: { 0: { cellWidth: 62 }, 1: { cellWidth: 54 }, 2: { cellWidth: 36 } } });
         return;
       }
       const { ks, grupos } = grillaPlan(q), n = 2 + ks.length;
