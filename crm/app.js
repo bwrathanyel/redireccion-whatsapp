@@ -5067,6 +5067,16 @@ function pvViaje(c) {
   const h = -dFin;
   return { bucket: 'volvio', orden: h, ic: 'fa-house-chimney', col: 'var(--muted)', t: h === 1 ? 'Volvió ayer' : `Volvió hace ${lapso(h)}` };
 }
+// Preview de servicios de la tarjeta: máximo 3 chips (2 + «+N»), como los proveedores de Finanzas.
+// El título completo queda en el tooltip porque el CSS corta con elipsis los nombres largos.
+const PV_SRV_EMOJI = { hospedaje: '🏨', boleto_aereo: '✈️', traslado_terrestre: '🚐', traslado_maritimo: '🚤', full_day: '🏝️', seguro: '🛡️', otro: '📌' };
+function pvServPreview(c) {
+  const ss = Array.isArray(c.servicios_resumen) ? c.servicios_resumen.filter(s => s && s.nombre) : [];
+  if (!ss.length) return '';
+  const vis = ss.length > 3 ? ss.slice(0, 2) : ss;
+  const resto = ss.length - vis.length;
+  return `<div class="pv-svcs" title="${esc(ss.map(s => s.nombre).join('\n'))}">${vis.map(s => `<span class="pv-svc"><i aria-hidden="true">${PV_SRV_EMOJI[s.tipo] || '📌'}</i><span>${esc(s.nombre)}</span></span>`).join('')}${resto > 0 ? `<span class="pv-svc mas">+${resto}</span>` : ''}</div>`;
+}
 // El saldo de una reserva es siempre el real: si un viaje ya terminó con saldo, es un pago que
 // no se cargó y se ve como tal en la lista, igual que en el drawer y en Finanzas.
 function pvCardHtml(c, extra = '', accesos = false) {
@@ -5089,7 +5099,7 @@ function pvCardHtml(c, extra = '', accesos = false) {
         + (c.proximo_seguimiento_at ? `<div class="pv-meta"><span class="${vencido ? 'overdue' : ''}"><i class="fas fa-bell"></i>Seguimiento: ${tiempoSeguimiento(c.proximo_seguimiento_at)}</span></div>` : '');
     return `<article class="pv-card" data-id="${c.id}">
       <div class="pv-card-top"><span class="pv-chip${c.etapa === 'LISTO_PARA_VIAJAR' ? ' ok' : ''}"><i class="fas ${etapa[1]}"></i>${esc(etapa[0])}</span>${c.prioridad && c.prioridad !== 'NORMAL' ? `<span class="pv-prio ${esc(c.prioridad)}">${esc(c.prioridad)}</span>` : ''}${viajeHtml}<span class="pv-tools"><button class="pv-tool" data-pv-exportar="${c.id}" type="button" aria-label="Exportar reserva ${esc(c.codigo || '')}" title="Exportar (PDF o texto)"><i class="fas fa-file-arrow-down" aria-hidden="true"></i></button>${esOficina() ? `<button class="pv-tool del" data-pv-eliminar="${c.id}" type="button" aria-label="Eliminar reserva ${esc(c.codigo || '')}" title="Eliminar reserva"><i class="fas fa-trash-can" aria-hidden="true"></i></button>` : ''}</span></div>
-      <div class="pv-name">${esc(c.nombre || 'Sin nombre')} <span style="font-size:10.5px;font-weight:500;color:var(--muted2)">${esc(c.codigo || '')}${c.principal === false ? ' · adicional' : ''}</span></div><div class="pv-dest"><i class="fas fa-location-dot"></i> ${esc(c.destino || c.servicio || 'Destino sin definir')}${falta === null ? '' : ` · ${esc(pvRangoViaje(c.fecha_viaje_inicio, c.fecha_viaje_fin))}`}</div>${ROL !== 'asesor' && c.asesor ? `<div class="pv-dest pv-asesor-l"><i class="fas fa-user-tie" aria-hidden="true"></i> ${esc(c.asesor)}</div>` : ''}${extra}
+      <div class="pv-name">${esc(c.nombre || 'Sin nombre')} <span style="font-size:10.5px;font-weight:500;color:var(--muted2)">${esc(c.codigo || '')}${c.principal === false ? ' · adicional' : ''}</span></div><div class="pv-dest"><i class="fas fa-location-dot"></i> ${esc(c.destino || c.servicio || 'Destino sin definir')}${falta === null ? '' : ` · ${esc(pvRangoViaje(c.fecha_viaje_inicio, c.fecha_viaje_fin))}`}</div>${ROL !== 'asesor' && c.asesor ? `<div class="pv-dest pv-asesor-l"><i class="fas fa-user-tie" aria-hidden="true"></i> ${esc(c.asesor)}</div>` : ''}${pvServPreview(c)}${extra}
       <div class="pv-money-row"><span>Pagado <b>${money(pagado)}</b></span><span>${pagado > total ? 'Saldo a favor' : 'Saldo'} <b>${money(pagado > total ? pagado - total : Math.max(0, Number(c.saldo_pendiente) || 0))}</b></span></div>
       <div class="pv-progress${total > 0 && pagado >= total ? ' full' : ''}"><span style="width:${pct}%"></span></div>
       ${faltaHtml}${c.incidencia_abierta ? '<div class="pv-meta"><span class="overdue"><i class="fas fa-triangle-exclamation"></i>Incidencia</span></div>' : ''}${rviaChip(c.id)}
@@ -47933,6 +47943,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-14', id: '2026-12-14-servicios-tarjeta', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Los servicios se ven en la tarjeta', texto: 'En Reservas, cada tarjeta muestra un resumen de sus servicios con su icono (hotel, vuelo, traslado…). Si hay más de tres aparece «+N» y los nombres largos se acortan para que la tarjeta no se deforme; el nombre completo queda al pasar el mouse.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-14', id: '2026-12-14-paquetes-salida-fija', roles: ['admin', 'administrativo', 'asesor'], emoji: '🎄', titulo: 'Los paquetes con salida fija ya cotizan solos', texto: 'En Cotizaciones, un hotel que solo vende paquetes con fechas fijas (por ejemplo Caribana: Navidad 23-26 dic y Año Nuevo 31 dic-3 ene) muestra sus salidas y toma la más cercana en vez de dejar el precio en cero. El precio es por persona por todo el paquete, no por noche, y la fecha ya no se puede cambiar a una que el hotel no vende.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-pagos-confirmados', roles: ['admin', 'administrativo', 'asesor'], emoji: '✅', titulo: 'Los pagos quedan confirmados al cargarlos', texto: 'En la pestaña Pagos de la reserva ya no aparece «Por conciliar» ni los botones para conciliar o rechazar un pago cargado: cuando se registra, cuenta de una vez en el pagado, el voucher y el recibo. Los pagos que ya estaban en esa lista quedan confirmados.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-12', id: '2026-12-12-stop-sales-carga-compacta', roles: ['admin'], emoji: '📥', titulo: 'Carga de Stop Sales más compacta', texto: 'La carga del PDF de BT Travel ahora es un panel corto: subes el archivo, ves los totales y los hoteles en dos columnas plegables, y publicas desde una barra fija. Si aparece un hotel nuevo que no está en el tarifario, ya no bloquea la publicación: se ignora en esa carga y el resto se publica igual. «No lo tengo» se sigue recordando para las próximas.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },

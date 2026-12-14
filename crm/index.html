@@ -6462,6 +6462,11 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .pv-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(315px,1fr));gap:13px}
 .pv-grid-sheet{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
 .pv-serv{font-size:11.5px;color:var(--muted);margin:4px 0 2px;display:flex;flex-wrap:wrap;gap:4px 10px}.pv-serv b{color:inherit;font-weight:700}
+.pv-svcs{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px;min-width:0;color:var(--muted)}
+.pv-svc{display:inline-flex;align-items:center;gap:4px;max-width:100%;min-width:0;padding:2px 8px 2px 6px;border-radius:8px;background:color-mix(in srgb,var(--txt) 5%,transparent);border:1px solid var(--line);font-size:11px;line-height:1.5}
+.pv-svc>i{font-style:normal;flex:none;letter-spacing:1px}
+.pv-svc>span{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pv-svc.mas{font-weight:600;padding:2px 7px;color:var(--muted2)}
 #prov-tabs[hidden],#prov-reservas-box[hidden],#prov-ficha[hidden]{display:none}
 .pv-card{background:linear-gradient(150deg,rgba(18,29,44,.94),rgba(11,19,29,.94));border:1px solid var(--line);border-radius:18px;padding:17px;box-shadow:0 14px 36px rgba(0,0,0,.14);transition:transform .16s,border-color .16s}
 .pv-card:hover{transform:translateY(-2px);border-color:rgba(245,158,11,.28)}
@@ -6654,7 +6659,7 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 #pv-grid.pv-compacta{grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 #pv-grid.pv-compacta .pv-card{padding:12px}
 #pv-grid.pv-compacta .pv-name{font-size:14px;margin:9px 0 2px}
-#pv-grid.pv-compacta :is(.pv-falta,.pv-progress,.pv-meta,[data-pv-abono],[data-pv-servicio]){display:none}
+#pv-grid.pv-compacta :is(.pv-falta,.pv-progress,.pv-meta,.pv-svcs,[data-pv-abono],[data-pv-servicio]){display:none}
 #pv-grid.pv-compacta .pv-money-row{margin-top:8px}
 #pv-grid.pv-compacta .pv-card-foot{margin-top:9px;padding-top:9px}
 .pv-card-top{justify-content:flex-start;flex-wrap:wrap;gap:6px 8px}
