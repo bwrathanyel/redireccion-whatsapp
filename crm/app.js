@@ -40004,6 +40004,7 @@ function cbTarVariantes(t, ocupaciones) {
   return Object.entries(t.precios || {}).filter(([k, v]) => !adic.has(k) && (ocupaciones.has(k) || /^pax_[1-9]\d*$/.test(k)) && cbTarNum(v) !== null)
     .map(([clave, precio]) => ({ clave, precio: Number(precio), nombre: nombres[ocupaciones.get(clave)] || clave.replace(/^pax_(\d+)$/, '$1 personas') }));
 }
+const cbTarVarianteNombre = clave => clave ? (cbTarVariantes({ precios: { [clave]: 1 } }, TAR_OCUPACION)[0]?.nombre || String(clave).replace(/_/g, ' ')) : '';
 function cbTarPrecioHabitacion(t, variante, ocupaciones) {
   const opciones = cbTarVariantes(t, ocupaciones);
   // Otra fila del mismo hotel puede nombrar la ocupación con un alias (`doble` en una, `dbl` en otra; Cala 2026-11-18).
@@ -41180,6 +41181,7 @@ function cbLimpiarItem(it) {
     o.unidad_manual = !!it.unidad_manual;
     if (cbPorHabitacion(it) || cbHabitaciones(it) !== 1) o.habitaciones = cbHabitaciones(it);
     if (cbPorHabitacion(it) && it.tarifa_variante) o.tarifa_variante = it.tarifa_variante;
+    if (cbPorHabitacion(it) && it.variante_auto) o.variante_auto = true;
     o.infantes_gratis = it.infantes_gratis === true;
     if (o.infantes_gratis) o.tarifa_infante = 0;
     const edades = Array.from({ length: o.ninos }, (_, j) => String((it.edades_ninos || [])[j] ?? '').trim());
@@ -41255,7 +41257,7 @@ function cbDetalleCliente(it) {
   const adultosTxt = q => `${q} ${q === 1 ? 'adulto' : 'adultos'}`;
   if (it.tipo === 'hotel' && cbHabitaciones(it) > 1) add('Distribución', cbRepartoTexto(it));
   if (cbPorHabitacion(it)) {
-    add('Habitaciones', cbHabitacionesTexto(it)); if (it.tarifa_variante && !it.tramos?.some(t => t.grupos?.length)) add('Variante de tarifa', it.tarifa_variante.replace(/_/g, ' ')); add('Pasajeros', cbPaxTexto(it));
+    add('Habitaciones', cbHabitacionesTexto(it)); if (it.tarifa_variante && !it.tramos?.some(t => t.grupos?.length)) add('Variante de tarifa', cbTarVarianteNombre(it.tarifa_variante)); add('Pasajeros', cbPaxTexto(it));
     const ninos = +it.ninos || 0, nino = t => cbTarNum(t ? cbTarNinoTramo(it, t) : it.tarifa_nino);
     if (it.tramos?.length) it.tramos.forEach(t => {
       add('', `${f(t.desde)} al ${f(t.hasta)} · ${t.grupos?.length ? t.grupos.map(g => `${g.habs} hab. de ${adultosTxt(g.adultos)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por noche' : `$${cbMonto(t.tarifa)} por habitación por noche × ${cbHabitacionesTexto(it)}`} × ${cbNochesTexto(t.noches)}`);
@@ -42304,7 +42306,9 @@ function cbTragarClickFantasma() {
 async function cbHotelElegir(card, id) {
   const i = +card.dataset.i, it = cbItems[i], p = cbHoteles.get(Number(id)); if (!it || !p) return;
   const carga = (it._cargaHotel || 0) + 1;
-  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', habitacion_manual: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '', plan_auto: true });
+  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', variante_auto: false, habitacion_manual: false, habitaciones: 1, habitaciones_auto: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '', plan_auto: true });
+  // Hotel nuevo = cotización nueva: no arrastrar habitaciones/variante/reparto del hotel anterior.
+  ['habitaciones_antes', 'reparto_adultos', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches'].forEach(k => delete it[k]);
   try {
     cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
     const [, , garantia] = await Promise.all([cbTraerTarifas(p.id), cbTraerHabitaciones(p.id), cbTraerGarantia(p.id).catch(() => '')]);
@@ -42604,7 +42608,7 @@ function cbHotelCambiarOpcion(it, campo, valor) {
   it[campo] = valor;
   if (campo === 'plan') { it.plan_auto = false; it.hab = ''; it.habitacion_manual = false; it.hab_libre = false; }
   else it.habitacion_manual = true;
-  it.tarifa_variante = '';
+  it.tarifa_variante = ''; it.variante_auto = false;
   if (campo === 'hab' || campo === 'plan') { it.tarifa_manual = false; it.tarifa = ''; it.tramos = []; it.unidad_manual = false; it._unidadEditar = false; }
   cbHotelRecalcular(it);
 }
