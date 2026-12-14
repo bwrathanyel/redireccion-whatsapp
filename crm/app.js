@@ -40114,6 +40114,15 @@ const cbTarCupoMax = (t, porHab) => {
   const max = Math.max(0, ...cbTarVariantes(t, TAR_OCUPACION).map(o => cbTarCupo(o.clave))), adic = porHab && max ? cbTarPaxAdic(t) : null;
   return adic ? Math.max(max, adic.tope ?? max + 1) : max;
 };
+// Mínimo de personas para reservar la habitación (Playa del Sur, dueño 2026-12-14): se declara en
+// precios.min_pax como texto («4 personas», no es precio y no lo leen los listados de montos).
+// Personas que ocupan = adultos + niños desde 5 años o sin edad; los bebés de 0 a 4 no ocupan.
+const cbTarMinPax = t => { const n = Number(String(t?.precios?.min_pax ?? '').match(/\d+/)?.[0] || 0); return n > 1 ? Math.floor(n) : 0; };
+const cbPersonasOcupacion = it => {
+  const a = Number(it.adultos) || 0;
+  if (it?.tipo !== 'hotel') return a + (Number(it?.ninos) || 0);
+  return a + cbEdadesLista(it).filter(e => { const n = cbEdadNum(e); return n === null || n >= 5; }).length;
+};
 // Reparto de adultos que el hotel sí cotiza (2026-11-17): lo más parejo posible, las primeras habitaciones con
 // uno más, usando solo cantidades de `cupos`. Con DBL y CDP pero sin TPL, 5 en 2 = 4 + 1 si hay SGL, en vez de
 // un 3 + 2 sin precio. Null si no hay partición: no se inventa.
@@ -40487,6 +40496,14 @@ function cbTarSugerir(it, filas, hoy, ocupaciones) {
     const menor = Math.min(...cubren.map(x => x.amplitud));
     let precisas = cbTarDesempatar(cubren.filter(x => x.amplitud === menor), noche, noches.length, hoy);
     if (precisas.some(x => cbTarBase(x.t) && cbTarBase(x.t) !== it.unidad)) return { texto: 'La unidad elegida no corresponde a esta tarifa. Ingresa y confirma un precio manual.' };
+    // Mínimo de personas por habitación (Estudio/Apartamento de Playa del Sur): no se cotiza por debajo.
+    const personasOcup = cbPersonasOcupacion(it);
+    const conMinimo = precisas.filter(x => !cbTarMinPax(x.t) || personasOcup >= cbTarMinPax(x.t));
+    if (!conMinimo.length) {
+      const req = Math.min(...precisas.map(x => cbTarMinPax(x.t)).filter(Boolean));
+      return { texto: `${it.hab} es solo para ${req} personas o más (mínimo ${req}): con ${personasOcup} persona${personasOcup === 1 ? '' : 's'} no se puede reservar. Elige otra habitación o escribe la tarifa manual.` };
+    }
+    precisas = conMinimo;
     // Por habitación: con reparto desigual y variante automática, cada grupo lleva su variante (triple + doble).
     const variantes = porHab ? grupos.map(g => grupos.length > 1 && (it.variante_auto || !it.tarifa_variante) ? cbVarianteAuto(precisas.map(x => x.t), g.adultos) : it.tarifa_variante) : [];
     let ps = grupos.map((g, k) => precisas.map(x => porHab ? cbTarPrecioHabitacion(x.t, variantes[k], ocupaciones) : cbTarPrecioAdulto(x.t, g.adultos, ocupaciones)));
@@ -40913,7 +40930,13 @@ function cbComboHabitacionesHtml(it, i) {
       const opc = actual && !opciones.some(o => cbTarNorm(o) === cbTarNorm(actual)) ? [actual, ...opciones] : (opciones.length ? opciones : [actual]);
       return `<div class="cb-combo-hab" data-combo-fila="${j}">
         <span class="cb-combo-n" aria-hidden="true">Hab. ${j + 1}</span>
-        <select id="cb-combo-hab-${i}-${j}" class="ei cb-combo-tipo" data-cb-combo-hab="${j}" aria-label="Tipo de habitación ${j + 1}">${opc.map(o => `<option value="${esc(o)}"${cbTarNorm(o) === cbTarNorm(actual) ? ' selected' : ''}>${esc(cbBonito(o))}</option>`).join('')}</select>
+        <div class="field cb-combo-tipo">
+          <button type="button" id="cb-combo-hab-${i}-${j}" class="ei cb-hab-elegida cb-combo-hab-btn" role="combobox" data-cb-combo-hab-abrir="${j}" aria-haspopup="listbox" aria-expanded="false" aria-controls="cb-combo-hab-menu-${i}-${j}" aria-label="Tipo de habitación ${j + 1}"><span>${esc(cbBonito(actual))}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+          <div id="cb-combo-hab-menu-${i}-${j}" class="cb-picker-lista cb-combo-menu" role="listbox" aria-label="Tipo de habitación ${j + 1}" hidden>${opc.map(o => {
+            const f = cbHabitacionFotos(it, o)[0];
+            return `<button type="button" tabindex="-1" role="option" aria-selected="${cbTarNorm(o) === cbTarNorm(actual)}" data-cb-combo-hab-op="${j}" data-hab="${esc(o)}">${f ? `<img src="${esc(fotoMini(f.storage_path, 256))}" width="30" height="30" alt="" loading="lazy" onerror="this.hidden=true">` : ''}<span>${esc(cbBonito(o))}</span></button>`;
+          }).join('')}</div>
+        </div>
         <div class="field cb-combo-adultos"><label class="fl" for="cb-combo-adultos-${i}-${j}">${cbEmo('🧑')}Adultos</label>
           <div class="cb-step" role="group" aria-label="Adultos en habitación ${j + 1}">
             <button type="button" class="cb-step-b" data-cb-combo-step="-1" data-j="${j}" aria-label="Un adulto menos en habitación ${j + 1}">−</button>
@@ -41653,7 +41676,7 @@ window.cbOtraHabitacion = i => {
   it.habitaciones_lista = [{ hab: habActual, adultos: quedan }, { hab: hab2, adultos: pasan }];
   it.tarifa_manual = false; it.tramos = []; it.tarifa = ''; it.tarifa_variante = ''; it.variante_auto = false;
   it.unidad_manual = false; it._unidadEditar = false;
-  cbComboAplicar(i, '[data-cb-combo-hab="1"]');
+  cbComboAplicar(i, '[data-cb-combo-hab-abrir="1"]');
 };
 window.cbComboAgregar = i => {
   const it = cbItems[i], lista = it && cbComboLista(it); if (!lista) return;
@@ -41662,7 +41685,7 @@ window.cbComboAgregar = i => {
   const donante = lista.find(r => r.adultos > 1);
   if (donante) donante.adultos--;
   lista.push({ hab, adultos: 1 });
-  cbComboAplicar(i, `[data-cb-combo-hab="${lista.length - 1}"]`);
+  cbComboAplicar(i, `[data-cb-combo-hab-abrir="${lista.length - 1}"]`);
 };
 window.cbComboQuitar = (i, j) => {
   const it = cbItems[i], lista = it && it.habitaciones_lista; if (!Array.isArray(lista) || lista.length <= 1 || j < 0 || j >= lista.length) return;
@@ -41675,11 +41698,11 @@ window.cbComboQuitar = (i, j) => {
   }
   cbComboAplicar(i);
 };
-window.cbComboSet = (i, j, campo, valor) => {
+window.cbComboSet = (i, j, campo, valor, enfocar = true) => {
   const it = cbItems[i], lista = it && it.habitaciones_lista, r = lista?.[j]; if (!r) return;
   if (campo === 'adultos') r.adultos = Math.max(1, Math.min(99, Math.floor(Number(valor) || 1)));
   else if (campo === 'hab') r.hab = String(valor || '');
-  cbComboAplicar(i, campo === 'hab' ? `[data-cb-combo-hab="${j}"]` : `[data-cb-combo-adultos="${j}"]`);
+  cbComboAplicar(i, enfocar ? (campo === 'hab' ? `[data-cb-combo-hab-abrir="${j}"]` : `[data-cb-combo-adultos="${j}"]`) : null);
 };
 window.cbQuitarItem = i => { cbItems.splice(i, 1); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); };
 // Cotizar desde una solicitud de boletería (2026-10-15): precarga cliente, ruta,
@@ -43268,6 +43291,21 @@ async function cbCargarSeccion() {
       if (veh) { e.preventDefault(); if (cbMovil.matches) return; cbFerryVehElegir(veh.closest('.cb-item'), veh.dataset.cbFerryVeh); cbTragarClickFantasma(); }
     });
     cbLista.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && e.target.closest('.cb-combo-menu')) {
+        const menu = e.target.closest('.cb-combo-menu');
+        menu.hidden = true; const btn = menu.previousElementSibling;
+        btn?.setAttribute('aria-expanded', 'false'); btn?.focus({ preventScroll: true }); return;
+      }
+      if (e.target.matches('[data-cb-combo-hab-abrir]')) {
+        const box = e.target.closest('.cb-combo-tipo'), menu = box.querySelector('.cb-combo-menu');
+        if (e.key === 'Escape') { menu.hidden = true; e.target.setAttribute('aria-expanded', 'false'); return; }
+        if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && menu.hidden) {
+          e.preventDefault(); menu.hidden = false; e.target.setAttribute('aria-expanded', 'true');
+          menu.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+        }
+        return;
+      }
+      if (e.key === 'Enter' && e.target.matches('[data-cb-combo-adultos]')) { e.preventDefault(); e.target.blur(); return; }
       if (e.target.matches('[data-cb-hab-abrir]')) {
         const box = e.target.closest('.cb-picker'), lista = box.querySelector('.cb-picker-lista');
         if (e.key === 'Tab') { cbHabCerrar(box); return; }
@@ -43282,6 +43320,7 @@ async function cbCargarSeccion() {
     cbLista.addEventListener('focusout', e => { if (e.target.matches('.cb-ap-in')) cbApConfirmar(e.target); });
     // mousedown y no click: así la opción se elige antes del blur del input.
     cbLista.addEventListener('mousedown', e => {
+      if (e.target.closest('[data-cb-combo-step],[data-cb-combo-add],[data-cb-combo-quitar],[data-cb-combo-hab-abrir],[data-cb-combo-hab-op]')) e.preventDefault();
       const op = e.target.closest('.cb-ap-op'); if (!op) return;
       e.preventDefault(); cbApOpcion(op.closest('.cb-ap').querySelector('.cb-ap-in'), op);
     });
@@ -43319,10 +43358,25 @@ async function cbCargarSeccion() {
         document.querySelector(sel)?.focus({ preventScroll: true }); return;
       }
       const it = cbItems[+card.dataset.i], viaje = e.target.closest('[data-viaje]'), ref = e.target.closest('.cb-ref-usar');
+      const comboOpen = e.target.closest('[data-cb-combo-hab-abrir]');
+      if (comboOpen) {
+        const menu = comboOpen.parentElement.querySelector('.cb-picker-lista');
+        const abrir = menu.hidden;
+        card.querySelectorAll('.cb-combo-menu').forEach(m => { m.hidden = true; m.previousElementSibling?.setAttribute('aria-expanded', 'false'); });
+        menu.hidden = !abrir; comboOpen.setAttribute('aria-expanded', String(abrir));
+        if (abrir) menu.querySelector('[aria-selected="true"]')?.focus({ preventScroll: true });
+        else comboOpen.focus({ preventScroll: true });
+        return;
+      }
+      const comboOp = e.target.closest('[data-cb-combo-hab-op]');
+      if (comboOp) { window.cbComboSet(+card.dataset.i, +comboOp.dataset.cbComboHabOp, 'hab', comboOp.dataset.hab); return; }
       const comboStep = e.target.closest('[data-cb-combo-step]');
       if (comboStep) {
         const j = +comboStep.dataset.j, r = it.habitaciones_lista?.[j];
-        if (r) window.cbComboSet(+card.dataset.i, j, 'adultos', (Number(r.adultos) || 1) + Number(comboStep.dataset.cbComboStep));
+        const inp = comboStep.closest('.cb-combo-hab')?.querySelector('[data-cb-combo-adultos]');
+        // Leer lo escrito en el campo: si se cambia con +/− sin salir del input, el estado aún no lo tenía.
+        const base = Math.max(1, Math.floor(Number(inp?.value ?? r?.adultos) || 1));
+        if (r) window.cbComboSet(+card.dataset.i, j, 'adultos', base + Number(comboStep.dataset.cbComboStep));
         return;
       }
       if (e.target.closest('[data-cb-combo-add]')) { window.cbComboAgregar(+card.dataset.i); return; }
@@ -43503,7 +43557,7 @@ async function cbCargarSeccion() {
       if (it.tipo !== 'hotel') return;
       const comboHab = e.target.dataset.cbComboHab, comboAd = e.target.dataset.cbComboAdultos;
       if (comboHab !== undefined) { window.cbComboSet(+card.dataset.i, +comboHab, 'hab', e.target.value); return; }
-      if (comboAd !== undefined) { window.cbComboSet(+card.dataset.i, +comboAd, 'adultos', e.target.value); return; }
+      if (comboAd !== undefined) { window.cbComboSet(+card.dataset.i, +comboAd, 'adultos', e.target.value, false); return; }
       const edad = e.target.dataset.edad ?? e.target.dataset.edadMayor;
       if (edad !== undefined) {
         const v = e.target.value.trim(), j = +edad;
@@ -43533,9 +43587,18 @@ async function cbCargarSeccion() {
     cbLista.addEventListener('focusout', e => {
       const box = e.target.closest('.cb-picker');
       if (box?.querySelector('[data-cb-hab-abrir]') && !box.contains(e.relatedTarget)) cbHabCerrar(box);
+      const comboBox = e.target.closest('.cb-combo-tipo');
+      if (comboBox && !comboBox.contains(e.relatedTarget)) {
+        const menu = comboBox.querySelector('.cb-combo-menu');
+        if (menu && !menu.hidden) { menu.hidden = true; comboBox.querySelector('[data-cb-combo-hab-abrir]')?.setAttribute('aria-expanded', 'false'); }
+      }
     });
     document.addEventListener('pointerdown', e => {
       cbLista.querySelectorAll('[data-cb-hab-abrir]').forEach(b => { if (!b.parentElement.contains(e.target)) cbHabCerrar(b.parentElement); });
+      cbLista.querySelectorAll('.cb-combo-menu:not([hidden])').forEach(m => {
+        if (m.closest('.cb-combo-tipo')?.contains(e.target)) return;
+        m.hidden = true; m.previousElementSibling?.setAttribute('aria-expanded', 'false');
+      });
     });
     // Escribir la fecha a mano se salta el min del calendario: al salir del campo, una fecha pasada se borra.
     document.getElementById('sec-cotizacion-boletos').addEventListener('focusout', e => {

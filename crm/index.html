@@ -5536,12 +5536,18 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 #sec-cotizacion-boletos .cb-servicio-hotel .cb-hab-fija .cb-hab-ver{position:static;margin:0;flex:none}
 /* Varias habitaciones dentro del mismo hospedaje (1 doble + 1 triple, etc.). */
 .cb-combo-habs{padding:8px 10px;border:1px solid var(--line2);border-radius:11px;background:rgba(var(--accent-rgb),.04)}
-.cb-combo-habs>.fl{display:flex;align-items:center;gap:5px;margin-bottom:6px}
+.cb-combo-habs>.fl{display:flex;align-items:center;gap:5px;margin:0 0 6px}
 .cb-combo-habs>.fl small{font-weight:500;font-size:10.5px;color:var(--muted);letter-spacing:0;text-transform:none}
 .cb-combo-lista{display:flex;flex-direction:column;gap:6px}
-.cb-combo-hab{display:grid;grid-template-columns:auto minmax(0,1fr) 150px 28px;gap:8px;align-items:center}
+.cb-combo-hab{display:grid;grid-template-columns:auto minmax(0,1fr) 190px 28px;gap:8px;align-items:center}
 .cb-combo-n{font-size:10.5px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap}
-.cb-combo-tipo{width:100%;min-width:0}
+.cb-combo-tipo{width:100%;min-width:0;position:relative}
+.cb-combo-hab-btn{width:100%;justify-content:space-between;gap:8px;padding-block:4px;font-weight:600}
+.cb-combo-hab-btn>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;text-align:left}
+.cb-combo-tipo .cb-combo-menu{right:auto;left:0;width:max-content;min-width:100%;max-width:min(340px,82vw);padding:4px}
+.cb-combo-menu button{min-height:40px;padding:6px 8px}
+.cb-combo-menu img{width:30px;height:30px;border-radius:6px}
+.cb-combo-menu button[aria-selected="true"]{background:var(--accent-soft)}
 .cb-combo-adultos{display:flex;align-items:center;gap:7px;min-width:0}
 .cb-combo-adultos>.fl{flex:none;margin:0;font-size:11px}
 .cb-combo-adultos .cb-step{flex:1;min-width:0}
@@ -5552,7 +5558,7 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 .cb-combo-pie .cb-link{padding:3px 8px;font-size:12px}
 .cb-combo-pie small{font-size:11px;color:var(--muted)}
 #sec-cotizacion-boletos .cb-servicio-hotel.cb-con-combo .cb-cuentas{grid-template-columns:repeat(2,minmax(0,1fr))}
-@media(max-width:560px){
+@media(max-width:640px){
   .cb-combo-hab{grid-template-columns:auto minmax(0,1fr) 28px;grid-template-areas:"n tipo quitar" "adultos adultos adultos"}
   .cb-combo-n{grid-area:n}.cb-combo-tipo{grid-area:tipo}.cb-combo-adultos{grid-area:adultos}.cb-combo-quitar{grid-area:quitar}
 }
