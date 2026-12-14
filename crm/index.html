@@ -5485,6 +5485,12 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 .cb-ferry-falta{padding:8px 12px;border:1px solid var(--amber);border-radius:12px;background:color-mix(in srgb,var(--amber) 12%,transparent);font-size:13px}
 .cb-ferry-req ul{margin:4px 0 6px;padding-inline-start:20px;line-height:1.5}
 .cb-fechas{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;align-items:end}
+.cb-salidas-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:8px}
+.cb-salida{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:10px 12px;border:1.5px solid var(--line2);border-radius:10px;background:rgba(10,12,28,.7);color:var(--txt);font:inherit;text-align:left;cursor:pointer}
+.cb-salida b{font-size:13.5px}
+.cb-salida small{color:var(--muted);font-size:11.5px}
+.cb-salida span{font-size:12px;font-weight:600;color:var(--accent-txt)}
+.cb-salida.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
 #sec-cotizacion-boletos .cb-editor .cb-fechas .cb-fecha{display:flex;align-items:center;gap:9px;width:100%;min-height:var(--tap,44px);text-align:left;cursor:pointer;font-variant-numeric:tabular-nums}
 #sec-cotizacion-boletos .cb-noches .cb-step{height:calc(var(--tap,44px) + 3px)}
 #sec-cotizacion-boletos .cb-noches .cb-step-b{min-width:var(--tap,44px);min-height:var(--tap,44px)}

@@ -40454,12 +40454,33 @@ function cbTarSugerir(it, filas, hoy, ocupaciones) {
   const porFecha = (a, b) => (a.fecha || '9').localeCompare(b.fecha || '9');
   return { ok: true, tramos, salida, cenas: cenas.sort(porFecha), opcionales: opcionales.filter(c => !cenas.some(x => x.fecha && x.fecha === c.fecha)).sort(porFecha), avisos: [...avisos] };
 }
+// Salidas de un paquete con fecha fija (2026-12-14): el tarifario guarda la salida como una ventana
+// de disfrute de un solo día («23 dic») y la duración en `N_noches`. Evita cotizar un paquete de
+// Navidad con fechas de febrero y que la cotización quede sin precio.
+function cbTarSalidas(filas) {
+  const salidas = new Map();
+  for (const t of filas || []) {
+    const noches = cbTarPaqueteNoches(t);
+    if (!noches) continue;
+    for (const [desde, hasta] of cbTarVentanas(t)) {
+      if (!desde || (hasta && hasta !== desde)) continue;
+      const clave = `${desde}|${noches}`, previa = salidas.get(clave);
+      if (!previa || (t.orden_pdf ?? 1e9) < (previa.tarifa.orden_pdf ?? 1e9)) salidas.set(clave, { clave, desde, hasta: cbTarIso(cbTarFecha(desde) + noches * 864e5), noches, tarifa: t });
+    }
+  }
+  return [...salidas.values()].sort((a, b) => a.desde.localeCompare(b.desde));
+}
 // Un solo tramo con todas las noches del paquete; `por_pareja` es el total de 2 adultos en la misma habitación.
 function cbTarPaquete(it, candidatas, noches, ocupaciones) {
   const fallo = texto => ({ ok: false, texto }), adultosHab = Number(it.adultos) / cbHabitaciones(it);
   const t = candidatas.filter(cbTarPaqueteNoches).map(t => ({ t, amplitud: cbTarAmplitud(t, noches[0]) })).filter(x => x.amplitud !== null)
     .sort((a, b) => a.amplitud - b.amplitud || (a.t.orden_pdf ?? 1e9) - (b.t.orden_pdf ?? 1e9) || a.t.id - b.t.id)[0]?.t;
-  if (!t) return fallo('No hay tarifa del paquete para esa fecha de salida. Ingresa el precio manualmente.');
+  if (!t) {
+    const salidas = cbTarSalidas(candidatas);
+    return fallo(salidas.length
+      ? `Este hotel vende paquetes con salida fija: elige ${salidas.map(s => `${cbFechaLarga(s.desde)} (${s.noches + 1} días / ${cbNochesTexto(s.noches)})`).join(' o ')}.`
+      : 'No hay tarifa del paquete para esa fecha de salida. Ingresa el precio manualmente.');
+  }
   const n = cbTarPaqueteNoches(t);
   if (noches.length !== n) return fallo(`El paquete es de ${n + 1} días / ${cbNochesTexto(n)}: ajusta el check-out.`);
   const pareja = adultosHab === 2 ? cbTarNum(t.precios.por_pareja) : null;
@@ -40887,10 +40908,21 @@ function cbAbrirCalendario(boton) {
     aplicar: (i, fechas) => cbAplicarFechasHotel(cbItems[i], fechas) });
   cbCalendario.abrir(boton);
 }
+function cbSalidasHtml(it, salidas = cbSalidasHotel(it)) {
+  if (!salidas.length) return '';
+  const precio = s => cbTarNum(s.tarifa.precios?.[`${s.noches}_noches`]) ?? cbTarNum(s.tarifa.precios?.dbl) ?? cbTarNum(s.tarifa.precios?.tpl);
+  return `<div class="field cb-full cb-salidas"><span class="fl">${cbEmo('🗓️')}Salidas del paquete</span><div class="cb-salidas-lista" role="group" aria-label="Salidas del paquete">${salidas.map(s => {
+    const p = precio(s);
+    return `<button type="button" class="cb-salida${s.desde === it.ida ? ' on' : ''}" data-cb-salida="${s.desde}" aria-pressed="${s.desde === it.ida}"><b>${esc(cbFechaLarga(s.desde))}</b><small>${s.noches + 1} días / ${cbNochesTexto(s.noches)} · vuelve el ${esc(cbFechaLarga(s.hasta))}</small>${p !== null ? `<span>$${cbMonto(p)} por persona</span>` : ''}</button>`;
+  }).join('')}</div></div>`;
+}
 function cbFechasHtml(it, i) {
-  const n = +cbNoches(it.ida, it.vuelta) || 0;
+  const n = +cbNoches(it.ida, it.vuelta) || 0, salidas = cbSalidasHotel(it);
   const campo = (k, nombre) => `<div class="field"><span class="fl" id="cb-fecha-l-${k}-${i}">${nombre}</span><input type="hidden" data-k="${k}" value="${esc(it[k] || '')}"><button type="button" class="ei cb-fecha" data-cb-fecha="${k}" aria-labelledby="cb-fecha-l-${k}-${i} cb-fecha-t-${k}-${i}" aria-haspopup="dialog" aria-expanded="false" aria-controls="cb-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span id="cb-fecha-t-${k}-${i}">${esc(cbFechaLarga(it[k]) || 'Elegir fecha')}</span></button></div>`;
-  return `<div class="cb-fechas cb-full">${campo('ida', 'Check-in')}${campo('vuelta', 'Check-out')}<div class="field cb-noches"><span class="fl" id="cb-noches-l-${i}">${cbEmo('🌙')}Noches</span><div class="cb-step" role="group" aria-labelledby="cb-noches-l-${i}"><button type="button" class="cb-step-b" data-cb-noches="-1" aria-label="Una noche menos">−</button><output class="ei" aria-live="polite">${n || '–'}</output><button type="button" class="cb-step-b" data-cb-noches="1" aria-label="Una noche más">+</button></div></div></div>${cbStopHtml(it)}`;
+  const noches = salidas.length
+    ? `<div class="field cb-noches"><span class="fl" id="cb-noches-l-${i}">${cbEmo('🌙')}Noches</span><div class="cb-step"><output class="ei" aria-live="polite">${n || '–'}</output></div></div>`
+    : `<div class="field cb-noches"><span class="fl" id="cb-noches-l-${i}">${cbEmo('🌙')}Noches</span><div class="cb-step" role="group" aria-labelledby="cb-noches-l-${i}"><button type="button" class="cb-step-b" data-cb-noches="-1" aria-label="Una noche menos">−</button><output class="ei" aria-live="polite">${n || '–'}</output><button type="button" class="cb-step-b" data-cb-noches="1" aria-label="Una noche más">+</button></div></div>`;
+  return `<div class="cb-fechas cb-full">${campo('ida', salidas.length ? 'Salida' : 'Check-in')}${campo('vuelta', salidas.length ? 'Regreso' : 'Check-out')}${noches}</div>${cbSalidasHtml(it, salidas)}${cbStopHtml(it)}`;
 }
 function cbDesgloseHtml(it) {
   const total = cbImporte(it);
@@ -41087,8 +41119,9 @@ function cbItemHtml(it, i) {
   const opciones = Object.entries(CB_TIPOS).map(([k, t]) => `<option value="${k}"${k === tipo ? ' selected' : ''}>${CB_TIPO_EMOJI[k]} ${t.nombre}</option>`).join('');
   // La unidad (por persona o por habitación) sale del tarifario sin preguntar; el selector solo
   // aparece si el hotel no está en el catálogo, si nada la declara o si el asesor pide cambiarla.
-  const unidadDetectada = hotel && it.producto_id && !it._cargando && !it._unidadPendiente && !it.unidad_manual && !it._unidadEditar && TAR_UNIDAD_TEXTO[it.unidad];
-  const chipUnidad = unidadDetectada ? `<div class="field cb-dos"><span class="fl">${cbEmo('💵')}Tarifa</span><span class="ei cb-unidad-chip">${porHab ? '🚪' : '🧑'} ${TAR_UNIDAD_TEXTO[it.unidad]}<button type="button" class="cb-link" data-cb-unidad-cambiar aria-label="Cambiar la unidad de la tarifa">cambiar</button></span></div>` : '';
+  const paqueteFijo = hotel && !!it.producto_id && !it._cargando && cbSalidasHotel(it).length > 0;
+  const unidadDetectada = hotel && it.producto_id && !it._cargando && !it._unidadPendiente && (paqueteFijo || (!it.unidad_manual && !it._unidadEditar)) && TAR_UNIDAD_TEXTO[paqueteFijo ? 'persona' : it.unidad];
+  const chipUnidad = unidadDetectada ? `<div class="field cb-dos"><span class="fl">${cbEmo('💵')}Tarifa</span><span class="ei cb-unidad-chip">${paqueteFijo || !porHab ? '🧑' : '🚪'} ${TAR_UNIDAD_TEXTO[paqueteFijo ? 'persona' : it.unidad]}${paqueteFijo ? '' : '<button type="button" class="cb-link" data-cb-unidad-cambiar aria-label="Cambiar la unidad de la tarifa">cambiar</button>'}</span></div>` : '';
   const selUnidad = hotel && !unidadDetectada ? `<div class="field cb-dos"><label class="fl" for="cb-unidad-${i}">${cbEmo('💵')}Tarifa por</label><select id="cb-unidad-${i}" class="ei" data-k="unidad">${it._unidadPendiente ? '<option value="" selected disabled>Elige la unidad</option>' : ''}${[['persona_noche', 'Persona por noche'], ['habitacion_noche', 'Habitación por noche'], ['persona', 'Persona (estadía completa)']].map(([k, t]) => `<option value="${k}"${!it._unidadPendiente && (it.unidad || 'persona') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
   const boleto = tipo === 'boleto', campos = CB_TIPOS[tipo].campos.filter(c => !(boleto && c[0] === 'ruta'));
   const pax = CB_TIPOS[tipo].pax && tipo !== 'ferry' ? cbPaxHtml(it, i, tipo) : null;
@@ -41151,7 +41184,7 @@ function cbLimpiarItem(it) {
     o.tarifa_manual = !!it.tarifa_manual; o.habitacion_manual = !!it.habitacion_manual;
     o.tarifa_nino_auto = it.tarifa_nino_auto === true; if (it.tarifa_nino_tramos) o.tarifa_nino_tramos = true;
     if (it.tarifa_nino_contexto) o.tarifa_nino_contexto = it.tarifa_nino_contexto;
-    const tramo = t => ({ desde: t.desde, hasta: t.hasta, noches: Number(t.noches), tarifa: Number(t.tarifa), tarifa_nino: cbTarNinoTramo(it, t), ...(cbNinosEscala(it, t) ? { ninos_escala: t.ninos_escala } : {}), tarifa_habitacion: cbTarNum(t.tarifa_habitacion), ...(t.grupos?.length ? { grupos: t.grupos.map(g => ({ adultos: Number(g.adultos), habs: Number(g.habs), tarifa: Number(g.tarifa), ...(g.variante ? { variante: g.variante } : {}) })) } : {}), ...(Number(t.pax_adic) > 0 ? { pax_adic: Number(t.pax_adic), tarifa_pax_adic: cbTarNum(t.tarifa_pax_adic) } : {}), ...(Number(t.sencilla) > 0 ? { sencilla: Number(t.sencilla), recargo_sencilla: cbTarNum(t.recargo_sencilla) } : {}), tarifa_id: t.tarifa_id || null, fuente_archivo: t.fuente_archivo || null });
+    const tramo = t => ({ desde: t.desde, hasta: t.hasta, noches: Number(t.noches), tarifa: Number(t.tarifa), tarifa_nino: cbTarNinoTramo(it, t), ...(t.paquete ? { paquete: true } : {}), ...(cbNinosEscala(it, t) ? { ninos_escala: t.ninos_escala } : {}), tarifa_habitacion: cbTarNum(t.tarifa_habitacion), ...(t.grupos?.length ? { grupos: t.grupos.map(g => ({ adultos: Number(g.adultos), habs: Number(g.habs), tarifa: Number(g.tarifa), ...(g.variante ? { variante: g.variante } : {}) })) } : {}), ...(Number(t.pax_adic) > 0 ? { pax_adic: Number(t.pax_adic), tarifa_pax_adic: cbTarNum(t.tarifa_pax_adic) } : {}), ...(Number(t.sencilla) > 0 ? { sencilla: Number(t.sencilla), recargo_sencilla: cbTarNum(t.recargo_sencilla) } : {}), tarifa_id: t.tarifa_id || null, fuente_archivo: t.fuente_archivo || null });
     if (Array.isArray(it.reparto_adultos) && it.reparto_adultos.length) o.reparto_adultos = it.reparto_adultos.map(Number);
     if (it.tramos?.length) o.tramos = it.tramos.map(tramo);
     if (it.tramo_salida && it.tramos?.length) o.tramo_salida = tramo(it.tramo_salida);
@@ -41228,7 +41261,7 @@ function cbDetalleCliente(it) {
     it.tramos.forEach(t => add('', `${f(t.desde)} al ${f(t.hasta)} · ${cbNochesTexto(t.noches)} · ${[
       t.tarifa_habitacion != null ? `${adultosTxt(+it.adultos)}, habitación $${cbMonto(t.tarifa_habitacion)} por noche`
         : t.grupos?.length ? t.grupos.map(g => `${adultosTxt(g.adultos * g.habs)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por persona por noche'
-        : `${adultosTxt(+it.adultos)} × $${cbMonto(t.tarifa)} por persona por noche`,
+        : `${adultosTxt(+it.adultos)} × $${cbMonto(t.tarifa)} ${t.paquete ? 'por persona, paquete completo' : 'por persona por noche'}`,
       +it.ninos ? ninosTxt(+it.ninos, cbTarNinoTramo(it, t), cbNinosEscala(it, t)) : ''].filter(Boolean).join(' + ')}`));
     if (+it.infantes) add('', `${it.infantes} infantes · alojamiento gratis`);
   } else if (it.tipo === 'ferry') {
@@ -42317,6 +42350,29 @@ function cbEdadesHtml(it, i) {
   ].filter(Boolean).join('');
   return `<div class="cb-edades cb-full"><div class="cb-edades-campos">${lista.map((v, j) => campo(v, j, false)).join('')}${mayores.map((v, j) => campo(v, j, true)).join('')}</div>${avisos}</div>`;
 }
+// Hoteles que solo venden paquetes con salida fija (Caribana: Navidad 23 dic, Año Nuevo 31 dic):
+// el asesor elige la salida, no fechas libres. Devuelve [] si el plan también vende por noche.
+function cbSalidasHotel(it, filas = cbHotelFilas(it)) {
+  if (it.tipo !== 'hotel' || !it.producto_id) return [];
+  const delPlan = cbTarDelPlan(filas, it.plan);
+  if (!delPlan.length || !delPlan.every(t => cbTarPaqueteNoches(t))) return [];
+  const propias = delPlan.filter(t => !it.hab || cbTarNorm(t.habitacion) === cbTarNorm(it.hab));
+  return cbTarSalidas(propias.length ? propias : delPlan);
+}
+// Ajusta la cotización a una salida real: sin esto la sugerencia fallaba («No hay tarifa del
+// paquete para esa fecha de salida») y el asesor escribía el precio a mano con fechas que el
+// hotel no vende. Elige la salida más cercana a la fecha pedida; sin fecha, la primera.
+function cbHotelAjustarSalida(it, salidas) {
+  if (!salidas.length) return false;
+  const hoy = cbHoy(), futuras = salidas.filter(s => s.desde >= hoy), lista = futuras.length ? futuras : salidas;
+  if (lista.some(s => s.desde === it.ida)) return false;
+  const pedida = Number.isFinite(cbTarFecha(it.ida)) ? cbTarFecha(it.ida) : cbTarFecha(hoy);
+  const cerca = s => Math.abs(cbTarFecha(s.desde) - pedida);
+  const salida = [...lista].sort((a, b) => cerca(a) - cerca(b) || a.desde.localeCompare(b.desde))[0];
+  it.ida = salida.desde; it.vuelta = salida.hasta; it._salidaFija = salida.clave; it._salidaAjustada = true;
+  if (it.auto) { delete it.auto.ida; delete it.auto.vuelta; }
+  return true;
+}
 function cbHotelRecalcular(it, aplicar = false) {
   if (it.tipo !== 'hotel') return;
   cbNinosPorEdad(it);
@@ -42338,6 +42394,11 @@ function cbHotelRecalcular(it, aplicar = false) {
     }) || preferidas[0] || '';
     if (it.hab) it.hab_libre = false;
   }
+  const salidas = cbSalidasHotel(it, filas);
+  if (salidas.length) {
+    cbHotelAjustarSalida(it, salidas);
+    if (it.unidad !== 'persona') { it.unidad = 'persona'; it.unidad_manual = false; it._unidadEditar = false; }
+  } else delete it._salidaFija;
   cbHotelUnidad(it, filas);
   // La habitación elegida a mano por el asesor se respeta; la automática se cambia si otra aloja al grupo.
   if (!it.habitacion_manual) cbHotelMejorHab(it, filas, cbHoy()); else delete it._habCambio;
@@ -42345,6 +42406,10 @@ function cbHotelRecalcular(it, aplicar = false) {
     ? { ok: false, texto: 'No hay una tarifa aplicable a este plan y alojamiento. Confirma el precio antes de ingresarlo manualmente.' }
     : cbTarSugerir({ ...it, empate_mayor: true }, filas, cbHoy(), TAR_OCUPACION);
   it._sugerencia = s;
+  if (salidas.length && it._salidaAjustada) {
+    if (s.avisos) s.avisos.unshift(`Se ajustó a la salida fija del ${cbFechaLarga(it.ida)} (vuelve el ${cbFechaLarga(it.vuelta)}): este hotel solo vende paquetes con salida fija.`);
+    delete it._salidaAjustada;
+  }
   it._minNoches = s.ok ? 0 : Number(/exige m[ií]nimo (\d+) noches/.exec(s.texto || '')?.[1]) || 0;
   if (Number(it.ninos) > 0) {
     const manual = it.tarifa_nino_auto === false || (it.tarifa_nino_auto == null && cbTarNum(it.tarifa_nino) !== null);
@@ -42545,7 +42610,7 @@ function cbFormaPagoHtml(it) {
 const cbMinNochesActivo = it => it.tipo === 'hotel' && Number(it._minNoches) > 0 && !it.tarifa_manual;
 const cbPlaceholderTarifa = it => cbMinNochesActivo(it) ? `Mín. ${it._minNoches} noches` : '0.00';
 // Condiciones del tarifario y ajustes que el cotizador ya aplicó solo: informan, no piden revisar nada.
-const CB_AVISO_AUTO = /^Cambió a |subió sola a |^Ocupación sencilla: la tarifa es por habitación/;
+const CB_AVISO_AUTO = /^Cambió a |subió sola a |^Ocupación sencilla: la tarifa es por habitación|^Se ajustó a la salida fija/;
 function cbAvisoEsInfo(it, a) {
   const ids = new Set([...(it.tramos || []), ...(it.tramo_salida ? [it.tramo_salida] : [])].map(t => t.tarifa_id));
   return CB_AVISO_AUTO.test(a) || (cbHotelTarifas.get(Number(it.producto_id)) || []).some(t => ids.has(t.id) && (t.condiciones || []).includes(a));
@@ -42971,6 +43036,16 @@ async function cbCargarSeccion() {
         document.querySelector(sel)?.focus({ preventScroll: true }); return;
       }
       const it = cbItems[+card.dataset.i], viaje = e.target.closest('[data-viaje]'), ref = e.target.closest('.cb-ref-usar');
+      const salida = e.target.closest('[data-cb-salida]');
+      if (salida) {
+        const elegida = cbSalidasHotel(it).find(s => s.desde === salida.dataset.cbSalida);
+        if (elegida) {
+          it.ida = elegida.desde; it.vuelta = elegida.hasta; delete it._salidaAjustada;
+          if (it.auto) { delete it.auto.ida; delete it.auto.vuelta; }
+          cbHotelRecalcular(it); cbRenderItems(); cbProgramarBorrador();
+        }
+        return;
+      }
       const paso = e.target.closest('[data-cb-step]');
       if (paso) {
         const inp = paso.parentElement.querySelector('input');
@@ -42980,6 +43055,7 @@ async function cbCargarSeccion() {
       }
       const noches = e.target.closest('[data-cb-noches]');
       if (noches) {
+        if (cbSalidasHotel(it).length) return;
         if (!it.ida) { errToast('Primero elige el check-in'); cbAbrirCalendario(card.querySelector('[data-cb-fecha="ida"]')); return; }
         it.vuelta = cbSumarDias(it.ida, Math.max(1, (+cbNoches(it.ida, it.vuelta) || 0) + Number(noches.dataset.cbNoches)));
         if (it.auto) delete it.auto.vuelta;
@@ -43035,6 +43111,7 @@ async function cbCargarSeccion() {
       const k = e.target.dataset.k, card = e.target.closest('.cb-item');
       if (card && e.target.dataset.tramo !== undefined) {
         const it = cbItems[+card.dataset.i], t = it.tramos[+e.target.dataset.tramo];
+        if (cbSalidasHotel(it).length) { it.unidad = 'persona'; it.unidad_manual = false; }
         t.tarifa = Number(e.target.value) || 0; t.tarifa_habitacion = null; delete t.grupos; it.tarifa_manual = true;
         if (+e.target.dataset.tramo === 0) it.tarifa = t.tarifa;
         if (cbTarTramosValidos(it)) it.tarifas_contexto = cbTarContexto(it);
@@ -43067,6 +43144,7 @@ async function cbCargarSeccion() {
         if (e.target.dataset.busca === 'exc') cbExcBuscar(e.target);
       }
       if (it.tipo === 'hotel' && k === 'unidad') {
+        if (cbSalidasHotel(it).length) { it.unidad = 'persona'; it.unidad_manual = false; return; }
         it.unidad_manual = true; it._unidadPendiente = false; it.tarifa_manual = false;
         it.tarifa = ''; it.tarifa_nino = ''; it.tarifa_nino_auto = true; it.tarifa_nino_tramos = false; it.tramos = []; it.tarifas_contexto = ''; it.tarifa_variante = '';
       }
@@ -43087,6 +43165,7 @@ async function cbCargarSeccion() {
         cbHotelBuscar(e.target);
       }
       if (it.tipo === 'hotel' && k === 'tarifa') {
+        if (cbSalidasHotel(it).length) { it.unidad = 'persona'; it.unidad_manual = false; }
         it.tarifa_manual = true; it.tarifas_contexto = cbTarContexto(it);
         if (it.tramos?.length === 1) { it.tramos[0].tarifa = Number(it.tarifa) || 0; it.tramos[0].tarifa_habitacion = null; delete it.tramos[0].grupos; }
       }
@@ -43148,7 +43227,8 @@ async function cbCargarSeccion() {
         return;
       }
       if (k === 'hab') it.habitacion_manual = true;
-      if (k === 'unidad' && !it.unidad_manual) { it.unidad = e.target.value; it.unidad_manual = true; it._unidadPendiente = false; it.tarifa_manual = false; it.tarifa = ''; it.tramos = []; it.tarifas_contexto = ''; }
+      if (k === 'unidad' && cbSalidasHotel(it).length) { it.unidad = 'persona'; it.unidad_manual = false; }
+      else if (k === 'unidad' && !it.unidad_manual) { it.unidad = e.target.value; it.unidad_manual = true; it._unidadPendiente = false; it.tarifa_manual = false; it.tarifa = ''; it.tramos = []; it.tarifas_contexto = ''; }
       if (['nombre', 'ida', 'vuelta', 'adultos', 'plan', 'hab', 'unidad', 'tarifa', 'tarifa_variante', 'habitaciones'].includes(k)) {
         if (k === 'plan' && !it.tarifa_manual && cbTarOpciones(cbHotelFilas(it), 'plan').length) { it.hab = ''; it.habitacion_manual = false; }
         cbHotelRecalcular(it); cbRenderItems(); cbProgramarBorrador();
@@ -47837,6 +47917,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-14', id: '2026-12-14-paquetes-salida-fija', roles: ['admin', 'administrativo', 'asesor'], emoji: '🎄', titulo: 'Los paquetes con salida fija ya cotizan solos', texto: 'En Cotizaciones, un hotel que solo vende paquetes con fechas fijas (por ejemplo Caribana: Navidad 23-26 dic y Año Nuevo 31 dic-3 ene) muestra sus salidas y toma la más cercana en vez de dejar el precio en cero. El precio es por persona por todo el paquete, no por noche, y la fecha ya no se puede cambiar a una que el hotel no vende.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-pagos-confirmados', roles: ['admin', 'administrativo', 'asesor'], emoji: '✅', titulo: 'Los pagos quedan confirmados al cargarlos', texto: 'En la pestaña Pagos de la reserva ya no aparece «Por conciliar» ni los botones para conciliar o rechazar un pago cargado: cuando se registra, cuenta de una vez en el pagado, el voucher y el recibo. Los pagos que ya estaban en esa lista quedan confirmados.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-12', id: '2026-12-12-stop-sales-carga-compacta', roles: ['admin'], emoji: '📥', titulo: 'Carga de Stop Sales más compacta', texto: 'La carga del PDF de BT Travel ahora es un panel corto: subes el archivo, ves los totales y los hoteles en dos columnas plegables, y publicas desde una barra fija. Si aparece un hotel nuevo que no está en el tarifario, ya no bloquea la publicación: se ignora en esa carga y el resto se publica igual. «No lo tengo» se sigue recordando para las próximas.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-11', id: '2026-12-11-exportar-pagos-proveedores', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: 'Exportar Pagos a proveedores', texto: 'En Facturación › Pagos a proveedores la barra ahora tiene dos salidas: «Exportar todo» baja todas las cuentas pendientes de todos los proveedores y «Exportar seleccionados» solo las casillas marcadas de la ficha abierta. En PDF sale con el membrete y el logo de la agencia, el resumen de lo que se debe, lo pagado y lo que está a favor; en Excel y CSV los importes van como números, con fila de totales.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
