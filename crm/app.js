@@ -42355,9 +42355,10 @@ function cbEdadesHtml(it, i) {
 function cbSalidasHotel(it, filas = cbHotelFilas(it)) {
   if (it.tipo !== 'hotel' || !it.producto_id) return [];
   const delPlan = cbTarDelPlan(filas, it.plan);
-  if (!delPlan.length || !delPlan.every(t => cbTarPaqueteNoches(t))) return [];
   const propias = delPlan.filter(t => !it.hab || cbTarNorm(t.habitacion) === cbTarNorm(it.hab));
-  return cbTarSalidas(propias.length ? propias : delPlan);
+  const base = propias.length ? propias : delPlan;
+  if (!base.length || !base.every(t => cbTarPaqueteNoches(t))) return [];
+  return cbTarSalidas(base);
 }
 // Ajusta la cotización a una salida real: sin esto la sugerencia fallaba («No hay tarifa del
 // paquete para esa fecha de salida») y el asesor escribía el precio a mano con fechas que el
