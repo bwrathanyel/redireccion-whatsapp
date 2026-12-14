@@ -4261,8 +4261,10 @@ body.bi-on .correo-deshacer{bottom:calc(var(--bi-h) + var(--safe-b) + 12px)}
   /* 2026-11-25: una sola cabecera. Arriba las pestañas de Finanzas (pintarPestanasNav),
      debajo #fact-tabs como sub-pestañas de texto con subrayado, no una segunda caja. */
   #sec-facturacion > .nav-tabs-sec{margin-bottom:4px}
-  #fact-tabs{display:flex;gap:22px;width:100%;margin:0 0 11px;padding:0 4px;background:none;border:0;border-bottom:1px solid var(--line);border-radius:0}
-  #fact-tabs .seg{display:inline-flex;align-items:center;margin-bottom:-1px;padding:9px 0;border-radius:0;font-size:12px;font-weight:700;background:none;color:var(--muted);box-shadow:inset 0 -2px 0 transparent;transition:color .16s,box-shadow .16s}
+  .fact-subcab #fact-tabs{flex:1 1 auto;min-width:0}
+  .pp-exp-acciones{padding-bottom:3px}
+  #fact-tabs{display:flex;gap:22px;width:auto;margin:0;padding:0;background:none;border:0;border-radius:0}
+  #fact-tabs .seg{display:inline-flex;align-items:center;margin-bottom:-1px;padding:9px 0;border-radius:0;font-size:12px;font-weight:700;background:none;color:var(--muted);box-shadow:inset 0 -2px 0 transparent;transition:color .16s,box-shadow .16s;white-space:nowrap}
   #fact-tabs .seg.on{background:none;color:var(--txt);box-shadow:inset 0 -2px 0 var(--accent)}
   #fact-tabs .seg:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
   #fact-tabs .lih-count{font-size:10px;padding:0 7px}
@@ -4274,7 +4276,7 @@ body.bi-on .correo-deshacer{bottom:calc(var(--bi-h) + var(--safe-b) + 12px)}
   .fact-barra .fact-limpiar:hover{color:var(--txt);border-color:var(--line2)}
   /* Toolbar: un solo sistema de botones (34px, radio 10, mismo peso); la acción principal en accent. */
   .fact-barra .bt-buscar{height:34px;border-radius:10px;font-size:12px}
-  .fact-barra .btn-sm{height:34px;min-height:34px;padding:0 12px;border-radius:10px;font-size:12px;font-weight:700;transition:border-color .16s,background-color .16s,color .16s}
+  .fact-barra .btn-sm,.pp-exp-acciones .btn-sm{height:34px;min-height:34px;padding:0 12px;border-radius:10px;font-size:12px;font-weight:700;transition:border-color .16s,background-color .16s,color .16s}
   .fact-barra .export-dd > .btn-sm{width:34px;padding:0}
   .fact-barra .btn-sm.lt-primario{background:linear-gradient(135deg,var(--accent),var(--accent-deep));color:var(--on-accent);border-color:transparent;box-shadow:0 6px 16px rgba(var(--accent-rgb),.22)}
   .fact-barra .btn-sm.lt-primario:hover{border-color:transparent;filter:brightness(1.06)}
@@ -4284,9 +4286,13 @@ body.bi-on .correo-deshacer{bottom:calc(var(--bi-h) + var(--safe-b) + 12px)}
    Los .lt-orden quedan en el DOM (aplicarOrdenTabla y abrirOrdenarSheet leen
    de ahí las columnas) pero el orden se elige con el botón "Ordenar". */
 #sec-facturacion .lt-orden{display:none}
+.fact-subcab{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
+.fact-subcab #fact-tabs{margin-bottom:0}
+.pp-exp-acciones{display:flex;flex-wrap:wrap;align-items:center;gap:7px;flex:0 0 auto}
+.pp-exp-acciones[hidden]{display:none}
 .fact-barra{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px}
 .fact-barra .bt-buscar{flex:0 1 260px}
-.fact-barra .btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px}
+.fact-barra .btn-sm,.pp-exp-acciones .btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:34px}
 .fact-barra .btn-sm[hidden]{display:none}
 .fact-barra .fact-orden-btn{margin-left:auto}
 .fact-barra .fact-orden-btn b{font-weight:700;color:var(--accent-ink)}
@@ -4303,9 +4309,24 @@ body.bi-on .correo-deshacer{bottom:calc(var(--bi-h) + var(--safe-b) + 12px)}
 #sec-facturacion .leads-inbox+.leads-inbox{margin-top:14px}
 @media(max-width:760px){
   .fact-barra .bt-buscar{flex:1 1 200px;min-width:0}
-  .fact-barra .btn-sm{min-height:44px}
+  .fact-barra .btn-sm,.pp-exp-acciones .btn-sm{min-height:44px}
+  .pp-exp-acciones{width:100%;justify-content:flex-end}
   .fact-barra .fact-orden-btn{margin-left:0;flex:1 1 auto}
   .fact-barra .mfs-trigger.mfs-icon{margin:0}
+}
+@media(min-width:761px){
+  .fact-subcab{flex-wrap:wrap;row-gap:4px;justify-content:space-between;gap:12px;margin:0 0 11px;padding:0 4px;border-bottom:1px solid var(--line)}
+  .main.en-facturacion.fact-cxp-on{display:flex;flex-direction:column;height:calc(100vh / var(--zoom,1));height:calc(100dvh / var(--zoom,1));overflow:hidden}
+  .main.en-facturacion.fact-cxp-on > #sec-facturacion.active{flex:1;min-height:0;display:flex;flex-direction:column}
+  .main.en-facturacion.fact-cxp-on #sec-facturacion > .nav-tabs-sec,
+  .main.en-facturacion.fact-cxp-on #sec-facturacion > .fact-subcab{flex:none}
+  .main.en-facturacion.fact-cxp-on #sec-facturacion > .fact-tab-panel[data-fact-panel="cxp"]{flex:1;min-height:0;display:flex;flex-direction:column}
+  .main.en-facturacion.fact-cxp-on #finanzas-por-pagar-root:not([hidden]){flex:1;min-height:0;display:flex;flex-direction:column;padding:10px 12px;overflow:hidden}
+  .main.en-facturacion.fact-cxp-on #finanzas-por-pagar-root .pp-cab{flex:none}
+  .main.en-facturacion.fact-cxp-on #finanzas-por-pagar-root .pp-cuerpo{flex:1;min-height:0;align-items:stretch;grid-template-rows:minmax(0,1fr);margin-top:10px}
+  .main.en-facturacion.fact-cxp-on #finanzas-por-pagar-root .pp-lado{min-height:0;overflow:hidden;padding-right:0}
+  .main.en-facturacion.fact-cxp-on #finanzas-por-pagar-root .pp-lado-scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:9px;padding:0 4px 8px 0;scrollbar-gutter:stable}
+  .main.en-facturacion.fact-cxp-on #finanzas-por-pagar-root .pp-panel{min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable}
 }
 
 /* Balance */
@@ -12918,12 +12939,32 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 
     <!-- FACTURACIÓN -->
     <section class="section" id="sec-facturacion">
-      <div class="seg-group chips-scroll" id="fact-tabs">
-        <button class="seg on" data-fact-tab="ventas">Ventas</button>
-        <button class="seg" data-fact-tab="comisiones" style="display:none">Comisiones</button>
-        <button class="seg" data-fact-tab="cxp">Pagos a proveedores</button>
-        <button class="seg" data-fact-tab="asesores" style="display:none">Asesores <span class="lih-count fact-alerta" id="fact-asesores-alerta" hidden>0</span></button>
-        <button class="seg" data-fact-tab="revisar">Por revisar <span class="lih-count" id="fact-revisar-count" hidden>0</span></button>
+      <div class="fact-subcab">
+        <div class="seg-group chips-scroll" id="fact-tabs">
+          <button class="seg on" data-fact-tab="ventas">Ventas</button>
+          <button class="seg" data-fact-tab="comisiones" style="display:none">Comisiones</button>
+          <button class="seg" data-fact-tab="cxp">Pagos a proveedores</button>
+          <button class="seg" data-fact-tab="asesores" style="display:none">Asesores <span class="lih-count fact-alerta" id="fact-asesores-alerta" hidden>0</span></button>
+          <button class="seg" data-fact-tab="revisar">Por revisar <span class="lih-count" id="fact-revisar-count" hidden>0</span></button>
+        </div>
+        <div class="pp-exp-acciones pp-barra-export" id="pp-exp-acciones" hidden>
+          <div class="export-dd">
+            <button class="btn-sm pp-exp-btn" id="pp-exp-todo" type="button" onclick="toggleExportMenu(event,'cxp')" aria-haspopup="menu" title="Todas las cuentas pendientes de todos los proveedores"><i class="fas fa-file-arrow-down"></i> Exportar todo</button>
+            <div class="export-dd-menu" id="export-menu-cxp" role="menu">
+              <button onclick="exportarPDF('cxp','Pagos a proveedores')" role="menuitem"><i class="fas fa-file-pdf"></i> PDF con logo</button>
+              <button onclick="exportarXLSX('cxp','Pagos a proveedores')" role="menuitem"><i class="fas fa-file-excel"></i> Excel</button>
+              <button onclick="exportarCSV('cxp')" role="menuitem"><i class="fas fa-file-csv"></i> CSV</button>
+            </div>
+          </div>
+          <div class="export-dd">
+            <button class="btn-sm pp-exp-btn pp-exp-sel" id="pp-exp-sel" type="button" onclick="toggleExportMenu(event,'cxp-sel')" aria-haspopup="menu" disabled title="Marcá las cuentas que quieras exportar"><i class="fas fa-list-check"></i> <span data-pp-exp-lbl>Exportar seleccionados</span></button>
+            <div class="export-dd-menu" id="export-menu-cxp-sel" role="menu">
+              <button onclick="exportarPDF('cxp-sel','Pagos a proveedores · seleccionadas')" role="menuitem"><i class="fas fa-file-pdf"></i> PDF con logo</button>
+              <button onclick="exportarXLSX('cxp-sel','Pagos a proveedores sel.')" role="menuitem"><i class="fas fa-file-excel"></i> Excel</button>
+              <button onclick="exportarCSV('cxp-sel')" role="menuitem"><i class="fas fa-file-csv"></i> CSV</button>
+            </div>
+          </div>
+        </div>
       </div>
 
       <div class="fact-tab-panel" data-fact-panel="revisar" style="display:none">
@@ -13033,24 +13074,6 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       </div>
 
       <div class="fact-tab-panel" data-fact-panel="cxp" style="display:none">
-        <div class="fact-barra pp-barra-export">
-          <div class="export-dd">
-            <button class="btn-sm pp-exp-btn" id="pp-exp-todo" type="button" onclick="toggleExportMenu(event,'cxp')" aria-haspopup="menu" title="Todas las cuentas pendientes de todos los proveedores"><i class="fas fa-file-arrow-down"></i> Exportar todo</button>
-            <div class="export-dd-menu" id="export-menu-cxp" role="menu">
-              <button onclick="exportarPDF('cxp','Pagos a proveedores')" role="menuitem"><i class="fas fa-file-pdf"></i> PDF con logo</button>
-              <button onclick="exportarXLSX('cxp','Pagos a proveedores')" role="menuitem"><i class="fas fa-file-excel"></i> Excel</button>
-              <button onclick="exportarCSV('cxp')" role="menuitem"><i class="fas fa-file-csv"></i> CSV</button>
-            </div>
-          </div>
-          <div class="export-dd">
-            <button class="btn-sm pp-exp-btn pp-exp-sel" id="pp-exp-sel" type="button" onclick="toggleExportMenu(event,'cxp-sel')" aria-haspopup="menu" disabled title="Marcá las cuentas que quieras exportar"><i class="fas fa-list-check"></i> <span data-pp-exp-lbl>Exportar seleccionados</span></button>
-            <div class="export-dd-menu" id="export-menu-cxp-sel" role="menu">
-              <button onclick="exportarPDF('cxp-sel','Pagos a proveedores · seleccionadas')" role="menuitem"><i class="fas fa-file-pdf"></i> PDF con logo</button>
-              <button onclick="exportarXLSX('cxp-sel','Pagos a proveedores sel.')" role="menuitem"><i class="fas fa-file-excel"></i> Excel</button>
-              <button onclick="exportarCSV('cxp-sel')" role="menuitem"><i class="fas fa-file-csv"></i> CSV</button>
-            </div>
-          </div>
-        </div>
         <div class="card" id="finanzas-por-pagar-root" hidden></div>
       </div>
 

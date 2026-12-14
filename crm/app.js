@@ -24295,6 +24295,11 @@ function ordenarYFiltrar(cache, campos, searchVal, sortSpec) {
   return out;
 }
 function setupFacturacion() {
+  const sincronizarPestanaFact = () => {
+    const exp = document.getElementById('pp-exp-acciones');
+    if (exp) exp.hidden = factTab !== 'cxp';
+    document.querySelector('.main')?.classList.toggle('fact-cxp-on', factTab === 'cxp');
+  };
   document.getElementById('fact-estado').addEventListener('change', loadFacturas);
   document.getElementById('fact-mes').addEventListener('change', () => { factVentasMostrar = TECHO_LISTA; renderVentas(); });
   document.getElementById('fact-asesor').addEventListener('change', () => { factVentasMostrar = TECHO_LISTA; renderVentas(); });
@@ -24302,8 +24307,10 @@ function setupFacturacion() {
     factTab = btn.dataset.factTab;
     document.querySelectorAll('#fact-tabs .seg').forEach(b => b.classList.toggle('on', b === btn));
     document.querySelectorAll('.fact-tab-panel').forEach(p => p.style.display = p.dataset.factPanel === factTab ? '' : 'none');
+    sincronizarPestanaFact();
     if (factTab === 'revisar') { loadBandejaFacturacion(); loadVentasPendientesVerificar(); }
   }));
+  sincronizarPestanaFact();
   document.querySelectorAll('.th-sort').forEach(th => th.addEventListener('click', () => aplicarOrdenTabla(th.dataset.sortTbl, th.dataset.sortCol)));
   document.querySelectorAll('.export-dd-menu').forEach(el => popoverASheet(el, { abierto: n => n.classList.contains('show'), cerrar: n => n.classList.remove('show') }));
   document.getElementById('fact-ventas-search').addEventListener('input', () => { factVentasMostrar = TECHO_LISTA; renderVentas(); });
@@ -47947,6 +47954,8 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-14', id: '2026-12-14-pagos-proveedores-espacio', roles: ['admin', 'administrativo'], emoji: '🖥️', titulo: 'Pagos a proveedores aprovecha toda la ventana', texto: 'En Facturación › Pagos a proveedores, «Exportar todo» y «Exportar seleccionados» ahora están a la derecha de las subpestañas y desaparece la barra que ocupaba una fila extra. La lista de proveedores y la ficha tienen scroll propio y la pantalla llena el alto de la ventana: el buscador y los filtros quedan siempre arriba, y al cambiar de proveedor no se pierde la posición de la lista.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
+  { fecha: '2026-12-14', id: '2026-12-14-pagos-proveedores-marcas', roles: ['admin', 'administrativo'], emoji: '🎨', titulo: 'Cada proveedor con su color', texto: 'En Facturación › Pagos a proveedores cada proveedor muestra su logo (y si no tiene, un sello con sus iniciales) con un borde animado en sus colores. Al abrir su ficha, el encabezado, las cuentas y los botones de pago toman esa misma identidad para distinguir de un vistazo con quién estás trabajando.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-14', id: '2026-12-14-servicios-tarjeta', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Los servicios se ven en la tarjeta', texto: 'En Reservas, cada tarjeta muestra un resumen de sus servicios con su icono (hotel, vuelo, traslado…). Si hay más de tres aparece «+N» y los nombres largos se acortan para que la tarjeta no se deforme; el nombre completo queda al pasar el mouse.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-14', id: '2026-12-14-paquetes-salida-fija', roles: ['admin', 'administrativo', 'asesor'], emoji: '🎄', titulo: 'Los paquetes con salida fija ya cotizan solos', texto: 'En Cotizaciones, un hotel que solo vende paquetes con fechas fijas (por ejemplo Caribana: Navidad 23-26 dic y Año Nuevo 31 dic-3 ene) muestra sus salidas y toma la más cercana en vez de dejar el precio en cero. El precio es por persona por todo el paquete, no por noche, y la fecha ya no se puede cambiar a una que el hotel no vende.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-pagos-confirmados', roles: ['admin', 'administrativo', 'asesor'], emoji: '✅', titulo: 'Los pagos quedan confirmados al cargarlos', texto: 'En la pestaña Pagos de la reserva ya no aparece «Por conciliar» ni los botones para conciliar o rechazar un pago cargado: cuando se registra, cuenta de una vez en el pagado, el voucher y el recibo. Los pagos que ya estaban en esa lista quedan confirmados.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },

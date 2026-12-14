@@ -5,17 +5,18 @@
 // RPC admin y administrativo; anular, desclasificar y saldo inicial solo admin.
 // Plan: ~/.claude/plans/hay-que-modernizar-la-woolly-snail.md · migración 20261202100000_pagos_proveedor_v2
 const CSS = `
-.pp-barra-export{justify-content:flex-end;margin-bottom:9px}
-.pp-cab{display:flex;align-items:flex-start;justify-content:space-between;gap:11px;flex-wrap:wrap}
+.pp-barra-export{justify-content:flex-end}
+.pp-cab{display:flex;align-items:center;justify-content:space-between;gap:11px;flex-wrap:wrap}
 .pp-cab h2{margin:0}
-.pp-cuerpo{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:14px;margin-top:14px;align-items:start}
-.pp-lado{display:flex;flex-direction:column;gap:9px;min-width:0}
+.pp-cuerpo{display:grid;grid-template-columns:minmax(240px,300px) minmax(0,1fr);gap:12px;margin-top:10px;align-items:start}
+.pp-lado{display:flex;flex-direction:column;gap:8px;min-width:0}
+.pp-lado-scroll{display:flex;flex-direction:column;gap:9px;min-width:0}
 .pp-buscar{width:100%}
-.pp-chips{display:flex;gap:4px;flex-wrap:wrap}
-.pp-chip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 11px;border-radius:999px;border:1px solid var(--line2);background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:background .16s,color .16s,border-color .16s}
+.pp-chips{display:flex;gap:3px;flex-wrap:wrap}
+.pp-chip{display:inline-flex;align-items:center;gap:3px;min-height:30px;padding:0 8px;border-radius:999px;border:1px solid var(--line2);background:none;color:var(--muted);font:inherit;font-size:11px;font-weight:700;cursor:pointer;transition:background .16s,color .16s,border-color .16s}
 .pp-chip span{font-size:10.5px;opacity:.8}
 .pp-chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--txt)}
-.pp-provs{display:flex;flex-direction:column;gap:6px}
+.pp-provs{display:flex;flex-direction:column;gap:5px}
 .pp-prov{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:56px;padding:9px 11px 9px 10px;border:0;border-radius:14px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:box-shadow .2s}
 .pp-prov::before{content:"";position:absolute;left:50%;top:50%;width:200%;aspect-ratio:1;z-index:-2;background:conic-gradient(from 0deg,var(--b1),var(--b2),var(--b1));opacity:.55;transform:translate(-50%,-50%) rotate(0deg);animation:pp-marca-giro 7s linear infinite;pointer-events:none}
 .pp-prov::after{content:"";position:absolute;inset:1.5px;z-index:-1;border-radius:12.5px;background:linear-gradient(135deg,color-mix(in srgb,var(--b1) 9%,var(--bg2)),var(--bg2) 55%,color-mix(in srgb,var(--b2) 7%,var(--bg2)));transition:background .2s}
@@ -48,18 +49,18 @@ const CSS = `
 .pp-rev i,.pp-rev b{color:var(--muted)}
 .pp-rev b{font-variant-numeric:tabular-nums}
 .pp-rev.alerta i,.pp-rev.alerta b{color:var(--amber)}
-.pp-panel{min-width:0;container-type:inline-size;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg2)}
+.pp-panel{min-width:0;container-type:inline-size;border:1px solid var(--line);border-radius:12px;padding:12px;background:var(--bg2)}
 .pp-panel[data-pp-marca]{border-color:color-mix(in srgb,var(--b1) 24%,var(--line));background:radial-gradient(110% 55% at 0% 0%,color-mix(in srgb,var(--b1) 7%,transparent),transparent 60%),radial-gradient(90% 50% at 100% 0%,color-mix(in srgb,var(--b2) 5%,transparent),transparent 60%),var(--bg2)}
-.pp-elegi{padding:44px 0}
+.pp-elegi{padding:30px 0}
 .pp-elegi i{display:block;font-size:22px;margin-bottom:9px;opacity:.6}
 .pp-volver{display:none;margin-bottom:11px}
 .pp-h3{margin:0 0 11px;font-size:15px}
-.pp-ficha-cab{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:flex-start;gap:10px 14px;flex-wrap:wrap;padding:12px 13px;border:1px solid color-mix(in srgb,var(--b1,var(--accent)) 26%,var(--line));border-radius:12px;background:radial-gradient(110% 160% at 0% 0%,color-mix(in srgb,var(--b1,var(--accent)) 18%,transparent),transparent 58%),radial-gradient(110% 150% at 100% 0%,color-mix(in srgb,var(--b2,var(--accent)) 13%,transparent),transparent 58%),var(--bg)}
+.pp-ficha-cab{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:8px 12px;flex-wrap:wrap;padding:9px 11px;border:1px solid color-mix(in srgb,var(--b1,var(--accent)) 26%,var(--line));border-radius:12px;background:radial-gradient(110% 160% at 0% 0%,color-mix(in srgb,var(--b1,var(--accent)) 18%,transparent),transparent 58%),radial-gradient(110% 150% at 100% 0%,color-mix(in srgb,var(--b2,var(--accent)) 13%,transparent),transparent 58%),var(--bg)}
 .pp-ficha-cab::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--b1,var(--accent)),var(--b2,var(--accent)),var(--b1,var(--accent)));background-size:200% 100%;animation:pp-marca-brillo 4.5s linear infinite}
-.pp-hero-id{display:flex;align-items:center;gap:11px;min-width:0}
+.pp-hero-id{display:flex;align-items:center;gap:10px;min-width:0}
 .pp-hero-id>div{min-width:0}
-.pp-ficha-cab .pp-logo{width:46px;height:46px;border-radius:13px;font-size:15px}
-.pp-ficha-cab h3{margin:0;font-size:17px;letter-spacing:-.01em;overflow-wrap:anywhere}
+.pp-ficha-cab .pp-logo{width:40px;height:40px;border-radius:12px;font-size:14px}
+.pp-ficha-cab h3{margin:0;font-size:16px;letter-spacing:-.01em;overflow-wrap:anywhere}
 .pp-ficha-cab small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
 .pp-panel[data-pp-marca] .pp-cxp{box-shadow:inset 2px 0 0 color-mix(in srgb,var(--b1) 55%,transparent)}
 .pp-panel[data-pp-marca] .pp-cxp:hover{border-color:color-mix(in srgb,var(--b1) 50%,var(--line2));background:color-mix(in srgb,var(--b1) 5%,var(--bg2))}
@@ -79,8 +80,8 @@ const CSS = `
 .pp-panel[data-pp-marca] .pp-mov-ic{color:color-mix(in srgb,var(--b1) 65%,var(--txt))}
 .pp-panel[data-pp-marca] .pp-x:hover{background:color-mix(in srgb,var(--b1) 14%,transparent);color:var(--txt)}
 .pp-acc{display:flex;gap:7px;flex-wrap:wrap}
-.pp-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0 4px}
-.pp-cifras div{--c:var(--muted);position:relative;padding:11px 14px;border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden;background:var(--bg)}
+.pp-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 2px}
+.pp-cifras div{--c:var(--muted);position:relative;padding:8px 11px;border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden;background:var(--bg)}
 .pp-cifras div::before{content:"";position:absolute;inset:0 auto 0 0;width:3px;background:var(--c);opacity:.35}
 .pp-cifras div[data-c]{border-color:color-mix(in srgb,var(--c) 30%,transparent);background:color-mix(in srgb,var(--c) 8%,var(--bg))}
 .pp-cifras div[data-c]::before{opacity:1}
@@ -88,7 +89,7 @@ const CSS = `
 .pp-cifras div[data-c="green"]{--c:var(--green)}.pp-cifras div[data-c="blue"]{--c:var(--blue)}
 .pp-cifras span{display:flex;align-items:center;gap:7px;font-size:10.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
 .pp-cifras span i{color:var(--c);font-size:11px}
-.pp-cifras b{display:block;margin-top:7px;font-size:19px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
+.pp-cifras b{display:block;margin-top:5px;font-size:17px;font-weight:800;letter-spacing:-.02em;font-variant-numeric:tabular-nums}
 .pp-cuerpo .inbox-btn{flex:0 0 auto;min-height:32px;padding:0 11px;border-color:var(--line2);background:transparent;color:var(--txt);transition:border-color .16s,background .16s,color .16s}
 .pp-cuerpo .inbox-btn:hover:not(:disabled){filter:none;border-color:var(--accent);background:var(--accent-soft)}
 .pp-cuerpo .inbox-btn:disabled{border-style:dashed;color:var(--muted);opacity:.6;cursor:not-allowed}
@@ -165,7 +166,7 @@ button.pp-estado{background:none;font:inherit;font-size:11px;font-weight:700;cur
 .pp-estado.ok{color:var(--green);border-color:var(--green)}
 .pp-vacio{padding:22px 0;text-align:center;color:var(--muted);font-size:12px}
 .pp-nota{font-size:12px;color:var(--muted);margin:0 0 11px}
-.pp-sub{margin:14px 0 7px;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.pp-sub{margin:10px 0 5px;font-size:10.5px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
 .pp-sel{display:flex;gap:7px;align-items:center;flex-wrap:wrap}
 .pp-sel select{min-width:180px;max-width:100%}
 #pp-sheet-root{max-height:72vh;overflow:auto;padding-bottom:7px}
@@ -492,9 +493,13 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     sinComp = rs.flatMap((r, i) => (r.data || []).filter(m => m.sin_comprobante).map(m => ({ ...m, proveedor: ps[i].nombre, proveedor_id: ps[i].proveedor_id })));
   }
   async function abrirProveedor(id) {
-    if (!(vista?.t === 'prov' && vista.id === id)) sel.clear();
+    const cambio = !(vista?.t === 'prov' && vista.id === id);
+    if (cambio) sel.clear();
     vista = { t: 'prov', id };
-    pintar();
+    if (provs && raiz.querySelector('.pp-cuerpo')) {
+      pintarPanel();
+      if (cambio) { const p = raiz.querySelector('.pp-panel'); if (p) p.scrollTop = 0; }
+    } else pintar();
     if (!provs) return;
     if (!cxpDe.has(id) || !movDe.has(id)) { await cargarDetalle(id); if (vista?.t === 'prov' && vista.id === id) pintarPanel(); }
     if (movil()) raiz.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -512,25 +517,39 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     return (provs || []).filter(x => (filtro === 'todos' || (filtro === 'deuda' && x.pendiente > 0) || (filtro === 'vencidas' && x.vencido > 0)
       || (filtro === 'favor' && (favor(x) > 0 || x.credito_por_conciliar > 0))) && (!q || norm(x.nombre).includes(q)));
   }
+  let ultimaVista = '';
+  const claveVista = v => v ? `${v.t}:${v.id ?? ''}` : '';
   function pintar() {
     if (!provs) return;
+    const clave = claveVista(vista);
+    const scLado = raiz.querySelector('.pp-lado-scroll')?.scrollTop || 0;
+    const scPanel = raiz.querySelector('.pp-panel')?.scrollTop || 0;
+    const mismaVista = clave === ultimaVista;
     const t = provs.reduce((a, x) => (a.p += Number(x.pendiente), a.v += Number(x.vencido), a.f += favor(x), a), { p: 0, v: 0, f: 0 });
     const mProv = vista?.t === 'prov' ? marcaDe(vista.id, nombreProv(vista.id)) : null;
     raiz.innerHTML = `<div class="pp-cab"><div><h2><i class="fas fa-hand-holding-dollar"></i> Pagos a proveedores</h2>
         <div class="csub">Debo ${usd(t.p)}${t.v > 0 ? ` · <span class="pp-alerta">vencido ${usd(t.v)}</span>` : ''}${t.f > 0 ? ` · <span class="pp-verde">a favor ${usd(t.f)}</span>` : ''}</div></div>
         <button class="btn-sm lt-primario" type="button" data-pp="pagar"><i class="fas fa-plus"></i> Registrar pago</button></div>
       <div class="pp-cuerpo" data-vista="${vista ? 'panel' : 'lista'}"><aside class="pp-lado">${lado()}</aside><section class="pp-panel"${mProv ? ` data-pp-marca="${vista.id}" style="${varsMarca(mProv)}"` : ''}>${panel()}</section></div>`;
+    const nl = raiz.querySelector('.pp-lado-scroll'); if (nl) nl.scrollTop = scLado;
+    const np = raiz.querySelector('.pp-panel'); if (np) np.scrollTop = mismaVista ? scPanel : 0;
+    ultimaVista = clave;
     provs.forEach(x => pedirColorLogo(x.proveedor_id));
     syncBarraExport();
   }
   function pintarPanel() {
     const p = raiz.querySelector('.pp-panel');
     if (!p) return pintar();
+    const scPanel = p.scrollTop;
+    const cuerpo = p.closest('.pp-cuerpo'); if (cuerpo) cuerpo.dataset.vista = 'panel';
     const m = vista?.t === 'prov' ? marcaDe(vista.id, nombreProv(vista.id)) : null;
     if (m) { p.dataset.ppMarca = vista.id; p.setAttribute('style', varsMarca(m)); }
     else { p.removeAttribute('data-pp-marca'); p.removeAttribute('style'); }
     p.innerHTML = panel();
+    p.scrollTop = scPanel;
     raiz.querySelectorAll('.pp-prov').forEach(b => { const on = vista?.t === 'prov' && Number(b.dataset.id) === vista.id; b.classList.toggle('on', on); b.setAttribute('aria-current', on); });
+    raiz.querySelectorAll('.pp-rev').forEach(b => b.classList.toggle('on', vista?.t === b.dataset.b));
+    ultimaVista = claveVista(vista);
     syncBarraExport();
   }
   // «Exportar seleccionados» vive en la barra de arriba (index.html), fuera del
@@ -554,11 +573,13 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     return `<input class="ei pp-buscar" type="search" placeholder="Buscar proveedor…" aria-label="Buscar proveedor" value="${esc(buscar)}">
       <div class="pp-chips" role="group" aria-label="Filtrar proveedores">${FILTROS.map(([k, t]) =>
         `<button type="button" class="pp-chip${filtro === k ? ' on' : ''}" data-pp="filtro" data-f="${k}" aria-pressed="${filtro === k}">${t}<span>${n[k]}</span></button>`).join('')}</div>
-      <div class="pp-provs">${listaProvs()}</div>
-      <div class="pp-sub">Por revisar</div>
-      <div class="pp-revisar">${BANDEJAS.map(([k, t, ic]) => `<button type="button" class="pp-rev${vista?.t === k ? ' on' : ''}${nRev[k] ? ' alerta' : ''}" data-pp="bandeja" data-b="${k}">
-        <i class="fas ${ic}" aria-hidden="true"></i><span>${t}</span><b>${nRev[k]}</b></button>`).join('')}</div>
-      ${tarjetaSalud()}`;
+      <div class="pp-lado-scroll">
+        <div class="pp-provs">${listaProvs()}</div>
+        <div class="pp-sub">Por revisar</div>
+        <div class="pp-revisar">${BANDEJAS.map(([k, t, ic]) => `<button type="button" class="pp-rev${vista?.t === k ? ' on' : ''}${nRev[k] ? ' alerta' : ''}" data-pp="bandeja" data-b="${k}">
+          <i class="fas ${ic}" aria-hidden="true"></i><span>${t}</span><b>${nRev[k]}</b></button>`).join('')}</div>
+        ${tarjetaSalud()}
+      </div>`;
   }
   function listaProvs() {
     const l = filtrados();
