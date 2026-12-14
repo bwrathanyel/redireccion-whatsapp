@@ -22516,6 +22516,7 @@ function setupStopSales() {
   const res = document.getElementById('ss-v-resultado');
   res?.addEventListener('click', ssxClick);
   ssxTipEnlazar(res);
+  document.getElementById('ss-vigentes')?.addEventListener('click', ssxClick);
   document.getElementById('ss-vistas').addEventListener('click', (e) => {
     const boton = e.target.closest('[data-ss-vista]');
     if (boton) ssCambiarVista(boton.dataset.ssVista);
@@ -23295,7 +23296,13 @@ function ssPintarDetalleDia() {
   for (const f of SS_POR_DIA.get(SS_DIA_ABIERTO) || []) if (!porHotel.has(f.nombre) || f.estado === 'stop_sale') porHotel.set(f.nombre, f);
   const lista = [...porHotel.values()].sort((a, b) => (a.estado === b.estado ? a.nombre.localeCompare(b.nombre) : a.estado === 'stop_sale' ? -1 : 1));
   const oks = [...new Map((SS_OK_POR_DIA.get(SS_DIA_ABIERTO) || []).map((n) => [n.nombre, n])).values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
-  const item = (nombre, estado, texto, proc) => `<div class="ssx-dia-it"><div class="ssx-dia-top"><b>${esc(nombre)}</b>${ssEtiqFuera(nombre)}${ssBadge(estado)}</div>${texto ? `<div class="vig-texto">${texto}</div>` : ''}<div class="ss-proc">${esc(proc)}</div></div>`;
+  const botonDia = (pid, nombre, estado, txt) => {
+    if (!esOficina() || !pid) return '';
+    const hh = ssHotelesUniverso().find((x) => x.k === String(pid)) || ssHotelesUniverso().find((x) => x.nombre === nombre);
+    if (!hh || ssHabsDe(hh).length) return '';
+    return `<button type="button" class="ssx-btn ssx-edit ssx-edit-mini" data-ssx-acc="editar" data-ssx-k="${esc(String(pid))}" data-ssx-desde="${SS_DIA_ABIERTO}" data-ssx-hasta="${SS_DIA_ABIERTO}" data-ssx-estado="${estado}"><i class="fas fa-pen" aria-hidden="true"></i> ${txt}</button>`;
+  };
+  const item = (nombre, estado, texto, proc, btn = '') => `<div class="ssx-dia-it"><div class="ssx-dia-top"><b>${esc(nombre)}</b>${ssEtiqFuera(nombre)}${ssBadge(estado)}${btn}</div>${texto ? `<div class="vig-texto">${texto}</div>` : ''}<div class="ss-proc">${esc(proc)}</div></div>`;
   const detalleHotel = (h) => {
     const hh = ssHotelesUniverso().find((x) => x.nombre === h.nombre), habs = hh ? ssHabsDe(hh) : [];
     const rango = h.fecha_desde === h.fecha_hasta ? `Noche del ${fmtDiaCorto(h.fecha_desde)}` : `Del ${fmtDiaCorto(h.fecha_desde)} al ${fmtDiaCorto(h.fecha_hasta)}`;
@@ -23304,10 +23311,12 @@ function ssPintarDetalleDia() {
   };
   box.innerHTML = `<div class="ss-detalle">
     <div class="ss-detalle-t">${fmtDiaCorto(SS_DIA_ABIERTO)}</div>
-    ${lista.map((h) => item(h.nombre, h.estado, detalleHotel(h), ssProcedencia(h.nombre, SS_DIA_ABIERTO, h))).join('')}
+    ${lista.map((h) => item(h.nombre, h.estado, detalleHotel(h), ssProcedencia(h.nombre, SS_DIA_ABIERTO, h),
+      botonDia(h.producto_id, h.nombre, 'disponible', h.estado === 'stop_sale' ? 'Quitar stop sale' : 'Editar cupo'))).join('')}
     ${oks.map((n) => {
       const vencida = ssConfirmacionVencida(n.confirmado_en);
-      return item(n.nombre, vencida ? 'on_request' : 'disponible', vencida ? 'Confirmación de hace más de 72 horas.' : '', ssLineaNoche(n));
+      return item(n.nombre, vencida ? 'on_request' : 'disponible', vencida ? 'Confirmación de hace más de 72 horas.' : '', ssLineaNoche(n),
+        n.en_tarifario ? botonDia(n.producto_id, n.nombre, 'no_disponible', 'Marcar sin cupo') : '');
     }).join('')}
     <div class="ss-detalle-pie">Los hoteles que no aparecen no tienen bloqueo ni confirmación ese día${ssHotelSel ? ` (solo se muestra ${esc(ssHotelSel)})` : ''}.</div>
   </div>`;
@@ -23536,11 +23545,25 @@ function ssxProcProducto(x, ns, pdf) {
   return x.porHab.map((xr) => `<div class="ssx-hab-proc"><b>${esc(xr.room || 'Sin habitación')}</b>${ssxProcedencia(xr, ns, pdf)}</div>`).join('');
 }
 
-function ssxBoton(x, tipo) {
+function ssxRangoSugerido(x, ns) {
+  const idx = ns.map((_, i) => i).filter((i) => x.est?.[i]?.e === 'stop');
+  if (x.tipo === 'stop' && idx.length) return { desde: ns[idx[0]], hasta: ns[idx[idx.length - 1]], estado: 'disponible' };
+  return { desde: ns[0], hasta: ns[ns.length - 1], estado: x.tipo === 'ok' ? 'no_disponible' : 'disponible' };
+}
+const SSX_EDIT_TXT = { stop: 'Quitar stop sale', ok: 'Marcar sin cupo' };
+function ssxBoton(x, tipo, ns, { room = null, soloEditar = false } = {}) {
   if (!x.h.id) return '';
-  if (tipo === 'ok' && usuarioPuedeAbrirSeccion('cotizacion-boletos')) return `<button type="button" class="ssx-btn pri" data-ssx-acc="cotizar" data-ssx-k="${esc(x.h.k)}">Cotizar</button>`;
-  if ((tipo === 'req' || tipo === 'nd') && ssPuedePedir()) return `<button type="button" class="ssx-btn" data-ssx-acc="pedir" data-ssx-k="${esc(x.h.k)}">Pedir disponibilidad</button>`;
-  return '';
+  const btns = [];
+  if (!soloEditar) {
+    if (tipo === 'ok' && usuarioPuedeAbrirSeccion('cotizacion-boletos')) btns.push(`<button type="button" class="ssx-btn pri" data-ssx-acc="cotizar" data-ssx-k="${esc(x.h.k)}">Cotizar</button>`);
+    if ((tipo === 'req' || tipo === 'nd') && ssPuedePedir()) btns.push(`<button type="button" class="ssx-btn" data-ssx-acc="pedir" data-ssx-k="${esc(x.h.k)}">Pedir disponibilidad</button>`);
+  }
+  if (esOficina() && ns?.length && (soloEditar || !x.porHab?.length)) {
+    const r = ssxRangoSugerido(x, ns);
+    const txt = SSX_EDIT_TXT[tipo] || 'Editar cupo';
+    btns.push(`<button type="button" class="ssx-btn ssx-edit" data-ssx-acc="editar" data-ssx-k="${esc(x.h.k)}" data-ssx-hab="${esc(room || '')}" data-ssx-desde="${r.desde}" data-ssx-hasta="${r.hasta}" data-ssx-estado="${r.estado}" title="Editar el cupo de estas noches"><i class="fas fa-pen" aria-hidden="true"></i> ${txt}</button>`);
+  }
+  return btns.length ? `<div class="ssx-accs">${btns.join('')}</div>` : '';
 }
 
 function ssxNombre(h, abierto) {
@@ -23550,12 +23573,12 @@ function ssxNombre(h, abierto) {
 function ssxFila(x, ns, pdf) {
   const abierto = SSX_ABIERTOS.has(x.h.k);
   const fila = `<div class="ssx-fila">
-    ${ssxNombre(x.h, abierto)}${ssxTira(x, ns, pdf)}<div class="ssx-nota">${ssxNota(x, ns)}</div>${ssxBoton(x, x.tipo)}
+    ${ssxNombre(x.h, abierto)}${ssxTira(x, ns, pdf)}<div class="ssx-nota">${ssxNota(x, ns)}</div>${ssxBoton(x, x.tipo, ns)}
     ${abierto ? `<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>` : ''}</div>`;
   if (!x.porHab?.length) return fila;
   return fila + x.porHab.map((xr) => `<div class="ssx-fila ssx-sub">
     <div class="ssx-nom"><span class="ssx-hab-nom">${esc(xr.room)}</span></div>
-    ${ssxTira(xr, ns, pdf)}<div class="ssx-nota">${ssxNota(xr, ns)}</div><span></span></div>`).join('');
+    ${ssxTira(xr, ns, pdf)}<div class="ssx-nota">${ssxNota(xr, ns)}</div>${ssxBoton(xr, xr.tipo, ns, { room: xr.room, soloEditar: true })}</div>`).join('');
 }
 
 const SSX_GRUPOS = {
@@ -23603,8 +23626,8 @@ function ssxVeredicto(x, ns, pdf) {
   const rooms = x.porHab?.length ? `<div class="ssx-habs">${x.porHab.map((xr) => `<div class="ssx-hab-res ${xr.tipo}"><i class="fas ${xr.tipo === 'ok' ? 'fa-circle-check' : xr.tipo === 'stop' ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><b>${esc(xr.room)}</b><span>${xr.tipo === 'ok'
     ? (xr.nConf ? `Cupo confirmado ${ssHace(xr.confirmada)}` : 'Libre esas noches')
     : xr.tipo === 'stop' ? `Sin cupo: ${fechas(xr, 'stop')}`
-    : `A confirmar: ${fechas(xr, 'req', 'viejo') || 'faltan datos'}`}</span></div>`).join('')}</div>` : '';
-  return `<section class="ssx-veredicto ${cls}"><b>${t}</b><span>${p}</span>${ssxTira(x, ns, pdf)}${rooms}<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>${ssxBoton(x, x.tipo)}</section>`;
+    : `A confirmar: ${fechas(xr, 'req', 'viejo') || 'faltan datos'}`}</span>${ssxBoton(xr, xr.tipo, ns, { room: xr.room, soloEditar: true })}</div>`).join('')}</div>` : '';
+  return `<section class="ssx-veredicto ${cls}"><b>${t}</b><span>${p}</span>${ssxTira(x, ns, pdf)}${rooms}<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>${ssxBoton(x, x.tipo, ns)}</section>`;
 }
 
 function ssxConFechas(hs, ns, sel, pdf, etiq) {
@@ -23646,7 +23669,7 @@ function ssxPanorama(hs, sel, pdf, etiq) {
       ${ssxNombre(x.h, abierto)}
       <div class="ssx-pano"><div class="ssx-tira larga" aria-hidden="true">${ns.map((n, i) => { const c = ssClaseNoche(x.est[i].e, pdf); return `<i class="${c}" data-d="${n}" data-e="${c}"></i>`; }).join('')}</div>${eje}</div>
       <div class="ssx-nota">${nota}</div>
-      ${sel ? ssxBoton(x, 'nd') : ''}${abierto ? `<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>` : ''}</div>`;
+      ${sel ? ssxBoton(x, 'nd', null) : ''}${abierto ? `<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>` : ''}</div>`;
     if (!x.porHab?.length) return principal;
     const rooms = x.porHab.map((xr) => `<div class="ssx-fila pano ssx-sub">
       <div class="ssx-nom"><span class="ssx-hab-nom">${esc(xr.room)}</span></div>
@@ -23707,7 +23730,7 @@ function ssVerificar() {
 
 function ssxClick(e) {
   const acc = e.target.closest('[data-ssx-acc]');
-  if (acc) return ssxAccion(acc.dataset.ssxAcc, acc.dataset.ssxK);
+  if (acc) return ssxAccion(acc.dataset.ssxAcc, acc.dataset.ssxK, acc.dataset);
   const ver = e.target.closest('[data-ssx-ver]');
   if (ver) {
     SSX_VER_STOP = !SSX_VER_STOP;
@@ -23723,9 +23746,36 @@ function ssxClick(e) {
   document.querySelector(`[data-ssx-det="${CSS.escape(k)}"]`)?.focus({ preventScroll: true });
 }
 
-function ssxAccion(acc, k) {
+async function ssxEditar(h, room, desde, hasta, estado) {
+  if (!h?.id || !esOficina()) return;
+  const r = await confirmarSheet({
+    titulo: 'Editar disponibilidad',
+    detalle: `${h.nombre}${room ? ' · ' + room : ''}\nLas noches elegidas quedan con cupo o sin cupo, y el cambio se registra a tu nombre.`,
+    textoOk: 'Guardar',
+    campos: [
+      { id: 'estado', label: 'Esas noches quedan', tipo: 'radio', valor: estado || 'disponible', opciones: [
+        { v: 'disponible', t: 'Con cupo · se puede vender' },
+        { v: 'no_disponible', t: 'Sin cupo · stop sale' },
+      ] },
+      { id: 'desde', label: 'Desde (primera noche)', tipo: 'date', valor: desde || '', requerido: true },
+      { id: 'hasta', label: 'Hasta (última noche)', tipo: 'date', valor: hasta || desde || '', requerido: true },
+    ],
+  });
+  if (!r) return;
+  if (!r.desde || !r.hasta) return errToast('Elige las noches.');
+  if (r.hasta < r.desde) return errToast('La última noche no puede ser anterior a la primera.');
+  const { data, error } = await sb.rpc('stop_sales_editar_noches', {
+    p_producto_id: Number(h.id), p_desde: r.desde, p_hasta: r.hasta, p_estado: r.estado, p_habitacion: room || null,
+  });
+  if (error || !data?.ok) return errToast('No se pudo guardar: ' + (error?.message || data?.error || 'error'));
+  okToast(r.estado === 'disponible' ? 'Noches con cupo confirmado' : 'Noches marcadas sin cupo');
+  await loadStopSalesVigentes();
+}
+
+function ssxAccion(acc, k, ds = {}) {
   const h = ssHotelesUniverso().find((x) => x.k === k);
   if (!h?.id) return;
+  if (acc === 'editar') return ssxEditar(h, ds.ssxHab || null, ds.ssxDesde, ds.ssxHasta, ds.ssxEstado);
   const ent = val('ss-v-entrada'), sal = val('ss-v-salida');
   if (acc === 'cotizar') return cbDesdeFicha(h.id, { ida: ent, vuelta: sal });
   const p = (SS_PRODUCTOS_CACHE || []).find((x) => String(x.id) === h.id);
@@ -40937,10 +40987,10 @@ function cbSalidasHtml(it, salidas = cbSalidasHotel(it)) {
 function cbFechasHtml(it, i) {
   const n = +cbNoches(it.ida, it.vuelta) || 0, salidas = cbSalidasHotel(it);
   const campo = (k, nombre) => `<div class="field"><span class="fl" id="cb-fecha-l-${k}-${i}">${nombre}</span><input type="hidden" data-k="${k}" value="${esc(it[k] || '')}"><button type="button" class="ei cb-fecha" data-cb-fecha="${k}" aria-labelledby="cb-fecha-l-${k}-${i} cb-fecha-t-${k}-${i}" aria-haspopup="dialog" aria-expanded="false" aria-controls="cb-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span id="cb-fecha-t-${k}-${i}">${esc(cbFechaLarga(it[k]) || 'Elegir fecha')}</span></button></div>`;
-  const noches = salidas.length
-    ? `<div class="field cb-noches"><span class="fl" id="cb-noches-l-${i}">${cbEmo('🌙')}Noches</span><div class="cb-step"><output class="ei" aria-live="polite">${n || '–'}</output></div></div>`
-    : `<div class="field cb-noches"><span class="fl" id="cb-noches-l-${i}">${cbEmo('🌙')}Noches</span><div class="cb-step" role="group" aria-labelledby="cb-noches-l-${i}"><button type="button" class="cb-step-b" data-cb-noches="-1" aria-label="Una noche menos">−</button><output class="ei" aria-live="polite">${n || '–'}</output><button type="button" class="cb-step-b" data-cb-noches="1" aria-label="Una noche más">+</button></div></div>`;
-  return `<div class="cb-fechas cb-full">${campo('ida', salidas.length ? 'Salida' : 'Check-in')}${campo('vuelta', salidas.length ? 'Regreso' : 'Check-out')}${noches}</div>${cbSalidasHtml(it, salidas)}${cbStopHtml(it)}`;
+  // Salida fija (Caribana): la tarjeta de salidas ya trae fechas y noches; los campos de fecha sobran.
+  if (salidas.length) return `<input type="hidden" data-k="ida" value="${esc(it.ida || '')}"><input type="hidden" data-k="vuelta" value="${esc(it.vuelta || '')}">${cbSalidasHtml(it, salidas)}${cbStopHtml(it)}`;
+  const noches = `<div class="field cb-noches"><span class="fl" id="cb-noches-l-${i}">${cbEmo('🌙')}Noches</span><div class="cb-step" role="group" aria-labelledby="cb-noches-l-${i}"><button type="button" class="cb-step-b" data-cb-noches="-1" aria-label="Una noche menos">−</button><output class="ei" aria-live="polite">${n || '–'}</output><button type="button" class="cb-step-b" data-cb-noches="1" aria-label="Una noche más">+</button></div></div>`;
+  return `<div class="cb-fechas cb-full">${campo('ida', 'Check-in')}${campo('vuelta', 'Check-out')}${noches}</div>${cbStopHtml(it)}`;
 }
 function cbDesgloseHtml(it) {
   const total = cbImporte(it);
@@ -41144,7 +41194,7 @@ function cbItemHtml(it, i) {
   const boleto = tipo === 'boleto', campos = CB_TIPOS[tipo].campos.filter(c => !(boleto && c[0] === 'ruta'));
   const pax = CB_TIPOS[tipo].pax && tipo !== 'ferry' ? cbPaxHtml(it, i, tipo) : null;
   const cuerpo = tipo === 'ferry' ? cbFerryHtml(it, i, f) : hotel
-    ? cbHotelHtml(it, i) + cbHotelSelectorHtml(it, i, 'plan', 'Plan') + cbHotelSelectorHtml(it, i, 'hab', 'Habitación') + cbPlanesAvisoHtml(it) + cbFechasHtml(it, i, f)
+    ? cbHotelHtml(it, i) + cbHotelSelectorHtml(it, i, 'plan', 'Plan', true) + cbHotelSelectorHtml(it, i, 'hab', 'Habitación', true) + cbPlanesAvisoHtml(it) + cbFechasHtml(it, i, f)
       + pax.cuentas + (it.producto_id ? `<div class="cb-full"><button type="button" class="cb-link" onclick="cbOtraHabitacion(${i})" title="Agrega otra habitación del mismo hotel y fechas, con su propio tipo y personas">+ Combinar con otra habitación (ej. 1 doble + 1 triple)</button></div>` : '') + cbTrasladosHotelHtml(it) + CB_SEP + chipUnidad + selUnidad
       + (porHab ? cbHotelVariantesHtml(it, i) + (it.tramos?.length > 1 ? '' : f('tarifa', 'Habitación por noche (USD)', `type="number" inputmode="decimal" min="0" step="0.01" placeholder="${cbPlaceholderTarifa(it)}"`, ' cb-dos')) : '')
       + pax.precios + cbHotelPrecioHtml(it, i) + cbSuplementosHtml(it) + cbDesgloseHtml(it) + cbSugeridoHtml(it, i)
@@ -42243,7 +42293,7 @@ function cbFichaEnganchar() {
 function cbHotelHtml(it, i, reserva = false) {
   cbFichaEnganchar();
   const p = cbHoteles.get(Number(it.producto_id)), foto = ordenarFotos(p?.producto_fotos || [])[0];
-  return `<div class="field cb-dos cb-picker"><label class="fl" for="cb-hotel-${i}">${cbEmo('🏨')}${reserva ? 'Alojamiento' : 'Hotel o posada'}</label>${p ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar hotel, posada o cabañas' : '🔎 Busca el hotel o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="${reserva ? 'Alojamientos' : 'Hoteles'}" hidden></div></div>`;
+  return `<div class="field cb-dos cb-picker cb-hotel-field"><label class="fl" for="cb-hotel-${i}">${cbEmo('🏨')}${reserva ? 'Alojamiento' : 'Hotel o posada'}</label>${p ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar hotel, posada o cabañas' : '🔎 Busca el hotel o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="${reserva ? 'Alojamientos' : 'Hoteles'}" hidden></div></div>`;
 }
 const cbHotelDestinoOrden = p => {
   const destino = cbTarNorm(p.destino);
@@ -42523,8 +42573,8 @@ function cbHabMiniHtml(it, nombre) {
   const foto = cbHabitacionFotos(it, nombre)[0];
   return foto ? `<img src="${esc(fotoMini(foto.storage_path, 256))}" alt="${esc(nombre)}" width="44" height="44" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><small hidden>Sin foto</small>` : '<small class="cb-hab-sin-foto">Sin foto</small>';
 }
-function cbHabitacionHtml(it, i, opciones, etiqueta = 'Habitación', reserva = false) {
-  const foto = cbHabitacionFotos(it, it.hab)[0], tipo = etiqueta.toLowerCase();
+function cbHabitacionHtml(it, i, opciones, etiqueta = 'Habitación', reserva = false, compacto = false) {
+  const foto = cbHabitacionFotos(it, it.hab || (opciones.length === 1 ? opciones[0] : ''))[0], tipo = etiqueta.toLowerCase();
   const elegir = it._cargando ? 'Cargando opciones…' : `Elegir ${tipo}`;
   const fichas = reserva ? cbHotelHabitaciones.get(Number(it.producto_id)) || [] : [];
   const mini = h => reserva && !cbHabitacionFotos(it, h).length ? '' : cbHabMiniHtml(it, h);
@@ -42535,12 +42585,18 @@ function cbHabitacionHtml(it, i, opciones, etiqueta = 'Habitación', reserva = f
   const grupos = reserva && opciones.some(rvEsCabana) && opciones.some(h => !rvEsCabana(h))
     ? [['Habitaciones', opciones.filter(h => !rvEsCabana(h))], ['Cabañas y chalets', opciones.filter(rvEsCabana)]] : [];
   const lista = grupos.length ? grupos.map(([titulo, ops]) => `<div class="rv-unidades-grupo" role="group" aria-label="${titulo}"><b aria-hidden="true">${titulo}</b>${ops.map(opcion).join('')}</div>`).join('') : opciones.map(opcion).join('');
-  return `<div class="field cb-dos cb-hotel-selector cb-picker"><label class="fl" id="cb-hab-label-${i}" for="cb-hab-${i}">${cbEmo(etiqueta === 'Cabaña' ? '🏡' : '🛏️')}${etiqueta}</label>
+  const clases = `field cb-dos cb-hotel-selector cb-picker${compacto ? ' cb-hab-field' : ''}`;
+  const fotosBtn = foto ? `<button type="button" class="btn-sm cb-hab-ver" data-cb-hab-fotos aria-label="Ver fotos del alojamiento"><i class="fas fa-images" aria-hidden="true"></i> Fotos</button>` : '';
+  const errFotos = cbFotosErrores.has(Number(it.producto_id)) ? '<small>No se pudieron cargar las fotos. <button class="btn-sm" type="button" data-cb-fotos-reintentar>Reintentar fotos</button></small>' : '';
+  // Una sola habitación (tarifa general, posadas chicas): no hay nada que elegir, se muestra como dato fijo.
+  if (compacto && !reserva && !it.hab_libre && !it._cargando && opciones.length === 1 && (!it.hab || cbTarNorm(it.hab) === cbTarNorm(opciones[0]))) {
+    return `<div class="${clases} cb-hab-fija"><span class="fl" id="cb-hab-label-${i}">${cbEmo(etiqueta === 'Cabaña' ? '🏡' : '🛏️')}${etiqueta}</span><span class="cb-sel-fija" id="cb-hab-texto-${i}" title="${esc(it.hab || opciones[0])}">${esc(cbBonito(it.hab || opciones[0]))}</span>${fotosBtn}${errFotos}</div>`;
+  }
+  return `<div class="${clases}"><label class="fl" id="cb-hab-label-${i}" for="cb-hab-${i}">${cbEmo(etiqueta === 'Cabaña' ? '🏡' : '🛏️')}${etiqueta}</label>
     <button type="button" id="cb-hab-${i}" class="ei cb-hab-elegida" role="combobox" data-cb-hab-abrir aria-haspopup="listbox" aria-labelledby="cb-hab-label-${i} cb-hab-texto-${i}" aria-expanded="false" aria-controls="cb-habitaciones-${i}">${mini(it.hab)}<span id="cb-hab-texto-${i}">${esc(it.hab || elegir)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
     <div id="cb-habitaciones-${i}" class="cb-picker-lista" role="listbox" aria-label="${etiqueta}" hidden>${lista}<button type="button" tabindex="-1" role="option" aria-selected="false" data-cb-hab="__manual__"><span>${reserva ? 'Escribir otra opción' : 'Escribir otra habitación'}</span></button></div>
     ${it.hab_libre ? `<input id="cb-hab-${i}-manual" class="ei cb-manual-input" data-k="hab" maxlength="200" value="${esc(it.hab || '')}" aria-label="Alojamiento manual" placeholder="Escribe el tipo confirmado">` : ''}
-    ${foto ? `<button type="button" class="btn-sm cb-hab-ver" data-cb-hab-fotos aria-label="Ver fotos del alojamiento"><i class="fas fa-images" aria-hidden="true"></i> Fotos</button>` : ''}
-    ${cbFotosErrores.has(Number(it.producto_id)) ? '<small>No se pudieron cargar las fotos. <button class="btn-sm" type="button" data-cb-fotos-reintentar>Reintentar fotos</button></small>' : ''}</div>`;
+    ${fotosBtn}${errFotos}</div>`;
 }
 function cbHabCerrar(box) {
   box.querySelector('.cb-picker-lista').hidden = true;
@@ -42559,27 +42615,49 @@ function cbPlanesAvisoHtml(it) {
   if (it.tipo !== 'hotel' && it.tipo !== 'paquete') return '';
   const filas = cbHotelFilas(it);
   if (!filas.length) return '';
+  const normItem = s => String(s).replace(/\s+/g, ' ').trim().replace(/[.;]+$/, '');
+  const claveItem = s => cbTarNorm(normItem(s));
   const planes = new Map();
   for (const t of filas) {
     const nombre = cbTarPlan(t);
     if (!nombre) continue;
     const k = cbTarPlanClave(nombre);
-    if (!planes.has(k)) planes.set(k, { nombre: cbBonito(nombre), inc: new Set(), no: new Set() });
+    if (!planes.has(k)) planes.set(k, { nombre: cbBonito(nombre), inc: new Map(), no: new Map() });
     const g = planes.get(k), b = cbTarBloque(t);
-    (b.incluye || []).forEach(s => { const v = String(s).replace(/\s+/g, ' ').trim(); if (v) g.inc.add(v); });
-    (b.otras || []).forEach(s => { const v = String(s).replace(/\s+/g, ' ').trim(); if (/^no incluye/i.test(v)) g.no.add(v); });
+    (b.incluye || []).forEach(s => { const v = normItem(s); if (v) g.inc.set(claveItem(v), v); });
+    (b.otras || []).forEach(s => { const v = normItem(s); if (/^no incluye/i.test(v)) g.no.set(claveItem(v), v); });
   }
   if (planes.size < 2) return ''; // con un solo plan no hay nada que comparar
   const actual = cbTarPlanClave(it.plan), hotel = esc(it.nombre || 'este alojamiento');
   const lista = [...planes.entries()].sort(([a], [b]) => (Number(b === actual) - Number(a === actual)) || a.localeCompare(b, 'es'));
-  return `<div class="cb-planes-hotel" role="note" aria-label="Qué incluye cada plan en ${hotel}">
-    <div class="cb-ph-cab"><i class="fas fa-circle-info" aria-hidden="true"></i><span>Qué incluye cada plan en ${hotel}</span><small>Según el tarifario del hotel</small></div>
-    <ul class="cb-ph-lista">${lista.map(([k, p]) => {
-      const comidas = s => Number(!CB_PLAN_COMIDA.test(s));
-      const inc = [...p.inc].sort((a, b) => comidas(a) - comidas(b)).slice(0, 8).join(' · '), no = p.no.size ? `<span class="cb-ph-no">${[...p.no].map(esc).join(' · ')}</span>` : '';
-      return `<li${k === actual ? ' class="on"' : ''}><span class="cb-ph-plan">${cbPlanEmoji(p.nombre)} ${esc(p.nombre)}${k === actual ? '<em>elegido</em>' : ''}</span>
-        <span class="cb-ph-inc">${inc ? esc(inc) : '<span class="cb-ph-vacio">El tarifario de este hotel no detalla qué incluye este plan.</span>'}${no}</span></li>`;
-    }).join('')}</ul></div>`;
+  // Lo que repiten todos los planes (piscinas, wifi, estacionamiento…) se muestra una sola vez;
+  // cada plan queda con lo que de verdad cambia (comidas, traslados, etc.).
+  const cuantas = new Map();
+  lista.forEach(([, p]) => p.inc.forEach((_, k) => cuantas.set(k, (cuantas.get(k) || 0) + 1)));
+  const comunes = new Set([...cuantas].filter(([, n]) => n === lista.length).map(([k]) => k));
+  const comidas = s => Number(!CB_PLAN_COMIDA.test(s));
+  const comunesTxt = [...(planes.values().next().value?.inc || [])].filter(([k]) => comunes.has(k)).map(([, v]) => v).sort((a, b) => comidas(a) - comidas(b));
+  const extrasDe = p => [...p.inc.entries()].filter(([k]) => !comunes.has(k)).map(([, v]) => v).sort((a, b) => comidas(a) - comidas(b));
+  const pActual = planes.get(actual) || lista[0][1];
+  const extrasActual = extrasDe(pActual);
+  const resumen = extrasActual.length ? extrasActual.slice(0, 3).join(' · ') + (extrasActual.length > 3 ? ` +${extrasActual.length - 3}` : '')
+    : comunesTxt.length ? 'Incluye lo común a todos los planes' : 'El tarifario no detalla qué incluye';
+  return `<details class="cb-planes-hotel">
+    <summary title="${esc([extrasActual.join(' · '), comunesTxt.length ? 'En todos los planes: ' + comunesTxt.join(' · ') : ''].filter(Boolean).join(' | '))}">
+      <span class="cb-ph-ico" aria-hidden="true">ℹ️</span>
+      <span class="cb-ph-res"><b>Qué incluye</b><span class="cb-ph-sel">${cbPlanEmoji(pActual.nombre)} ${esc(pActual.nombre)}</span><span class="cb-ph-ext">${esc(resumen)}</span></span>
+      <span class="cb-ph-toggle">Ver planes</span>
+    </summary>
+    <div class="cb-ph-cuerpo" role="note" aria-label="Qué incluye cada plan en ${hotel}">
+      ${comunesTxt.length ? `<div class="cb-ph-comun"><b>En todos los planes</b><span>${esc(comunesTxt.join(' · '))}</span></div>` : ''}
+      <ul class="cb-ph-lista">${lista.map(([k, p]) => {
+        const extras = extrasDe(p), no = p.no.size ? `<span class="cb-ph-no">${[...p.no.values()].map(esc).join(' · ')}</span>` : '';
+        const inc = extras.length ? extras.join(' · ') : comunesTxt.length ? 'Lo común a todos los planes.' : '';
+        return `<li${k === actual ? ' class="on"' : ''}><span class="cb-ph-plan">${cbPlanEmoji(p.nombre)} ${esc(p.nombre)}${k === actual ? '<em>elegido</em>' : ''}</span>
+          <span class="cb-ph-inc">${inc ? esc(inc) : '<span class="cb-ph-vacio">El tarifario de este hotel no detalla qué incluye este plan.</span>'}${no}</span></li>`;
+      }).join('')}</ul>
+      <small class="cb-ph-fuente">Según el tarifario del hotel</small>
+    </div></details>`;
 }
 function cbHotelVariantesHtml(it, i) {
   const filas = cbTarDelPlan(cbHotelFilas(it), it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(it.hab));
@@ -42593,21 +42671,27 @@ function cbHotelVariantesHtml(it, i) {
   if (opciones.size < 2 && !it.tarifa_variante) return '';
   return `<div class="field"><label class="fl" for="cb-variante-${i}">Variante de tarifa</label><select class="ei" id="cb-variante-${i}" data-k="tarifa_variante"><option value="">Elegir variante</option>${[...opciones].map(([k, o]) => `<option value="${esc(k)}"${it.tarifa_variante === k ? ' selected' : ''}>${esc(o.nombre)} · USD ${[...o.precios].sort((a,b) => a-b).map(cbMonto).join(' / ')} por noche</option>`).join('')}</select></div>`;
 }
-function cbHotelSelectorHtml(it, i, campo, label) {
+function cbHotelSelectorHtml(it, i, campo, label, compacto = false) {
   const filas = cbHotelFilas(it), esPlan = campo === 'plan';
   const opciones = cbTarOpciones(esPlan ? filas : cbTarDelPlan(filas, it.plan), esPlan ? 'plan' : 'habitacion');
-  if (!esPlan) return cbHabitacionHtml(it, i, opciones);
-  const clave = esPlan ? cbTarPlanClave : cbTarNorm, actual = opciones.find(o => clave(o) === clave(it[campo]));
+  if (!esPlan) return cbHabitacionHtml(it, i, opciones, 'Habitación', false, compacto);
+  const clave = cbTarPlanClave, actual = opciones.find(o => clave(o) === clave(it[campo]));
   const libre = it[campo + '_libre'] || (!!it[campo] && !actual), id = `cb-${campo}-${i}`;
+  const base = `field cb-dos cb-hotel-selector${compacto ? ' cb-plan-field' : ''}`;
   // Planes con nombres largos (Caribana: «Alojamiento + desayuno + cena + 1 traslado a cayo»)
   // no entran en chips: se veían apilados y desparejos. Con nombre largo va un selector.
   const cortas = opciones.every(o => o.length <= 18);
-  if (!libre && !it._cargando && opciones.length && opciones.length <= 4 && cortas) return `<div class="field cb-dos cb-hotel-selector" data-campo="plan"><span class="fl" id="${id}-l">${cbEmo('🍽️')}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="${id}-l">${opciones.map(o => `<button type="button" class="cb-chip" role="radio" aria-checked="${o === actual}" title="${esc(cbPlanAyuda(o))}" data-cb-plan="${esc(o)}">${cbPlanEmoji(o)} ${esc(cbBonito(o))}</button>`).join('')}<button type="button" class="cb-chip cb-chip-otro" role="radio" aria-checked="false" data-cb-plan="__manual__">✏️ Otro</button></div></div>`;
-  const vacio = it._cargando ? 'Cargando opciones…' : it._tarifaError ? 'Carga pendiente: reintenta o escribe el dato' : opciones.length ? `Selecciona ${esPlan ? 'el plan' : 'la habitación'}` : esPlan ? 'Plan no indicado en el tarifario' : 'Sin habitaciones cargadas';
-  return `<div class="field cb-dos cb-hotel-selector" data-campo="${campo}"><label class="fl" for="${id}">${cbEmo('🍽️')}${label}</label><select id="${id}" class="ei" data-cb-campo="${campo}"${it._cargando ? ' disabled' : ''}>
+  // Un solo plan (posadas y hoteles con tarifa única): se muestra como dato fijo, sin chip ni desplegable.
+  if (compacto && !libre && !it._cargando && opciones.length === 1) {
+    const plan = actual || opciones[0];
+    return `<div class="${base} cb-plan-fijo"><span class="fl" id="${id}-l">${cbEmo('🍽️')}${label}</span><span class="cb-sel-fija" id="${id}-texto" title="${esc(cbPlanAyuda(plan))}">${cbPlanEmoji(plan)} ${esc(cbBonito(plan))}</span></div>`;
+  }
+  if (!libre && !it._cargando && opciones.length && opciones.length <= 4 && cortas) return `<div class="${base}${compacto ? ' cb-plan-chips' : ''}" data-campo="plan"><span class="fl" id="${id}-l">${cbEmo('🍽️')}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="${id}-l">${opciones.map(o => `<button type="button" class="cb-chip" role="radio" aria-checked="${o === actual}" title="${esc(cbPlanAyuda(o))}" data-cb-plan="${esc(o)}">${cbPlanEmoji(o)} ${esc(cbBonito(o))}</button>`).join('')}<button type="button" class="cb-chip cb-chip-otro" role="radio" aria-checked="false" data-cb-plan="__manual__">✏️ Otro</button></div></div>`;
+  const vacio = it._cargando ? 'Cargando opciones…' : it._tarifaError ? 'Carga pendiente: reintenta o escribe el dato' : opciones.length ? 'Selecciona el plan' : 'Plan no indicado en el tarifario';
+  return `<div class="${base}" data-campo="plan"><label class="fl" for="${id}">${cbEmo('🍽️')}${label}</label><select id="${id}" class="ei" data-cb-campo="plan"${it._cargando ? ' disabled' : ''}>
     <option value=""${!libre && !actual ? ' selected' : ''}>${vacio}</option>${opciones.map(o => `<option value="${esc(o)}"${!libre && o === actual ? ' selected' : ''}>${esc(cbBonito(o))}</option>`).join('')}
-    <option value="__manual__"${libre ? ' selected' : ''}>${esPlan ? 'Escribir plan confirmado' : 'Escribir otra habitación'}</option></select>
-    ${libre ? `<label class="fl" for="${id}-manual">${esPlan ? 'Plan confirmado' : 'Habitación manual'}</label><input id="${id}-manual" class="ei cb-manual-input" data-k="${campo}" value="${esc(it[campo] || '')}" placeholder="${esPlan ? 'Plan confirmado con el proveedor' : 'Nombre de la habitación'}">` : ''}</div>`;
+    <option value="__manual__"${libre ? ' selected' : ''}>Escribir plan confirmado</option></select>
+    ${libre ? `<label class="fl" for="${id}-manual">Plan confirmado</label><input id="${id}-manual" class="ei cb-manual-input" data-k="plan" value="${esc(it.plan || '')}" placeholder="Plan confirmado con el proveedor">` : ''}</div>`;
 }
 function cbHotelCambiarOpcion(it, campo, valor) {
   it[campo + '_libre'] = valor === '__manual__';
@@ -43195,7 +43279,7 @@ async function cbCargarSeccion() {
           it.unidad_manual = false; it._unidadPendiente = true; it.tarifa_variante = '';
           card.querySelectorAll('.cb-hotel-selector').forEach(el => {
             const campo = el.dataset.campo || el.querySelector('select')?.dataset.cbCampo || 'hab';
-            el.outerHTML = cbHotelSelectorHtml(it, +card.dataset.i, campo, campo === 'plan' ? 'Plan' : 'Habitación');
+            el.outerHTML = cbHotelSelectorHtml(it, +card.dataset.i, campo, campo === 'plan' ? 'Plan' : 'Habitación', !!el.closest('.cb-servicio-hotel'));
           });
         }
         const precio = card.querySelector('[data-k=tarifa]'); if (precio) precio.value = it.tarifa || '';
@@ -47954,6 +48038,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-14', id: '2026-12-14-stop-sales-editar-cupo', roles: ['admin', 'administrativo'], emoji: '🛠️', titulo: 'Editar el cupo desde Stop Sales', texto: 'En Stop Sales, al consultar fechas o en el detalle del calendario, oficina ve un botón para cambiar el cupo de esas noches: «Quitar stop sale» si el hotel confirmó que sí tiene, «Marcar sin cupo» si no, o «Editar cupo» para ajustar las noches. Se abre una hoja con las noches ya cargadas para confirmar o corregir el rango; el cambio queda registrado a tu nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-14', id: '2026-12-14-pagos-proveedores-espacio', roles: ['admin', 'administrativo'], emoji: '🖥️', titulo: 'Pagos a proveedores aprovecha toda la ventana', texto: 'En Facturación › Pagos a proveedores, «Exportar todo» y «Exportar seleccionados» ahora están a la derecha de las subpestañas y desaparece la barra que ocupaba una fila extra. La lista de proveedores y la ficha tienen scroll propio y la pantalla llena el alto de la ventana: el buscador y los filtros quedan siempre arriba, y al cambiar de proveedor no se pierde la posición de la lista.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-14', id: '2026-12-14-pagos-proveedores-marcas', roles: ['admin', 'administrativo'], emoji: '🎨', titulo: 'Cada proveedor con su color', texto: 'En Facturación › Pagos a proveedores cada proveedor muestra su logo (y si no tiene, un sello con sus iniciales) con un borde animado en sus colores. Al abrir su ficha, el encabezado, las cuentas y los botones de pago toman esa misma identidad para distinguir de un vistazo con quién estás trabajando.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-14', id: '2026-12-14-servicios-tarjeta', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Los servicios se ven en la tarjeta', texto: 'En Reservas, cada tarjeta muestra un resumen de sus servicios con su icono (hotel, vuelo, traslado…). Si hay más de tres aparece «+N» y los nombres largos se acortan para que la tarjeta no se deforme; el nombre completo queda al pasar el mouse.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },

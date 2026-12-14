@@ -5424,11 +5424,23 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 #sec-cotizacion-boletos .cb-plegado .cb-item-resumen{display:block;margin-top:8px}
 #sec-cotizacion-boletos .cb-plegar{min-height:44px}
 @media(min-width:901px){
-  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid{grid-template-columns:repeat(6,minmax(0,1fr))}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid{grid-template-columns:repeat(6,minmax(0,1fr));gap:8px 10px}
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field:not(.cb-full){grid-column:span 2}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-hotel-field{grid-column:1/-1}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-plan-field{grid-column:span 4}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-hab-field{grid-column:span 2}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-chips{display:flex;align-items:center;gap:8px;flex-wrap:wrap;align-self:center}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-chips>.fl{flex:none;margin:0}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-chips .cb-chips{flex:1;min-width:0;gap:4px}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-chips .cb-chip{min-height:30px;padding:2px 8px;font-size:11.5px}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-fijo{align-self:center}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-hab-fija .cb-hab-ver{min-height:32px;padding:0 9px}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-cab{margin-bottom:8px}
 }
 @media(min-width:901px) and (max-width:1000px){
   #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid{grid-template-columns:repeat(4,minmax(0,1fr))}
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-plan-field,
+  #sec-cotizacion-boletos .cb-servicio-hotel .cb-item-grid>.field.cb-hab-field{grid-column:1/-1}
 }
 @media(max-width:1100px){
   #sec-voucher{padding-bottom:calc(112px + var(--safe-b))}
@@ -5487,20 +5499,41 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 .cb-chip[aria-checked="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .cb-chip-otro{color:var(--muted);font-weight:500}
 /* Qué incluye cada plan DE ESTE hotel (sale de tarifario_bloques.incluye).
-   Vive dentro de la tarjeta del servicio, debajo de Plan y Habitación. */
-.cb-planes-hotel{grid-column:1/-1;padding:10px 12px;border:1px solid color-mix(in srgb,var(--accent) 30%,var(--line2));border-radius:11px;background:linear-gradient(160deg,rgba(var(--accent-rgb),.08),transparent 62%)}
-.cb-ph-cab{display:flex;align-items:center;gap:7px;flex-wrap:wrap;font-size:12.5px;font-weight:700;letter-spacing:-.01em}
-.cb-ph-cab i{color:var(--accent)}
-.cb-ph-cab small{font-weight:500;font-size:11px;color:var(--muted)}
-.cb-ph-lista{list-style:none;margin:7px 0 0;padding:0;display:flex;flex-direction:column;gap:5px}
-.cb-ph-lista li{display:grid;grid-template-columns:minmax(118px,.5fr) 1fr;gap:10px;align-items:start;padding:6px 8px;border:1px solid transparent;border-radius:8px;background:rgba(255,255,255,.02)}
+   Plegado: una línea con el plan elegido y lo que lo diferencia; al abrir muestra solo
+   lo que cambia por plan y agrupa aparte lo que repiten todos (piscina, wifi, etc.). */
+.cb-planes-hotel{grid-column:1/-1;border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line2));border-radius:10px;background:linear-gradient(160deg,rgba(var(--accent-rgb),.06),transparent 62%);overflow:hidden}
+.cb-planes-hotel>summary{display:flex;align-items:center;gap:7px;padding:5px 9px;cursor:pointer;list-style:none;font-size:11.5px;line-height:1.3}
+.cb-planes-hotel>summary::-webkit-details-marker{display:none}
+.cb-planes-hotel>summary:hover{background:var(--accent-soft)}
+.cb-planes-hotel>summary:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.cb-ph-ico{flex:none;font-size:12px}
+.cb-ph-res{display:flex;align-items:baseline;gap:6px;flex:1;min-width:0;white-space:nowrap;overflow:hidden}
+.cb-ph-res b{flex:none;font-size:11px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
+.cb-ph-sel{flex:none;font-weight:700;font-size:11.5px;color:var(--txt)}
+.cb-ph-ext{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:11.5px}
+.cb-ph-toggle{flex:none;display:inline-flex;align-items:center;gap:4px;font-size:11px;font-weight:700;color:var(--accent-txt)}
+.cb-ph-toggle::after{content:"▾";font-size:9px;transition:transform .15s}
+.cb-planes-hotel[open] .cb-ph-toggle::after{transform:rotate(180deg)}
+.cb-ph-cuerpo{padding:2px 9px 7px;border-top:1px solid color-mix(in srgb,var(--accent) 18%,transparent)}
+.cb-ph-comun{display:grid;grid-template-columns:auto 1fr;gap:8px;padding:5px 0 4px;font-size:11px;line-height:1.4;color:var(--muted)}
+.cb-ph-comun b{color:var(--txt);font-size:10.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
+.cb-ph-lista{list-style:none;margin:3px 0 0;padding:0;display:grid;gap:3px}
+.cb-ph-lista li{display:grid;grid-template-columns:minmax(108px,.36fr) 1fr;gap:8px;align-items:start;padding:3px 7px;border:1px solid transparent;border-radius:7px;background:rgba(255,255,255,.02)}
 .cb-ph-lista li.on{border-color:color-mix(in srgb,var(--accent) 45%,transparent);background:var(--accent-soft)}
-.cb-ph-plan{display:flex;align-items:center;gap:5px;flex-wrap:wrap;font-size:12px;font-weight:700}
-.cb-ph-plan em{font-style:normal;font-size:9px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-txt);background:rgba(var(--accent-rgb),.2);padding:1px 6px;border-radius:999px}
-.cb-ph-inc{font-size:11.5px;line-height:1.45;color:var(--muted)}
-.cb-ph-inc .cb-ph-no{display:block;margin-top:2px;color:var(--amber)}
+.cb-ph-plan{display:flex;align-items:center;gap:4px;flex-wrap:wrap;font-size:11.5px;font-weight:700}
+.cb-ph-plan em{font-style:normal;font-size:8.5px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;color:var(--accent-txt);background:rgba(var(--accent-rgb),.2);padding:1px 5px;border-radius:999px}
+.cb-ph-inc{font-size:11px;line-height:1.4;color:var(--muted)}
+.cb-ph-inc .cb-ph-no{display:block;margin-top:1px;color:var(--amber)}
 .cb-ph-vacio{font-style:italic}
-@media(max-width:720px){.cb-ph-lista li{grid-template-columns:1fr;gap:3px}}
+.cb-ph-fuente{display:block;margin-top:4px;font-size:10px;color:var(--muted);opacity:.85}
+/* Plan/habitación con una sola opción: dato fijo en una línea, sin control que elegir. */
+#sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-fijo,
+#sec-cotizacion-boletos .cb-servicio-hotel .cb-hab-fija{display:flex;align-items:center;gap:8px}
+#sec-cotizacion-boletos .cb-servicio-hotel .cb-plan-fijo>.fl,
+#sec-cotizacion-boletos .cb-servicio-hotel .cb-hab-fija>.fl{flex:none;margin:0}
+#sec-cotizacion-boletos .cb-servicio-hotel .cb-sel-fija{flex:1;min-width:0;display:flex;align-items:center;min-height:var(--cb-h,38px);padding:0 11px;border:1px dashed var(--line2);border-radius:10px;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#sec-cotizacion-boletos .cb-servicio-hotel .cb-hab-fija .cb-hab-ver{position:static;margin:0;flex:none}
+@media(max-width:720px){.cb-planes-hotel>summary{padding:7px 9px}.cb-ph-res{flex-wrap:wrap;white-space:normal;row-gap:1px}.cb-ph-lista li{grid-template-columns:1fr;gap:1px}.cb-ph-comun{grid-template-columns:1fr;gap:2px}}
 .cb-ferry-px{margin-left:4px;font-weight:500;opacity:.8;font-variant-numeric:tabular-nums}
 .cb-ferry-aviso:empty{display:none}
 .cb-ferry-falta{padding:8px 12px;border:1px solid var(--amber);border-radius:12px;background:color-mix(in srgb,var(--amber) 12%,transparent);font-size:13px}
@@ -7329,6 +7362,13 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ssx-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
 .ssx-btn{border:1px solid var(--line2);background:rgba(var(--ink-rgb),.04);color:var(--txt);border-radius:10px;padding:0 13px;min-height:36px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
 .ssx-btn.pri{border-color:transparent;background:var(--accent);color:var(--on-accent)}
+.ssx-accs{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+.ssx-btn.ssx-edit{border-color:color-mix(in srgb,var(--accent) 40%,var(--line2));color:var(--accent-ink)}
+.ssx-btn i{font-size:10px;margin-right:3px}
+.ssx-btn.ssx-edit-mini{min-height:30px;padding:0 10px;font-size:11.5px}
+.ssx-veredicto .ssx-accs{margin-top:6px}
+.ssx-veredicto .ssx-accs .ssx-btn{margin-top:0}
+.ssx-hab-res .ssx-accs{margin-left:auto}
 .ssx-tira{display:flex;flex-wrap:wrap;gap:3px}
 .ssx-tira i{display:grid;place-items:center;width:30px;height:28px;border-radius:7px;font-style:normal;font-size:9.5px;font-weight:800;line-height:1.05;text-align:center;background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
 .ssx-tira i small{display:block;font-size:8px;font-weight:700;opacity:.8}
@@ -7401,6 +7441,8 @@ html.tip-presionando,html.tip-presionando *{-webkit-user-select:none;user-select
   .ssx-hotel{grid-column:1/-1}
   .ssx-fila{grid-template-columns:minmax(0,1fr);padding:11px 12px}
   .ssx-fila .ssx-btn{justify-self:stretch;min-height:44px}
+  .ssx-fila .ssx-accs{display:grid;gap:6px;width:100%}
+  .ssx-fila .ssx-accs .ssx-btn{width:100%}
   .ssx-tira i{width:34px;height:32px}
   .ssx-tira.larga i{width:auto;height:16px}
   .ssx-fila.pano{grid-template-columns:minmax(0,1fr)}
