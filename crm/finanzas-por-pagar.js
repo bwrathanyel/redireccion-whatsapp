@@ -15,10 +15,22 @@ const CSS = `
 .pp-chip{display:inline-flex;align-items:center;gap:4px;min-height:32px;padding:0 11px;border-radius:999px;border:1px solid var(--line2);background:none;color:var(--muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:background .16s,color .16s,border-color .16s}
 .pp-chip span{font-size:10.5px;opacity:.8}
 .pp-chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--txt)}
-.pp-provs{display:flex;flex-direction:column;gap:4px}
-.pp-prov{display:flex;justify-content:space-between;gap:9px;align-items:flex-start;width:100%;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:10px;background:var(--bg2);color:inherit;font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,background .16s}
-.pp-prov:hover{border-color:var(--line2)}
-.pp-prov.on{border-color:var(--accent);background:var(--accent-soft)}
+.pp-provs{display:flex;flex-direction:column;gap:6px}
+.pp-prov{position:relative;isolation:isolate;overflow:hidden;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:10px;align-items:center;width:100%;min-height:56px;padding:9px 11px 9px 10px;border:0;border-radius:14px;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer;transition:box-shadow .2s}
+.pp-prov::before{content:"";position:absolute;left:50%;top:50%;width:200%;aspect-ratio:1;z-index:-2;background:conic-gradient(from 0deg,var(--b1),var(--b2),var(--b1));opacity:.55;transform:translate(-50%,-50%) rotate(0deg);animation:pp-marca-giro 7s linear infinite;pointer-events:none}
+.pp-prov::after{content:"";position:absolute;inset:1.5px;z-index:-1;border-radius:12.5px;background:linear-gradient(135deg,color-mix(in srgb,var(--b1) 9%,var(--bg2)),var(--bg2) 55%,color-mix(in srgb,var(--b2) 7%,var(--bg2)));transition:background .2s}
+.pp-prov:hover{box-shadow:0 8px 20px -12px color-mix(in srgb,var(--b1) 80%,transparent)}
+.pp-prov:hover::before{opacity:.85}
+.pp-prov.on{box-shadow:0 0 0 1px color-mix(in srgb,var(--b1) 55%,transparent),0 10px 24px -12px color-mix(in srgb,var(--b1) 85%,transparent)}
+.pp-prov.on::before{opacity:1}
+.pp-prov.on::after{background:linear-gradient(135deg,color-mix(in srgb,var(--b1) 20%,var(--bg2)),color-mix(in srgb,var(--b2) 11%,var(--bg2)) 55%,color-mix(in srgb,var(--b1) 8%,var(--bg2)))}
+.pp-prov:focus-visible{outline:2px solid var(--b1);outline-offset:2px}
+.pp-logo{position:relative;overflow:hidden;display:grid;place-items:center;width:38px;height:38px;border-radius:11px;background:linear-gradient(140deg,var(--b1),var(--b2));color:var(--bink);font-size:13px;font-weight:900;letter-spacing:-.04em;line-height:1;box-shadow:inset 0 1px 0 rgba(255,255,255,.35),0 5px 12px -5px color-mix(in srgb,var(--b1) 65%,transparent);flex:none}
+.pp-logo::after{content:"";position:absolute;inset:0;background:radial-gradient(120% 80% at 20% 0%,rgba(255,255,255,.42),transparent 58%);pointer-events:none}
+.pp-logo>span{position:relative;z-index:1;text-shadow:0 1px 1px rgba(0,0,0,.18)}
+.pp-logo-img{background:rgba(255,255,255,.94);padding:4px}
+.pp-logo-img::after{display:none}
+.pp-logo-img img{display:block;width:100%;height:100%;object-fit:contain;border-radius:7px}
 .pp-prov-n{min-width:0}
 .pp-prov-n b{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pp-prov small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
@@ -26,6 +38,8 @@ const CSS = `
 .pp-prov-m b{font-size:13px}
 .pp-prov-m small.pp-alerta{color:var(--amber)}
 .pp-prov-m small.pp-verde{color:var(--green)}
+@keyframes pp-marca-giro{to{transform:translate(-50%,-50%) rotate(360deg)}}
+@keyframes pp-marca-brillo{to{background-position:200% 0}}
 .pp-revisar{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:10px;overflow:hidden}
 .pp-rev{display:grid;grid-template-columns:18px 1fr auto;gap:9px;align-items:center;min-height:44px;padding:0 11px;border:0;border-top:1px solid var(--line);background:none;color:inherit;font:inherit;font-size:12px;text-align:left;cursor:pointer;transition:background .16s}
 .pp-rev:first-child{border-top:0}
@@ -34,13 +48,35 @@ const CSS = `
 .pp-rev b{font-variant-numeric:tabular-nums}
 .pp-rev.alerta i,.pp-rev.alerta b{color:var(--amber)}
 .pp-panel{min-width:0;container-type:inline-size;border:1px solid var(--line);border-radius:12px;padding:14px;background:var(--bg2)}
+.pp-panel[data-pp-marca]{border-color:color-mix(in srgb,var(--b1) 24%,var(--line));background:radial-gradient(110% 55% at 0% 0%,color-mix(in srgb,var(--b1) 7%,transparent),transparent 60%),radial-gradient(90% 50% at 100% 0%,color-mix(in srgb,var(--b2) 5%,transparent),transparent 60%),var(--bg2)}
 .pp-elegi{padding:44px 0}
 .pp-elegi i{display:block;font-size:22px;margin-bottom:9px;opacity:.6}
 .pp-volver{display:none;margin-bottom:11px}
 .pp-h3{margin:0 0 11px;font-size:15px}
-.pp-ficha-cab{display:flex;justify-content:space-between;align-items:flex-start;gap:9px 14px;flex-wrap:wrap}
-.pp-ficha-cab h3{margin:0;font-size:17px;letter-spacing:-.01em}
+.pp-ficha-cab{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:flex-start;gap:10px 14px;flex-wrap:wrap;padding:12px 13px;border:1px solid color-mix(in srgb,var(--b1,var(--accent)) 26%,var(--line));border-radius:12px;background:radial-gradient(110% 160% at 0% 0%,color-mix(in srgb,var(--b1,var(--accent)) 18%,transparent),transparent 58%),radial-gradient(110% 150% at 100% 0%,color-mix(in srgb,var(--b2,var(--accent)) 13%,transparent),transparent 58%),var(--bg)}
+.pp-ficha-cab::after{content:"";position:absolute;left:0;right:0;bottom:0;height:2px;background:linear-gradient(90deg,var(--b1,var(--accent)),var(--b2,var(--accent)),var(--b1,var(--accent)));background-size:200% 100%;animation:pp-marca-brillo 4.5s linear infinite}
+.pp-hero-id{display:flex;align-items:center;gap:11px;min-width:0}
+.pp-hero-id>div{min-width:0}
+.pp-ficha-cab .pp-logo{width:46px;height:46px;border-radius:13px;font-size:15px}
+.pp-ficha-cab h3{margin:0;font-size:17px;letter-spacing:-.01em;overflow-wrap:anywhere}
 .pp-ficha-cab small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.pp-panel[data-pp-marca] .pp-cxp{box-shadow:inset 2px 0 0 color-mix(in srgb,var(--b1) 55%,transparent)}
+.pp-panel[data-pp-marca] .pp-cxp:hover{border-color:color-mix(in srgb,var(--b1) 50%,var(--line2));background:color-mix(in srgb,var(--b1) 5%,var(--bg2))}
+.pp-panel[data-pp-marca] .pp-cxp.on{border-color:var(--b1);background:color-mix(in srgb,var(--b1) 13%,var(--bg2))}
+.pp-panel[data-pp-marca] .pp-chk input:checked{background:linear-gradient(135deg,var(--b1),var(--b2));border-color:transparent}
+.pp-panel[data-pp-marca] .pp-chk input:checked::before{background:var(--bink)}
+.pp-panel[data-pp-marca] .pp-chk:hover input:not(:disabled){border-color:var(--b1);box-shadow:0 0 0 3px color-mix(in srgb,var(--b1) 22%,transparent)}
+.pp-panel[data-pp-marca] .pp-venta{color:color-mix(in srgb,var(--b1) 58%,var(--txt));text-decoration-color:color-mix(in srgb,var(--b1) 55%,transparent)}
+.pp-panel[data-pp-marca] .pp-cxp .inbox-btn.pp-pri{background:linear-gradient(135deg,var(--b1),var(--b2));border-color:transparent;color:var(--bink);font-weight:800}
+.pp-panel[data-pp-marca] .pp-cxp .inbox-btn.pp-pri:hover{filter:brightness(1.08)}
+.pp-panel[data-pp-marca] .inbox-btn:not(.pp-pri):hover:not(:disabled){border-color:var(--b1);background:color-mix(in srgb,var(--b1) 12%,transparent)}
+.pp-panel[data-pp-marca] .inbox-btn:focus-visible,.pp-panel[data-pp-marca] .btn-sm:focus-visible{outline-color:var(--b1)}
+.pp-panel[data-pp-marca] .pp-link{color:color-mix(in srgb,var(--b1) 58%,var(--txt))}
+.pp-panel[data-pp-marca] .pp-barra{border-color:var(--b1);box-shadow:0 10px 22px color-mix(in srgb,var(--b1) 16%,transparent)}
+.pp-panel[data-pp-marca] .pp-barra .pp-lleno{background:linear-gradient(135deg,var(--b1),var(--b2));color:var(--bink);box-shadow:0 10px 22px color-mix(in srgb,var(--b1) 24%,transparent)}
+.pp-panel[data-pp-marca] .pp-apl-det[open] summary{color:color-mix(in srgb,var(--b1) 58%,var(--txt))}
+.pp-panel[data-pp-marca] .pp-mov-ic{color:color-mix(in srgb,var(--b1) 65%,var(--txt))}
+.pp-panel[data-pp-marca] .pp-x:hover{background:color-mix(in srgb,var(--b1) 14%,transparent);color:var(--txt)}
 .pp-acc{display:flex;gap:7px;flex-wrap:wrap}
 .pp-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:14px 0 4px}
 .pp-cifras div{--c:var(--muted);position:relative;padding:11px 14px;border:1px solid var(--line);border-radius:12px;min-width:0;overflow:hidden;background:var(--bg)}
@@ -179,6 +215,7 @@ button.sal-fila:hover{background:var(--accent-soft)}
   .pp-acc .btn-sm,.pp-cuerpo .inbox-btn,.pp-barra .pp-lleno{min-height:44px}
 }
 @media (max-width:560px){.pp-form{grid-template-columns:1fr}.pp-rep-fila{grid-template-columns:1fr 96px}}
+@media (prefers-reduced-motion:reduce){.pp-prov::before,.pp-ficha-cab::after{animation:none}}
 `;
 const SALUD = [['salida_wf_sin_clasificar', 'Salidas WF sin clasificar (más de 3 días)', 'salidas'], ['servicio_sin_proveedor', 'Servicios con costo y sin proveedor', 'servicios'],
   ['pago_proveedor_sin_comprobante', 'Pagos a proveedores sin comprobante', 'sincomp'],
@@ -217,6 +254,70 @@ const ERRORES = {
   proveedor_distinto: 'Esa cuenta es de otro proveedor.'
 };
 
+// Identidad visual de proveedores: sello con iniciales y paleta propia por nombre. Si se agrega un
+// logo real a LOGO_PROVEEDOR (ej.: 1: 'img/proveedores/bt-travel.png'), se muestra esa imagen y se le
+// extraen dos colores dominantes (una sola vez, guardados en localStorage; si falla, queda la paleta).
+const PALETAS_MARCA = [
+  ['#ff7a59', '#ff3d7f'], ['#22d3ee', '#3b82f6'], ['#a78bfa', '#ec4899'], ['#34d399', '#0ea5e9'],
+  ['#fbbf24', '#f97316'], ['#e879f9', '#6366f1'], ['#a3e635', '#10b981'], ['#38bdf8', '#6366f1'],
+  ['#fb7185', '#fb923c'], ['#2dd4bf', '#6366f1'], ['#fde047', '#f59e0b'], ['#60a5fa', '#a855f7'],
+  ['#f472b6', '#c084fc'], ['#4ade80', '#84cc16'], ['#f43f5e', '#f59e0b'], ['#06b6d4', '#10b981']
+];
+const LOGO_PROVEEDOR = {};
+const MARCAS_MISMAS = ['hesperia', 'caribbean'];
+const normMarca = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+const hashMarca = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 33) + t.charCodeAt(i)) >>> 0; return h; };
+const hexRgb = h => { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; };
+const luzMarca = h => { const [r, g, b] = hexRgb(h).map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; }); return .2126 * r + .7152 * g + .0722 * b; };
+const tintaMarca = (...cols) => { const l = cols.reduce((s, c) => s + luzMarca(c), 0) / cols.length; return l > .19 ? '#08131c' : '#ffffff'; };
+const inicialesMarca = nombre => {
+  const stop = new Set(['DE', 'DEL', 'LA', 'EL', 'LOS', 'LAS', 'Y', 'E', 'C', 'A', 'S', 'CA', 'SA', 'LLC', 'SPA', 'BOUTIQUE']);
+  const ws = normMarca(nombre).toUpperCase().replace(/[^A-Z0-9 ]/g, ' ').split(/\s+/).filter(w => w && !stop.has(w));
+  if (!ws.length) return '?';
+  return ws.length === 1 ? ws[0].slice(0, 2) : ws[0][0] + ws[1][0];
+};
+const semillaMarca = (nombre, id) => { const n = normMarca(nombre).trim(); const p = n.split(/\s+/)[0]; return MARCAS_MISMAS.includes(p) ? p : (n || 'id:' + id); };
+const coloresLogo = new Map(), LOGO_COL_KEY = 'pp_logo_col:';
+function hslHex(h, s, l) {
+  const a = s * Math.min(l, 1 - l), f = n => { const k = (n + h / 30) % 12; return Math.round((l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1))) * 255); };
+  return '#' + [f(0), f(8), f(4)].map(v => v.toString(16).padStart(2, '0')).join('');
+}
+function coloresGuardados(src) {
+  if (coloresLogo.has(src)) return coloresLogo.get(src);
+  let v = null;
+  try { v = JSON.parse(localStorage.getItem(LOGO_COL_KEY + src) || 'null'); } catch {}
+  if (!(Array.isArray(v) && v.length === 2 && v.every(x => /^#[0-9a-f]{6}$/i.test(x)))) return null;
+  coloresLogo.set(src, v);
+  return v;
+}
+function extraerColoresLogo(src) {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const cv = document.createElement('canvas'); cv.width = cv.height = 40;
+        const ctx = cv.getContext('2d', { willReadFrequently: true });
+        ctx.drawImage(img, 0, 0, 40, 40);
+        const d = ctx.getImageData(0, 0, 40, 40).data, cubos = new Map();
+        for (let i = 0; i < d.length; i += 4) {
+          if (d[i + 3] < 140) continue;
+          const r = d[i] / 255, g = d[i + 1] / 255, b = d[i + 2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2;
+          const s = mx === mn ? 0 : (mx - mn) / (1 - Math.abs(2 * l - 1));
+          if (s < .28 || l < .12 || l > .9) continue;
+          const hue = mx === r ? ((g - b) / (mx - mn) + (g < b ? 6 : 0)) * 60 : mx === g ? ((b - r) / (mx - mn) + 2) * 60 : ((r - g) / (mx - mn) + 4) * 60;
+          const k = Math.round(hue / 24) % 15, c = cubos.get(k) || [0, 0, 0, 0];
+          c[0] += r; c[1] += g; c[2] += b; c[3]++; cubos.set(k, c);
+        }
+        const top = [...cubos.entries()].sort((a, b) => b[1][3] - a[1][3]).slice(0, 2).map(([k]) => hslHex(k * 24, .72, .62));
+        while (top.length < 2) top.push(hslHex((hashMarca(src) + top.length * 137) % 360, .7, .6));
+        resolve(top);
+      } catch { resolve(null); }
+    };
+    img.onerror = () => resolve(null);
+    img.src = src;
+  });
+}
+
 export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz, hoja, abrirSheet, cerrarSheet, hoy, uid, irTarifario, irFacturasEmpresa, verVenta, leerComprobante, alCambiar, editarNeto }) {
   const admin = rol === 'admin', ajustable = admin || rol === 'administrativo';
   let pedido = 0, provs = null, salidas = [], servicios = [], catalogo = [], cuentas = [], salud = null, sinComp = null;
@@ -235,6 +336,29 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     `<option value="${p.id}"${p.id === sel ? ' selected' : ''}>${esc(p.nombre)}</option>`).join('')}`;
   const favor = x => Number(x?.saldo_a_favor || 0);
   const cuentaDefecto = () => cuentas.find(c => /wells/i.test(c.nombre))?.id || cuentas.find(c => c.moneda === 'USD')?.id || cuentas[0]?.id || null;
+  const marcaDe = (id, nombre) => {
+    const src = LOGO_PROVEEDOR[id], cols = src ? coloresGuardados(src) : null;
+    if (cols) return { c1: cols[0], c2: cols[1], ink: tintaMarca(...cols) };
+    const par = PALETAS_MARCA[hashMarca(semillaMarca(nombre, id)) % PALETAS_MARCA.length];
+    return { c1: par[0], c2: par[1], ink: tintaMarca(par[0], par[1]) };
+  };
+  const varsMarca = m => `--b1:${m.c1};--b2:${m.c2};--bink:${m.ink}`;
+  const logoProv = (id, nombre) => LOGO_PROVEEDOR[id]
+    ? `<span class="pp-logo pp-logo-img" aria-hidden="true"><img src="${esc(LOGO_PROVEEDOR[id])}" alt="" loading="lazy" decoding="async"></span>`
+    : `<span class="pp-logo" aria-hidden="true"><span>${esc(inicialesMarca(nombre))}</span></span>`;
+  const pedirColorLogo = id => {
+    const src = LOGO_PROVEEDOR[id];
+    if (!src || coloresGuardados(src) || coloresLogo.has('pidiendo:' + src)) return;
+    coloresLogo.set('pidiendo:' + src, true);
+    extraerColoresLogo(src).then(cols => {
+      coloresLogo.delete('pidiendo:' + src);
+      if (!cols) return;
+      coloresLogo.set(src, cols);
+      try { localStorage.setItem(LOGO_COL_KEY + src, JSON.stringify(cols)); } catch {}
+      const m = { c1: cols[0], c2: cols[1], ink: tintaMarca(...cols) };
+      raiz.querySelectorAll(`[data-pp-marca="${id}"]`).forEach(el => { el.style.setProperty('--b1', m.c1); el.style.setProperty('--b2', m.c2); el.style.setProperty('--bink', m.ink); });
+    });
+  };
 
   if (!document.getElementById('pp-css')) {
     const st = document.createElement('style'); st.id = 'pp-css'; st.textContent = CSS; document.head.appendChild(st);
@@ -368,15 +492,20 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   function pintar() {
     if (!provs) return;
     const t = provs.reduce((a, x) => (a.p += Number(x.pendiente), a.v += Number(x.vencido), a.f += favor(x), a), { p: 0, v: 0, f: 0 });
+    const mProv = vista?.t === 'prov' ? marcaDe(vista.id, nombreProv(vista.id)) : null;
     raiz.innerHTML = `<div class="pp-cab"><div><h2><i class="fas fa-hand-holding-dollar"></i> Pagos a proveedores</h2>
         <div class="csub">Debo ${usd(t.p)}${t.v > 0 ? ` · <span class="pp-alerta">vencido ${usd(t.v)}</span>` : ''}${t.f > 0 ? ` · <span class="pp-verde">a favor ${usd(t.f)}</span>` : ''}</div></div>
         <button class="btn-sm lt-primario" type="button" data-pp="pagar"><i class="fas fa-plus"></i> Registrar pago</button></div>
-      <div class="pp-cuerpo" data-vista="${vista ? 'panel' : 'lista'}"><aside class="pp-lado">${lado()}</aside><section class="pp-panel">${panel()}</section></div>`;
+      <div class="pp-cuerpo" data-vista="${vista ? 'panel' : 'lista'}"><aside class="pp-lado">${lado()}</aside><section class="pp-panel"${mProv ? ` data-pp-marca="${vista.id}" style="${varsMarca(mProv)}"` : ''}>${panel()}</section></div>`;
+    provs.forEach(x => pedirColorLogo(x.proveedor_id));
     syncBarraExport();
   }
   function pintarPanel() {
     const p = raiz.querySelector('.pp-panel');
     if (!p) return pintar();
+    const m = vista?.t === 'prov' ? marcaDe(vista.id, nombreProv(vista.id)) : null;
+    if (m) { p.dataset.ppMarca = vista.id; p.setAttribute('style', varsMarca(m)); }
+    else { p.removeAttribute('data-pp-marca'); p.removeAttribute('style'); }
     p.innerHTML = panel();
     raiz.querySelectorAll('.pp-prov').forEach(b => { const on = vista?.t === 'prov' && Number(b.dataset.id) === vista.id; b.classList.toggle('on', on); b.setAttribute('aria-current', on); });
     syncBarraExport();
@@ -412,8 +541,9 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const l = filtrados();
     if (!l.length) return `<div class="pp-vacio">${buscar ? 'Ningún proveedor coincide.' : filtro === 'favor' ? 'Ningún proveedor tiene saldo a favor.' : filtro === 'vencidas' ? 'Nada vencido.' : 'No hay nada pendiente con proveedores.'}</div>`;
     return l.map(x => {
-      const on = vista?.t === 'prov' && vista.id === x.proveedor_id, f = favor(x) + Number(x.credito_por_conciliar || 0);
-      return `<button type="button" class="pp-prov${on ? ' on' : ''}" data-pp="prov" data-id="${x.proveedor_id}" aria-current="${on}">
+      const on = vista?.t === 'prov' && vista.id === x.proveedor_id, f = favor(x) + Number(x.credito_por_conciliar || 0), m = marcaDe(x.proveedor_id, x.nombre);
+      return `<button type="button" class="pp-prov${on ? ' on' : ''}" data-pp="prov" data-id="${x.proveedor_id}" data-pp-marca="${x.proveedor_id}" style="${varsMarca(m)}" aria-current="${on}">
+        ${logoProv(x.proveedor_id, x.nombre)}
         <span class="pp-prov-n"><b>${esc(x.nombre)}</b><small>${x.n_cxp ? `${x.n_cxp} cuenta${x.n_cxp === 1 ? '' : 's'}` : 'Sin cuentas pendientes'}${x.proximo_viaje ? ` · viaje ${dia(x.proximo_viaje)}` : ''}</small></span>
         <span class="pp-prov-m">${x.pendiente > 0 ? `<b>${usd(x.pendiente)}</b>` : '<b class="pp-muted">—</b>'}${x.vencido > 0 ? `<small class="pp-alerta">vencido ${usd(x.vencido)}</small>` : ''}${f > 0 ? `<small class="pp-verde">a favor ${usd(f)}</small>` : ''}</span></button>`;
     }).join('');
@@ -443,7 +573,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   function ficha(id) {
     const x = provs.find(p => p.proveedor_id === id) || { proveedor_id: id, nombre: nombreProv(id), pendiente: 0, vencido: 0, saldo_a_favor: 0, credito_por_conciliar: 0 };
     const fav = favor(x), cx = cxpDe.get(id), mv = movDe.get(id);
-    const cab = `<div class="pp-ficha-cab"><div><h3>${esc(x.nombre)}</h3>${x.ultimo_pago ? `<small>Último pago ${dia(x.ultimo_pago)}</small>` : ''}</div>
+    const cab = `<div class="pp-ficha-cab"><div class="pp-hero-id">${logoProv(id, x.nombre)}<div><h3>${esc(x.nombre)}</h3>${x.ultimo_pago ? `<small>Último pago ${dia(x.ultimo_pago)}</small>` : ''}</div></div>
       <div class="pp-acc"><button class="btn-sm lt-primario" type="button" data-pp="pagar" data-id="${id}"><i class="fas fa-money-bill-transfer"></i> Registrar pago</button>
         <button class="inbox-btn" type="button" data-pp="reembolso" data-id="${id}"${fav > 0 ? '' : ' disabled title="Sin saldo a favor para reembolsar"'}><i class="fas fa-rotate-left"></i> Reembolso</button>
         ${admin ? `<button class="inbox-btn" type="button" data-pp="inicial" data-id="${id}" title="Saldo a favor que ya existía antes del sistema"><i class="fas fa-flag"></i> Saldo inicial</button>` : ''}</div></div>
