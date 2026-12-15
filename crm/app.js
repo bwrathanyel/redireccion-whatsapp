@@ -43204,7 +43204,7 @@ function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosF
     opciones.push(o);
     if (opciones.length >= 3) break;
   }
-  const d = { ...base, opciones: opciones.length ? opciones : base.opciones };
+  const d = { ...base, opciones: opciones.length ? opciones : base.opciones, compacto: true };
   if (!d.cliente) d.cliente = lead.nombre || 'Cliente';
   if (!d.titulo) d.titulo = [lead.destino || pc.resumen, 'Opciones de alojamiento'].filter(Boolean).join(' · ');
   return d;
@@ -45360,6 +45360,8 @@ async function pdfCotizacionCliente(datos) {
   const tinte = (rgb, k) => rgb.map(c => Math.round(c + (255 - c) * k));
   const font = (s, size, rgb) => { doc.setFont(F, st(s)); doc.setFontSize(size); doc.setTextColor(...rgb); };
   const plano = s => pdfSinEmojis(s).replace(/\*/g, '');
+  const compacto = datos.compacto === true;
+  const lhMul = compacto ? 1.32 : 1.45;
   const X0 = 40, X1 = 572, W = X1 - X0, YMAX = 730;
   // Foto: siempre el derivado 640 del Worker, nunca el original de Supabase (incidente de egress).
   // cache 'reload': un <img> previo pudo dejar en caché la misma URL sin cabecera CORS.
@@ -45398,17 +45400,17 @@ async function pdfCotizacionCliente(datos) {
     font('normal', 8.5, C.claro); doc.text(emitida, X1, 90, { align: 'right' });
   } else { font('bold', 16, C.blanco); doc.text(emitida, X1, 70, { align: 'right' }); }
 
-  let y = 150;
+  let y = compacto ? 132 : 150;
   const salto = alto => { if (y + alto > YMAX) { doc.addPage(); y = 56; } };
   const seccion = (t, alto = 24) => {
-    salto(34 + alto);
-    font('semibold', 8.5, C.naranja); doc.text(t.toUpperCase(), X0, y, { charSpace: 1 });
-    doc.setDrawColor(...C.linea); doc.setLineWidth(0.8); doc.line(X0, y + 7, X1, y + 7);
-    y += 26;
+    salto((compacto ? 26 : 34) + alto);
+    font('semibold', compacto ? 7.8 : 8.5, C.naranja); doc.text(t.toUpperCase(), X0, y, { charSpace: 1 });
+    doc.setDrawColor(...C.linea); doc.setLineWidth(0.8); doc.line(X0, y + (compacto ? 5.5 : 7), X1, y + (compacto ? 5.5 : 7));
+    y += compacto ? 19 : 26;
   };
   // Texto con *negrita*: palabra por palabra, partiendo renglones a mano (jsPDF no mezcla fuentes en un text()).
   const parrafo = (txt, x, w, size, rgb) => {
-    const lh = size * 1.45;
+    const lh = size * lhMul;
     const piezas = pdfSinEmojis(txt).split(/(\*[^*\n]+\*)/).filter(Boolean).flatMap(p => {
       const b = /^\*[^*]+\*$/.test(p);
       return (b ? p.slice(1, -1) : p.replace(/\*/g, '')).split(/(\s+)/).filter(Boolean).map(t => [t, b]);
@@ -45425,34 +45427,43 @@ async function pdfCotizacionCliente(datos) {
     y += lh;
   };
   const vineta = (txt, x, w, size, rgb) => {
-    salto(size * 1.45);
-    doc.setFillColor(...C.naranja); doc.circle(x + 2.5, y - size * 0.33, 1.8, 'F');
-    parrafo(txt, x + 11, w - 11, size, rgb);
+    const lh = size * lhMul;
+    salto(lh);
+    doc.setFillColor(...C.naranja); doc.circle(x + (compacto ? 2.2 : 2.5), y - size * 0.33, compacto ? 1.5 : 1.8, 'F');
+    parrafo(txt, x + (compacto ? 9 : 11), w - (compacto ? 9 : 11), size, rgb);
   };
 
   seccion('Su viaje');
-  if (datos.titulo) { font('bold', 15, C.txt); doc.splitTextToSize(plano(datos.titulo), W).forEach(l => { doc.text(l, X0, y); y += 19; }); y += 6; }
+  if (datos.titulo) {
+    font('bold', compacto ? 13.2 : 15, C.txt);
+    const lh = compacto ? 16.5 : 19;
+    doc.splitTextToSize(plano(datos.titulo), W).forEach(l => { doc.text(l, X0, y); y += lh; });
+    y += compacto ? 3 : 6;
+  }
   const campos = [['Cliente', datos.cliente], ['Fechas', datos.fechas], ['Personas', datos.personas]].filter(([, v]) => v);
   if (campos.length) {
     const cw = W / campos.length;
+    const lhCampo = compacto ? 12 : 14, offCampo = compacto ? 13 : 16;
     let alto = 0;
     campos.forEach(([k, v], i) => {
       const x = X0 + i * cw;
-      font('medium', 7.5, C.gris); doc.text(k.toUpperCase(), x, y, { charSpace: 0.6 });
-      font('semibold', 10.5, C.txt);
+      font('medium', compacto ? 6.9 : 7.5, C.gris); doc.text(k.toUpperCase(), x, y, { charSpace: 0.6 });
+      font('semibold', compacto ? 9.4 : 10.5, C.txt);
       const ls = doc.splitTextToSize(plano(v), cw - 16).slice(0, 3);
-      ls.forEach((l, j) => doc.text(l, x, y + 16 + j * 14));
-      alto = Math.max(alto, 16 + ls.length * 14);
+      ls.forEach((l, j) => doc.text(l, x, y + offCampo + j * lhCampo));
+      alto = Math.max(alto, offCampo + ls.length * lhCampo);
     });
-    y += alto + 8;
+    y += alto + (compacto ? 4 : 8);
   }
 
   const multi = opciones.length > 1;
   opciones.forEach((o, i) => {
-    const foto = fotos[i], fw = multi ? 152 : 196, fh = multi ? 104 : 136;
-    y += 8;
+    const foto = fotos[i];
+    const fw = multi ? (compacto ? 122 : 152) : (compacto ? 156 : 196);
+    const fh = multi ? (compacto ? 82 : 104) : (compacto ? 108 : 136);
+    y += compacto ? 4 : 8;
     seccion(multi ? `Opción ${i + 1}` : 'Detalle', foto ? fh : 60);
-    const y0 = y - 8, tx = foto ? X0 + fw + 18 : X0, tw = X1 - tx;
+    const y0 = y - (compacto ? 5 : 8), tx = foto ? X0 + fw + (compacto ? 14 : 18) : X0, tw = X1 - tx;
     if (foto) {
       // "Cover": la foto llena el recuadro redondeado y se recorta lo que sobra.
       const k = Math.max(fw / foto.w, fh / foto.h), dw = foto.w * k, dh = foto.h * k;
@@ -45461,18 +45472,19 @@ async function pdfCotizacionCliente(datos) {
       doc.addImage(foto.src, foto.fmt, X0 + (fw - dw) / 2, y0 + (fh - dh) / 2, dw, dh);
       doc.restoreGraphicsState();
     }
-    y = y0 + 14;
-    font('bold', 13, C.txt); doc.splitTextToSize(plano(o.titulo), tw).forEach(l => { doc.text(l, tx, y); y += 17; });
-    if (o.precio_texto) { font('semibold', 10.5, C.naranja); doc.splitTextToSize(plano(o.precio_texto), tw).forEach(l => { doc.text(l, tx, y); y += 15; }); }
-    if (o.total_texto) { font('semibold', 10, C.txt); doc.splitTextToSize(plano(o.total_texto), tw).forEach(l => { doc.text(l, tx, y); y += 14; }); }
-    y += 4;
-    (o.lineas || []).forEach(l => vineta(l, tx, tw, 9.5, C.gris));
+    y = y0 + (compacto ? 11 : 14);
+    const lhTit = compacto ? 14 : 17, lhPre = compacto ? 12.5 : 15, lhTot = compacto ? 12 : 14;
+    font('bold', compacto ? 11.2 : 13, C.txt); doc.splitTextToSize(plano(o.titulo), tw).forEach(l => { doc.text(l, tx, y); y += lhTit; });
+    if (o.precio_texto) { font('semibold', compacto ? 9.2 : 10.5, C.naranja); doc.splitTextToSize(plano(o.precio_texto), tw).forEach(l => { doc.text(l, tx, y); y += lhPre; }); }
+    if (o.total_texto) { font('semibold', compacto ? 8.8 : 10, C.txt); doc.splitTextToSize(plano(o.total_texto), tw).forEach(l => { doc.text(l, tx, y); y += lhTot; }); }
+    y += compacto ? 2 : 4;
+    (o.lineas || []).forEach(l => vineta(l, tx, tw, compacto ? 8.2 : 9.5, C.gris));
     if (Array.isArray(o.caracteristicas) && o.caracteristicas.length) {
-      o.caracteristicas.slice(0, 3).forEach(c => vineta(c, tx, tw, 8.8, C.gris));
+      o.caracteristicas.slice(0, 3).forEach(c => vineta(c, tx, tw, compacto ? 7.7 : 8.8, C.gris));
     } else if (o.incluye) {
-      y += 2; parrafo(`Incluye: ${o.incluye}`, tx, tw, 9, C.gris);
+      y += 2; parrafo(`Incluye: ${o.incluye}`, tx, tw, compacto ? 8.1 : 9, C.gris);
     }
-    if (foto) y = Math.max(y, y0 + fh + 16);
+    if (foto) y = Math.max(y, y0 + fh + (compacto ? 9 : 16));
     if (o.tabla?.filas?.length) {
       salto(70);
       doc.autoTable({
@@ -45497,23 +45509,24 @@ async function pdfCotizacionCliente(datos) {
     }
   });
 
-  if (datos.incluye) { y += 6; seccion('Incluye'); parrafo(datos.incluye, X0, W, 9.5, C.gris); }
+  if (datos.incluye) { y += compacto ? 3 : 6; seccion('Incluye'); parrafo(datos.incluye, X0, W, compacto ? 8.5 : 9.5, C.gris); }
   if (datos.importante) {
-    y += 10;
-    font('normal', 9, C.txt);
-    const ls = doc.splitTextToSize(plano(datos.importante), W - 34), alto = 30 + ls.length * 13;
+    y += compacto ? 5 : 10;
+    const fsImp = compacto ? 8 : 9, lhImp = compacto ? 11 : 13, offImp = compacto ? 11 : 16, startImp = compacto ? 21 : 31;
+    font('normal', fsImp, C.txt);
+    const ls = doc.splitTextToSize(plano(datos.importante), W - 34), alto = (compacto ? 20 : 30) + ls.length * lhImp;
     salto(alto);
     doc.setFillColor(...tinte(C.ambar, 0.88)); doc.roundedRect(X0, y, W, alto, 6, 6, 'F');
     doc.setFillColor(...C.ambar); doc.rect(X0, y, 4, alto, 'F');
-    font('semibold', 8, C.ambarOsc); doc.text('IMPORTANTE', X0 + 18, y + 16, { charSpace: 1 });
-    font('normal', 9, C.txt); ls.forEach((l, j) => doc.text(l, X0 + 18, y + 31 + j * 13));
-    y += alto + 16;
+    font('semibold', compacto ? 7.2 : 8, C.ambarOsc); doc.text('IMPORTANTE', X0 + 18, y + offImp, { charSpace: 1 });
+    font('normal', fsImp, C.txt); ls.forEach((l, j) => doc.text(l, X0 + 18, y + startImp + j * lhImp));
+    y += alto + (compacto ? 8 : 16);
   }
   if (datos.notas?.length) {
-    y += 6; seccion('Detalles');
-    datos.notas.forEach(n => /^[•\-–]\s*/.test(n) ? vineta(n.replace(/^[•\-–]\s*/, ''), X0, W, 9.5, C.gris) : parrafo(n, X0, W, 9.5, C.gris));
+    y += compacto ? 3 : 6; seccion('Detalles');
+    datos.notas.forEach(n => /^[•\-–]\s*/.test(n) ? vineta(n.replace(/^[•\-–]\s*/, ''), X0, W, compacto ? 8.3 : 9.5, C.gris) : parrafo(n, X0, W, compacto ? 8.3 : 9.5, C.gris));
   }
-  if (datos.validez) { y += 10; parrafo(datos.validez, X0, W, 8.5, C.gris); }
+  if (datos.validez) { y += compacto ? 4 : 10; parrafo(datos.validez, X0, W, compacto ? 7.4 : 8.5, C.gris); }
 
   const n = doc.getNumberOfPages();
   for (let p = 1; p <= n; p++) {
