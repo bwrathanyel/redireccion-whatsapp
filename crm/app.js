@@ -42287,6 +42287,15 @@ const cbViajerosDisponibilidad = it => ({
   ninos: cbEdadesLista(it).map(v => String(v).trim() === '' ? null : Number(v)),
   infantes: Number(it.infantes) || 0,
 });
+const cbHabitacionesDisponibilidad = it => {
+  const ninos = cbEdadesLista(it).map(v => String(v).trim() === '' ? null : Number(v)), inf = Math.max(0, Number(it.infantes) || 0);
+  const combo = cbComboLista(it);
+  if (combo) return combo.map((r, j) => ({ adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)), ninos: j === 0 ? ninos : [], infantes: j === 0 ? inf : 0 }));
+  const h = Math.max(1, cbHabitaciones(it));
+  if (h === 1) return [{ adultos: Math.max(1, Number(it.adultos) || 2), ninos, infantes: inf }];
+  const rep = cbReparto(it), cola = ninos.slice();
+  return rep.map((r, j) => ({ adultos: Math.max(1, Number(r.adultos) || 1), ninos: r.ninos && cola.length ? cola.splice(0, r.ninos) : [], infantes: j === 0 ? inf : 0 }));
+};
 const cbConsultaBtUnaHabitacion = () => errToast('BT Travel consulta una habitación a la vez. Usa Pedir disponibilidad para este grupo.');
 
 window.cbBuscarPosadasBt = () => {
@@ -42310,25 +42319,30 @@ window.cbBuscarPosadasBt = () => {
 window.cbPedirDisponibilidad = () => cbPedirDisponibilidad();
 function cbPedirDisponibilidad(indice, consultarBt = false) {
   const soloHotel = Number.isInteger(indice);
-  const hoteles = cbItems.map((it, i) => ({ it, i })).filter(({ it, i }) => it.tipo === 'hotel' && cbTitulo(it) && (!soloHotel || i === indice));
+  const hoteles = cbItems.map((it, i) => ({ it, i })).filter(({ it, i }) => ['hotel', 'paquete'].includes(it.tipo) && cbTitulo(it) && (!soloHotel || i === indice));
   const excursiones = soloHotel ? [] : cbItems.map((it, i) => ({ it, i })).filter(({ it }) => it.tipo === 'fullday' && cbTitulo(it));
-  if (!hoteles.length && !excursiones.length) return errToast('Agrega un alojamiento o un Full Day a la cotización');
+  if (!hoteles.length && !excursiones.length) return errToast('Agrega un alojamiento, un paquete o un Full Day a la cotización');
   const full = !hoteles.length;
   const f = (full ? excursiones.find(({ it }) => it.ida) : hoteles.find(({ it }) => it.ida && it.vuelta))?.it || {};
   if (consultarBt && (!ssPuedePedir() || !hoteles.length)) return;
   if (consultarBt && cbHabitaciones(hoteles[0].it) !== 1) return cbConsultaBtUnaHabitacion();
-  const viajeros = cbViajerosDisponibilidad(f);
   const fechasFull = [...new Set(excursiones.map(({ it }) => it.ida).filter(Boolean))];
   const fechaExcursion = fechasFull.length === 1 ? fechasFull[0] : '';
-  const item = tipo => ({ it, i }) => ({ producto_id: Number(it.producto_id || (consultarBt ? cbProductoDe(it)?.id : 0)) || undefined,
-    destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo, plan: it.plan || '', habitacion: it.hab || '', cotizacion_item_idx: i });
+  const item = tipo => ({ it, i }) => {
+    const combo = cbEsCombo(it);
+    return { producto_id: Number(it.producto_id || (consultarBt ? cbProductoDe(it)?.id : 0)) || undefined,
+      destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo: tipo === 'full_day' ? 'full_day' : (it.tipo === 'paquete' ? 'paquete' : tipo),
+      plan: it.plan || '', habitacion: combo ? [...new Set(it.habitaciones_lista.map(r => String(r.hab || '').trim()).filter(Boolean))].join(' + ') : (it.hab || ''),
+      habitaciones_lista: combo ? it.habitaciones_lista.map(r => ({ hab: String(r.hab || '').trim(), adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) })) : undefined,
+      cotizacion_item_idx: i };
+  };
   const producto = soloHotel ? cbProductoDe(f) : null;
   const reconfirmarRoques = producto && ssDestinoClave(producto.destino) === 'los roques'
     ? { producto_id: producto.id, check_in: f.ida, check_out: f.vuelta } : null;
   disponibilidad().pedir({ lead: cbLead || null, cliente: document.getElementById('cb-cliente')?.value.trim() || cbLead?.nombre || '',
     destino: producto?.destino, reconfirmarRoques,
     check_in: full ? fechaExcursion : f.ida || '', check_out: full ? '' : f.vuelta || '',
-    habitaciones: [viajeros], canal: 'cotizacion', tipo_servicio: full ? 'full_day' : 'hospedaje', consultarBt,
+    habitaciones: cbHabitacionesDisponibilidad(f), canal: 'cotizacion', tipo_servicio: full ? 'full_day' : 'hospedaje', consultarBt,
     items: full ? excursiones.map(item('full_day')) : hoteles.map(item('hotel')),
     excursiones: full ? [] : excursiones.map(item('full_day')), fechaExcursion });
 }
@@ -42343,26 +42357,41 @@ async function cbDesdeDisponibilidad(s, d) {
   if (!(await esperar(() => cbListo))) { errToast('Cotizaciones tardó demasiado en cargar'); return false; }
   const pax = (s.habitaciones || []).reduce((a, h) => ({ ad: a.ad + (h.adultos || 0), ni: a.ni + (h.ninos || []).length, inf: a.inf + (h.infantes || 0) }), { ad: 0, ni: 0, inf: 0 });
   const full = s.tipo_servicio === 'full_day';
+  const tipoItem = full ? 'fullday' : (d.tipo === 'paquete' ? 'paquete' : 'hotel');
+  const esGrupo = full || tipoItem === 'paquete';
   const pasajeros = pax.ad + pax.ni + pax.inf || 1;
-  const totalGrupo = full && d.precio_unidad === 'total';
-  const tarifaFull = Number(d.precio_confirmado) / (totalGrupo ? pasajeros : 1);
-  if (totalGrupo && Math.abs(Math.round(tarifaFull * 100) / 100 * pasajeros - Number(d.precio_confirmado)) > 0.0001) {
+  const totalGrupo = esGrupo && d.precio_unidad === 'total';
+  const tarifaPersona = Number(d.precio_confirmado) / (totalGrupo ? pasajeros : 1);
+  if (totalGrupo && Math.abs(Math.round(tarifaPersona * 100) / 100 * pasajeros - Number(d.precio_confirmado)) > 0.0001) {
     errToast('El total del grupo no se divide exactamente entre los viajeros. Reparte el precio en la cotización.');
     return false;
   }
-  const mismo = it => it.tipo === (full ? 'fullday' : 'hotel') && (d.producto_id ? Number(it.producto_id) === Number(d.producto_id) : cbTarNorm(cbTitulo(it)) === cbTarNorm(d.alojamiento));
+  const mismo = it => it.tipo === tipoItem && (d.producto_id ? Number(it.producto_id) === Number(d.producto_id) : cbTarNorm(cbTitulo(it)) === cbTarNorm(d.alojamiento));
   let it = d.cotizacion_item_idx != null && mismo(cbItems[d.cotizacion_item_idx] || {}) ? cbItems[d.cotizacion_item_idx] : cbItems.find(mismo);
   if (!it && d.producto_id) it = await cbAplicarProducto(Number(d.producto_id), { ida: s.check_in, vuelta: s.check_out });
-  if (!it) { it = cbItems[cbItems.push(cbItemVacio(full ? 'fullday' : 'hotel')) - 1]; it.nombre = d.alojamiento; cbAutoIniciar(it); }
+  if (!it) { it = cbItems[cbItems.push(cbItemVacio(tipoItem)) - 1]; it.nombre = d.alojamiento; cbAutoIniciar(it); }
   Object.assign(it, { ida: s.check_in, vuelta: full ? '' : s.check_out, adultos: pax.ad || it.adultos, ninos: pax.ni || '', infantes: pax.inf || '' });
   if (it.auto) ['ida', 'vuelta', 'adultos', 'ninos', 'infantes'].forEach(k => delete it.auto[k]);
-  if (full) {
-    Object.assign(it, { tarifa: tarifaFull, tarifa_nino: tarifaFull, tarifa_infante: tarifaFull, _excManual: true, _excAuto: false,
+  if (tipoItem !== 'hotel') {
+    if (d.plan) it.plan = d.plan;
+    Object.assign(it, { tarifa: tarifaPersona, tarifa_nino: tarifaPersona, tarifa_infante: tarifaPersona, _excManual: true, _excAuto: false,
       _excNota: `Precio confirmado en disponibilidad #${s.id}.` });
     if (d.moneda === 'EUR') it.tasa = 'EUR';
     cbAutoTodos(); cbRenderItems(); cbActualizarTotal(); cbProgramarBorrador();
     okToast(d.moneda === 'VES' ? 'Aplicado. El precio vino en bolívares, revísalo antes de enviar' : 'Precio aplicado a la cotización');
     return true;
+  }
+  if (d.plan) it.plan = d.plan;
+  const dist = Array.isArray(d.habitaciones_lista) && d.habitaciones_lista.length ? d.habitaciones_lista : null;
+  const listaHabs = (dist || []).map(r => ({ hab: String(r.hab || '').trim(), adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) })).filter(r => r.hab);
+  const tiposDist = [...new Set(listaHabs.map(r => r.hab))];
+  if (tiposDist.length > 1) { it.habitaciones_lista = listaHabs; cbComboSync(it); }
+  else {
+    delete it.habitaciones_lista;
+    it.habitaciones = Math.max(1, (dist && dist.length) || (s.habitaciones || []).length || it.habitaciones || 1);
+    const hab = tiposDist[0] || d.habitacion || '';
+    if (hab) { it.hab = hab; it.habitacion_manual = true; }
+    it.habitaciones_fijas = true; it.habitaciones_auto = false; delete it.reparto_adultos; delete it.habitaciones_antes; delete it._habCambio;
   }
   cbHotelRecalcular(it);
   const noches = cbTarNoches(it.ida, it.vuelta).length || 1, habs = (s.habitaciones || []).length || 1;
@@ -49225,6 +49254,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-15', id: '2026-12-15-disponibilidad-reglas-cotizador', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad con reglas de cotización, distribución por habitación y paquetes', texto: 'En Disponibilidad › Pedir disponibilidad ya no se pide con «El que tenga» cuando el alojamiento tiene varias opciones: si hay un solo plan o habitación se muestra fijo y, si hay varios, hay que elegir. En alojamientos con reglas propias como Casa Vacacional Playa del Sur se exige plan, tipo de habitación y distribución por habitación, con los mismos mínimos de personas, capacidad y edades del cotizador; si una habitación pedida está en stop sale bloquea el envío y muestra cuál. Quedan bloqueantes la estadía mínima, la capacidad y el mínimo de personas por habitación, y se validan las edades de los niños. También se pueden pedir paquetes: La solicitud muestra la distribución completa (Hab. 1: Estudio con Cocina — 4 adultos) en la ficha y en el mensaje al proveedor, y al aplicarla a Cotizaciones conserva plan, habitación y distribución. La estadía mínima pasó a bloquear el envío cuando no se cumple.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-15', id: '2026-12-15-reserva-proveedores-cuentas-por-pagar', roles: ['admin', 'administrativo'], emoji: '💸', titulo: 'Pestaña Proveedores en la reserva: cuentas por pagar y pago directo', texto: 'En la ficha de una reserva (Reservas › Abrir reserva) hay una pestaña nueva, «Proveedores», con lo que se le debe a cada proveedor por esa reserva: neto de cada servicio, pagado y saldo. Desde ahí se paga con «Pagar $X» sin salir de la reserva, o se abre la cuenta completa en Finanzas › Facturación › Pagos a proveedores con «Cuenta por pagar». Si falta el proveedor o el neto, lleva a Finanzas para resolverlo. El detalle de la venta en Finanzas también suma «Cuentas por pagar», y el formulario de pago carga solo las cuentas y proveedores aunque vengas de otra sección. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-cotizacion-rapida-ficha', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida con 3 opciones desde la ficha del lead', texto: 'En la ficha del lead ahora hay un botón «Cotización rápida (PDF)» (también en el menú ⋯ de la tarjeta). Arma sola una cotización con 3 opciones de alojamiento para la consulta de ese lead, con fechas, personas, precios y totales del tarifario, sin alojamientos en stop sale para esas fechas, y abre el PDF en el visor del CRM para revisarla. Desde el visor, «Corregirla» la lleva a Cotizaciones ya armada y editable, sin guardarla ni asignarle número hasta que tú decidas.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-15', id: '2026-12-15-reservas-finanzas-neto-proveedores', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'Reservas y Finanzas conectadas: neto y proveedores sin cambiar de sección', texto: 'En Reservas, cada tarjeta tiene el botón «Finanzas: neto y proveedores» y, dentro de la reserva, «Ver en Finanzas». Abre el detalle de esa venta (costo neto, proveedores, pagos, cuentas por pagar y documentos) encima de la misma pantalla, tenga factura o no, sin ir a buscar la reserva en Facturación. Desde ese detalle, «Ver reserva» regresa a la ficha de la reserva. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },

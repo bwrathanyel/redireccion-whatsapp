@@ -68,6 +68,11 @@ const CSS = `
 .dp-chip.verde{background:rgba(16,185,129,.15);color:var(--green)}
 .dp-chip.acc{background:var(--accent-soft);color:var(--accent-ink)}
 .dp-ss:empty{display:none}.dp-ss{display:grid;gap:6px}
+.dp-dist{display:grid;gap:6px;margin-top:7px;padding:8px 9px;border:1px solid var(--line);border-radius:10px;background:var(--bg2)}
+.dp-dist-fila{display:grid;gap:4px}
+.dp-dist-fila>span{font-size:11px;font-weight:700;color:var(--txt)}
+.dp-dist-fila>span small{font-weight:600;color:var(--muted)}
+.dp-dist .dp-ops{margin-top:0}
 .dp-ss-v{--c:var(--muted);display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border-radius:10px;border:1px solid color-mix(in srgb,var(--c) 35%,transparent);background:color-mix(in srgb,var(--c) 10%,transparent)}
 .dp-ss-v.rojo{--c:var(--danger)}.dp-ss-v.ambar{--c:var(--amber)}.dp-ss-v.verde{--c:var(--green)}
 .dp-ss-v>i{margin-top:2px;color:var(--c)}
@@ -335,6 +340,10 @@ const ERRORES = {
   producto_no_existe: 'Ese alojamiento no está en el tarifario', ya_tomada: 'Otro admin ya la tomó', sin_items: 'Elige al menos un alojamiento',
   items_no_disponibles: 'Algún alojamiento ya no está abierto: recarga', no_tomada: 'Nadie la tenía tomada', destino_invalido: 'Ese admin no está activo',
   padre_no_disponible: 'La solicitud original no está disponible', item_no_existe: 'Ese alojamiento ya no está en la solicitud',
+  requiere_plan: 'Elige el plan del alojamiento', plan_no_vigente: 'Ese plan ya no está vigente en el tarifario',
+  requiere_habitacion: 'Elige la habitación y la distribución por habitación', distribucion_invalida: 'Revisa la distribución por habitación (tipo y personas)',
+  distribucion_no_coincide: 'La distribución por habitación no coincide con las personas de la solicitud', habitacion_no_vigente: 'Esa habitación ya no está vigente en el tarifario',
+  min_pax_habitacion: 'Esa habitación pide un mínimo de personas que no se cumple', capacidad_habitacion: 'Hay más adultos de los que admite esa habitación',
 };
 // Lyra consulta al proveedor (Edge Function lyra-proveedores, 2026-11-23).
 const ESTADO_LYRA = { esperando: ['Lyra espera respuesta', 'azul'], repreguntada: ['Lyra repreguntó', 'azul'], respondida: ['Respondió a Lyra', 'verde'],
@@ -373,6 +382,58 @@ const ninosTxt = ns => ns.map(e => e == null || e === '' ? '?' : e).join(', ');
 const habTxt = h => (h || []).map((x, i) => `Hab ${i + 1} (${tipoHab(x.adultos)}): ${x.adultos}A` + ((x.ninos || []).length ? `+${x.ninos.length}N (${ninosTxt(x.ninos)} años)` : '') + (x.infantes ? `+${x.infantes}inf` : '')).join(' · ');
 const habLargo = h => (h || []).map((x, i) => `Hab ${i + 1} (${tipoHab(x.adultos)}): ${x.adultos} adulto${x.adultos > 1 ? 's' : ''}` + ((x.ninos || []).length ? ` + ${x.ninos.length} niño${x.ninos.length > 1 ? 's' : ''} (${ninosTxt(x.ninos)} años)` : '') + (x.infantes ? ` + ${x.infantes} infante${x.infantes > 1 ? 's' : ''}` : '')).join('\n');
 const plural = (n, s, p) => `${n} ${n === 1 ? s : (p || s + 's')}`;
+const normTar = s => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const normTarTxt = s => normTar(s).replace(/[^a-z0-9]+/g, ' ').trim();
+const TAR_OCUP = new Map([
+  ['sgl', 1], ['sencilla', 1], ['hab_sgl', 1], ['1_persona', 1],
+  ['dbl', 2], ['doble', 2], ['hab_dbl', 2], ['dbl_pax', 2],
+  ['tpl', 3], ['trpl', 3], ['triple', 3],
+  ['cdp', 4], ['cpl', 4], ['cdl', 4], ['cdpl', 4], ['qdpl', 4], ['cua', 4], ['cuad', 4], ['cuadruple', 4], ['cpl_cua', 4],
+  ['qpl', 5], ['quin', 5], ['quint', 5], ['qtp', 5], ['qtpl', 5], ['qui', 5], ['qpl_qui', 5],
+  ['sext', 6], ['sex', 6], ['sept', 7], ['octpl', 8],
+]);
+const TAR_PAX_ADIC = new Set(['pax_adic', 'pax_adicional', 'pax_adic_12', 'extra_pax', 'adic_adt', 'persona_adicional', 'tpl_qdpl_pax_adicional']);
+const esNumPrecio = v => v !== null && v !== '' && v !== undefined && typeof v !== 'boolean' && Number.isFinite(Number(v));
+const minPaxDe = precios => { const m = String(precios?.min_pax ?? '').match(/\d+/); const n = m ? +m[0] : 0; return n > 1 ? Math.floor(n) : 0; };
+const capDePrecios = (precios, fichaCap = 0) => {
+  let cap = 0;
+  for (const [k, v] of Object.entries(precios || {})) {
+    if (!esNumPrecio(v)) continue;
+    const key = normTar(k), mx = /^pax_([1-9]\d*)$/.exec(key);
+    const n = mx ? +mx[1] : (TAR_OCUP.get(key) || 0);
+    if (n > cap) cap = n;
+  }
+  if (cap > 0 && Object.keys(precios || {}).some(k => TAR_PAX_ADIC.has(normTar(k)) && esNumPrecio(precios[k]) && Number(precios[k]) > 0)) cap += 1;
+  return Math.max(cap, Number(fichaCap) || 0);
+};
+const childMaxDe = precios => {
+  let max = null;
+  for (const [k, v] of Object.entries(precios || {})) {
+    const n = normTar(k);
+    const m = /(?:^|_)(?:chd|ninos?)_(\d{1,2})_(\d{1,2})(?:_anos)?$/.exec(n);
+    if (m && +m[1] <= +m[2] && +m[2] <= 17) { max = max === null ? +m[2] : Math.max(max, +m[2]); continue; }
+    if (n === 'edad_nino' && Array.isArray(v) && v.length === 2 && +v[0] <= +v[1] && +v[1] <= 17) max = max === null ? +v[1] : Math.max(max, +v[1]);
+  }
+  return max;
+};
+const habOcupTxt = r => `${r.adultos} adulto${r.adultos === 1 ? '' : 's'}` + ((r.ninos || []).length ? ` + ${r.ninos.length} niño${r.ninos.length === 1 ? '' : 's'} (${ninosTxt(r.ninos)} años)` : '') + (r.infantes ? ` + ${r.infantes} infante${r.infantes === 1 ? '' : 's'}` : '');
+const distTxt = it => (Array.isArray(it?.habitaciones_lista) ? it.habitaciones_lista : []).map((r, i) => `Hab. ${i + 1}: ${r.hab} (${habOcupTxt(r)})`).join(' · ');
+const distLargo = it => (Array.isArray(it?.habitaciones_lista) ? it.habitaciones_lista : []).map((r, i) => `Hab. ${i + 1}: ${r.hab} — ${habOcupTxt(r)}`).join('\n');
+const planesDe = inf => inf ? [...inf.planes.values()] : [];
+const habsDePlan = (inf, plan) => {
+  if (!inf || !inf.habs.size) return [];
+  const pk = normTar(plan), set = pk && inf.planHabs.get(pk);
+  const keys = set && set.size ? [...set] : [...inf.habs.keys()];
+  return keys.map(k => inf.habs.get(k)).filter(Boolean);
+};
+const reglaDe = (inf, plan, hab) => {
+  if (!inf) return null;
+  const hk = normTar(hab), pk = normTar(plan);
+  let r = inf.reglas.get(`${pk}|${hk}`);
+  if (r) return r;
+  if (!pk) for (const [k, v] of inf.reglas) if (k.endsWith(`|${hk}`)) return v;
+  return inf.reglas.get(`${pk}|`) || null;
+};
 const paxTxt = h => {
   const t = (h || []).reduce((a, x) => ({ a: a.a + (+x.adultos || 0), n: a.n + (x.ninos || []).length, i: a.i + (+x.infantes || 0) }), { a: 0, n: 0, i: 0 });
   return [plural(t.a, 'adulto'), t.n && plural(t.n, 'niño'), t.i && plural(t.i, 'infante')].filter(Boolean).join(' + ') + ((h || []).length > 1 ? ` · ${h.length} hab.` : '');
@@ -380,7 +441,7 @@ const paxTxt = h => {
 // leads.personas es texto libre («2», «2 adultos», «{{cuf_…}}»): solo se usa si dice claramente cuántos adultos.
 const paxDeLead = p => { const s = String(p || ''), m = s.match(/(\d{1,2})\s*adult/i) || (/ni[ñn]/i.test(s) ? null : s.match(/^\s*(\d{1,2})\s*(personas?|pax)?\s*$/i)); const n = m ? +m[1] : 0; return n >= 1 && n <= 12 ? n : 2; };
 const sumarDias = (d, n) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + n); return x.toISOString().slice(0, 10); };
-const TIPOS = ['hotel', 'posada', 'apartamento'];
+const TIPOS = ['hotel', 'posada', 'apartamento', 'paquete'];
 const iniciales = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
 const tono = n => [...String(n || '')].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) % 5;
 const precioCorto = it => `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 0 })}`;
@@ -841,7 +902,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const full = esFullDay(s);
     const items = s.items.map((it, ix) => `<div class="dp-item${viejo(it) ? ' viejo' : ''}" data-item="${it.id}">
       <h5><span class="dp-punto ${it.estado}"></span><span>${esc(it.alojamiento)}</span><span class="dp-chip ${COLOR_ITEM[it.estado] || ''}">${ESTADO_ITEM[it.estado]}</span></h5>
-      <div class="dp-linea">${[it.plan, it.habitacion, it.proveedor_nombre].filter(Boolean).map(esc).join(' · ') || (full ? 'Full Day' : 'Sin plan ni habitación')}${it.consultado_en ? ' · consultado ' + hace(it.consultado_en) : ''}${esperaItem(it) ? ' · ' + esperaItem(it) : ''}</div>
+      <div class="dp-linea">${[it.plan, (it.habitaciones_lista || []).length ? '' : it.habitacion, it.proveedor_nombre].filter(Boolean).map(esc).join(' · ') || (full ? 'Full Day' : 'Sin plan ni habitación')}${it.consultado_en ? ' · consultado ' + hace(it.consultado_en) : ''}${esperaItem(it) ? ' · ' + esperaItem(it) : ''}</div>
+      ${(it.habitaciones_lista || []).length ? `<div class="dp-linea">${it.habitaciones_lista.map((r, j) => `Hab. ${j + 1}: <b>${esc(r.hab)}</b> (${esc(habOcupTxt(r))})`).join(' · ')}</div>` : ''}
       ${it.precio_confirmado != null ? `<div class="dp-precio">${esc(precioTxt(it, full))}</div>` : ''}
       ${it.respuesta_texto ? `<div class="dp-linea">${esc(it.respuesta_texto)}</div>` : ''}
       ${viejo(it) ? '<div class="dp-linea">Respondida hace más de 24 h: puede haber cambiado.</div>' : ''}
@@ -960,13 +1022,15 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
 
   function formRespuesta(box, s, it) {
-    const full = esFullDay(s);
+    const full = esFullDay(s), paq = it.tipo === 'paquete';
+    const unidades = full ? UNIDAD_FULL_DAY : paq ? { persona_total: 'por persona (paquete completo)', total: 'total del grupo (paquete completo)' } : UNIDAD;
+    const unidadDef = full || paq ? 'persona_total' : 'noche';
     const alts = (it.alternativas || []).filter(a => !a.solicitud_id);
     box.innerHTML = `<form class="dp-form">
       <label class="dp-campo"><span>Respuesta</span><select name="estado">${['disponible', 'no_disponible', 'alternativa'].map(k => `<option value="${k}"${it.estado === k ? ' selected' : ''}>${ESTADO_ITEM[k]}</option>`).join('')}</select></label>
       <label class="dp-campo"><span>Precio confirmado</span><input name="precio" type="number" min="0" step="0.01" inputmode="decimal" value="${it.precio_confirmado ?? ''}"></label>
       <label class="dp-campo"><span>Moneda</span><select name="moneda">${['USD', 'EUR', 'VES'].map(k => `<option${(it.moneda || 'USD') === k ? ' selected' : ''}>${k}</option>`).join('')}</select></label>
-      <label class="dp-campo"><span>El precio es</span><select name="unidad">${Object.entries(full ? UNIDAD_FULL_DAY : UNIDAD).map(([k, t]) => `<option value="${k}"${(it.precio_unidad || (full ? 'persona_total' : 'noche')) === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
+      <label class="dp-campo"><span>El precio es</span><select name="unidad">${Object.entries(unidades).map(([k, t]) => `<option value="${k}"${(it.precio_unidad || unidadDef) === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="dp-campo ancho"><span>Nota para el asesor</span><textarea name="texto" maxlength="1000">${esc(it.respuesta_texto || '')}</textarea></label>
       <div class="dp-campo ancho"><span>Alternativas</span><div data-alts></div><button type="button" class="btn-sm" data-alt-mas>+ Alternativa</button></div>
       <div class="dp-acc ancho"><button class="btn-acc" type="submit">Guardar respuesta</button><button class="btn-sec" type="button" data-cancelar>Cancelar</button></div></form>`;
@@ -1000,7 +1064,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const elegidos = fuente.flatMap(s => (s.items || []).filter(i => ids.includes(i.id)).map(i => ({ ...i, s })));
     const grupos = [...elegidos.reduce((m, i) => { const k = i.proveedor_id || 'sin-' + i.id; if (!m.has(k)) m.set(k, []); m.get(k).push(i); return m; }, new Map()).values()]
       .sort((a, b) => (rankDe(b[0])?.indice ?? -1) - (rankDe(a[0])?.indice ?? -1));
-    const texto = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : habLargo(i.s.habitaciones).replace(/\n/g, '\n  ')}`).join('\n\n') + '\n\n¡Gracias!';
+    const texto = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => {
+      const dist = (i.habitaciones_lista || []).length;
+      const oc = dist ? distLargo(i).replace(/\n/g, '\n  ') : habLargo(i.s.habitaciones).replace(/\n/g, '\n  ');
+      return `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${!dist && i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : oc}`;
+    }).join('\n\n') + '\n\n¡Gracias!';
     const v = panel(grupos.length > 1 ? `Consultar a ${grupos.length} proveedores` : 'Consultar al proveedor', grupos.map((g, k) => `<div class="dp-wa" data-g="${k}">
       <div class="dp-cab"><span>${esc(g[0].proveedor_nombre || g[0].alojamiento)}</span><small>${g.every(i => esFullDay(i.s)) ? plural(g.length, 'excursión', 'excursiones') : plural(g.length, 'opción', 'opciones')}${rankDe(g[0])?.med_h != null ? ` · suele responder ${fmtH(rankDe(g[0]).med_h)}` : ''}</small></div>
       <label class="dp-campo"><span>WhatsApp del proveedor</span><input data-tel inputmode="tel" value="${esc(g[0].proveedor_telefono || '')}" placeholder="0414…"></label>
@@ -1167,7 +1235,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const filas = (itemsIds.length ? itemsIds : (ultD?.solicitud?.items || []).map(i => i.id)).map(id => {
       const it = ultD?.solicitud?.items?.find(i => i.id === id) || {};
       const [t, col] = c.prueba ? (c.prueba_resultado?.[id] ? cargaTxt(c.prueba_resultado[id]) : ['Aún sin respuesta', '']) : [ESTADO_ITEM[it.estado] || '', COLOR_ITEM[it.estado] || ''];
-      return `<div class="dp-ch-it"><b>${esc(nombreItem(id))}</b><div class="dp-linea">${[it.plan, it.habitacion].filter(Boolean).map(esc).join(' · ')}</div><em class="${col}">${esc(t)}</em></div>`;
+      return `<div class="dp-ch-it"><b>${esc(nombreItem(id))}</b><div class="dp-linea">${[it.plan, (it.habitaciones_lista || []).length ? distTxt(it) : it.habitacion].filter(Boolean).map(esc).join(' · ')}</div><em class="${col}">${esc(t)}</em></div>`;
     }).join('');
     let dia = '';
     let hilo = ms.map(m => {
@@ -1214,16 +1282,35 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   async function infoProductos(ids) {
     const faltan = [...new Set(ids.filter(id => id && !infoProd.has(id)))];
     if (faltan.length) {
-      const { data } = await sb.from('tarifas').select('producto_id,plan,habitacion,precio_desde_usd,minimo_noches,disfrute_desde,fecha_fin,ventanas').in('producto_id', faltan).eq('vigente', true).limit(1000);
-      faltan.forEach(id => infoProd.set(id, { planes: new Map(), habs: new Map(), desde: null, minimos: [] }));
-      (data || []).forEach(t => {
-        const x = infoProd.get(t.producto_id); if (!x) return;
+      const hoy = hoyISO();
+      const [tarRes, fichaRes, stopRes] = await Promise.all([
+        sb.from('tarifas').select('producto_id,plan,habitacion,precio_desde_usd,minimo_noches,disfrute_desde,fecha_fin,ventanas,precios,venta_desde,venta_hasta,fecha_venta_fin,necesita_revision,orden_pdf').in('producto_id', faltan).eq('vigente', true).limit(2000),
+        sb.from('producto_habitaciones').select('producto_id,nombre,capacidad_max').in('producto_id', faltan).limit(1000),
+        sb.rpc('stop_sales_habitaciones'),
+      ]);
+      const data = tarRes?.data || [], fichas = new Map(), stopSet = new Set((stopRes?.data || []).map(x => Number(x.producto_id)));
+      (fichaRes?.data || []).forEach(h => { const k = normTarTxt(h.nombre); if (k && Number(h.capacidad_max) > 0) fichas.set(`${h.producto_id}|${k}`, Number(h.capacidad_max)); });
+      faltan.forEach(id => infoProd.set(id, { planes: new Map(), habs: new Map(), planHabs: new Map(), reglas: new Map(), desde: null, minimos: [], estricto: false, stopHab: stopSet.has(Number(id)) }));
+      const util = t => t.vigente !== false && !t.necesita_revision && (!t.venta_desde || t.venta_desde <= hoy) && (!(t.venta_hasta || t.fecha_venta_fin) || (t.venta_hasta || t.fecha_venta_fin) >= hoy) && (!t.fecha_fin || t.fecha_fin >= hoy);
+      data.forEach(t => {
+        const x = infoProd.get(t.producto_id); if (!x || !util(t)) return;
+        const plan = String(t.plan || '').trim(), hab = String(t.habitacion || '').trim();
+        const pk = normTar(plan), hk = normTar(hab);
+        if (plan && !x.planes.has(pk)) x.planes.set(pk, plan);
+        if (hab && !x.habs.has(hk)) x.habs.set(hk, hab);
+        if (pk && hk) { if (!x.planHabs.has(pk)) x.planHabs.set(pk, new Set()); x.planHabs.get(pk).add(hk); }
         const min = Number(t.minimo_noches);
         if (min > 1) (Array.isArray(t.ventanas) && t.ventanas.length ? t.ventanas : [{ desde: t.disfrute_desde, hasta: t.fecha_fin }])
-          .filter(w => w?.desde && w?.hasta).forEach(w => x.minimos.push({ min, desde: w.desde, hasta: w.hasta, hab: String(t.habitacion || '').trim().toLowerCase() }));
-        [['planes', t.plan], ['habs', t.habitacion]].forEach(([k, val]) => { const s = String(val || '').trim(); if (s && !x[k].has(s.toLowerCase())) x[k].set(s.toLowerCase(), s); });
+          .filter(w => w?.desde && w?.hasta).forEach(w => x.minimos.push({ min, desde: w.desde, hasta: w.hasta, hab: hk, plan: pk }));
         const p = Number(t.precio_desde_usd); if (p > 0 && (x.desde == null || p < x.desde)) x.desde = p;
+        const rk = `${pk}|${hk}`; let reg = x.reglas.get(rk);
+        if (!reg) x.reglas.set(rk, reg = { minPax: 0, cap: 0, childMax: null });
+        const fichaCap = fichas.get(`${t.producto_id}|${normTarTxt(hab)}`) || 0;
+        reg.minPax = Math.max(reg.minPax, minPaxDe(t.precios));
+        reg.cap = Math.max(reg.cap, capDePrecios(t.precios, fichaCap));
+        const cm = childMaxDe(t.precios); if (cm !== null) reg.childMax = reg.childMax === null ? cm : Math.max(reg.childMax, cm);
       });
+      infoProd.forEach(x => { x.estricto = !!x.stopHab || [...x.reglas.values()].some(r => r.minPax > 1); });
     }
     return Object.fromEntries(ids.filter(Boolean).map(id => [id, infoProd.get(id)]));
   }
@@ -1241,9 +1328,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const leadSel = editar ? (s.lead_id ? { id: s.lead_id } : null) : lead || null;
     const habBase = (s.habitaciones || habitaciones || [{ adultos: lead ? paxDeLead(lead.personas) : 2, ninos: [], infantes: 0 }])
       .map(h => ({ adultos: Math.max(1, +h.adultos || 1), ninos: [...(h.ninos || [])], infantes: +h.infantes || 0 }));
-    const alos = editar ? s.items.map(i => ({ id: i.id, producto_id: i.producto_id, alojamiento: i.alojamiento, tipo: i.tipo, plan: i.plan || '', habitacion: i.habitacion || '', cotizacion_item_idx: i.cotizacion_item_idx }))
+    const conSel = a => ({ ...a, plan: a.plan || '', habitacion: a.habitacion || '', habsSel: Array.isArray(a.habitaciones_lista) ? a.habitaciones_lista.map(r => r?.hab || '') : undefined });
+    const alos = editar ? s.items.map(i => conSel({ id: i.id, producto_id: i.producto_id, alojamiento: i.alojamiento, tipo: i.tipo, plan: i.plan || '', habitacion: i.habitacion || '', habitaciones_lista: i.habitaciones_lista, cotizacion_item_idx: i.cotizacion_item_idx }))
       : producto ? [{ producto_id: producto.id, alojamiento: producto.nombre, tipo: full ? 'full_day' : TIPOS.includes(producto.tipo) ? producto.tipo : 'otro', lugar: lugarDe(producto), destino: producto.destino || '', plan: '', habitacion: '' }]
-      : pre?.length ? pre.map(a => ({ ...a, plan: a.plan || '', habitacion: a.habitacion || '' })) : [{}];
+      : pre?.length ? pre.map(conSel) : [{}];
     const leadCi = lead?.fecha_viaje_desde >= hoy ? lead.fecha_viaje_desde : '';
     const ci = s.check_in || check_in || (full && pre?.length ? '' : leadCi), co = s.check_out || check_out || (leadCi && lead.fecha_viaje_hasta > leadCi ? lead.fecha_viaje_hasta : '');
     const alosModo = { [inicial]: alos, [full ? 'hospedaje' : 'full_day']: excursiones?.length ? excursiones.map(a => ({ ...a })) : [{}] };
@@ -1304,7 +1392,50 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     // «A confirmar» sí se pide. Al editar sin tocar las fechas no se vuelve a evaluar.
     const vers = new Map(), btnEnv = v.querySelector('[data-enviar]'), etiqEnv = btnEnv.innerHTML;
     let ssTk = 0, ssActivo = false, modo = { t: 'enviar' };
-    const claveSs = a => `${a.producto_id}|${f.check_in.value}|${f.check_out.value}|${a.habitacion || ''}`;
+    const infoDe = a => a?.producto_id ? infoProd.get(a.producto_id) : null;
+    const cancTar = (vals, actual) => { const k = normTar(actual); return k ? ((vals || []).find(x => normTar(x) === k) || '') : ''; };
+    function normalizarAlos() {
+      opcionesActivas.forEach(a => {
+        const inf = infoDe(a); if (!inf || full) return;
+        const planes = planesDe(inf);
+        if (planes.length) {
+          const cp = cancTar(planes, a.plan);
+          if (cp) a.plan = cp;
+          else if (planes.length === 1) a.plan = planes[0];
+          else if (!a.plan || inf.estricto) a.plan = '';
+        }
+        if (!inf.habs.size) { a.habsSel = undefined; return; }
+        const rooms = habsDePlan(inf, a.plan);
+        if (habs.length <= 1) {
+          const prevHab = a.habitacion || (Array.isArray(a.habsSel) ? a.habsSel[0] || '' : '');
+          const cr = cancTar(rooms, prevHab);
+          if (cr) a.habitacion = cr;
+          else if (rooms.length === 1) a.habitacion = rooms[0];
+          else if (!prevHab || inf.estricto) a.habitacion = '';
+          else a.habitacion = prevHab;
+          a.habsSel = undefined;
+        } else {
+          const prev = Array.isArray(a.habsSel) ? a.habsSel : (Array.isArray(a.habitaciones_lista) ? a.habitaciones_lista.map(r => r?.hab || '') : []);
+          const seed0 = !Array.isArray(a.habsSel) && a.habitacion && !prev.length ? cancTar(rooms, a.habitacion) : '';
+          a.habsSel = habs.map((_, j) => {
+            const cur = cancTar(rooms, prev[j] || '');
+            if (cur) return cur;
+            if (rooms.length === 1) return rooms[0];
+            return j === 0 ? seed0 : '';
+          });
+        }
+      });
+    }
+    const roomsSel = a => {
+      const inf = infoDe(a);
+      if (inf && inf.habs.size) {
+        const rooms = habsDePlan(inf, a.plan);
+        if (habs.length <= 1) return a.habitacion ? [cancTar(rooms, a.habitacion) || a.habitacion] : [];
+        return [...new Set(habs.map((_, j) => cancTar(rooms, a.habsSel?.[j]) || (rooms.length === 1 ? rooms[0] : '')).filter(Boolean))];
+      }
+      return a.habitacion ? [a.habitacion] : [];
+    };
+    const claveSs = a => `${a.producto_id}|${f.check_in.value}|${f.check_out.value}|${roomsSel(a).map(normTar).join('+')}`;
     const verDe = a => (ssActivo && a?.producto_id && vers.get(claveSs(a))) || null;
     // Solo la solicitud puntual que abrió el cotizador reconsulta un stop sale de Los Roques.
     const reconfirmar = (a, x) => x?.roques && reconfirmarRoques
@@ -1314,26 +1445,31 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const x = verDe(a); if (!x) return '';
       const noche = (n, txt) => `${n === 1 ? 'la noche del' : 'las noches del'} ${txt}`;
       const [cls, ic, t, p] = x.stop ? ['rojo', 'fa-ban', x.margarita ? 'No disponible esas fechas' : 'No vender',
-          `Sin cupo ${noche(x.stop, x.stopTxt)}.${reconfirmar(a, x) ? ' Puedes consultar con el proveedor si el cupo se liberó.' : `${x.libreTxt ? ` Disponible desde el ${x.libreTxt}.` : ''} Propón otras fechas u otro alojamiento.`}`]
-        : x.rq ? ['ambar', 'fa-clock', 'A confirmar', `Stop Sale marca a confirmar ${noche(x.rq, x.rqTxt)}: pide la disponibilidad antes de cobrar.`]
+          `Sin cupo ${x.stopDetalle ? `(${x.stopDetalle})` : noche(x.stop, x.stopTxt)}.${reconfirmar(a, x) ? ' Puedes consultar con el proveedor si el cupo se liberó.' : `${x.libreTxt ? ` Disponible desde el ${x.libreTxt}.` : ''} Propón otras fechas u otro alojamiento.`}`]
+        : x.rq ? ['ambar', 'fa-clock', 'A confirmar', `Stop Sale marca a confirmar ${x.rqDetalle ? `(${x.rqDetalle})` : noche(x.rq, x.rqTxt)}: pide la disponibilidad antes de cobrar.`]
         : x.margarita ? ['verde', 'fa-circle-check', 'Libre esas fechas', 'Stop Sale (BT) no tiene bloqueos en esas noches: no hace falta pedir disponibilidad.']
         : [];
       return cls ? `<div class="dp-ss-v ${cls}" role="${x.stop ? 'alert' : 'status'}"><i class="fas ${ic}"></i><div><b>${t}</b><p>${esc(p)}</p><button type="button" class="dp-link" data-ss-ver="${i}">Ver en Stop Sale</button></div></div>` : '';
     }
     // Mínimo de noches de la tarifa (columna minimo_noches) que toca alguna noche de la estadía.
+    function minInfoDe(a, ci, co) {
+      const inf = infoDe(a), ms = inf?.minimos || [];
+      if (full || !ci || !(co > ci) || !ms.length) return null;
+      const ultima = new Date(new Date(co) - DIA).toISOString().slice(0, 10), rooms = roomsSel(a).map(normTar).filter(Boolean), plan = normTar(a.plan);
+      const toca = ms.filter(m => m.desde <= ultima && m.hasta >= ci && (!plan || !m.plan || m.plan === plan));
+      const fuente = rooms.length ? toca.filter(m => !m.hab || rooms.includes(m.hab)) : toca;
+      if (!fuente.length) return null;
+      return { min: Math.max(...fuente.map(m => m.min)), ms: fuente, rooms, plan, ci, co, ultima };
+    }
     function minHtml(a) {
-      const ci = f.check_in.value, co = f.check_out.value, ms = (a.producto_id && infoProd.get(a.producto_id)?.minimos) || [];
-      if (full || !ci || !(co > ci) || !ms.length) return '';
-      const ultima = new Date(new Date(co) - DIA).toISOString().slice(0, 10), hab = String(a.habitacion || '').trim().toLowerCase();
-      const toca = ms.filter(m => m.desde <= ultima && m.hasta >= ci), deHab = toca.filter(m => hab && m.hab === hab), xs = deHab.length ? deHab : toca;
-      if (!xs.length) return '';
-      const min = Math.max(...xs.map(m => m.min)), n = noches({ check_in: ci, check_out: co });
+      const x = minInfoDe(a, f.check_in.value, f.check_out.value); if (!x) return '';
+      const { min, ms, ci, co, ultima } = x, n = noches({ check_in: ci, check_out: co });
       // Ventanas contiguas con el mismo mínimo se muestran como un solo rango (Etapa 1 + Etapa 2 = 01/12 al 15/01).
       const sig = d => new Date(+new Date(d) + DIA).toISOString().slice(0, 10), tramos = [];
-      ms.filter(m => m.min === min && (!deHab.length || m.hab === hab)).sort((p, q) => p.desde < q.desde ? -1 : 1).forEach(m => {
+      ms.filter(m => m.min === min).sort((p, q) => p.desde < q.desde ? -1 : 1).forEach(m => {
         const u = tramos.at(-1); if (u && m.desde <= sig(u.hasta)) { if (m.hasta > u.hasta) u.hasta = m.hasta; } else tramos.push({ desde: m.desde, hasta: m.hasta });
       });
-      const r = tramos.find(t => t.desde <= ultima && t.hasta >= ci) || xs[0];
+      const r = tramos.find(t => t.desde <= ultima && t.hasta >= ci) || ms[0];
       const txt = `Mínimo ${min} noches del ${fCorta(r.desde)} al ${fCorta(r.hasta)}.`;
       return n < min ? `<div class="dp-ss-v ambar" role="alert"><i class="fas fa-moon"></i><div><b>Estadía mínima ${min} noches</b><p>${esc(`${txt} La solicitud tiene ${plural(n, 'noche')}: ajusta las fechas.`)}</p></div></div>`
         : `<div class="dp-ss-v"><i class="fas fa-moon"></i><div><b>Estadía mínima ${min} noches</b><p>${esc(txt)}</p></div></div>`;
@@ -1342,7 +1478,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const xs = opcionesActivas.filter(a => a.alojamiento).map(a => ({ a, x: verDe(a) }));
       const stop = xs.find(o => o.x?.stop && !o.x.margarita && !reconfirmar(o.a, o.x));
       const marg = xs.filter(o => o.x?.margarita && (o.x.stop || !o.x.rq)); // Margarita ya resuelta por Stop Sale
-      modo = stop ? { t: 'bloqueado', a: stop.a, msg: `${stop.a.alojamiento}: sin cupo en esas fechas según Stop Sale. Cambia las fechas o el alojamiento.` }
+      const hb = stop ? (stop.x?.habStop || stop.x?.hab || '') : '';
+      modo = stop ? { t: 'bloqueado', a: stop.a, msg: `${stop.a.alojamiento}${hb ? ` (${hb})` : ''}: sin cupo en esas fechas según Stop Sale. Cambia las fechas, la habitación o el alojamiento.` }
         : marg.length && marg.length === xs.length ? { t: 'margarita', a: marg[0].a }
         : marg.length ? { t: 'bloqueado', a: marg[0].a, msg: `Quita ${marg[0].a.alojamiento}: su disponibilidad ya está en Stop Sale (Margarita). Pide los demás aparte.` }
         : { t: 'enviar' };
@@ -1350,12 +1487,33 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       btnEnv.classList.toggle('dp-env-bloq', modo.t === 'bloqueado');
       btnEnv.title = modo.t === 'bloqueado' ? modo.msg : modo.t === 'margarita' ? 'Abre Stop Sales con el hotel y las noches pedidas resaltadas' : '';
     }
+    async function veredictoDe(a, fresco) {
+      const list = [...new Set(roomsSel(a))];
+      const hs = list.length ? (infoDe(a)?.stopHab ? list : [list[0]]) : [''];
+      const xs = await Promise.all(hs.map(h => veredictoStop({ producto_id: a.producto_id, destino: a.destino, check_in: f.check_in.value, check_out: f.check_out.value, habitacion: h || null }, fresco)));
+      const val = xs.filter(Boolean); if (!val.length) return null;
+      if (val.length === 1) return { ...val[0], hab: hs[0] || val[0].hab || '' };
+      const pares = hs.map((h, k) => ({ h, x: xs[k] })).filter(u => u.x);
+      const conStop = pares.filter(u => u.x.stop && !u.x.margarita);
+      const conRq = pares.filter(u => u.x.rq && !(u.x.stop && !u.x.margarita));
+      const det = arr => arr.map(u => `${u.h}: ${u.x.stopTxt || u.x.rqTxt}`).join('; ');
+      const txt = (arr, k) => !arr.length ? '' : (hs.length > 1 ? arr.map(u => `${u.h}: ${u.x[k] || ''}`).join('; ') : (arr[0].x[k] || ''));
+      const base = val[0];
+      if (!conStop.length && !conRq.length && base.margarita) return { ...base, margarita: true, roques: val.some(x => x.roques) };
+      return { ...base, margarita: val.every(x => x.margarita), roques: val.some(x => x.roques),
+        noches: Math.max(...val.map(x => Number(x.noches) || 0)),
+        stop: conStop.reduce((s, u) => s + (Number(u.x.stop) || 0), 0),
+        rq: conRq.reduce((s, u) => s + (Number(u.x.rq) || 0), 0),
+        stopTxt: txt(conStop, 'stopTxt'), rqTxt: txt(conRq, 'rqTxt'),
+        stopDetalle: conStop.length ? det(conStop) : '', rqDetalle: conRq.length ? det(conRq) : '',
+        habStop: conStop.map(u => u.h).filter(Boolean).join(', '), libreTxt: '' };
+    }
     async function evaluarStops(fresco) {
       if (!veredictoStop) return;
       const tk = ++ssTk, ci = f.check_in.value, co = f.check_out.value;
       const activo = !full && !!ci && co > ci && !(editar && ci === s.check_in && co === s.check_out);
       if (activo) await Promise.all(opcionesActivas.filter(a => a.producto_id && (fresco || !vers.has(claveSs(a)))).map(async a => {
-        const k = claveSs(a), x = await veredictoStop({ producto_id: a.producto_id, destino: a.destino, check_in: ci, check_out: co, habitacion: a.habitacion || null }, fresco);
+        const k = claveSs(a), x = await veredictoDe(a, fresco);
         vers.set(k, x);
       }));
       if (tk !== ssTk || !v.isConnected) return;
@@ -1365,20 +1523,52 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     }
     const irStopSale = a => { const datos = { producto_id: a.producto_id, destino: a.destino, check_in: f.check_in.value, check_out: f.check_out.value }; cerrarPanel(); abrirStopSale?.(datos); };
 
-    const ops = (k, i, titulo, mapa, actual) => {
-      const vals = [...(mapa?.values() || [])]; if (actual && !vals.some(x => x.toLowerCase() === actual.toLowerCase())) vals.unshift(actual);
-      if (!vals.length) return '';
-      return `<div class="dp-ops"><span>${titulo}</span>${['', ...vals.slice(0, 8)].map(x => `<button type="button" class="dp-op" data-op="${i}:${k}" data-v="${esc(x)}" aria-pressed="${(actual || '').toLowerCase() === x.toLowerCase()}">${x ? esc(x) : 'El que tenga'}</button>`).join('')}</div>`;
+    const opsBtns = (k, i, titulo, vals, actual, permitirActual = true) => {
+      let xs = [...new Set((vals || []).filter(Boolean))];
+      if (permitirActual && actual && !cancTar(xs, actual)) xs = [actual, ...xs];
+      if (!xs.length) return '';
+      if (xs.length === 1) return `<div class="dp-ops"><span>${titulo}</span><button type="button" class="dp-op" data-op="${i}:${k}" data-v="${esc(xs[0])}" aria-pressed="true" title="Única opción vigente">${esc(xs[0])}</button></div>`;
+      return `<div class="dp-ops"><span>${titulo}</span>${xs.map(x => `<button type="button" class="dp-op" data-op="${i}:${k}" data-v="${esc(x)}" aria-pressed="${!!actual && normTar(actual) === normTar(x)}">${esc(x)}</button>`).join('')}</div>`;
+    };
+    const distBloqueHtml = (a, i, inf) => {
+      if (full || !inf || !inf.habs.size || habs.length <= 1) return '';
+      const rooms = habsDePlan(inf, a.plan);
+      if (rooms.length <= 1) return rooms.length === 1 ? `<div class="dp-linea">Habitaciones: todas <b>${esc(rooms[0])}</b></div>` : '';
+      const filas = habs.map((_, j) => {
+        const cur = a.habsSel?.[j] || '';
+        let xs = [...new Set(rooms)];
+        if (!inf.estricto && cur && !cancTar(xs, cur)) xs = [cur, ...xs];
+        return `<div class="dp-dist-fila"><span>Hab. ${j + 1}</span><div class="dp-ops">${xs.map(x => `<button type="button" class="dp-op" data-habsel="${i}:${j}" data-v="${esc(x)}" aria-pressed="${!!cur && normTar(cur) === normTar(x)}">${esc(x)}</button>`).join('')}</div></div>`;
+      }).join('');
+      return `<div class="dp-dist"><div class="dp-linea"><b>Distribución por habitación</b> · elige el tipo de cada habitación</div>${filas}</div>`;
     };
     function pintarAlos() {
+      normalizarAlos();
       cAlos.innerHTML = opcionesActivas.map((a, i) => {
-        if (!a.alojamiento) return `<div class="dp-busca"><input data-buscar="${i}" autocomplete="off" placeholder="${full ? 'Busca una excursión o Full Day…' : 'Escribe el hotel, posada o apartamento…'}" aria-label="${full ? 'Buscar excursión' : 'Buscar alojamiento'} en el tarifario"><div class="dp-sug" hidden></div></div>`;
-        const inf = a.producto_id ? infoProd.get(a.producto_id) : null, libre = !a.producto_id;
+        if (!a.alojamiento) return `<div class="dp-busca"><input data-buscar="${i}" autocomplete="off" placeholder="${full ? 'Busca una excursión o Full Day…' : 'Escribe el hotel, posada, apartamento o paquete…'}" aria-label="${full ? 'Buscar excursión' : 'Buscar alojamiento'} en el tarifario"><div class="dp-sug" hidden></div></div>`;
+        const inf = a.producto_id ? infoProd.get(a.producto_id) : null, libre = !a.producto_id, paq = a.tipo === 'paquete';
         const sub = libre ? (a.id ? '' : 'Fuera del tarifario') : [a.lugar, inf?.desde ? `desde $${Math.round(inf.desde)} en el tarifario` : ''].filter(Boolean).join(' · ');
-        return `<div class="dp-elegido" data-prod="${a.producto_id || ''}" data-idx="${a.cotizacion_item_idx ?? ''}"><div class="dp-elegido-cab"><i class="fas ${full ? 'fa-sun' : 'fa-hotel'}"></i><div><b>${esc(a.alojamiento)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+        let cuerpo = '';
+        if (!full) {
+          if (libre) cuerpo = `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`;
+          else if (inf) {
+            const planes = planesDe(inf), rooms = inf.habs.size ? habsDePlan(inf, a.plan) : [];
+            if (planes.length) cuerpo += opsBtns('plan', i, 'Plan', planes, a.plan, !inf.estricto);
+            else cuerpo += `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label></div>`;
+            if (inf.habs.size) {
+              if (habs.length <= 1) cuerpo += opsBtns('habitacion', i, 'Habitación', rooms, a.habitacion, !inf.estricto);
+              else cuerpo += distBloqueHtml(a, i, inf);
+            } else if (paq) cuerpo += `<div class="dp-form"><label class="dp-campo"><span>Categoría o variante</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional: categoría del paquete"></label></div>`;
+            else if (!planes.length && !paq) cuerpo += `<div class="dp-form"><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`;
+            if (inf.estricto) {
+              const minP = [...inf.reglas.values()].some(r => r.minPax > 1);
+              cuerpo += `<div class="dp-linea"><i class="fas fa-list-check"></i> ${[inf.stopHab ? 'Stop sale por habitación' : '', minP ? 'mínimo de personas por habitación' : ''].filter(Boolean).join(' · ')}: elige plan y habitación${habs.length > 1 ? ' de cada fila' : ''}.</div>`;
+            }
+          } else cuerpo = '<div class="dp-linea">Buscando planes en el tarifario…</div>';
+        }
+        return `<div class="dp-elegido" data-prod="${a.producto_id || ''}" data-idx="${a.cotizacion_item_idx ?? ''}"><div class="dp-elegido-cab"><i class="fas ${full ? 'fa-sun' : paq ? 'fa-suitcase-rolling' : 'fa-hotel'}"></i><div><b>${esc(a.alojamiento)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
             ${opcionesActivas.length > 1 || !a.id ? `<button type="button" class="dp-x" data-quitar="${i}" aria-label="Quitar ${esc(a.alojamiento)}">✕</button>` : ''}</div>
-          ${full ? '' : libre ? `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`
-            : inf ? ops('plan', i, 'Plan', inf.planes, a.plan) + ops('habitacion', i, 'Habitación', inf.habs, a.habitacion) : '<div class="dp-linea">Buscando planes en el tarifario…</div>'}
+          ${cuerpo}
           ${libre || full ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}${minHtml(a)}</div>`}</div>`;
       }).join('');
     }
@@ -1397,7 +1587,21 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return r === 0 ? Array(q).fill(4) : r === 1 ? [...Array(q - 1).fill(4), 3, 2] : r === 2 ? [...Array(q).fill(4), 2] : [...Array(q).fill(4), 3];
     };
     function cambiarHabs(total) {
-      const objetivo = autoReparto(total), sobran = habs.slice(objetivo.length);
+      const inf = opcionesActivas.map(a => infoDe(a)).find(x => x && x.habs.size);
+      let objetivo = autoReparto(total);
+      if (inf) {
+        const rooms = habsDePlan(inf, opcionesActivas.find(a => infoDe(a) === inf)?.plan || '');
+        const caps = (rooms.length ? rooms : [...inf.habs.values()]).map(r => reglaDe(inf, opcionesActivas.find(a => infoDe(a) === inf)?.plan || '', r)?.cap || 0).filter(n => n > 0);
+        const cap = caps.length ? Math.max(...caps) : 0, minP = Math.max(1, ...[...inf.habs.values()].map(r => reglaDe(inf, '', r)?.minPax || 0));
+        if (cap > 0 && !(minP > 1 && total < minP)) {
+          const nH = Math.min(20, Math.max(1, Math.ceil(total / cap)));
+          if (nH >= Math.max(1, Math.ceil(total / Math.min(cap, total || 1)))) {
+            const base = Math.floor(total / nH), resto = total % nH;
+            objetivo = Array.from({ length: nH }, (_, j) => base + (j < resto ? 1 : 0)).filter(x => x > 0);
+          }
+        }
+      }
+      const sobran = habs.slice(objetivo.length);
       const ninos = sobran.flatMap(h => h.ninos || []), infantes = sobran.reduce((a, h) => a + (+h.infantes || 0), 0);
       const nuevos = objetivo.map((adultos, i) => ({ adultos, ninos: [...(habs[i]?.ninos || [])], infantes: +habs[i]?.infantes || 0 }));
       if (!nuevos.length) nuevos.push({ adultos: 1, ninos: [], infantes: 0 });
@@ -1405,9 +1609,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       habs.splice(0, habs.length, ...nuevos);
     }
     const cantTipo = n => habs.filter(h => n >= 5 ? Math.max(1, +h.adultos || 1) >= 5 : Math.max(1, +h.adultos || 1) === n).length;
+    const estrictoActivo = () => !full && opcionesActivas.some(a => a.alojamiento && infoDe(a)?.estricto);
     function pintarHabs() {
-      const total = adultosHabs();
-      const aco = full ? '' : `<div class="dp-aco">
+      const total = adultosHabs(), estricto = estrictoActivo(), acoManual = !acoAuto || estricto;
+      const aco = full ? '' : estricto ? `<div class="dp-aco"><div class="dp-linea"><b>Habitaciones y personas</b> · esta solicitud exige habitación y distribución: ajusta cada habitación y elige su tipo en el alojamiento.</div></div>` : `<div class="dp-aco">
         <div class="dp-ops" role="group" aria-label="Acomodación"><span>Habitaciones</span>
           <button type="button" class="dp-op" data-aco="auto" aria-pressed="${acoAuto}">Automática</button>
           <button type="button" class="dp-op" data-aco="manual" aria-pressed="${!acoAuto}">A mano</button></div>
@@ -1421,12 +1626,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           <button type="button" data-tipo="${n}:1" aria-label="Agregar ${t.toLowerCase()}"${habs.length >= 20 ? ' disabled' : ''}>+</button></span></div>`).join('')}</div>
           <div class="dp-linea">${plural(total, 'adulto')} en ${plural(habs.length, 'habitación', 'habitaciones')}</div>`}
       </div>`;
-      cHabs.innerHTML = aco + habs.map((h, i) => `<div class="dp-hab"><div class="dp-hab-cab"><span>${full ? 'Grupo' : `Habitación ${i + 1} · ${tipoHab(h.adultos)}`}</span>${!full && !acoAuto && habs.length > 1 ? `<button type="button" class="dp-link" data-hab-x="${i}">Quitar</button>` : ''}</div>
-        ${full || !acoAuto ? paso(i, 'adultos', 'Adultos', '', h.adultos, 1, full ? 60 : 12) : ''}${paso(i, 'ninos', 'Niños', '', h.ninos.length, 0, full ? 59 : 8)}
+      cHabs.innerHTML = aco + habs.map((h, i) => `<div class="dp-hab"><div class="dp-hab-cab"><span>${full ? 'Grupo' : `Habitación ${i + 1}${estricto ? '' : ' · ' + tipoHab(h.adultos)}`}</span>${!full && acoManual && habs.length > 1 ? `<button type="button" class="dp-link" data-hab-x="${i}">Quitar</button>` : ''}</div>
+        ${full || acoManual ? paso(i, 'adultos', 'Adultos', '', h.adultos, 1, full ? 60 : 12) : ''}${paso(i, 'ninos', 'Niños', '', h.ninos.length, 0, full ? 59 : 8)}
         ${h.ninos.length ? `<div class="dp-edades">${h.ninos.map((e, j) => `<label>Edad ${h.ninos.length > 1 ? 'niño ' + (j + 1) : 'del niño'}<input data-edad="${i}:${j}" type="number" inputmode="numeric" min="0" max="17" value="${e ?? ''}" placeholder="años"></label>`).join('')}</div>` : ''}
         ${paso(i, 'infantes', 'Infantes', 'bebés', h.infantes, 0, full ? 59 : 6)}</div>`).join('');
       const mas = f.querySelector('[data-hab-mas]');
-      if (mas) mas.hidden = full || acoAuto;
+      if (mas) mas.hidden = full || !acoManual;
     }
     function resumir() {
       const n = !full && f.check_in.value && f.check_out.value > f.check_in.value ? Math.round((new Date(f.check_out.value) - new Date(f.check_in.value)) / DIA) : 0;
@@ -1445,7 +1650,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       asignar(i, p); pintarAlos(); resumir();
       if (mover && !f.check_in.value) f.check_in.focus();
       else if (!mover && foco != null && +foco !== i) cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
-      await infoProductos([p.id]); if (v.isConnected) pintarAlos();
+      await infoProductos([p.id]); if (v.isConnected) { pintarAlos(); pintarHabs(); resumir(); }
     }
     const pintarSug = (sug, i, q, xs, info) => {
       sug.innerHTML = xs.map((p, k) => `<button type="button" data-sug="${i}:${k}"><i class="fas ${full ? 'fa-sun' : 'fa-hotel'}"></i><span>${esc(p.nombre)}${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}</span>${info?.[p.id]?.desde ? `<em>desde $${Math.round(info[p.id].desde)}</em>` : ''}</button>`).join('')
@@ -1488,7 +1693,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       rs.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i><span>${r.items.length === 1 ? 'Elegí el más pedido' : `Elegí los ${r.items.length} más pedidos`} de <b>${esc(r.destino)}</b>${r.candidatos > r.items.length ? ` (hay ${r.candidatos} con tarifa vigente)` : ''}. Quita con ✕ los que no quieras.${r.con_stop_sale?.length ? ` Con stop sale en esas fechas, omitidos: ${esc(r.con_stop_sale.join(', '))}.` : ''}</span>`;
       rs.hidden = false; f.querySelector('[data-cq-caja]').hidden = true;
       pintarAlos(); resumir();
-      infoProductos(r.items.map(x => x.producto_id)).then(() => { if (v.isConnected) pintarAlos(); });
+      infoProductos(r.items.map(x => x.producto_id)).then(() => { if (v.isConnected) { pintarAlos(); pintarHabs(); resumir(); } });
     }
     f.addEventListener('submit', e => e.preventDefault());
     f.addEventListener('input', async e => {
@@ -1546,7 +1751,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         }
         pintarTipo(); pintarAlos(); pintarHabs(); resumir();
         const ids = opcionesActivas.map(a => a.producto_id).filter(Boolean);
-        if (ids.length) infoProductos(ids).then(() => { if (v.isConnected) pintarAlos(); });
+        if (ids.length) infoProductos(ids).then(() => { if (v.isConnected) { pintarAlos(); pintarHabs(); resumir(); } });
         return;
       }
       if (b.dataset.ssVer) { const a = opcionesActivas[+b.dataset.ssVer]; if (a?.producto_id) irStopSale(a); return; }
@@ -1555,16 +1760,34 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (b.dataset.sug) { const [i, k] = b.dataset.sug.split(':').map(Number), p = ultSug.get(i)?.[k]; if (p) elegir(i, p); return; }
       if (b.dataset.libre) { const i = +b.dataset.libre, q = cAlos.querySelector(`[data-buscar="${i}"]`)?.value.trim(); if (q) { opcionesActivas[i] = { alojamiento: q.slice(0, 160), tipo: full ? 'full_day' : 'hotel', plan: '', habitacion: '' }; pintarAlos(); resumir(); } return; }
       if (b.dataset.quitar) { const i = +b.dataset.quitar; if (opcionesActivas.length > 1) opcionesActivas.splice(i, 1); else opcionesActivas[0] = {}; pintarAlos(); resumir(); cAlos.querySelector('[data-buscar]')?.focus(); return; }
-      if (b.dataset.op) { const [i, k] = b.dataset.op.split(':'); opcionesActivas[+i][k] = b.dataset.v; pintarAlos(); return; }
+      if (b.dataset.habsel) {
+        const [i, j] = b.dataset.habsel.split(':').map(Number), a = opcionesActivas[i]; if (!a) return;
+        if (!Array.isArray(a.habsSel)) a.habsSel = habs.map(() => '');
+        a.habsSel[j] = b.dataset.v; if (j === 0) a.habitacion = b.dataset.v;
+        pintarAlos(); resumir(); return;
+      }
+      if (b.dataset.op) {
+        const [i, k] = b.dataset.op.split(':'), a = opcionesActivas[+i]; if (!a) return;
+        a[k] = b.dataset.v;
+        if (k === 'plan') {
+          const inf = infoDe(a);
+          if (inf && inf.habs.size) {
+            const rooms = habsDePlan(inf, a.plan);
+            if (habs.length <= 1) { const h = cancTar(rooms, a.habitacion); a.habitacion = h || (rooms.length === 1 ? rooms[0] : (inf.estricto ? '' : a.habitacion)); }
+            else a.habsSel = habs.map((_, j) => cancTar(rooms, a.habsSel?.[j]) || (rooms.length === 1 ? rooms[0] : ''));
+          }
+        }
+        pintarAlos(); resumir(); return;
+      }
       if (b.dataset.aloMas !== undefined) { if (opcionesActivas.length >= 10) return error(ERRORES.demasiados_alojamientos); opcionesActivas.push({}); pintarAlos(); cAlos.querySelector(`[data-buscar="${opcionesActivas.length - 1}"]`)?.focus(); return; }
       if (b.dataset.n) { if (!f.check_in.value) { f.check_in.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +b.dataset.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
       if (b.dataset.aco) {
         const auto = b.dataset.aco === 'auto';
         if (auto && !acoAuto) { acoAuto = true; cambiarHabs(adultosHabs()); }
         else acoAuto = auto;
-        pintarHabs(); resumir(); return;
+        pintarHabs(); pintarAlos(); resumir(); return;
       }
-      if (b.dataset.acoAd) { cambiarHabs(adultosHabs() + (+b.dataset.acoAd)); pintarHabs(); resumir(); return; }
+      if (b.dataset.acoAd) { cambiarHabs(adultosHabs() + (+b.dataset.acoAd)); pintarHabs(); pintarAlos(); resumir(); return; }
       if (b.dataset.tipo) {
         const [n, d] = b.dataset.tipo.split(':').map(Number);
         if (d > 0) {
@@ -1577,7 +1800,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           const [x] = habs.splice(i, 1);
           if ((x.ninos || []).length || x.infantes) { const fin = habs[0]; fin.ninos.push(...(x.ninos || [])); fin.infantes = (+fin.infantes || 0) + (+x.infantes || 0); }
         }
-        acoAuto = false; pintarHabs(); resumir(); return;
+        acoAuto = false; pintarHabs(); pintarAlos(); resumir(); return;
       }
       if (b.dataset.paso) {
         const [i, k, d] = b.dataset.paso.split(':'), h = habs[+i], dd = +d;
@@ -1588,12 +1811,73 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         else cHabs.querySelector(`[data-paso="${b.dataset.paso}"]:not(:disabled)`)?.focus();
         return;
       }
-      if (b.dataset.habMas !== undefined) { habs.push({ adultos: 2, ninos: [], infantes: 0 }); pintarHabs(); resumir(); return; }
+      if (b.dataset.habMas !== undefined) { habs.push({ adultos: 2, ninos: [], infantes: 0 }); pintarHabs(); pintarAlos(); resumir(); return; }
       if (b.dataset.habX) {
         const [x] = habs.splice(+b.dataset.habX, 1);
         if (habs.length && ((x.ninos || []).length || x.infantes)) { const fin = habs[0]; fin.ninos.push(...(x.ninos || [])); fin.infantes = (+fin.infantes || 0) + (+x.infantes || 0); }
-        pintarHabs(); resumir();
+        pintarHabs(); pintarAlos(); resumir();
       }
+    });
+    function validarReglas() {
+      const ci = f.check_in.value, co = f.check_out.value;
+      for (const a of opcionesActivas) {
+        if (!a.alojamiento) continue;
+        const inf = infoDe(a); if (!inf || full) continue;
+        const planes = planesDe(inf);
+        if (planes.length) {
+          const cp = cancTar(planes, a.plan);
+          if (cp) a.plan = cp;
+          else if (planes.length > 1 || inf.estricto) return `Elige el plan de ${a.alojamiento}`;
+        }
+        if (!inf.habs.size) continue;
+        const rooms = habsDePlan(inf, a.plan);
+        if (!rooms.length) return `No hay habitaciones vigentes para ${a.alojamiento} con ese plan`;
+        if (habs.length <= 1) {
+          const h = cancTar(rooms, a.habitacion);
+          if (h) a.habitacion = h;
+          else if (inf.estricto || !String(a.habitacion || '').trim()) return `Elige la habitación de ${a.alojamiento}`;
+        } else if (rooms.length > 1) {
+          if (!Array.isArray(a.habsSel)) a.habsSel = [];
+          for (let j = 0; j < habs.length; j++) {
+            const h = cancTar(rooms, a.habsSel[j]);
+            if (h) a.habsSel[j] = h;
+            else if (inf.estricto || !String(a.habsSel[j] || '').trim()) return `Elige la habitación de la Hab. ${j + 1} en ${a.alojamiento}`;
+          }
+          a.habsSel.length = habs.length;
+        }
+        const roomDe = j => habs.length <= 1 ? a.habitacion : (rooms.length === 1 ? rooms[0] : (a.habsSel?.[j] || ''));
+        for (let j = 0; j < habs.length; j++) {
+          const h = habs[j], hab = roomDe(j), reg = reglaDe(inf, a.plan, hab);
+          if (!reg) continue;
+          const edades = (h.ninos || []).map(v => v === '' || v == null ? null : Number(v));
+          const ocup = (+h.adultos || 0) + edades.filter(e => e === null || e >= 5).length;
+          if (reg.minPax > 1 && ocup < reg.minPax) return `${hab} es solo para ${reg.minPax} personas o más (mínimo ${reg.minPax}): en Hab. ${j + 1} hay ${ocup} persona${ocup === 1 ? '' : 's'} contando niños desde 5 años. Elige otra habitación o ajusta las personas.`;
+          const mayores = reg.childMax == null ? 0 : edades.filter(e => e !== null && e > reg.childMax).length;
+          const adultosEf = (+h.adultos || 0) + mayores;
+          if (reg.cap && adultosEf > reg.cap) return `${hab} admite hasta ${reg.cap} adultos por habitación${mayores ? ' (los niños mayores al rango del hotel cuentan como adultos)' : ''}: en Hab. ${j + 1} hay ${adultosEf}.`;
+        }
+        const mx = minInfoDe(a, ci, co);
+        if (mx && Math.round((new Date(co) - new Date(ci)) / DIA) < mx.min) return `Estadía mínima ${mx.min} noches para ${a.alojamiento}: ajusta las fechas.`;
+      }
+      return null;
+    }
+    const distribucionDe = a => {
+      const inf = infoDe(a); if (!inf || full || !inf.habs.size) return null;
+      const rooms = habsDePlan(inf, a.plan); if (!rooms.length) return null;
+      const habDe = raw => cancTar(rooms, raw) || (inf.estricto ? '' : String(raw || '').trim());
+      const rows = habs.map((h, j) => ({
+        hab: habs.length <= 1 ? habDe(a.habitacion) : habDe(rooms.length === 1 ? rooms[0] : (a.habsSel?.[j] || '')),
+        adultos: Math.max(1, +h.adultos || 1),
+        ninos: (h.ninos || []).map(Number),
+        infantes: Math.max(0, +h.infantes || 0),
+      }));
+      return rows.every(r => r.hab) ? rows : null;
+    };
+    const itemsParaEnviar = () => opcionesActivas.filter(a => a.alojamiento).map(a => {
+      const dist = full ? null : distribucionDe(a);
+      const hab = dist && dist.length ? [...new Set(dist.map(r => r.hab))].join(' + ') : (a.habitacion || '').trim();
+      return { id: a.id, producto_id: a.producto_id || undefined, alojamiento: a.alojamiento, tipo: a.tipo || 'hotel',
+        plan: (a.plan || '').trim(), habitacion: hab, habitaciones_lista: dist, cotizacion_item_idx: a.cotizacion_item_idx ?? undefined };
     });
     v.querySelector('[data-enviar]').addEventListener('click', async e => {
       const b = e.currentTarget;
@@ -1601,17 +1885,19 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       let solos = 0;
       for (const [i, q] of pend) { const p = alojClaro(await sugerir(q), q); if (p && !opcionesActivas[i]?.alojamiento) { asignar(i, p); solos++; } }
       if (solos) { pintarAlos(); resumir(); await evaluarStops(); }
-      const itemsN = opcionesActivas.filter(a => a.alojamiento).map(a => ({ id: a.id, producto_id: a.producto_id || undefined, alojamiento: a.alojamiento, tipo: a.tipo || 'hotel',
-        plan: (a.plan || '').trim(), habitacion: (a.habitacion || '').trim(), cotizacion_item_idx: a.cotizacion_item_idx ?? undefined }));
-      if (!itemsN.length) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
+      if (!opcionesActivas.some(a => a.alojamiento)) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
       if (!f.check_in.value || (!full && !f.check_out.value)) { (f.check_in.value ? f.check_out : f.check_in).focus(); return error(ERRORES.faltan_fechas); }
       if (!full && f.check_out.value <= f.check_in.value) return error(ERRORES.salida_antes_de_entrada);
       if (full && habs[0].adultos + habs[0].ninos.length + habs[0].infantes > 60) return error(ERRORES.personas_invalidas);
+      const sinEdad = [...cHabs.querySelectorAll('[data-edad]')].filter(x => x.value === '');
+      if (sinEdad.length) { sinEdad.forEach(x => x.classList.add('falta')); sinEdad[0].focus(); return error(sinEdad.length > 1 ? 'Escribe la edad de cada niño' : 'Escribe la edad del niño'); }
+      const errReglas = validarReglas();
+      if (errReglas) return error(errReglas);
+      const itemsN = itemsParaEnviar();
+      if (!itemsN.length) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
       { const listo0 = ocupado(b); await evaluarStops(true); listo0(); } // lista fresca al enviar, como cotizaciones al generar
       if (modo.t === 'margarita') return irStopSale(modo.a);
       if (modo.t === 'bloqueado') { error(modo.msg); cAlos.querySelector(`[data-ss-i="${opcionesActivas.indexOf(modo.a)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
-      const sinEdad = [...cHabs.querySelectorAll('[data-edad]')].filter(x => x.value === '');
-      if (sinEdad.length) { sinEdad.forEach(x => x.classList.add('falta')); sinEdad[0].focus(); return error(sinEdad.length > 1 ? 'Escribe la edad de cada niño' : 'Escribe la edad del niño'); }
       const nAuto = auto ? itemsN.filter(i => auto.ids.has(i.producto_id)).length : 0;
       const notaAuto = nAuto ? `Sin alojamiento específico: se consultaron ${nAuto === 1 ? 'el más pedido' : `los ${nAuto} más pedidos`} de ${auto.destino}. El cliente acepta cualquiera con cupo.` : '';
       const p = { cliente_nombre: f.cliente.value.trim(), destino: f.destino.value.trim(), tipo_servicio: full ? 'full_day' : 'hospedaje', check_in: f.check_in.value, check_out: full ? f.check_in.value : f.check_out.value,
@@ -1650,7 +1936,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
     if (consultarBt && !full) f.querySelector('[data-bt-consultar]')?.click();
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
-    if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) pintarAlos(); });
+    if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) { pintarAlos(); pintarHabs(); resumir(); } });
     setTimeout(() => (buscarBt ? f.check_in : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
   }
 
