@@ -4337,7 +4337,7 @@ const finanzasPorPagar = () => FINANZAS_POR_PAGAR ||= crearFinanzasPorPagar({ sb
   irFacturasEmpresa: () => activateSection('facturas-empresa'),
   editarNeto: (c, provId) => editarNetoServicioFinanzas({ servicioId: c.servicio_id, descripcion: c.servicio, precio: c.precio, costo: c.monto, proveedorId: provId }),
   verVenta: (reservaId, codigo) => { const f = FACT_VENTAS_CACHE.find(x => Number(x.reserva_id) === reservaId); f ? panelU().nuevaVenta(f) : abrirReservaDeLead(reservaId, codigo); },
-  alCambiar: () => loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null).then(() => PANEL_U?.refrescar()),
+  alCambiar: () => { limpiarProveedoresReserva(); loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null).then(() => PANEL_U?.refrescar()); },
   leerComprobante: async file => { const { data, error } = await sb.functions.invoke('leer-comprobante', { body: { mime: file.type, imagen: await archivoABase64(file) } }); return error || !data?.ok ? null : data.datos; } });
 // Drawer de una venta (Finanzas › Ventas): cobro al cliente + pago a proveedores; «Pagar» usa la hoja de arriba.
 let FINANZAS_VENTA = null;
@@ -4365,7 +4365,8 @@ const finanzasVenta = () => FINANZAS_VENTA ||= crearFinanzasVenta({ sb, esc, mon
   verDocumento: rvVerDocumento,
   prefirmar: (paths, hayPdf) => { prefirmar('vouchers-pdf', paths); if (hayPdf) precalentarPdf(); },
   leerComprobante: async file => { const { data, error } = await sb.functions.invoke('leer-comprobante', { body: { mime: file.type, imagen: await archivoABase64(file) } }); return error || !data?.ok ? null : data.datos; },
-  alCambiar: () => loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null),
+  alCambiar: () => { limpiarProveedoresReserva(); return loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null); },
+  irCxp: provId => trasCerrarDrawer(() => provId ? ventaIrACxp(provId) : irPagosProveedores()),
   pdf: id => exportarVentaPdf(id),
   anular: id => anularFacturaUI(id) });
 // Editar el neto desde Finanzas, sin abrir la reserva: un servicio (Ventas o Pagos a
@@ -5455,7 +5456,7 @@ function abrirPostventa(c, accionInicial = null) {
       <div class="rs-foot"><button class="dbtn save" id="pv-e-guardar" type="button"><i class="fas fa-floppy-disk"></i> Guardar cambios</button>
       ${(c.principal === false ? !c.factura_id : !VENTA.includes(c.estado_lead)) ? (pvSaldo(c) > 0.005 ? '<button class="dbtn gh" id="pv-e-pago" type="button" data-abonar="1"><i class="fas fa-money-bill-wave"></i> Registrar pago</button>' : '<button class="dbtn gh" id="pv-e-pago" type="button"><i class="fas fa-circle-check"></i> Cerrar como pagada</button>') : ''}</div>
     </div></div>
-    <div data-rv-panel="servicios" hidden></div><div data-rv-panel="pasajeros" hidden></div><div data-rv-panel="documentos" hidden></div><div data-rv-panel="abonos" hidden></div>`;
+    <div data-rv-panel="servicios" hidden></div><div data-rv-panel="pasajeros" hidden></div><div data-rv-panel="documentos" hidden></div><div data-rv-panel="abonos" hidden></div><div data-rv-panel="proveedores" hidden></div>`;
   pvDineroPintar();
   const noches = () => {
     const cantidad = Number(cbNoches(val('pv-e-inicio'), val('pv-e-fin')));
@@ -5854,6 +5855,7 @@ function rvTabsHtml(conResumen) {
   const tabs = [...(conResumen ? [['resumen', 'Resumen']] : []), ['servicios', 'Servicios'], ['pasajeros', 'Pasajeros'], ['documentos', 'Documentos']];
   // Los abonos son plata de la reserva: boletería no los ve.
   if (['admin', 'asesor', 'administrativo'].includes(ROL)) tabs.push(['abonos', 'Pagos']);
+  if (conResumen && esOficina()) tabs.push(['proveedores', 'Proveedores']);
   return tabs.map(([k, t]) => `<button class="seg" type="button" aria-pressed="false" data-rv-tab="${k}">${t}${k === 'resumen' ? '' : ` <span class="rv-n" data-rv-n="${k}"></span>`}</button>`).join('');
 }
 function rvTab(k) {
@@ -5863,6 +5865,97 @@ function rvTab(k) {
     b.setAttribute('aria-pressed', String(activa));
   });
   document.querySelectorAll('#drawerContent [data-rv-panel]').forEach(p => p.hidden = p.dataset.rvPanel !== k);
+  if (k === 'proveedores') rvProveedoresCargar();
+}
+/* Pestaña Proveedores de la reserva (2026-12-15): lo que se le debe a cada proveedor de ESTA
+   reserva (neto, pagado, saldo) con pago directo y salto a Finanzas › Pagos a proveedores. */
+let RV_PRV = null; // { id, data } de venta_finanzas_detalle
+const rvPrvPanel = () => document.querySelector('#drawerContent [data-rv-panel="proveedores"]');
+const rvPrvEst = (t, col) => `<span class="vd-est" style="--c:${col}">${esc(t)}</span>`;
+function irPagosProveedores(proveedorId = null) {
+  if (proveedorId) return ventaIrACxp(proveedorId);
+  activateSection('facturacion');
+  document.querySelector('#fact-tabs .seg[data-fact-tab="cxp"]')?.click();
+  if (currentSec === 'facturacion' && !FINANZAS_POR_PAGAR) finanzasPorPagar().cargar();
+}
+function rvProveedoresPintar() {
+  const box = rvPrvPanel(), d = RV_PRV?.data;
+  if (!box || !d) return;
+  const n = v => Number(v) || 0, gs = new Map();
+  const tomar = (id, nombre) => { const k = id ?? (nombre ? 'n:' + nombre : 'sin'); if (!gs.has(k)) gs.set(k, { id: id ?? null, nombre: nombre || null, items: [] }); return gs.get(k); };
+  (d.servicios || []).forEach(s => tomar(s.cxp?.proveedor_id ?? s.proveedor_id, s.cxp?.proveedor ?? s.proveedor).items.push({ s, cxp: s.cxp }));
+  (d.cxp_general || []).forEach(x => tomar(x.proveedor_id, x.proveedor).items.push({ s: null, cxp: x }));
+  const grupos = [...gs.values()].sort((a, b) => (a.id == null) - (b.id == null));
+  const saldoTotal = grupos.reduce((t, g) => t + g.items.reduce((s, i) => s + Math.max(0, n(i.cxp?.saldo)), 0), 0);
+  const conDebe = grupos.filter(g => g.id && g.items.some(i => n(i.cxp?.saldo) > 0.005));
+  const cuenta = document.querySelector('#drawerContent [data-rv-n="proveedores"]'); if (cuenta) cuenta.textContent = conDebe.length || '';
+  if (!grupos.length) {
+    box.innerHTML = `<div class="vd"><section class="vd-sec"><div class="vd-sec-cab"><h3>Cuentas por pagar a proveedores</h3></div>
+      <p class="vd-nota">La reserva no tiene servicios cargados.${d.costo_neto_ficha != null ? ` Neto de la ficha: ${money(n(d.costo_neto_ficha))}.` : ''}</p>
+      <div class="vd-acc"><button type="button" class="vt-accion" data-rvp="finanzas"><i class="fas fa-coins"></i> Abrir en Finanzas</button></div></section></div>`;
+    return;
+  }
+  const bloques = grupos.map(g => {
+    const cxps = g.items.map(i => i.cxp).filter(Boolean);
+    const monto = cxps.reduce((s, x) => s + n(x.monto), 0), pagado = cxps.reduce((s, x) => s + n(x.abonado), 0), saldo = cxps.reduce((s, x) => s + Math.max(0, n(x.saldo)), 0);
+    const sinProv = !g.id && !g.nombre, conCosto = g.items.filter(i => n(i.s?.costo_usd) > 0);
+    const estado = sinProv ? (conCosto.length ? rvPrvEst('Falta proveedor', 'var(--pink)') : rvPrvEst('Sin costo', 'var(--muted)'))
+      : !cxps.length ? rvPrvEst('Sin cuenta por pagar', 'var(--muted)')
+      : saldo <= 0.005 ? rvPrvEst('Pagado', 'var(--green)') : pagado > 0.005 ? rvPrvEst(`Pagado ${Math.floor(pagado / monto * 100)} %`, 'var(--amber)') : rvPrvEst('Por pagar', 'var(--amber)');
+    const serv = g.items.map(({ s, cxp }) => {
+      const desc = s ? (s.descripcion || s.tipo) : 'Paquete (cuenta general)', neto = s ? s.costo_usd : cxp?.monto;
+      return `<li class="vd-fila"><div class="vd-fila-txt"><b>${esc(desc)}</b><small>${[s?.seccion, s?.estado, s?.fecha_inicio ? pvFecha(s.fecha_inicio) : ''].filter(Boolean).map(esc).join(' · ')}</small></div><span class="vd-neto">Neto <b>${neto == null ? '—' : money(n(neto))}</b></span></li>`;
+    }).join('');
+    const tot = cxps.length && !sinProv ? `<div class="vd-prov-tot">${g.items.length > 1 ? `<span>Neto <b>${money(monto)}</b></span>` : ''}<span>Pagado <b>${money(pagado)}</b></span><span>Debemos <b class="${saldo > 0.005 ? 'vd-pend' : ''}">${money(saldo)}</b></span></div>` : '';
+    const ids = cxps.filter(x => n(x.saldo) > 0.005).map(x => x.id);
+    const acc = [
+      g.id && saldo > 0.005 ? `<button type="button" class="vt-accion vt-pagar" data-rvp="pagar" data-prov="${g.id}" data-cxp="${ids.join(',')}"><i class="fas fa-money-bill-transfer"></i> Pagar ${money(saldo)}</button>` : '',
+      g.id ? `<button type="button" class="vt-accion" data-rvp="cuenta" data-prov="${g.id}"><i class="fas fa-file-invoice-dollar"></i> Cuenta por pagar</button>` : `<button type="button" class="vt-accion" data-rvp="finanzas"><i class="fas fa-coins"></i> Asignar en Finanzas</button>`,
+    ].join('');
+    return `<div class="vd-prov"><div class="vd-sec-cab"><h4>${esc(g.nombre || 'Sin proveedor')}</h4>${estado}</div><ul class="vd-lista">${serv}</ul>${tot}<div class="vd-acc">${acc}</div></div>`;
+  }).join('');
+  const alPagos = conDebe.length === 1
+    ? `<button type="button" class="vt-accion" data-rvp="cuenta" data-prov="${conDebe[0].id}"><i class="fas fa-money-check-dollar"></i> Ver en Pagos a proveedores</button>`
+    : `<button type="button" class="vt-accion" data-rvp="pagos"><i class="fas fa-money-check-dollar"></i> Ir a Pagos a proveedores</button>`;
+  box.innerHTML = `<div class="vd rv-prov">
+    <section class="vd-sec">
+      <div class="vd-sec-cab"><h3>Cuentas por pagar a proveedores</h3></div>
+      <div class="vd-mini">
+        <div><span>Debemos</span><b class="${saldoTotal > 0.005 ? 'vd-pend' : 'lt-ok'}">${money(saldoTotal)}</b></div>
+        <div><span>Neto de la venta</span><b>${money(n(d.totales?.costo_neto))}</b></div>
+        <div><span>Pagado a proveedores</span><b>${money(n(d.totales?.prov_abonado))}</b></div>
+      </div>
+      <div class="vd-acc">${alPagos}<button type="button" class="vt-accion" data-rvp="finanzas"><i class="fas fa-coins"></i> Abrir en Finanzas</button></div>
+    </section>${bloques}</div>`;
+}
+async function rvProveedoresCargar(forzar = false) {
+  const box = rvPrvPanel(); if (!box || !RV_RESERVA_ID) return;
+  const id = RV_RESERVA_ID;
+  if (!forzar && RV_PRV?.id === id && RV_PRV.data) { rvProveedoresPintar(); return; }
+  box.innerHTML = '<div class="vd"><p class="vd-nota"><i class="fas fa-spinner fa-spin"></i> Cargando cuentas por pagar…</p></div>';
+  const { data, error } = await sb.rpc('venta_finanzas_detalle', { p_reserva_id: id });
+  if (RV_RESERVA_ID !== id || !rvPrvPanel()) return;
+  if (error || !data?.ok) {
+    console.error('venta_finanzas_detalle', error || data);
+    rvPrvPanel().innerHTML = '<div class="vd"><p class="vd-nota">No se pudieron cargar las cuentas por pagar de esta reserva. Solo admin y administrativo las ven.</p></div>';
+    return;
+  }
+  RV_PRV = { id, data };
+  rvProveedoresPintar();
+}
+function rvProveedoresAccion(b) {
+  const acc = b.dataset.rvp, prov = Number(b.dataset.prov) || null;
+  if (acc === 'pagar') {
+    const ids = String(b.dataset.cxp || '').split(',').map(Number).filter(Boolean);
+    finanzasPorPagar().abrirPago({ proveedorId: prov, preCxp: ids });
+  } else if (acc === 'cuenta') trasCerrarDrawer(() => ventaIrACxp(prov));
+  else if (acc === 'pagos') trasCerrarDrawer(() => irPagosProveedores());
+  else if (acc === 'finanzas') abrirFinanzasDeReserva(RV_RESERVA_ID, { ...(RV_DET?.reserva || {}), ...(PV_ACTUAL || {}) });
+}
+function limpiarProveedoresReserva() {
+  RV_PRV = null;
+  const p = rvPrvPanel();
+  if (p && !p.hidden && RV_RESERVA_ID) rvProveedoresCargar(true);
 }
 let RV_APERTURA = 0;
 // Comprobante que trae quien abre la reserva para registrar un pago (Pagos, Crear reserva, Nuevo cliente).
@@ -5870,13 +5963,15 @@ let RV_CAPTURA = null;
 function rvIniciar(reservaId, tab, accionInicial = null) {
   RV_IMPORT?.destruir(); RV_IMPORT = null;
   const apertura = ++RV_APERTURA;
-  RV_RESERVA_ID = reservaId; RV_DET = null; RV_FORM = null; RV_APTOS = {};
+  RV_RESERVA_ID = reservaId; RV_DET = null; RV_FORM = null; RV_APTOS = {}; RV_PRV = null;
   document.querySelectorAll('#drawerContent [data-rv-tab]').forEach(b => b.onclick = () => rvTab(b.dataset.rvTab));
   ['servicios', 'pasajeros', 'documentos'].forEach(k => {
     const p = rvPanel(k); if (!p) return;
     p.innerHTML = '<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div></div>';
     p.onclick = e => { const b = e.target.closest('[data-rv-accion]'); if (b && !b.disabled) rvAccion(b.dataset.rvAccion, b.dataset.id, b); };
   });
+  const prv = rvPanel('proveedores');
+  if (prv) { prv.innerHTML = ''; prv.onclick = e => { const b = e.target.closest('[data-rvp]'); if (b && !b.disabled) rvProveedoresAccion(b); }; }
   rvTab(tab);
   abonosModulo().montar(reservaId, accionInicial === 'abonos', RV_CAPTURA); RV_CAPTURA = null;
   const carga = rvCargar();
@@ -6063,7 +6158,7 @@ async function pvVerUltimoVoucher(c, btn, antes = () => {}) {
 function rvRender() {
   const { servicios = [], pasajeros = [], documentos = [], reserva = {} } = RV_DET;
   const n = { servicios: servicios.filter(s => !s.anulado_en).length, pasajeros: pasajeros.length, documentos: documentos.length };
-  document.querySelectorAll('#drawerContent [data-rv-n]').forEach(x => x.textContent = n[x.dataset.rvN] || '');
+  document.querySelectorAll('#drawerContent [data-rv-n]').forEach(x => { if (x.dataset.rvN === 'proveedores' && RV_PRV?.id === RV_RESERVA_ID) return; x.textContent = n[x.dataset.rvN] || ''; });
   pvVouchersPintar(RV_DET);
   const agregarServicio = document.querySelector('#drawerContent [data-pv-atajo="nuevo-servicio"]');
   if (agregarServicio) { agregarServicio.hidden = !rvPuedeEditar(); agregarServicio.disabled = !rvPuedeEditar(); }
@@ -49073,6 +49168,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-15', id: '2026-12-15-reserva-proveedores-cuentas-por-pagar', roles: ['admin', 'administrativo'], emoji: '💸', titulo: 'Pestaña Proveedores en la reserva: cuentas por pagar y pago directo', texto: 'En la ficha de una reserva (Reservas › Abrir reserva) hay una pestaña nueva, «Proveedores», con lo que se le debe a cada proveedor por esa reserva: neto de cada servicio, pagado y saldo. Desde ahí se paga con «Pagar $X» sin salir de la reserva, o se abre la cuenta completa en Finanzas › Facturación › Pagos a proveedores con «Cuenta por pagar». Si falta el proveedor o el neto, lleva a Finanzas para resolverlo. El detalle de la venta en Finanzas también suma «Cuentas por pagar», y el formulario de pago carga solo las cuentas y proveedores aunque vengas de otra sección. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-cotizacion-rapida-ficha', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida con 3 opciones desde la ficha del lead', texto: 'En la ficha del lead ahora hay un botón «Cotización rápida (PDF)» (también en el menú ⋯ de la tarjeta). Arma sola una cotización con 3 opciones de alojamiento para la consulta de ese lead, con fechas, personas, precios y totales del tarifario, sin alojamientos en stop sale para esas fechas, y abre el PDF en el visor del CRM para revisarla. Desde el visor, «Corregirla» la lleva a Cotizaciones ya armada y editable, sin guardarla ni asignarle número hasta que tú decidas.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-15', id: '2026-12-15-reservas-finanzas-neto-proveedores', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'Reservas y Finanzas conectadas: neto y proveedores sin cambiar de sección', texto: 'En Reservas, cada tarjeta tiene el botón «Finanzas: neto y proveedores» y, dentro de la reserva, «Ver en Finanzas». Abre el detalle de esa venta (costo neto, proveedores, pagos, cuentas por pagar y documentos) encima de la misma pantalla, tenga factura o no, sin ir a buscar la reserva en Facturación. Desde ese detalle, «Ver reserva» regresa a la ficha de la reserva. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-lyra-cotizaciones-breves-pdf', roles: ['admin', 'administrativo', 'asesor', 'marketing'], emoji: '📄', titulo: 'Lyra cotiza más corto y el PDF sale limpio', texto: 'Cuando Lyra cotiza, te responde con máximo 3 opciones (2 por defecto; 3 solo si las pides), una línea por opción y solo la tarifa que corresponde a esas fechas y personas, sin listar todas las tarifas del hotel ni el texto largo del motor. Las fotos y los botones Copiar/PDF quedan debajo; el texto completo para el cliente ahora se abre con «Ver texto» (o sale directo si lo pides con «pásame el copy»). El PDF de Lyra ya no muestra tarifas crudas ni «Cotización undefined»: trae el precio y el total de cada opción, el «Incluye» de cada hotel y entra más compacto.', donde: { sec: 'asistente', label: 'Abrir a Lyra' } },

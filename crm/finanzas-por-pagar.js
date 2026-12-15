@@ -892,14 +892,39 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   }
 
   // ── Formulario «Registrar pago» ────────────────────────────────────────────
+  // El pago también se abre desde Reservas o Proveedores sin haber entrado a Finanzas:
+  // si faltan proveedores o cuentas, se piden aquí para que el formulario sirva igual.
+  async function asegurarFormulario() {
+    const faltanProv = !catalogo.length, faltanCtas = !cuentas.length;
+    if (!faltanProv && !faltanCtas) return true;
+    const [p, c] = await Promise.all([
+      faltanProv ? sb.rpc('listar_proveedores', { p_solo_activos: false }) : { data: catalogo },
+      faltanCtas ? sb.rpc('cuentas_financieras_listar') : { data: cuentas },
+    ]);
+    if (p.error || c.error) { console.warn('formulario de pago', p.error || c.error); return false; }
+    if (faltanProv) catalogo = p.data || [];
+    if (faltanCtas) cuentas = c.data || [];
+    return true;
+  }
   function abrirPago({ proveedorId = null, cxpId = null, mov = null, preCxp = [] } = {}) {
-    form = { idem: crypto.randomUUID(), proveedorId, mov, pre: cxpId ? [cxpId] : preCxp.map(Number), cxp: [], tasa: null, tasaErr: null,
+    const f = form = { idem: crypto.randomUUID(), proveedorId, mov, pre: cxpId ? [cxpId] : preCxp.map(Number), cxp: [], tasa: null, tasaErr: null,
       archivo: null, subida: null, ocr: '', guardando: false, tocado: false, montoTocado: !!mov,
       cuentaId: mov ? mov.cuenta_id : cuentaDefecto(), fecha: mov ? mov.fecha : hoy(), monto: mov ? Number(mov.monto) : null,
       referencia: mov ? (mov.referencia || '') : '', nota: '' };
     const t = document.getElementById('pp-sheet-titulo');
     if (t) t.textContent = mov ? 'Pago a proveedor desde salida del banco' : 'Registrar pago a proveedor';
     pintarForm(); abrirSheet('pp-sheet');
+    if (!catalogo.length || !cuentas.length) asegurarFormulario().then(ok => {
+      if (form !== f) return;
+      if (!ok) {
+        pintarForm();
+        const err = hoja.querySelector('#pp-f-err');
+        if (err) err.textContent = 'No se pudieron cargar las cuentas y los proveedores. Cerrá y volvé a intentar.';
+        return;
+      }
+      if (!f.cuentaId) f.cuentaId = f.mov ? f.mov.cuenta_id : cuentaDefecto();
+      pintarForm(); actualizarTasa();
+    });
     if (proveedorId) cargarCxpForm();
     actualizarTasa();
   }

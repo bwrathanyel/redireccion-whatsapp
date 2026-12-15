@@ -150,7 +150,7 @@ export function crearFinanzasVenta(c) {
 
   function proveedores(d) {
     const gs = grupos(d);
-    if (!gs.length) return `<section class="vd-sec"><h3>Pago a proveedores</h3><p class="vd-nota">La reserva no tiene servicios cargados.${d.costo_neto_ficha != null ? ` Neto de la ficha: ${money(n(d.costo_neto_ficha))}.` : ''}</p>${c.editarNetoFicha ? `<div class="vd-acc">${btn('neto-ficha', 'fa-pen-to-square', d.costo_neto_ficha != null ? 'Editar neto de la venta' : 'Cargar neto de la venta')}</div>` : ''}</section>`;
+    if (!gs.length) return `<section class="vd-sec"><h3>Pago a proveedores</h3><p class="vd-nota">La reserva no tiene servicios cargados.${d.costo_neto_ficha != null ? ` Neto de la ficha: ${money(n(d.costo_neto_ficha))}.` : ''}</p>${(c.editarNetoFicha || c.irCxp) ? `<div class="vd-acc">${c.editarNetoFicha ? btn('neto-ficha', 'fa-pen-to-square', d.costo_neto_ficha != null ? 'Editar neto de la venta' : 'Cargar neto de la venta') : ''}${c.irCxp ? btn('cxp', 'fa-money-check-dollar', 'Cuentas por pagar') : ''}</div>` : ''}</section>`;
     const html = gs.map(gr => {
       const cxps = gr.items.map(i => i.cxp).filter(Boolean);
       const monto = cxps.reduce((s, x) => s + n(x.monto), 0), pagado = cxps.reduce((s, x) => s + n(x.abonado), 0), saldo = cxps.reduce((s, x) => s + Math.max(0, n(x.saldo)), 0);
@@ -181,7 +181,7 @@ export function crearFinanzasVenta(c) {
         <ul class="vd-lista">${serv}${pagosHtml}</ul>${tot}${acc}
       </div>`;
     }).join('');
-    return `<section class="vd-sec" aria-labelledby="vd-prov"><div class="vd-sec-cab"><h3 id="vd-prov">Pago a proveedores</h3></div>${html}</section>`;
+    return `<section class="vd-sec" aria-labelledby="vd-prov"><div class="vd-sec-cab"><h3 id="vd-prov">Pago a proveedores</h3>${c.irCxp ? peq('cxp', 'fa-money-check-dollar', 'Cuentas por pagar') : ''}</div>${html}</section>`;
   }
 
   const DOC_IC = { voucher: 'fa-file-lines', recibo_abono: 'fa-receipt', comprobante: 'fa-image', boleto: 'fa-plane' };
@@ -321,6 +321,10 @@ export function crearFinanzasVenta(c) {
         return c.pagar(prov, ids);
       }
       case 'cuenta': return c.irCuenta(prov);
+      case 'cxp': {
+        const deb = grupos(d).filter(g => g.id && g.items.some(i => n(i.cxp?.saldo) > 0.005));
+        return c.irCxp?.(deb.length === 1 ? deb[0].id : null);
+      }
       case 'reserva': return c.verReserva(f.reserva_id, f.reserva_codigo);
       case 'pasajeros': return c.verReserva(f.reserva_id, f.reserva_codigo, 'pasajeros');
       case 'cliente': return c.verCliente(f.lead_id ?? d?.lead_id);
