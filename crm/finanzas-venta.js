@@ -31,20 +31,21 @@ export function crearFinanzasVenta(c) {
 
   function cabecera(f, d) {
     const cli = d?.cliente || f.cliente || 'Venta', ini = d?.viaje_inicio ?? f.viaje_inicio, fin = d?.viaje_fin ?? f.viaje_fin, viaje = c.viaje(ini, fin);
-    const nf = esc(String(f.numero_factura ?? d?.factura?.numero ?? ''));
+    const num = f.numero_factura ?? d?.factura?.numero, nf = esc(String(num ?? ''));
+    const fac = num != null ? (c.verFactura && f.id ? `<button type="button" class="pp-venta" data-vd="factura">Factura #${nf}</button>` : `<span>Factura #${nf}</span>`) : '';
     return `<div class="vd-cab">
       <span class="vt-avatar" aria-hidden="true" style="--vc:var(--accent)">${esc(iniciales(cli))}</span>
       <div class="vd-quien">
-        <div class="vd-nombre"><h2 id="vd-titulo">${esc(cli)}</h2>${anuladaDe(f, d) ? est('Factura anulada', 'var(--muted)') : ''}${viaje?.t ? est(viaje.t, viaje.col) : ''}</div>
-        <div class="vt-meta">${f.reserva_codigo ? `<span>${esc(f.reserva_codigo)}</span>` : ''}${c.verFactura ? `<button type="button" class="pp-venta" data-vd="factura">Factura #${nf}</button>` : `<span>Factura #${nf}</span>`}<span><i class="fas fa-user-tie"></i> ${esc(d?.asesor || f.asesor || 'Sin asesor')}</span>${ini ? `<span><i class="fas fa-calendar-days"></i> ${esc(rango(ini, fin))}</span>` : ''}${d?.contacto?.canal ? `<span>${esc(d.contacto.canal)}</span>` : ''}</div>
+        <div class="vd-nombre"><h2 id="vd-titulo">${esc(cli)}</h2>${anuladaDe(f, d) ? est('Factura anulada', 'var(--muted)') : ''}${d && num == null ? est('Sin factura', 'var(--muted)') : ''}${viaje?.t ? est(viaje.t, viaje.col) : ''}</div>
+        <div class="vt-meta">${f.reserva_codigo ? `<span>${esc(f.reserva_codigo)}</span>` : ''}${fac}<span><i class="fas fa-user-tie"></i> ${esc(d?.asesor || f.asesor || 'Sin asesor')}</span>${ini ? `<span><i class="fas fa-calendar-days"></i> ${esc(rango(ini, fin))}</span>` : ''}${d?.contacto?.canal ? `<span>${esc(d.contacto.canal)}</span>` : ''}</div>
       </div>
     </div>`;
   }
 
   function rapidas(f, d) {
-    const wa = d ? telWa(d) : '';
-    const bs = [wa ? btn('wa', 'fab fa-whatsapp', 'WhatsApp', '', ' vd-wa') : '', f.lead_id && c.verChat ? btn('chat', 'fa-comments', 'Chat') : '',
-      f.lead_id ? btn('cliente', 'fa-user', 'Ver cliente') : '', f.reserva_id ? btn('reserva', 'fa-suitcase', 'Ver reserva') : ''].join('');
+    const wa = d ? telWa(d) : '', leadId = f.lead_id ?? d?.lead_id;
+    const bs = [wa ? btn('wa', 'fab fa-whatsapp', 'WhatsApp', '', ' vd-wa') : '', leadId && c.verChat ? btn('chat', 'fa-comments', 'Chat') : '',
+      leadId ? btn('cliente', 'fa-user', 'Ver cliente') : '', f.reserva_id ? btn('reserva', 'fa-suitcase', 'Ver reserva') : ''].join('');
     return bs ? `<div class="vd-rapidas">${bs}</div>` : '';
   }
 
@@ -196,8 +197,9 @@ export function crearFinanzasVenta(c) {
       v.pdf_path ? peq('ver-comp', 'fa-file-pdf', 'Abrir', ` data-path="${esc(v.pdf_path)}" data-nombre="Voucher ${esc(String(v.numero))} rev ${esc(String(v.revision))}"`) : '') : '';
     const docs = (d.documentos || []).map(x => fila(DOC_IC[x.tipo] || 'fa-file', esc(DOC_TXT[x.tipo] || x.tipo), esc(corta(x.creado_en)),
       c.verDocumento ? peq('doc', 'fa-arrow-up-right-from-square', 'Abrir', ` data-doc="${x.id}"`) : '', esc(x.nombre || ''))).join('');
-    const fac = fila('fa-file-invoice', `Factura #${esc(String(f.numero_factura ?? d.factura?.numero ?? ''))}`, 'PDF de la venta', peq('pdf', 'fa-file-pdf', 'PDF'));
-    const cuantos = (v ? 1 : 0) + (d.documentos || []).length + 1;
+    const numFac = f.numero_factura ?? d.factura?.numero;
+    const fac = numFac != null ? fila('fa-file-invoice', `Factura #${esc(String(numFac))}`, 'PDF de la venta', f.id ? peq('pdf', 'fa-file-pdf', 'PDF') : '') : '';
+    const cuantos = (v ? 1 : 0) + (d.documentos || []).length + (fac ? 1 : 0);
     // El voucher importado que ya fue reemplazado va al final: el vigente es el generado.
     return `<section class="vd-sec"><div class="vd-sec-cab"><h3>Documentos <span class="vd-cuenta">${cuantos}</span></h3></div>
       <ul class="vd-lista">${reemplazado ? '' : vou}${docs}${fac}${reemplazado ? vou : ''}</ul></section>`;
@@ -321,10 +323,10 @@ export function crearFinanzasVenta(c) {
       case 'cuenta': return c.irCuenta(prov);
       case 'reserva': return c.verReserva(f.reserva_id, f.reserva_codigo);
       case 'pasajeros': return c.verReserva(f.reserva_id, f.reserva_codigo, 'pasajeros');
-      case 'cliente': return c.verCliente(f.lead_id);
-      case 'chat': return c.verChat?.(f.lead_id);
+      case 'cliente': return c.verCliente(f.lead_id ?? d?.lead_id);
+      case 'chat': return c.verChat?.(f.lead_id ?? d?.lead_id);
       case 'wa': { const wa = telWa(d); return wa && window.open(`https://wa.me/${wa}`, '_blank', 'noopener'); }
-      case 'pdf': return c.pdf(f.id);
+      case 'pdf': return f.id ? c.pdf(f.id) : undefined;
       case 'anular': return Promise.resolve(c.anular(f.id)).then(refrescar);
       case 'factura': return c.verFactura?.(f);
       case 'proveedor': return c.verProveedor?.(prov, grupos(d).find(g => g.id === prov)?.nombre);

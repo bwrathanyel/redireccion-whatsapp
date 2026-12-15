@@ -4469,6 +4469,25 @@ const panelU = () => PANEL_U ||= crearPanelUniversal({ sb, esc, money, rol: ROL,
   pdf: id => exportarVentaPdf(id),
   anular: id => anularFacturaUI(id) });
 window.abrirVentaDrawer = id => { const f = FACT_VENTAS_CACHE.find(x => x.id === id); if (f) panelU().nuevaVenta(f); };
+// Conexión Reservas ↔ Finanzas (2026-12-15): abre el detalle de Finanzas de una reserva
+// (neto, proveedores, pagos y documentos) encima de donde estés, sin cambiar de sección.
+// Si la reserva todavía no tiene factura, venta_finanzas_detalle la carga igual por reserva_id.
+async function abrirFinanzasDeReserva(reservaId, datos = {}) {
+  const rid = Number(reservaId);
+  if (!rid || !esOficina()) return;
+  let f = FACT_VENTAS_CACHE.find(x => Number(x.reserva_id) === rid);
+  if (!f) {
+    try { await loadFacturas(); } catch (e) { console.warn('abrirFinanzasDeReserva', e); }
+    f = FACT_VENTAS_CACHE.find(x => Number(x.reserva_id) === rid);
+  }
+  if (!f) {
+    const d = datos || {};
+    f = { id: null, reserva_id: rid, reserva_codigo: d.codigo || d.reserva_codigo || '', cliente: d.nombre || d.cliente || '',
+      lead_id: d.lead_id ?? null, asesor: d.asesor || '', viaje_inicio: d.fecha_viaje_inicio || d.viaje_inicio || null,
+      viaje_fin: d.fecha_viaje_fin || d.viaje_fin || null, estado: '' };
+  }
+  panelU().nuevaVenta(f);
+}
 // Mouse quieto 120 ms sobre una venta: su detalle se pide antes del clic.
 let precargaVentaT = 0;
 window.precargarVenta = id => { clearTimeout(precargaVentaT); if (id) precargaVentaT = setTimeout(() => { const f = FACT_VENTAS_CACHE.find(x => x.id === id); if (f) finanzasVenta().precargar(f); }, 120); };
@@ -4795,6 +4814,7 @@ function pvWire(grid, lista, antes = () => {}) {
   grid.querySelectorAll('[data-pv-servicio]').forEach(b => b.onclick = () => { if (b.disabled) return; antes(); abrirPostventa(lista.find(c => c.id === Number(b.dataset.pvServicio)), 'nuevo-servicio'); });
   grid.querySelectorAll('[data-pv-eliminar]').forEach(b => b.onclick = () => { if (!b.disabled) pvEliminarReserva(lista.find(c => c.id === Number(b.dataset.pvEliminar)), b); });
   grid.querySelectorAll('[data-pv-exportar]').forEach(b => b.onclick = () => pvExportarUna(lista.find(c => c.id === Number(b.dataset.pvExportar))));
+  grid.querySelectorAll('[data-pv-fin]').forEach(b => b.onclick = e => { e.stopPropagation(); antes(); const c = lista.find(x => x.id === Number(b.dataset.pvFin)); abrirFinanzasDeReserva(c?.id, c || {}); });
 }
 /* ---------- Exportar reservas (PDF o texto) ----------
    Cada usuario exporta lo que ya ve: postventa_bandeja, reserva_detalle y reserva_abonos_lista
@@ -5107,7 +5127,8 @@ function pvCardHtml(c, extra = '', accesos = false) {
         <button class="pv-btn pv-voucher" data-pv-voucher-ver="${c.id}" type="button" aria-label="Ver el voucher más reciente"><i class="fas fa-ticket" aria-hidden="true"></i> Voucher</button>
         <button class="pv-btn" data-pv-open="${c.id}" data-pv-inicio="estado" type="button"><i class="fas fa-pen" aria-hidden="true"></i> Cambiar estado</button>
         ${pvPuedeAbonar() ? `<button class="pv-btn" data-pv-abono="${c.id}" type="button"><i class="fas fa-money-bill-wave" aria-hidden="true"></i> Registrar pago</button>` : ''}
-        <button class="pv-btn primary" data-pv-open="${c.id}" type="button">Abrir reserva</button></div>` : `<div class="pv-card-foot">${wa ? `<button class="pv-btn wa" data-pv-wa="${wa}" type="button" aria-label="WhatsApp de ${esc(c.nombre || 'cliente')}" title="Abrir WhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i></button>` : ''}${['admin','asesor','administrativo'].includes(ROL) ? `<button class="pv-btn" data-pv-abono="${c.id}" type="button">+ Pago</button><button class="pv-btn" data-pv-servicio="${c.id}" type="button">+ Servicio</button>` : ''}<button class="pv-btn primary" data-pv-open="${c.id}" type="button">Gestionar</button></div>`}
+        <button class="pv-btn primary" data-pv-open="${c.id}" type="button">Abrir reserva</button>
+        ${esOficina() ? `<button class="pv-btn pv-fin" data-pv-fin="${c.id}" type="button" title="Abrir en Finanzas: neto, proveedores y pagos de esta reserva"><i class="fas fa-coins" aria-hidden="true"></i> Finanzas: neto y proveedores</button>` : ''}</div>` : `<div class="pv-card-foot">${wa ? `<button class="pv-btn wa" data-pv-wa="${wa}" type="button" aria-label="WhatsApp de ${esc(c.nombre || 'cliente')}" title="Abrir WhatsApp"><i class="fab fa-whatsapp" aria-hidden="true"></i></button>` : ''}${['admin','asesor','administrativo'].includes(ROL) ? `<button class="pv-btn" data-pv-abono="${c.id}" type="button">+ Pago</button><button class="pv-btn" data-pv-servicio="${c.id}" type="button">+ Servicio</button>` : ''}<button class="pv-btn primary" data-pv-open="${c.id}" type="button">Gestionar</button></div>`}
     </article>`;
 }
 // Abonos de la tarjeta: siempre por reserva, sin usar reserva_principal ni registrar_abono_venta.
@@ -5372,6 +5393,7 @@ function abrirPostventa(c, accionInicial = null) {
           ${pvPuedeAbonar() ? `<button class="pv-btn" data-pv-atajo="abonos" type="button">Registrar pago</button>` : ''}
           ${pvPuedeAbonar() ? '<button class="pv-btn" data-pv-atajo="nuevo-servicio" type="button" disabled>Agregar servicio</button>' : ''}
           <button class="pv-btn" data-pv-atajo="pasajeros" type="button">Ver pasajeros</button>
+          ${esOficina() ? '<button class="pv-btn" data-pv-atajo="finanzas" type="button" title="Neto, proveedores y pagos de esta reserva"><i class="fas fa-coins" aria-hidden="true"></i> Ver en Finanzas</button>' : ''}
           ${wa ? '<button class="pv-btn wa" data-pv-atajo="whatsapp" type="button"><i class="fab fa-whatsapp" aria-hidden="true"></i> Abrir WhatsApp</button>' : ''}
         </div>
       </section>
@@ -5475,6 +5497,7 @@ function abrirPostventa(c, accionInicial = null) {
           rvTab('servicios'); rvForm({ tipo: 'servicio', id: null }); rvPanel('servicios')?.querySelector('input,select,textarea')?.focus(); return;
         case 'pasajeros': rvTab('pasajeros'); break;
         case 'documentos': rvTab('documentos'); break;
+        case 'finanzas': abrirFinanzasDeReserva(c.id, { ...(RV_DET?.reserva || {}), ...c }); return;
         case 'whatsapp': if (wa) window.open(`https://wa.me/${wa}`, '_blank', 'noopener'); return;
         case 'reintentar-vouchers': pvVouchersPintar(null); rvCargar(); return;
         default: return;
@@ -48570,6 +48593,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-15', id: '2026-12-15-reservas-finanzas-neto-proveedores', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'Reservas y Finanzas conectadas: neto y proveedores sin cambiar de sección', texto: 'En Reservas, cada tarjeta tiene el botón «Finanzas: neto y proveedores» y, dentro de la reserva, «Ver en Finanzas». Abre el detalle de esa venta (costo neto, proveedores, pagos, cuentas por pagar y documentos) encima de la misma pantalla, tenga factura o no, sin ir a buscar la reserva en Facturación. Desde ese detalle, «Ver reserva» regresa a la ficha de la reserva. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-lyra-cotizaciones-breves-pdf', roles: ['admin', 'administrativo', 'asesor', 'marketing'], emoji: '📄', titulo: 'Lyra cotiza más corto y el PDF sale limpio', texto: 'Cuando Lyra cotiza, te responde con máximo 3 opciones (2 por defecto; 3 solo si las pides), una línea por opción y solo la tarifa que corresponde a esas fechas y personas, sin listar todas las tarifas del hotel ni el texto largo del motor. Las fotos y los botones Copiar/PDF quedan debajo; el texto completo para el cliente ahora se abre con «Ver texto» (o sale directo si lo pides con «pásame el copy»). El PDF de Lyra ya no muestra tarifas crudas ni «Cotización undefined»: trae el precio y el total de cada opción, el «Incluye» de cada hotel y entra más compacto.', donde: { sec: 'asistente', label: 'Abrir a Lyra' } },
   { fecha: '2026-12-14', id: '2026-12-14-habitacion-logica-ocupacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Habitaciones automáticas según la cantidad de personas', texto: 'En Cotizaciones, al sumar o bajar adultos la habitación del hotel cambia sola a la que corresponde a esa ocupación (por ejemplo, 4 a 6 personas toma el Estudio y 7 o más el Apartamento). Al pulsar «Combinar con otra habitación» se reparte el grupo de forma pareja y se elige el tipo de cada habitación: 5 personas quedan como una doble y una triple, 7 como un Estudio y una triple, y así con cada configuración del hotel. Si cambias los adultos de una habitación o quitas una, el reparto se ajusta manteniendo la cantidad de personas.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-combinar-habitaciones-mismo-servicio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Combinar habitaciones en un solo hospedaje', texto: 'En Cotizaciones, «Combinar con otra habitación» ya no crea otro servicio: agrega las habitaciones dentro de la misma tarjeta del hotel. Cada una elige su tipo y sus adultos; comparten hotel, plan, fechas y niños; el precio, el desglose y el PDF suman todas las habitaciones y puedes agregar o quitar habitaciones ahí mismo.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
