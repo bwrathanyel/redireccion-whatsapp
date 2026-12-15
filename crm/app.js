@@ -42896,11 +42896,11 @@ function cotRapidaPrompt(lead, destino, bloqueos = '', objetivo = 3) {
     v.adultos ? `${v.adultos} adultos${v.ninos ? `, ${v.ninos} niños` : ''}${v.infantes ? `, ${v.infantes} infantes` : ''}` : '',
   ].filter(Boolean);
   const nObj = Math.max(1, Math.min(3, Number(objetivo) || 3));
-  const pide = nObj === 1 ? '1 opción de alojamiento (la disponible)' : nObj === 2 ? 'HASTA 2 opciones de alojamiento de ALOJAMIENTOS DIFERENTES entre sí' : 'HASTA 3 opciones de alojamiento, cada una de un ALOJAMIENTO DIFERENTE';
+  const pide = nObj === 1 ? '1 opción de alojamiento (la disponible)' : nObj === 2 ? 'HASTA 2 opciones de alojamiento de ALOJAMIENTOS DIFERENTES entre sí' : 'EXACTAMENTE 3 opciones de alojamiento, cada una de un ALOJAMIENTO DIFERENTE';
   return [
-    `Arma AHORA, sin hacer preguntas, una cotización rápida para este cliente con ${pide} (hoteles, posadas o paquetes distintos del tarifario).`,
+    `Arma AHORA, sin hacer preguntas, una cotización rápida para este cliente con ${pide} (3 hoteles, posadas o paquetes distintos del tarifario si hay 3 disponibles).`,
     nObj >= 3
-      ? 'El asesor pide expresamente: «dame 3 opciones». Da una opción por cada alojamiento distinto que encuentres disponible (máximo 3); nunca repitas el mismo alojamiento cambiando la habitación, el plan o la tarifa. Si en el destino no hay 3 alojamientos distintos disponibles para esas fechas y personas, da solo los que haya (2 o 1).'
+      ? 'El asesor pide expresamente: «dame 3 opciones». Da 3 opciones de 3 alojamientos DISTINTOS entre sí (nunca repitas el mismo alojamiento cambiando la habitación, el plan o la tarifa; si un alojamiento no tiene tarifa vigente para estas fechas, usa otro del tarifario hasta completar 3).'
       : `Da una opción por cada alojamiento distinto disponible (máximo ${nObj}); nunca repitas el mismo alojamiento cambiando la habitación, el plan o la tarifa. Si no hay más alojamientos distintos disponibles para esas fechas y personas, da solo los que haya.`,
     `Hoy es ${cbHoy()} (hora de Venezuela).`,
     'Datos de la ficha del lead:',
@@ -42914,7 +42914,9 @@ function cotRapidaPrompt(lead, destino, bloqueos = '', objetivo = 3) {
     lead.notas ? `- Notas del asesor: ${String(lead.notas).replace(/\s+/g, ' ').slice(0, 600)}` : '',
     'Reglas para esta cotización:',
     '- Si la fecha es aproximada (un mes, una quincena o «fin de año»), elige fechas representativas futuras dentro de ese rango que tengan tarifas vigentes; si no hay fecha, propón fechas futuras razonables.',
-    '- Cada opción debe ser de un alojamiento DIFERENTE (nunca dos habitaciones, planes o tarifas distintas del mismo hotel como si fueran opciones separadas). Todas para las mismas fechas y las mismas personas. Si el grupo no entra en una habitación, repártelo en varias habitaciones dentro de UNA sola opción de ese alojamiento según la regla de grupos.',
+    nObj >= 3
+      ? '- Da EXACTAMENTE 3 opciones, cada una de un alojamiento DIFERENTE (3 hoteles, posadas o paquetes distintos, nunca dos habitaciones, planes o tarifas distintas del mismo hotel como si fueran opciones separadas), todas para las mismas fechas y las mismas personas. Si el grupo no entra en una habitación, repártelo en varias habitaciones dentro de UNA sola opción de ese alojamiento según la regla de grupos.'
+      : `- Da hasta ${nObj} ${nObj === 1 ? 'opción' : 'opciones'}, cada una de un alojamiento DIFERENTE (nunca dos habitaciones, planes o tarifas distintas del mismo hotel como si fueran opciones separadas), todas para las mismas fechas y las mismas personas. Si el grupo no entra en una habitación, repártelo en varias habitaciones dentro de UNA sola opción de ese alojamiento según la regla de grupos.`,
     '- Cada opción debe llevar su precio para el caso, su total y su línea en el presupuesto estructurado (opciones_recomendadas + presupuesto con una opción por alojamiento distinto).',
     '- Incluye SIEMPRE el campo `presupuesto` completo aunque las fechas sean propuestas: fecha_entrada y fecha_salida en AAAA-MM-DD, noches, adultos, ninos y una opción por alojamiento con lineas que incluyan tarifa_id, precio_unitario, moneda, unidad y cantidad.',
     '- Los alojamientos elegidos deben estar disponibles (sin stop sale) para esas fechas.',
