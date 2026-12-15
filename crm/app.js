@@ -9886,10 +9886,10 @@ function repartoDescartar() {
 // editado, redondeando por mayor residuo para que la suma quede exacta en 100.
 function rebalancear(filas, indice, nuevoValor) {
   const fila = filas[indice];
-  const sumaFijos = filas.reduce((s, a, i) => s + (i !== indice && (a.fijo || a.pausa) ? a.peso : 0), 0);
+  const sumaFijos = filas.reduce((s, a, i) => s + (i !== indice && repartoBloqueado(a) ? a.peso : 0), 0);
   const libre = Math.max(0, 100 - sumaFijos);
   const valor = Math.max(0, Math.min(nuevoValor, libre));
-  const ajustables = filas.map((a, i) => i).filter(i => i !== indice && !filas[i].fijo && !filas[i].pausa);
+  const ajustables = filas.map((a, i) => i).filter(i => i !== indice && !repartoBloqueado(filas[i]));
   const restante = libre - valor;
 
   if (!ajustables.length) { fila.peso = libre; return; }
@@ -9942,7 +9942,7 @@ function repartoQuitar(i) {
   if (repartoFilas.length <= 1) { errToast('El reparto no puede quedar vacío'); return; }
   const liberado = repartoFilas[i].peso;
   repartoFilas.splice(i, 1);
-  const destino = repartoFilas.findIndex(a => !a.fijo && !a.pausa);
+  const destino = repartoFilas.findIndex(a => !repartoBloqueado(a));
   if (liberado > 0 && destino !== -1) rebalancear(repartoFilas, destino, repartoFilas[destino].peso + liberado);
   repartoDirty = true;
   renderReparto();
@@ -9950,7 +9950,7 @@ function repartoQuitar(i) {
 // Asesor nuevo: 0 % con los destinos nacionales y "Sin destino", que es lo habitual.
 function repartoAgregar(nombre) {
   const claves = new Set(repartoColumnas().map(c => c.clave).filter(k => k !== 'Internacional'));
-  repartoFilas.push({ nombre, peso: repartoFilas.length ? 0 : 100, mezcla: repartoParejo(claves), fijo: false });
+  repartoFilas.push({ nombre, peso: repartoFilas.length ? 0 : 100, mezcla: repartoParejo(claves), fijo: false, horario: null, enHorario: true, proximoInicio: null });
   repartoAbiertos.add(nombre);
   repartoDirty = true;
   renderReparto();
@@ -9972,7 +9972,8 @@ function renderReparto() {
     <div class="rep-fila">
       <span class="rep-quien">
         <span class="cg-ini" style="--cg-c:${ADV_COLORS[i % ADV_COLORS.length]}" aria-hidden="true">${esc(initials(f.nombre))}</span>
-        <span class="rep-nombre" title="${esc(f.nombre)}">${esc(f.nombre)}${f.pausa ? `<small class="rep-pausa-tag">Pausado · vuelve el ${repartoFecha(f.pausa)} · tenía ${f.peso}%</small>` : '<small class="rep-pausa-tag rep-extra" hidden></small>'}</span>
+        <span class="rep-nombre" title="${esc(f.nombre)}">${esc(f.nombre)}${repartoTagHtml(f)}<small class="rep-pausa-tag rep-extra" hidden></small></span>
+        <button type="button" class="rep-ico rep-horario-btn${repartoHorarioCfg(f.horario) ? ' on' : ''}${f.enHorario === false ? ' fuera' : ''}" data-rep-horario title="Horario de atención${repartoHorarioCfg(f.horario) ? ': ' + esc(repartoResumenHorario(f.horario)) : ' (sin horario: atiende siempre)'}" aria-label="Configurar horario de ${esc(f.nombre)}"><i class="fas fa-clock"></i></button>
         <button type="button" class="rep-ico rep-pausar${f.pausa ? ' on' : ''}" data-rep-pausa title="${f.pausa ? 'Reanudar ya' : 'Pausar unos días'}" aria-label="${f.pausa ? 'Reanudar' : 'Pausar'} a ${esc(f.nombre)}"><i class="fas fa-${f.pausa ? 'play' : 'pause'}"></i></button>
         <button type="button" class="rep-ico rep-quitar" data-rep-quitar title="Quitar del reparto" aria-label="Quitar a ${esc(f.nombre)} del reparto"><i class="fas fa-xmark"></i></button>
       </span>
@@ -10016,10 +10017,11 @@ function repartoRefrescar() {
     const f = repartoFilas[Number(el.dataset.i)];
     if (!f) return;
     const slider = el.querySelector('[data-rep-slider]'), num = el.querySelector('[data-rep-num]'), fijo = el.querySelector('[data-rep-fijo]');
-    slider.value = num.value = f.pausa ? 0 : f.peso;
-    slider.disabled = num.disabled = f.fijo || !!f.pausa;
+    const inactivo = repartoInactivo(f);
+    slider.value = num.value = inactivo ? 0 : f.peso;
+    slider.disabled = num.disabled = f.fijo || inactivo;
     const extra = el.querySelector('.rep-extra'), mas = (ef.get(f.nombre) || 0) - f.peso;
-    if (extra) { extra.style.display = mas >= 0.05 ? 'block' : 'none'; extra.textContent = `+${mas.toFixed(1)} por pausas`; }
+    if (extra) { extra.style.display = !inactivo && mas >= 0.05 ? 'block' : 'none'; extra.textContent = `+${mas.toFixed(1)} por pausas u horario`; }
     fijo.classList.toggle('on', f.fijo);
     fijo.title = f.fijo ? 'Desbloquear' : 'Fijar (no se mueve al reajustar)';
     fijo.setAttribute('aria-label', fijo.title);
@@ -10033,19 +10035,19 @@ function repartoRefrescar() {
       r.querySelector('[data-rep-mez]').value = Math.round(s);
       r.querySelector('.rep-mez-val').textContent = s > 0 ? repartoPct(s) : '—';
       r.querySelector('.rep-mez-info').textContent = !(s > 0) ? 'No lo atiende'
-        : !(ef.get(f.nombre) > 0) ? (f.pausa ? 'En pausa' : 'Sin % del total')
+        : !(ef.get(f.nombre) > 0) ? (f.pausa ? 'En pausa' : (f.enHorario === false ? 'Fuera de horario' : 'Sin % del total'))
         : `≈ ${repartoNumero(Math.round((vol[clave] || 0) * parte))} leads · ${repartoPct(100 * parte)} de ${REP_CORTO[clave] || clave}`;
       r.classList.toggle('off', !(s > 0));
       r.classList.toggle('falta', sinNadie.has(clave));
     });
     const est = pct(despues, f.nombre), hoy = pct(antes, f.nombre), d = est - hoy;
     if (Math.abs(d) >= 3) grandes.push(f.nombre);
-    if (total && !f.pausa && Math.abs(est - ef.get(f.nombre)) >= 1.5) cortos.push(`<b>${esc(f.nombre)}</b> pide ${ef.get(f.nombre).toFixed(0)}% y recibiría ${est.toFixed(1)}%`);
+    if (total && !inactivo && Math.abs(est - ef.get(f.nombre)) >= 1.5) cortos.push(`<b>${esc(f.nombre)}</b> pide ${ef.get(f.nombre).toFixed(0)}% y recibiría ${est.toFixed(1)}%`);
     const mov = Math.abs(d) < 0.05 ? '' : `<span class="${d > 0 ? 'sube' : 'baja'}">${d > 0 ? '+' : '−'}${Math.abs(d).toFixed(1)}</span>`;
     el.querySelector('.rep-est').innerHTML = `<b>${est.toFixed(1)}%</b>${mov}<small>hoy ${hoy.toFixed(1)}%</small>`;
   });
 
-  document.getElementById('repBar').innerHTML = repartoFilas.map((f, i) => `<span style="flex-grow:${Math.max(ef.get(f.nombre), 0.01)};background:${ADV_COLORS[i % ADV_COLORS.length]}" title="${esc(f.nombre)}: ${+ef.get(f.nombre).toFixed(1)}% del total${f.pausa ? ' (pausado)' : ''}"></span>`).join('');
+  document.getElementById('repBar').innerHTML = repartoFilas.map((f, i) => `<span style="flex-grow:${Math.max(ef.get(f.nombre), 0.01)};background:${ADV_COLORS[i % ADV_COLORS.length]}" title="${esc(f.nombre)}: ${+ef.get(f.nombre).toFixed(1)}% del total${f.pausa ? ' (pausado)' : (f.enHorario === false ? ' (fuera de horario)' : '')}"></span>`).join('');
   const suma = repartoFilas.reduce((s, f) => s + f.peso, 0);
   const chip = document.getElementById('repTotal');
   chip.textContent = 'suma ' + suma;
@@ -10061,6 +10063,7 @@ function repartoRefrescar() {
   const fuera = [...antes.keys()].filter(n => !enTabla.has(n) && pct(antes, n) >= 0.5);
   const avisos = [];
   if (sinNadie.size) avisos.push(`<div class="mal"><i class="fas fa-circle-exclamation"></i><span>Nadie atiende <b>${[...sinNadie].map(esc).join(', ')}</b>. Subí ese destino en algún asesor para poder guardar.</span></div>`);
+  if (repartoFilas.some(f => f.peso > 0) && !repartoFilas.some(f => f.peso > 0 && !repartoInactivo(f))) avisos.push(`<div class="ojo"><i class="fas fa-clock"></i><span>Ahora no hay nadie disponible (pausas u horarios): el reparto usa el pool completo con los % base.</span></div>`);
   if (repartoSemilla) avisos.push(`<div class="info"><i class="fas fa-circle-info"></i><span>Esta tabla todavía no está activa: reproduce el reparto que rige hoy. Ajustá lo que quieras y guardá para activarla.</span></div>`);
   if (cortos.length) avisos.push(`<div class="ojo"><i class="fas fa-scale-unbalanced"></i><span>El volumen no da para lo pedido: ${cortos.join('; ')}.${llenos.length ? ` Se pide más de lo que entra en ${llenos.map(c => `<b>${esc(c.clave)}</b> (${repartoNumero(Math.round(c.pedido))} pedidos, entran ${repartoNumero(c.vol)})`).join(', ')}.` : ''} Bajá ese destino en alguien o tocá «Parejo».</span></div>`);
   if (grandes.length) avisos.push(`<div class="ojo"><i class="fas fa-triangle-exclamation"></i><span>Cambia 3 puntos o más la carga de ${grandes.map(n => `<b>${esc(n)}</b>`).join(', ')}.</span></div>`);
@@ -10095,6 +10098,10 @@ function setupReparto() {
         el.querySelector('.rep-mez').hidden = !abrir;
         b.setAttribute('aria-expanded', abrir);
       }
+      else if (b.matches('[data-rep-horario]')) {
+        if (repartoHayCambios()) { errToast(repartoSemilla ? 'Guardá el reparto antes de cambiar el horario' : 'Guardá o descartá los cambios del reparto antes de cambiar el horario'); return; }
+        if (repartoFilas[i]?.nombre) abrirHorarioSheet(repartoFilas[i].nombre, 'reparto');
+      }
       else if (b.matches('[data-rep-pausa]')) {
         if (repartoFilas[i]?.pausa) pausarReparto(i, 0);
         else { const p = b.closest('.rep-ase').querySelector('.rep-pausa'); p.hidden = !p.hidden; }
@@ -10126,7 +10133,7 @@ async function guardarReparto() {
   const { data, error } = await sb.rpc('admin_guardar_reparto_principal', { p_filas });
   btn.disabled = false;
   if (error || !data?.ok) {
-    const msgs = { pool_vacio: 'El reparto no puede quedar vacío', suma_invalida: 'Los % no suman 100', peso_invalido: 'Hay un % inválido', no_existe: 'Algún asesor ya no existe o está inactivo', no_elegible: 'Hay un asesor de boletería en la tabla', grupo_invalido: 'Algún destino ya no existe', nombre_invalido: 'Falta el nombre de un asesor', nombre_duplicado: 'Hay un asesor repetido', fila_invalida: 'Hay una fila incompleta', mezcla_invalida: 'Hay un % de destino inválido', mezcla_suma: 'Los destinos de ' + (data?.nombre || 'un asesor') + ' no suman 100', destino_sin_asesor: 'Nadie atiende ' + (data?.grupo || 'un destino') };
+    const msgs = { pool_vacio: 'El reparto no puede quedar vacío', suma_invalida: 'Los % no suman 100', peso_invalido: 'Hay un % inválido', no_existe: 'Algún asesor ya no existe o está inactivo', no_elegible: 'Hay un asesor de boletería en la tabla', grupo_invalido: 'Algún destino ya no existe', nombre_invalido: 'Falta el nombre de un asesor', nombre_duplicado: 'Hay un asesor repetido', fila_invalida: 'Hay una fila incompleta', mezcla_invalida: 'Hay un % de destino inválido', mezcla_suma: 'Los destinos de ' + (data?.nombre || 'un asesor') + ' no suman 100', destino_sin_asesor: 'Nadie atiende ' + (data?.grupo || 'un destino'), todos_pausados: 'No puede quedar todo el equipo sin atender', sin_cobertura: 'Así quedarían horas de la semana sin nadie disponible en el reparto' };
     errToast('No se pudo guardar: ' + (msgs[data?.error] || data?.error || error?.message || ''));
     return;
   }
@@ -10146,7 +10153,7 @@ async function pausarReparto(i, n, horas = false) {
   if (!ok) return;
   const { data, error } = await (horas ? sb.rpc('admin_pausar_reparto_horas', { p_nombre: f.nombre, p_horas: n }) : sb.rpc('admin_pausar_reparto', { p_nombre: f.nombre, p_dias: n }));
   if (error || !data?.ok) {
-    const msgs = { todos_pausados: 'No puede quedar todo el equipo en pausa', no_esta: 'Ese asesor ya no está en el reparto', dias_invalidos: 'Días inválidos', horas_invalidas: 'Horas inválidas' };
+    const msgs = { todos_pausados: 'No puede quedar todo el equipo en pausa', sin_cobertura: 'Así quedarían horas de la semana sin nadie disponible en el reparto', no_esta: 'Ese asesor ya no está en el reparto', dias_invalidos: 'Días inválidos', horas_invalidas: 'Horas inválidas' };
     errToast('No se pudo: ' + (msgs[data?.error] || data?.error || error?.message || ''));
     return;
   }
@@ -10219,12 +10226,92 @@ async function guardarBioConfig() {
   okToast('Configuración guardada');
 }
 
-/* ---------- Horario semanal de un asesor (sheet) ---------- */
+/* ---------- Horario semanal de un asesor (sheet) ----------
+   Dos modos: 'bio' (reparto de redes, escribe asesores.horario) y 'reparto'
+   (reparto principal: admin_guardar_horario_reparto; fuera de horario su % se
+   reparte igual que una pausa). */
 const DIAS_HORARIO = [['lun', 'Lunes'], ['mar', 'Martes'], ['mie', 'Miércoles'], ['jue', 'Jueves'], ['vie', 'Viernes'], ['sab', 'Sábado'], ['dom', 'Domingo']];
 let HORARIO_NOMBRE = null;
-async function abrirHorarioSheet(nombre) {
+let HORARIO_MODO = 'bio';
+function abrirHorarioReparto(nombre) {
+  const f = repartoFilas.find(x => x.nombre === nombre);
+  if (!f) return;
   HORARIO_NOMBRE = nombre;
+  HORARIO_MODO = 'reparto';
+  const box = document.getElementById('horario-dias');
+  const btnOk = document.getElementById('horario-sheet-confirmar');
+  document.getElementById('horario-sheet-title').textContent = 'Horario de reparto · ' + nombre;
+  btnOk.textContent = 'Guardar';
+  const h = repartoHorarioCfg(f.horario) ? f.horario : null;
+  const activo = !!h;
+  box.innerHTML = `<div class="rep-horario-sheet">
+    <label class="rep-horario-switch"><input type="checkbox" id="rep-horario-activo" ${activo ? 'checked' : ''}> <span>Atender solo en este horario</span></label>
+    <div class="rep-horario-ayuda">Fuera de este horario su % se reparte entre los demás (igual que una pausa) y no le entran leads ni reasignados. Apagado = atiende siempre.</div>
+    <div id="rep-horario-dias"${activo ? '' : ' hidden'}>
+      <div class="rep-horario-tools">
+        <button type="button" class="btn-sec" id="rep-horario-copiar" title="Copia el horario configurado en Lunes a todos los días">Copiar lunes a todos</button>
+        <button type="button" class="btn-sec" id="rep-horario-todos">Todos 24 h</button>
+      </div>
+      ${DIAS_HORARIO.map(([k, label]) => {
+        const w = h && h[k] && typeof h[k] === 'object' ? h[k] : null;
+        const on = !!w;
+        const ini = w ? String(w.inicio || '').slice(0, 5) : '';
+        const fin = w ? String(w.fin || '').slice(0, 5) : '';
+        const todo = on && ini === '00:00' && fin === '24:00';
+        return `<div class="rep-row rep-horario-dia" data-dia="${k}">
+          <label class="rep-horario-dia-label"><input type="checkbox" data-hd-on ${on ? 'checked' : ''}> ${label}</label>
+          <input class="ei" type="time" data-hd-inicio value="${todo || !on ? '09:00' : ini}" ${on && !todo ? '' : 'disabled'} aria-label="Desde ${label}">
+          <input class="ei" type="time" data-hd-fin value="${todo || !on ? '21:00' : (fin === '24:00' ? '00:00' : fin)}" ${on && !todo ? '' : 'disabled'} aria-label="Hasta ${label}">
+          <label class="rep-horario-todo"><input type="checkbox" data-hd-todo ${todo ? 'checked' : ''} ${on ? '' : 'disabled'}> Todo el día</label>
+        </div>`;
+      }).join('')}
+    </div>
+  </div>`;
+  const syncRow = row => {
+    const on = row.querySelector('[data-hd-on]').checked;
+    const todo = row.querySelector('[data-hd-todo]').checked;
+    row.querySelectorAll('input[type=time]').forEach(i => { i.disabled = !on || todo; });
+    row.querySelector('[data-hd-todo]').disabled = !on;
+  };
+  box.querySelectorAll('[data-dia]').forEach(row => {
+    row.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => syncRow(row)));
+    syncRow(row);
+  });
+  document.getElementById('rep-horario-activo').addEventListener('change', e => {
+    document.getElementById('rep-horario-dias').hidden = !e.target.checked;
+    if (e.target.checked && !box.querySelector('[data-dia] [data-hd-on]:checked')) {
+      box.querySelectorAll('[data-dia]').forEach(row => { row.querySelector('[data-hd-on]').checked = true; syncRow(row); });
+    }
+  });
+  document.getElementById('rep-horario-copiar').addEventListener('click', () => {
+    const first = box.querySelector('[data-dia]');
+    const on = first.querySelector('[data-hd-on]').checked;
+    const todo = first.querySelector('[data-hd-todo]').checked;
+    const ini = first.querySelector('[data-hd-inicio]').value || '09:00';
+    const fin = first.querySelector('[data-hd-fin]').value || '21:00';
+    box.querySelectorAll('[data-dia]').forEach(row => {
+      row.querySelector('[data-hd-on]').checked = on;
+      row.querySelector('[data-hd-todo]').checked = todo && on;
+      row.querySelector('[data-hd-inicio]').value = ini;
+      row.querySelector('[data-hd-fin]').value = fin;
+      syncRow(row);
+    });
+  });
+  document.getElementById('rep-horario-todos').addEventListener('click', () => {
+    box.querySelectorAll('[data-dia]').forEach(row => {
+      row.querySelector('[data-hd-on]').checked = true;
+      row.querySelector('[data-hd-todo]').checked = true;
+      syncRow(row);
+    });
+  });
+  openSheet('horario-sheet');
+}
+async function abrirHorarioSheet(nombre, modo = 'bio') {
+  if (modo === 'reparto') return abrirHorarioReparto(nombre);
+  HORARIO_NOMBRE = nombre;
+  HORARIO_MODO = 'bio';
   document.getElementById('horario-sheet-title').textContent = 'Horario · ' + nombre;
+  document.getElementById('horario-sheet-confirmar').textContent = 'Guardar';
   const box = document.getElementById('horario-dias');
   box.innerHTML = '<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div></div>';
   openSheet('horario-sheet');
@@ -10245,12 +10332,46 @@ async function abrirHorarioSheet(nombre) {
 }
 async function guardarHorarioSheet() {
   if (!HORARIO_NOMBRE) return;
+  const btn = document.getElementById('horario-sheet-confirmar');
+  if (HORARIO_MODO === 'reparto') {
+    const activo = document.getElementById('rep-horario-activo')?.checked;
+    let horario = null;
+    if (activo) {
+      horario = {};
+      document.querySelectorAll('#horario-dias [data-dia]').forEach(row => {
+        const dia = row.dataset.dia;
+        const on = row.querySelector('[data-hd-on]').checked;
+        const todo = row.querySelector('[data-hd-todo]').checked;
+        if (!on) { horario[dia] = null; return; }
+        if (todo) { horario[dia] = { inicio: '00:00', fin: '24:00' }; return; }
+        horario[dia] = {
+          inicio: row.querySelector('[data-hd-inicio]').value || '09:00',
+          fin: row.querySelector('[data-hd-fin]').value || '21:00',
+        };
+      });
+      if (!Object.values(horario).some(Boolean)) { errToast('Marcá al menos un día o apagá «Atender solo en este horario»'); return; }
+    }
+    btn.disabled = true;
+    const { data, error } = await sb.rpc('admin_guardar_horario_reparto', { p_nombre: HORARIO_NOMBRE, p_horario: horario });
+    btn.disabled = false;
+    if (error || !data?.ok) {
+      const msgs = {
+        no_esta: 'Ese asesor ya no está en el reparto', horario_invalido: 'Hay un horario inválido',
+        horario_vacio: 'Marcá al menos un día', sin_cobertura: 'Así quedarían horas de la semana sin nadie disponible en el reparto',
+      };
+      errToast('No se pudo guardar el horario: ' + (msgs[data?.error] || data?.error || error?.message || ''));
+      return;
+    }
+    okToast('Horario guardado');
+    closeSheet('horario-sheet');
+    await cargarReparto();
+    return;
+  }
   const horario = {};
   document.querySelectorAll('#horario-dias [data-dia]').forEach(row => {
     const on = row.querySelector('[data-hd-on]').checked;
     horario[row.dataset.dia] = on ? { inicio: row.querySelector('[data-hd-inicio]').value, fin: row.querySelector('[data-hd-fin]').value } : null;
   });
-  const btn = document.getElementById('horario-sheet-confirmar');
   btn.disabled = true;
   const { error } = await sb.from('asesores').update({ horario }).eq('nombre', HORARIO_NOMBRE);
   btn.disabled = false;
@@ -37328,20 +37449,22 @@ async function chatVerDoc(m) {
     el.querySelector('.cdv-titulo small').textContent = `${formatBytes(m.peso_bytes)} · ${pdf.numPages} ${pdf.numPages === 1 ? 'página' : 'páginas'}`;
     s.base = Math.min(cont.clientWidth - 24, 860);
     const px = Math.min(2000, Math.round(s.base * Math.min(devicePixelRatio || 1, 2) * 1.75));
+    const c = document.createElement('canvas'), ctx = c.getContext('2d');
     cont.innerHTML = '';
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       if (chatDocVisor !== s) return;
       const vp = page.getViewport({ scale: px / page.getViewport({ scale: 1 }).width });
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
-      canvas.className = 'cdv-pagina'; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Página ${i}`);
-      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
+      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
+      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
+      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
       if (chatDocVisor !== s) return;
-      canvas.style.width = Math.round(s.base * s.zoom) + 'px';
-      cont.appendChild(canvas);
+      const u = URL.createObjectURL(blob); s.urls.push(u);
+      const img = new Image(); img.src = u; img.alt = `Página ${i}`; img.style.width = Math.round(s.base * s.zoom) + 'px';
+      cont.appendChild(img);
     }
+    c.width = c.height = 0;
   } catch (e) {
     console.error('visor chat', e);
     if (chatDocVisor === s) cont.innerHTML = `<div class="cdv-aviso"><i class="fas fa-triangle-exclamation"></i> ${esc(e?.aviso || 'No se pudo abrir el documento. Usa Compartir o Descargar.')}</div>`;
@@ -37354,7 +37477,7 @@ function chatDocZoom(dir) {
   if (z === s.zoom) return;
   const rel = cont.scrollTop / (cont.scrollHeight || 1);
   s.zoom = z;
-  cont.querySelectorAll('.cdv-pagina').forEach(el => { el.style.width = Math.round(s.base * z) + 'px'; });
+  cont.querySelectorAll('img').forEach(img => { img.style.width = Math.round(s.base * z) + 'px'; });
   cont.scrollTop = rel * cont.scrollHeight;
 }
 function chatDocCerrar(fromNav) {
@@ -49253,6 +49376,7 @@ function setupTutoriales() {
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
   { fecha: '2026-12-15', id: '2026-12-15-disponibilidad-reglas-cotizador', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad con reglas de cotización, distribución por habitación y paquetes', texto: 'En Disponibilidad › Pedir disponibilidad ya no se pide con «El que tenga» cuando el alojamiento tiene varias opciones: si hay un solo plan o habitación se muestra fijo y, si hay varios, hay que elegir. En alojamientos con reglas propias como Casa Vacacional Playa del Sur se exige plan, tipo de habitación y distribución por habitación, con los mismos mínimos de personas, capacidad y edades del cotizador; si una habitación pedida está en stop sale bloquea el envío y muestra cuál. Quedan bloqueantes la estadía mínima, la capacidad y el mínimo de personas por habitación, y se validan las edades de los niños. También se pueden pedir paquetes: La solicitud muestra la distribución completa (Hab. 1: Estudio con Cocina — 4 adultos) en la ficha y en el mensaje al proveedor, y al aplicarla a Cotizaciones conserva plan, habitación y distribución. La estadía mínima pasó a bloquear el envío cuando no se cumple.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
+  { fecha: '2026-12-15', id: '2026-12-15-reparto-horario-asesor', roles: ['admin'], emoji: '🕒', titulo: 'Horario por asesor en el reparto de leads', texto: 'En Equipo › Reparto de leads, el reloj de cada fila abre su horario semanal (por día, con opción «Todo el día»). Fuera de ese horario el asesor cuenta como pausado: su % se reparte entre los demás con la misma regla de la pausa y no le entran leads nuevos ni reasignados; al volver a su horario recupera su % de siempre. Se ve en la fila quién está fuera de horario y a qué hora vuelve. Si una configuración deja horas de la semana sin nadie disponible, no deja guardar.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-15', id: '2026-12-15-reserva-proveedores-cuentas-por-pagar', roles: ['admin', 'administrativo'], emoji: '💸', titulo: 'Pestaña Proveedores en la reserva: cuentas por pagar y pago directo', texto: 'En la ficha de una reserva (Reservas › Abrir reserva) hay una pestaña nueva, «Proveedores», con lo que se le debe a cada proveedor por esa reserva: neto de cada servicio, pagado y saldo. Desde ahí se paga con «Pagar $X» sin salir de la reserva, o se abre la cuenta completa en Finanzas › Facturación › Pagos a proveedores con «Cuenta por pagar». Si falta el proveedor o el neto, lleva a Finanzas para resolverlo. El detalle de la venta en Finanzas también suma «Cuentas por pagar», y el formulario de pago carga solo las cuentas y proveedores aunque vengas de otra sección. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-cotizacion-rapida-ficha', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida con 3 opciones desde la ficha del lead', texto: 'En la ficha del lead ahora hay un botón «Cotización rápida (PDF)» (también en el menú ⋯ de la tarjeta). Arma sola una cotización con 3 opciones de alojamiento para la consulta de ese lead, con fechas, personas, precios y totales del tarifario, sin alojamientos en stop sale para esas fechas, y abre el PDF en el visor del CRM para revisarla. Desde el visor, «Corregirla» la lleva a Cotizaciones ya armada y editable, sin guardarla ni asignarle número hasta que tú decidas.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-15', id: '2026-12-15-reservas-finanzas-neto-proveedores', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'Reservas y Finanzas conectadas: neto y proveedores sin cambiar de sección', texto: 'En Reservas, cada tarjeta tiene el botón «Finanzas: neto y proveedores» y, dentro de la reserva, «Ver en Finanzas». Abre el detalle de esa venta (costo neto, proveedores, pagos, cuentas por pagar y documentos) encima de la misma pantalla, tenga factura o no, sin ir a buscar la reserva en Facturación. Desde ese detalle, «Ver reserva» regresa a la ficha de la reserva. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },

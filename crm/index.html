@@ -835,6 +835,20 @@ details[open]>:is(.rend-row,.rend-disclosure) .rend-chevron{transform:rotate(180
 .rep-fila .rep-quitar:hover{color:var(--danger);opacity:1}
 .rep-fila .rep-pausar.on{color:var(--amber)}
 .rep-pausa-tag{display:block;font-size:10.5px;font-weight:600;color:var(--amber)}
+.rep-fuera-tag{color:var(--blue);white-space:normal;line-height:1.25}
+.rep-horario-tag{display:block;font-size:10.5px;font-weight:500;color:var(--muted2);line-height:1.25;white-space:normal}
+.rep-fila .rep-horario-btn.on{color:var(--accent-ink)}
+.rep-fila .rep-horario-btn.fuera{color:var(--blue)}
+.rep-horario-sheet{display:grid;gap:10px}
+.rep-horario-switch{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:700;cursor:pointer}
+.rep-horario-ayuda{font-size:11.5px;line-height:1.45;color:var(--muted)}
+.rep-horario-tools{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:4px}
+.rep-horario-tools .btn-sec{padding:5px 10px;font-size:11.5px}
+.rep-horario-dia{gap:8px}
+.rep-horario-dia-label{display:flex;align-items:center;gap:6px;width:98px;flex-shrink:0;font-size:12.5px;font-weight:600}
+.rep-horario-dia input[type=time]{flex:1;min-width:0;padding:6px 8px}
+.rep-horario-dia input[type=time]:disabled{opacity:.45}
+.rep-horario-todo{display:flex;align-items:center;gap:5px;font-size:11.5px;color:var(--muted);white-space:nowrap;cursor:pointer}
 .rep-pausa{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:0 0 10px 16px;padding:9px 12px;border-radius:10px;background:rgba(var(--ink-rgb),.035);font-size:11.5px;font-weight:700;color:var(--muted)}
 .rep-pausa[hidden]{display:none}
 .rep-pausa .btn-sec{padding:5px 11px;font-size:11.5px}
@@ -4027,8 +4041,7 @@ body:not(:has(#sec-whatsapp.active)) .wa-avisa .badge,.wa-badge-grp{background:v
 #chat-doc-visor button.cdv-accion{background:linear-gradient(135deg,var(--accent),var(--accent-deep));border-color:transparent;color:#fff;font-weight:700}
 #chat-doc-visor button:disabled{opacity:.6;cursor:default}
 #chat-doc-visor .cdv-paginas{flex:1;overflow:auto;padding:14px 12px calc(76px + env(safe-area-inset-bottom,0px));display:flex;flex-direction:column;align-items:safe center;gap:12px;-webkit-overflow-scrolling:touch}
-#chat-doc-visor .cdv-paginas :is(img,canvas.cdv-pagina){display:block;max-width:none;flex-shrink:0;background:#fff;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
-#chat-doc-visor .cdv-paginas canvas.cdv-pagina{height:auto}
+#chat-doc-visor .cdv-paginas img{display:block;max-width:none;flex-shrink:0;background:#fff;border-radius:4px;box-shadow:0 6px 24px rgba(0,0,0,.45)}
 #chat-doc-visor .cdv-aviso{margin:auto;padding:20px;text-align:center;opacity:.8}
 #chat-doc-visor .cdv-zoom{position:absolute;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));display:flex;gap:6px}
 #chat-doc-visor .cdv-zoom button{background:rgba(17,20,28,.92);border-radius:50%;width:44px;height:44px;padding:0}
@@ -12606,7 +12619,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <div class="ase-grupo-tit">Configuración del reparto</div>
         <div data-corto="Parte de cada asesor" class="card rep-card">
           <h2><i class="fas fa-scale-balanced"></i> Reparto de leads <span class="rep-total" id="repTotal">suma 100</span></h2>
-          <div class="csub">Cada asesor recibe su parte del total. En «Destinos» eliges de dónde salen sus leads; al mover uno, los demás se acomodan solos.</div>
+          <div class="csub">Cada asesor recibe su parte del total. En «Destinos» eliges de dónde salen sus leads; al mover uno, los demás se acomodan solos. El reloj de cada fila define su horario: fuera de él su % se reparte entre los demás y no le entran leads ni reasignados.</div>
           <div class="rep-bar" id="repBar"></div>
           <div class="rep-avisos" id="repAvisos" hidden></div>
           <div class="rep-tabla" id="repRows" aria-label="Reparto de leads por asesor"></div>
