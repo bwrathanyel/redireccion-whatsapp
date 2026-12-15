@@ -32,7 +32,7 @@ import { crearLlamadasPanel } from './llamadas-panel.js';
 import * as copiaOffline from './offline-cache.js';
 import { crearComisionesCortes } from './comisiones-cortes.js';
 import { crearCorreo } from './correo.js';
-import { crearLibroTarifas } from './libro-tarifas.js';
+import { crearLibroTarifas, incluyeDelPlan } from './libro-tarifas.js';
 window.__rum?.mark('app:eval-inicio');
 
 const SUPABASE_URL = 'https://begbjhrdbsqftbbleecb.supabase.co';
@@ -34022,7 +34022,7 @@ function tgHoyHtml(x) {
   const otrosDias = tgGemelasDia(t, vivas).filter(o => tarNumPrecio(o, k) !== null)
     .map(o => `<dt>${esc(tgDiaDe(o).largo.replace(/^de /, '').replace(/^./, ch => ch.toUpperCase()))}</dt><dd>${esc(tgMonto(o, k) + (u === 'persona_noche' ? ' por persona' : u === 'habitacion_noche' ? ' la habitación' : ''))}</dd>`).join('');
   const b = tarBloque(t);
-  const incluye = (b?.incluye || []).length ? b.incluye.join(' · ') : tarPlanDe(t)?.label || t.plan || '';
+  const incluye = (b?.incluye || []).length ? incluyeDelPlan(b.incluye, tarPlanDe(t)?.label || t.plan || b.plan).join(' · ') : tarPlanDe(t)?.label || t.plan || '';
   const nino = tarNinoGratis(t);
   const ninos = [nino?.label, b?.ninos?.gratis_hasta != null && !nino ? `Gratis hasta ${b.ninos.gratis_hasta} años` : '',
     ...tarPreciosLista(t).filter(p => /^chd/.test(p.k)).map(p => `${tgEtiqueta(p.k)}: ${tgMonto(t, p.k)}`)].filter(Boolean).join(' · ');
@@ -34412,12 +34412,13 @@ function tarBloqueHtml(b) {
     : b.impuestos?.iva_incluido === true ? 'Pago en Bs: tasa BCV de la moneda de la tarifa (IVA incluido)' : '';
   if (imp) filas.push(['Impuestos', imp]);
   const sups = Array.isArray(b.suplementos) ? b.suplementos : [];
+  const incl = incluyeDelPlan(b.incluye, b.plan);
   return `<details class="cond-bloque">
     <summary class="cond-sum"><i class="fas fa-circle-info"></i> Condiciones${b.plan ? ' — ' + esc(b.plan) : ''}<i class="fas fa-chevron-down cond-caret"></i></summary>
     <div class="cond-cuerpo">
       ${sups.length ? `<ul class="cond-sups">${sups.map(s => `<li${s.obligatorio ? ' class="promo-cond-fuerte"' : ''}>${esc((s.obligatorio ? 'Obligatorio — ' : '') + tarSuplementoTexto(s, null))}</li>`).join('')}</ul>` : ''}
       ${filas.map(([k, v]) => `<div class="cond-fila"><span class="cond-k">${esc(k)}</span><span class="cond-v">${esc(v)}</span></div>`).join('')}
-      ${(b.incluye || []).length ? `<div class="cond-fila"><span class="cond-k">Incluye</span><span class="cond-v">${esc(b.incluye.join(' · '))}</span></div>` : ''}
+      ${incl.length ? `<div class="cond-fila"><span class="cond-k">Incluye</span><span class="cond-v">${esc(incl.join(' · '))}</span></div>` : ''}
       ${(b.otras || []).length ? `<ul class="cond-otras">${b.otras.filter(o => !(imp && /^Precios en \$ para pago en divisas/.test(o))).map(o => `<li>${esc(o)}</li>`).join('')}</ul>` : ''}
     </div>
   </details>`;
@@ -44065,7 +44066,7 @@ function cbPlanesAvisoHtml(it) {
     const k = cbTarPlanClave(nombre);
     if (!planes.has(k)) planes.set(k, { nombre: cbBonito(nombre), inc: new Map(), no: new Map() });
     const g = planes.get(k), b = cbTarBloque(t);
-    (b.incluye || []).forEach(s => { const v = normItem(s); if (v) g.inc.set(claveItem(v), v); });
+    incluyeDelPlan(b.incluye, nombre).forEach(s => { const v = normItem(s); if (v) g.inc.set(claveItem(v), v); });
     (b.otras || []).forEach(s => { const v = normItem(s); if (/^no incluye/i.test(v)) g.no.set(claveItem(v), v); });
   }
   if (planes.size < 2) return ''; // con un solo plan no hay nada que comparar

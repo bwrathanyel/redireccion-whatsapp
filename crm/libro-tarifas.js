@@ -19,6 +19,29 @@ const ORDEN_OCUP = ['sgl', 'dbl', 'tpl', 'cdp', 'cpl', 'cdl', 'cua', 'qpl', 'qui
 const norm = s => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
 const hoyIso = () => new Date().toISOString().slice(0, 10);
 const rangoPlan = p => { const n = norm(p); const i = PLAN_RANGO.findIndex(r => r.test(n)); return i < 0 ? 99 : i; };
+// Un bloque puede traer el «Incluye» de varios planes juntos (Guaripete):
+// «PLAN FULL PENSIÓN … INCLUYE: …», «PLAN MEDIA PENSIÓN … INCLUYE: …». Cada plan
+// muestra solo su línea; las líneas sin rótulo de plan se conservan.
+const PLAN_INCLUYE_RE = /^\s*plan\s+(.+?)(?:\s+por\s+persona(?:\s+por\s+noche)?)?\s+incluye\s*:/i;
+const planClave = s => {
+  const n = norm(s).replace(/\s+/g, ' ');
+  if (!n) return '';
+  if (/\btodo incluido\b|\ball inclusive\b/.test(n)) return 'todo incluido';
+  if (/\bfull pension\b|\bpension completa\b/.test(n)) return 'full pension';
+  if (/\bmedia pension\b/.test(n)) return 'media pension';
+  if (/desayuno\b|^b\.?\s*b\.?$/.test(n)) return 'desayuno';
+  if (/\bsolo alojamiento\b|\bsolo habitacion\b/.test(n)) return 'solo alojamiento';
+  return n;
+};
+export function incluyeDelPlan(incluye, plan) {
+  const lista = (Array.isArray(incluye) ? incluye : []).filter(s => typeof s === 'string' && s.trim());
+  const etiquetadas = lista.map(s => ({ s, m: PLAN_INCLUYE_RE.exec(s) })).filter(x => x.m);
+  if (etiquetadas.length < 2 || new Set(etiquetadas.map(x => planClave(x.m[1]))).size < 2) return lista;
+  const propio = planClave(plan);
+  const mias = new Set(etiquetadas.filter(x => planClave(x.m[1]) === propio).map(x => x.s));
+  if (!mias.size) return lista;
+  return lista.filter(s => !PLAN_INCLUYE_RE.test(s) || mias.has(s));
+}
 const slug = s => norm(s).replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'x';
 // Helvetica de jsPDF solo trae WinAnsi: cualquier otro carácter sale como basura en el PDF.
 const WIN_EXTRA = '€‚ƒ„…†‡ˆ‰Š‹ŒŽ‘’“”•–—˜™š›œžŸ';
@@ -128,7 +151,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
       ...filas.map(t => typeof t.condiciones === 'string' ? t.condiciones : ''),
     ].map(x => String(x || '').trim()).filter(Boolean);
     const notas = [...new Set([...lineas.map(T.oracion), ...comunes.map(c => c.txt), ...ninos, ...extra])];
-    const incluye = [...new Set(filas.flatMap(t => T.bloque(t)?.incluye || []).map(s => T.oracion(String(s).trim())).filter(Boolean))];
+    const incluye = [...new Set(filas.flatMap(t => { const b = T.bloque(t); return incluyeDelPlan(b?.incluye, plan === T.sinPlan ? b?.plan : plan); }).map(s => T.oracion(String(s).trim())).filter(Boolean))];
     const g = T.armarGrilla(filas, x.tipo === 'hotel');
     if (!g) {
       const lista = filas.slice().sort((a, b) => (a.orden_pdf ?? 0) - (b.orden_pdf ?? 0) || a.id - b.id)
