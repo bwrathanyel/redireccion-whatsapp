@@ -29005,6 +29005,7 @@ function setupTarifarioTabs() {
   });
   setupTarHotelesExtras();
   setupTarVerOcultos();
+  setupTarDemandaIA();
   tarView = initViewSwitcher('tar-view-switch', 'tarifario', 'tarjetas', v => { tarView = v; renderTarifario(); });
   tabsOcultasListo = cargarTabsOcultas();
   // Delegado sobre el contenedor: las tarjetas se repintan en cada filtro, así
@@ -29403,7 +29404,6 @@ function iaFilaHtml(p, pos, ponerIds) {
     !promoFechaVigente(p) ? '<span class="ia-b ia-b-venc">Vencida</span>'
       : !iaPromoOfrecible(p) ? `<span class="ia-b ia-b-pv">Vence en ≤${IA_MARGEN_DIAS} días</span>` : '',
     p.revisado === false ? '<span class="ia-b ia-b-web">Sin publicar en web</span>' : '',
-    (p.producto_id && iaTopIds && iaTopIds.size && !iaTopIds.has(p.producto_id)) ? '<span class="ia-b ia-b-top">Fuera de TOP IA</span>' : '',
     !p.producto_id ? '<span class="ia-b ia-b-gen">Genérica</span>' : '',
   ].filter(Boolean).join('');
   // Precio + especificación breve: para no marcar/ordenar a ciegas. precio_texto
@@ -29460,18 +29460,6 @@ function tcIaBtnHtml(t, cls = 'tc-ia') {
     : on ? (t.ia_estado === 'poner' ? 'La IA la ofrece (forzada a mano). Click para excluirla' : 'La IA la ofrece. Click para excluirla')
     : (t.ia_estado === 'quitar' ? 'Excluida a mano. Click para que la IA la ofrezca' : 'La IA no la ofrece. Click para forzar que la ofrezca');
   return `<button type="button" class="${cls} admin-only${on ? ' is-on' : ' is-off'}${forzada ? ' is-forzada' : ''}"${vencida ? ' disabled' : ''} data-ia-toggle="${t.id}" data-ia-on="${on ? 1 : 0}" aria-pressed="${on}" title="${esc(title)}"><i class="fas fa-robot"></i><span class="ia-lbl">${lbl}</span></button>`;
-}
-
-// Editor de TOP IA (2026-12-11): la lista corta de hoteles que el bot de ventas
-// ofrece. Vive en ia_top_productos; se escribe por RPC (la tabla es solo lectura
-// para staff). Este botón va en la tarjeta del hotel, en la pestaña Hoteles.
-function tcTopIaBtnHtml(x) {
-  if (!esOficina() || x.tipo !== 'hotel' || !iaTopIds) return '';
-  const on = iaTopIds.has(Number(x.id));
-  const title = on
-    ? 'La IA la ofrece (TOP IA). Click para sacarla de la lista'
-    : 'La IA no la ofrece. Click para sumarla a TOP IA';
-  return `<button type="button" class="tc-ia admin-only${on ? ' is-on' : ' is-off'}" data-top-ia="${x.id}" data-top-on="${on ? 1 : 0}" aria-pressed="${on}" title="${esc(title)}"><i class="fas fa-hotel"></i><span class="ia-lbl">${on ? 'En TOP IA' : 'Fuera de TOP IA'}</span></button>`;
 }
 
 // Marca una promo para la IA. estado: 'poner' | 'quitar' | null (auto).
@@ -29568,6 +29556,79 @@ function setupTarVerOcultos() {
     aplicarTabsOcultas();
     loadTarifario();
   };
+}
+// Panel admin: ranking de demanda de hospedajes según los asesores (RPC demanda_hospedajes).
+// Reemplaza la antigua lista fija TOP IA; la IA de ventas usa este mismo ranking.
+function setupTarDemandaIA() {
+  const btn = document.getElementById('tar-demanda-btn');
+  const box = document.getElementById('tar-demanda-box');
+  const cerrar = document.getElementById('tar-demanda-cerrar');
+  const sel = document.getElementById('tar-dem-destino');
+  const ver = document.getElementById('tar-dem-ver');
+  const estado = document.getElementById('tar-dem-estado');
+  const res = document.getElementById('tar-dem-resultados');
+  if (!btn || !box || !sel || !ver || !estado || !res) return;
+  let destinosListos = false;
+  async function cargarDestinosDemanda() {
+    if (destinosListos) return;
+    destinosListos = true;
+    const { data, error } = await sb.from('productos').select('destino').eq('activo', true)
+      .in('tipo', ['hotel', 'posada', 'apartamento']).not('destino', 'is', null).limit(3000);
+    if (error || !data) { sel.innerHTML = '<option value="">No se pudo cargar</option>'; destinosListos = false; return; }
+    const cuenta = new Map();
+    data.forEach(r => {
+      const d = String(r.destino || '').trim(); if (!d) return;
+      const k = d.toLowerCase(); const x = cuenta.get(k) || { nombre: d, n: 0 };
+      x.n++; if (d !== d.toUpperCase()) x.nombre = d; cuenta.set(k, x);
+    });
+    const destinos = [...cuenta.values()].sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
+    sel.innerHTML = '<option value="">Elegir destino…</option>' + destinos.map(d => `<option value="${esc(d.nombre)}">${esc(d.nombre)}</option>`).join('');
+  }
+  async function verDemanda() {
+    const destino = sel.value;
+    if (!destino) { estado.textContent = 'Elegí un destino.'; res.innerHTML = ''; return; }
+    estado.textContent = 'Consultando demanda…'; res.innerHTML = '';
+    const { data, error } = await sb.rpc('demanda_hospedajes', {
+      p_destino: destino,
+      p_check_in: val('tar-dem-desde') || null,
+      p_check_out: val('tar-dem-hasta') || null,
+      p_ventana_dias: 180,
+      p_limite: 20,
+    });
+    if (error || !data?.ok) {
+      estado.textContent = 'No se pudo consultar: ' + (error?.message || data?.error || 'error');
+      res.innerHTML = '';
+      return;
+    }
+    const items = Array.isArray(data.items) ? data.items : [];
+    const alcance = data.alcance === 'fechas'
+      ? 'por fechas/temporada del viaje'
+      : 'ventana general de 180 días (sin muestra suficiente para esas fechas)';
+    estado.textContent = `${data.destino} · ${items.length} hospedajes con demanda · ${alcance}`;
+    if (!items.length) {
+      res.innerHTML = '<div class="muted" style="font-size:12px;padding:8px 0">No hay demanda registrada para ese destino todavía.</div>';
+      return;
+    }
+    const filas = items.map((it, i) => {
+      const resp = Number(it.consultas) > 0
+        ? `${it.pct_disponible ?? 0}% · ${it.mediana_horas != null ? it.mediana_horas + ' h' : 's/d'}`
+        : '—';
+      const ancho = Math.max(4, Math.min(100, Math.round(Number(it.score) || 0)));
+      return `<tr><td>${i + 1}</td><td><b>${esc(it.nombre)}</b></td><td><span class="tar-dem-score">${it.score}</span><div class="tar-dem-barra" style="width:${ancho}%"></div></td><td>${it.cotizaciones ?? 0}</td><td>${it.solicitudes ?? 0}</td><td>${resp}</td><td>${it.ventas ?? 0}</td><td>${it.web ?? 0}</td></tr>`;
+    }).join('');
+    res.innerHTML = `<table class="tar-dem-tabla"><thead><tr><th>#</th><th>Hospedaje</th><th>Demanda</th><th>Cotiz.</th><th>Disponib.</th><th>Respuesta</th><th>Ventas</th><th>Web</th></tr></thead><tbody>${filas}</tbody></table>`;
+  }
+  btn.onclick = () => {
+    const abrir = box.hidden;
+    box.hidden = !abrir;
+    btn.setAttribute('aria-pressed', abrir);
+    if (abrir) {
+      cargarDestinosDemanda();
+      if (!estado.textContent) estado.textContent = 'Elegí un destino y, si querés, las fechas del viaje.';
+    }
+  };
+  cerrar.onclick = () => { box.hidden = true; btn.setAttribute('aria-pressed', 'false'); };
+  ver.onclick = verDemanda;
 }
 let tabsOcultas = [], tabsOcultasListo = null;
 async function cargarTabsOcultas() {
@@ -29887,13 +29948,6 @@ async function loadTarifario(silencioso) {
     return;
   }
   loadTarifarioInfo();
-  // TOP IA: la lista corta que el bot recorta (ia_top_productos). Solo se usa
-  // para el badge informativo "Fuera de TOP IA" de la pestaña IA -- se trae una
-  // vez y no bloquea nada si falla.
-  if ((tarTab === 'ia' || tarTab === 'hotel') && iaTopIds === null) {
-    const { data: top } = await sb.from('ia_top_productos').select('producto_id').eq('activo', true);
-    iaTopIds = new Set((top || []).map(r => Number(r.producto_id)));
-  }
   // Promociones y Hot Sales solo muestran vigentes salvo con el ojo de ocultos (oficina):
   // traer las ~22k apagadas era el 96% de la carga (25-70 s, medido 2026-10-09)
   // para ~900 visibles. IA sí lista apagadas, así que siempre va completa.
@@ -31832,7 +31886,7 @@ function tarCardHtml(x, mostrarDestino = false) {
   const tag = precio ? tcPrecioTagHtml(tarifaPrecio) : '';
   const ubic = tcUbicHtml(x);
   return `<div class="tar-item tar-card${nino ? ' tc-con-ninos' : ''}" data-id="${x.id}">
-    ${tarCardThumbHtml(fotosDe(x, 640)[0], false, destinoDe(x) || (mostrarDestino ? 'Otros' : ''), precio, tag + tcCmpBtnHtml(x) + tcHideBtnHtml(x.id, 'productos', 'activo') + tcTopIaBtnHtml(x), precio ? tarFormaPagoHtml(tarFormaPago(tarifaPrecio, x)) : '')}
+    ${tarCardThumbHtml(fotosDe(x, 640)[0], false, destinoDe(x) || (mostrarDestino ? 'Otros' : ''), precio, tag + tcCmpBtnHtml(x) + tcHideBtnHtml(x.id, 'productos', 'activo'), precio ? tarFormaPagoHtml(tarFormaPago(tarifaPrecio, x)) : '')}
     ${tarNinosHtml(nino, 'tc-ninos')}
     <div class="tc-body">
       <div class="tc-nombre">${esc(x.nombre)}</div>
@@ -34585,8 +34639,6 @@ function tarEngancharCarpeta() {
     if (mp) { e.stopPropagation(); if (!mp.disabled) tarDestacarTarifa(Number(mp.dataset.mpSet)); return; }
     const iaBtn = e.target.closest('[data-ia-toggle]');
     if (iaBtn) { e.stopPropagation(); iaMarcar(Number(iaBtn.dataset.iaToggle), iaBtn.dataset.iaOn === '1' ? 'quitar' : 'poner', iaBtn); return; }
-    const topBtn = e.target.closest('[data-top-ia]');
-    if (topBtn) { e.stopPropagation(); iaTopMarcar(Number(topBtn.dataset.topIa), topBtn.dataset.topOn !== '1', topBtn); return; }
     const ret = e.target.closest('[data-retirar-tarifa]');
     if (ret) { e.stopPropagation(); retirarTarifaVieja(Number(ret.dataset.retirarTarifa), ret); return; }
     const jun = e.target.closest('[data-juntar-queda]');

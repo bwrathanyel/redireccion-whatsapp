@@ -2308,6 +2308,14 @@ body.arrastrando-lead #leads-tabs .seg[data-leads-tab="facturacion"]{
 .tar-ia-cerrar:hover{color:var(--txt);border-color:var(--txt)}
 .view-switch-sm .vs-btn{padding:5px 9px;font-size:11.5px}
 .tar-ia-resultados:empty{display:none}
+.tar-dem-filtros{display:flex;flex-wrap:wrap;gap:8px;align-items:end;margin-bottom:10px}
+.tar-dem-filtros label{display:flex;flex-direction:column;gap:3px;font-size:10px;color:var(--muted);font-weight:800;text-transform:uppercase}
+.tar-dem-filtros select,.tar-dem-filtros input{height:32px;border:1px solid var(--line2);border-radius:9px;background:var(--panel-solid);color:var(--txt);padding:0 8px;font-family:inherit;font-size:12px}
+.tar-dem-tabla{width:100%;border-collapse:collapse;font-size:12px}
+.tar-dem-tabla th{font-size:10px;text-transform:uppercase;color:var(--muted);text-align:left;padding:6px 8px;border-bottom:1px solid var(--line2)}
+.tar-dem-tabla td{padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:middle}
+.tar-dem-score{font-weight:800;white-space:nowrap}
+.tar-dem-barra{height:5px;border-radius:999px;background:var(--accent);min-width:4px;margin-top:3px}
 /* Los resultados de la IA se pintan con las MISMAS tarjetas que la grilla
    (tarCardHtml), así que heredan la grilla también -- una tarjeta de la IA y
    una de la pestaña se ven idénticas, que es el punto. */
@@ -12285,6 +12293,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
           <button class="tar-admin-btn admin-only" id="tar-actualizador-btn" type="button" title="Actualizador de Tarifario"><i class="fas fa-arrows-rotate"></i></button>
           <button class="tar-admin-btn admin-only" id="tar-revision-btn" type="button" title="Revisión del tarifario"><i class="fas fa-clipboard-check"></i></button>
           <button class="tar-admin-btn admin-only" id="tar-ver-ocultos-btn" type="button" title="Mostrar lo oculto" aria-pressed="false"><i class="fas fa-eye-slash"></i></button>
+          <button class="tar-admin-btn admin-only" id="tar-demanda-btn" type="button" title="Ranking de demanda de hospedajes según los asesores"><i class="fas fa-chart-simple"></i><span>Demanda IA</span></button>
           <button class="tar-admin-btn admin-only" id="tar-admin-btn" type="button" title="Configurar visibilidad (admin)"><i class="fas fa-gear"></i></button>
         </div>
       </div>
@@ -12309,6 +12318,20 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <div class="tar-mas-pop" id="tar-mas-pop"></div>
       </div>
       <div class="chips-bar" id="tar-chips"></div>
+      <div class="tar-ia-box" id="tar-demanda-box" hidden>
+        <div class="tar-ia-head">
+          <div class="tar-ia-estado"><b>Demanda de hospedajes para la IA</b> · ranking real de los asesores: cotizaciones 35% · disponibilidad 25% · respuesta 20% · ventas 10% · web 10%</div>
+          <button class="tar-ia-cerrar" id="tar-demanda-cerrar" type="button" aria-label="Cerrar ranking de demanda" title="Cerrar"><i class="fas fa-times"></i></button>
+        </div>
+        <div class="tar-dem-filtros">
+          <label>Destino<select id="tar-dem-destino"><option value="">Cargando…</option></select></label>
+          <label>Llegada<input type="date" id="tar-dem-desde"></label>
+          <label>Salida<input type="date" id="tar-dem-hasta"></label>
+          <button class="tar-admin-btn" id="tar-dem-ver" type="button"><i class="fas fa-magnifying-glass"></i><span>Ver ranking</span></button>
+        </div>
+        <div class="tar-ia-estado" id="tar-dem-estado"></div>
+        <div id="tar-dem-resultados"></div>
+      </div>
       <div class="tar-ia-box" id="tar-ia-box" hidden>
         <div class="tar-ia-head">
           <div class="tar-ia-estado" id="tar-ia-estado"></div>
