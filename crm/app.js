@@ -20503,8 +20503,12 @@ function lyraDatosPdf(b) {
       if (totales) total_texto = `Total ${totales}${resumenGrupo ? ` · ${resumenGrupo}` : ''}`;
     }
     const o = { titulo: x.titulo || p?.titulo || '', foto: card?.foto || null, precio_texto: precio, total_texto, lineas: [] };
+    const caract = Array.isArray(card?.caracteristicas)
+      ? card.caracteristicas.map(c => String(c || '').trim()).filter(Boolean).slice(0, 2)
+      : [];
+    if (caract.length) o.caracteristicas = caract;
     const incluye = Array.isArray(txt?.incluye) ? txt.incluye.filter(Boolean).join(' ') : '';
-    if (incluye) o.incluye = mayus(incluye);
+    if (incluye && !caract.length) o.incluye = mayus(incluye);
     return o;
   });
   if (finales.length === 1 && presOps.length) {
@@ -44406,7 +44410,11 @@ async function pdfCotizacionCliente(datos) {
     if (o.total_texto) { font('semibold', 10, C.txt); doc.splitTextToSize(plano(o.total_texto), tw).forEach(l => { doc.text(l, tx, y); y += 14; }); }
     y += 4;
     (o.lineas || []).forEach(l => vineta(l, tx, tw, 9.5, C.gris));
-    if (o.incluye) { y += 2; parrafo(`Incluye: ${o.incluye}`, tx, tw, 9, C.gris); }
+    if (Array.isArray(o.caracteristicas) && o.caracteristicas.length) {
+      o.caracteristicas.slice(0, 2).forEach(c => vineta(c, tx, tw, 8.8, C.gris));
+    } else if (o.incluye) {
+      y += 2; parrafo(`Incluye: ${o.incluye}`, tx, tw, 9, C.gris);
+    }
     if (foto) y = Math.max(y, y0 + fh + 16);
     if (o.tabla?.filas?.length) {
       salto(70);
