@@ -42798,9 +42798,10 @@ function cotRapidaPrecalentarPdf() {
 }
 const COT_RAPIDA_VACIAS = new Set(['hotel', 'posada', 'resort', 'de', 'del', 'la', 'el', 'los', 'las', 'y', 'en', 'a', 'al', 'con', 'por', 'para', 'paquete', 'promo', 'promocion', 'escapate', 'todo', 'incluido', 'opcion', 'opciones']);
 const cotRapidaTituloLimpio = t => String(t ?? '').replace(/^\s*opci[oó]n\s*\d+\s*[:.\-–—]\s*/i, '').replace(/\*/g, '').trim();
-const cotRapidaTituloTokens = t => [...new Set(cbTarNorm(cotRapidaTituloLimpio(t)).split(' ').filter(w => w.length > 2 && !COT_RAPIDA_VACIAS.has(w)))];
+const cotRapidaNormTitulo = t => cbTarNorm(cotRapidaTituloLimpio(t)).replace(/[^a-z0-9]+/g, ' ').trim();
+const cotRapidaTituloTokens = t => [...new Set(cotRapidaNormTitulo(t).split(' ').filter(w => w.length > 2 && !COT_RAPIDA_VACIAS.has(w)))];
 function cotRapidaParecido(a, b) {
-  const x = cbTarNorm(cotRapidaTituloLimpio(a)), y = cbTarNorm(cotRapidaTituloLimpio(b));
+  const x = cotRapidaNormTitulo(a), y = cotRapidaNormTitulo(b);
   if (!x || !y) return false;
   if (x === y || x.includes(y) || y.includes(x)) return true;
   const pa = cotRapidaTituloTokens(a), pb = cotRapidaTituloTokens(b);
@@ -43104,7 +43105,7 @@ function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosF
   const txtOps = Array.isArray(base.opciones) ? base.opciones : [];
   const opciones = [], vistos = new Set();
   for (const x of (info || [])) {
-    const key = x.producto_id ? `p:${x.producto_id}` : `t:${cbTarNorm(cotRapidaTituloLimpio(x.titulo))}`;
+    const key = x.producto_id ? `p:${x.producto_id}` : `t:${cotRapidaNormTitulo(x.titulo)}`;
     if (vistos.has(key)) continue;
     vistos.add(key);
     const card = x.card, op = x.op;
@@ -43196,7 +43197,7 @@ async function cotRapidaInfo(lead, data) {
       titulo: x.titulo, card, op, foto: card?.foto || null, producto_id: productoId || null, ida: fechas?.ida || null, vuelta: fechas?.vuelta || null,
       adultos, ninos, total_objetivo: op ? cotRapidaSumaTotales(op) : null,
     };
-    const key = res.producto_id ? `p:${res.producto_id}` : `t:${cbTarNorm(res.titulo)}`;
+    const key = res.producto_id ? `p:${res.producto_id}` : `t:${cotRapidaNormTitulo(res.titulo)}`;
     const g = grupos.get(key);
     if (!g) { grupos.set(key, res); continue; }
     if (!g.card && res.card) g.card = res.card;
