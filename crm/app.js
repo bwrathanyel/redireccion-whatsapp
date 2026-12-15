@@ -9697,6 +9697,53 @@ const repartoFecha = t => {
   return /^(24|00):00$/.test(hora) ? dia : `${dia} ${hora}`;
 };
 const repartoMarcados = f => new Set(Object.keys(f.mezcla).filter(k => f.mezcla[k] > 0));
+// Horario del reparto: por día null (no atiende) u {inicio,fin} HH:MM (fin 24:00 permite día completo).
+const REP_DIAS = [['lun', 'Lun'], ['mar', 'Mar'], ['mie', 'Mié'], ['jue', 'Jue'], ['vie', 'Vie'], ['sab', 'Sáb'], ['dom', 'Dom']];
+function repartoHorarioCfg(h) {
+  return !!h && typeof h === 'object' && Object.values(h).some(v => v && typeof v === 'object');
+}
+function repartoResumenHorario(h) {
+  if (!repartoHorarioCfg(h)) return '';
+  const label = k => (REP_DIAS.find(d => d[0] === k) || [k, k])[1];
+  const dias = REP_DIAS.map(([k]) => {
+    const w = h[k];
+    if (!w || typeof w !== 'object') return null;
+    const ini = String(w.inicio || '').slice(0, 5), fin = String(w.fin || '').slice(0, 5);
+    return ini === '00:00' && fin === '24:00' ? 'todo el día' : `${ini}–${fin}`;
+  });
+  const partes = [];
+  for (let i = 0; i < dias.length;) {
+    let j = i;
+    while (j + 1 < dias.length && dias[j + 1] === dias[i]) j++;
+    const rango = i === j ? label(REP_DIAS[i][0]) : `${label(REP_DIAS[i][0])}–${label(REP_DIAS[j][0])}`;
+    partes.push(dias[i] ? `${rango} ${dias[i]}` : `${rango} no atiende`);
+    i = j + 1;
+  }
+  return partes.join(' · ');
+}
+function repartoCuando(iso) {
+  if (!iso) return '';
+  const d = new Date(iso), ahora = new Date();
+  if (Number.isNaN(d.getTime())) return '';
+  const f = (dt, o) => dt.toLocaleString('es-VE', { timeZone: 'America/Caracas', hour12: false, ...o });
+  const clave = dt => f(dt, { year: 'numeric', month: '2-digit', day: '2-digit' });
+  const hora = f(d, { hour: '2-digit', minute: '2-digit' });
+  if (clave(d) === clave(ahora)) return `hoy ${hora}`;
+  if (clave(d) === clave(new Date(ahora.getTime() + 86400000))) return `mañana ${hora}`;
+  return `${clave(d).slice(0, 5)} ${hora}`;
+}
+const repartoInactivo = f => !!f.pausa || f.enHorario === false;
+const repartoBloqueado = f => !!f.fijo || repartoInactivo(f);
+function repartoTagHtml(f) {
+  const fuera = f.enHorario === false;
+  if (f.pausa) return `<small class="rep-pausa-tag">Pausado · vuelve el ${repartoFecha(f.pausa)}${fuera ? ' · fuera de horario' : ''} · tenía ${f.peso}%</small>`;
+  if (fuera) {
+    const vuelve = f.proximoInicio ? ` · vuelve ${repartoCuando(f.proximoInicio)}` : '';
+    return `<small class="rep-pausa-tag rep-fuera-tag">Fuera de horario${vuelve} · tenía ${f.peso}%</small>`;
+  }
+  if (repartoHorarioCfg(f.horario)) return `<small class="rep-horario-tag">Horario: ${esc(repartoResumenHorario(f.horario))}</small>`;
+  return '';
+}
 
 // Columna de cada lead con el mismo ruteo del motor: su grupo; sin grupo,
 // Internacional si el lead lo es y si no "Sin destino".
@@ -9718,8 +9765,10 @@ function repartoColumnas() {
 // y 25 % a la mitad de mayor % (a prorrata). Misma regla que reparto_derivar().
 function repartoEfectivo(filas) {
   const ef = new Map(filas.map(f => [f.nombre, 0]));
-  const act = filas.filter(f => f.peso > 0 && !f.pausa).sort((a, b) => a.peso - b.peso || (a.nombre < b.nombre ? -1 : a.nombre > b.nombre ? 1 : 0));
-  const pausado = filas.reduce((s, f) => s + (f.peso > 0 && f.pausa ? f.peso : 0), 0);
+  const act = filas.filter(f => f.peso > 0 && !repartoInactivo(f)).sort((a, b) => a.peso - b.peso || (a.nombre < b.nombre ? -1 : a.nombre > b.nombre ? 1 : 0));
+  // Sin nadie activo: mismo fallback que reparto_derivar (pool completo, pesos base).
+  if (!act.length) { filas.forEach(f => ef.set(f.nombre, f.peso)); return ef; }
+  const pausado = filas.reduce((s, f) => s + (f.peso > 0 && repartoInactivo(f) ? f.peso : 0), 0);
   const baja = Math.ceil(act.length / 2), alta = act.slice(baja), sAlta = alta.reduce((s, f) => s + f.peso, 0);
   act.forEach((f, i) => ef.set(f.nombre, f.peso + (i < baja ? (alta.length ? 0.75 : 1) * pausado / baja : 0.25 * pausado * f.peso / sAlta)));
   return ef;
@@ -9823,7 +9872,8 @@ function repartoDescartar() {
   repartoFilas = repartoSemilla ? repartoSemillaFilas() : guardadas.map(f => {
     const mezcla = Object.fromEntries(Object.entries(f.mezcla || {}).map(([k, v]) => [k, Number(v)]));
     const viejos = new Set([...(f.grupos || []), ...(f.sin_destino ? [REP_SIN] : [])]);
-    return { nombre: f.nombre, peso: Number(f.peso), mezcla: Object.keys(mezcla).length ? mezcla : repartoParejo(viejos), fijo: false, pausa: f.pausado_hasta || null };
+    return { nombre: f.nombre, peso: Number(f.peso), mezcla: Object.keys(mezcla).length ? mezcla : repartoParejo(viejos), fijo: false, pausa: f.pausado_hasta || null,
+      horario: repartoHorarioCfg(f.horario) ? f.horario : null, enHorario: f.en_horario !== false, proximoInicio: f.proximo_inicio || null };
   });
   repartoFilas.sort((a, b) => b.peso - a.peso || a.nombre.localeCompare(b.nombre));
   repartoAbiertos = new Set();
@@ -42532,7 +42582,7 @@ const COT_RAPIDA_ERR = {
 let cotRapidaEnCurso = null, cotRapidaSeq = 0, cotRapidaDestinos = null, cotRapidaCatalogo = null, cotRapidaPrecalentado = null;
 function cotRapidaPrecalentarPdf() {
   if (!cotRapidaPrecalentado) {
-    cotRapidaPrecalentado = Promise.all([ensureVoucherLibs(), cargarFuentesPdf(), cargarImagenBase64('logolotus-negro.png')])
+    cotRapidaPrecalentado = Promise.all([ensureVoucherLibs(), cargarFuentesPdf(), cargarImagenBase64('logolotus-negro.png'), cargarPdfjs().then(pdfWorker)])
       .then(() => true).catch(() => { cotRapidaPrecalentado = null; return false; });
   }
   return cotRapidaPrecalentado;
@@ -42638,6 +42688,7 @@ function cotRapidaPrompt(lead, destino, bloqueos = '') {
   ].filter(Boolean);
   return [
     'Arma AHORA, sin hacer preguntas, una cotización rápida para este cliente con EXACTAMENTE 3 opciones de alojamiento distintas (3 hoteles, posadas o paquetes diferentes del tarifario).',
+    'El asesor pide expresamente: «dame 3 opciones». Muestra 3 líneas 📍 (Opción 1, Opción 2 y Opción 3), 3 tarjetas en opciones_recomendadas y 3 opciones en el presupuesto; nunca devuelvas solo 2.',
     `Hoy es ${cbHoy()} (hora de Venezuela).`,
     'Datos de la ficha del lead:',
     `- Cliente: ${lead.nombre || 'Cliente'}`,
@@ -42659,12 +42710,18 @@ function cotRapidaPrompt(lead, destino, bloqueos = '') {
   ].filter(Boolean).join('\n');
 }
 async function cotRapidaInvoke(messages, filtros) {
-  const { data, error } = await sb.functions.invoke('cotizador-chat', { body: { messages, filtros } });
-  if (error && !data?.error) {
-    try { const cuerpo = await error?.context?.json?.(); if (cuerpo?.error) return { ok: false, error: cuerpo.error }; } catch (_) { /* sin cuerpo */ }
-    throw Object.assign(new Error('cotizador_no_respondio'), { aviso: 'No se pudo conectar con el cotizador. Revisa tu conexión e intenta de nuevo.' });
-  }
-  return data || { ok: false, error: 'sin_respuesta' };
+  let reloj;
+  const tiempo = new Promise((_, rechazar) => {
+    reloj = setTimeout(() => rechazar(Object.assign(new Error('timeout_cliente'), { aviso: COT_RAPIDA_ERR.timeout_ia })), 30000);
+  });
+  try {
+    const { data, error } = await Promise.race([sb.functions.invoke('cotizador-chat', { body: { messages, filtros } }), tiempo]);
+    if (error && !data?.error) {
+      try { const cuerpo = await error?.context?.json?.(); if (cuerpo?.error) return { ok: false, error: cuerpo.error }; } catch (_) { /* sin cuerpo */ }
+      throw Object.assign(new Error('cotizador_no_respondio'), { aviso: 'No se pudo conectar con el cotizador. Revisa tu conexión e intenta de nuevo.' });
+    }
+    return data || { ok: false, error: 'sin_respuesta' };
+  } finally { clearTimeout(reloj); }
 }
 async function cotRapidaStops() {
   const { data, error } = await sb.rpc('stop_sales_vigentes');
@@ -42722,7 +42779,7 @@ async function cotRapidaGenerar(lead, pre = null) {
   const bloqueos = cotRapidaBloqueosPrompt(lead, destino, stops);
   const messages = [{ role: 'user', content: cotRapidaPrompt(lead, destino, bloqueos) }];
   let data = null, bloqueadas = [], infoUltima = [];
-  for (let intento = 0; intento < 3; intento++) {
+  for (let intento = 0; intento < 2; intento++) {
     let nuevo;
     try { nuevo = await cotRapidaInvoke(messages, filtros); }
     catch (e) { if (data && intento > 0) break; throw e; }
@@ -42736,7 +42793,7 @@ async function cotRapidaGenerar(lead, pre = null) {
     bloqueadas = info.filter(x => cotRapidaStopNoches(x, stops).length);
     const limpias = Math.max(0, info.length - bloqueadas.length);
     if (!bloqueadas.length && limpias >= 3) break;
-    if (intento === 2) break;
+    if (intento === 1) break;
     const nombres = [...new Set(bloqueadas.map(x => x.titulo).filter(Boolean))];
     const partes = [];
     if (nombres.length) partes.push(`NO incluyas estos alojamientos porque están en STOP SALE para las fechas de esta cotización: ${nombres.join(', ')}.`);
