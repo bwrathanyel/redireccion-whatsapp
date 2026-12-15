@@ -3042,12 +3042,16 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
 .lc-cta:hover{filter:brightness(1.06)}
 .lc-cta:active{transform:translateY(1px)}
 .lc-cta-vacio{flex:1}
+.lc-rapida{width:100%;min-height:30px;margin-top:1px;display:inline-flex;align-items:center;justify-content:center;gap:6px;padding:0 10px;border:1px solid rgba(var(--accent-rgb),.38);border-radius:9px;background:linear-gradient(135deg,rgba(var(--accent-rgb),.13),rgba(var(--accent-rgb),.05));color:var(--accent-ink);font:inherit;font-size:11.5px;font-weight:800;white-space:nowrap;cursor:pointer;transition:background-color .16s,border-color .16s,transform .16s}
+.lc-rapida i{font-size:11px;color:var(--accent)}
+.lc-rapida:hover{border-color:rgba(var(--accent-rgb),.65);background:linear-gradient(135deg,rgba(var(--accent-rgb),.2),rgba(var(--accent-rgb),.08))}
+.lc-rapida:active{transform:translateY(1px)}
 .lc-mas{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border:1px solid var(--line2);border-radius:10px;background:transparent;color:var(--muted);cursor:pointer;transition:border-color .16s,color .16s}
 .lc-mas:hover{border-color:rgba(var(--accent-rgb),.35);color:var(--txt)}
 .lead-card .lc-foot .wa-btn{width:40px;height:40px;flex-shrink:0}
 .estado-opt .ao-ic{width:18px;text-align:center;color:var(--muted);font-size:14px}
 @media(max-width:760px){
-  .lc-cta{min-height:var(--tap)}
+  .lc-cta,.lc-rapida{min-height:var(--tap)}
   .lc-mas,.lead-card .lc-foot .wa-btn{width:var(--tap);height:var(--tap);font-size:18px}
 }
 #tbl-wrap.hide{display:none}
@@ -11105,7 +11109,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   #sec-leads.vista-compacta #leads-cards .lead-card{display:grid;grid-template-columns:28px auto minmax(0,1fr) auto auto auto auto;grid-template-areas:"ava nom nom seg tiempo wa mas" "ava est sub sub sub wa mas";column-gap:8px;row-gap:3px;align-items:center;padding:7px 6px 7px 11px;border-radius:12px}
   #sec-leads.vista-compacta #leads-cards .lead-card:has(>.lead-check:not([style*="none"])){grid-template-columns:22px 28px auto minmax(0,1fr) auto auto auto auto;grid-template-areas:"chk ava nom nom seg tiempo wa mas" "chk ava est sub sub sub wa mas"}
   #sec-leads.vista-compacta #leads-cards .lead-card :is(.lc-head,.ec-top,.ec-headtext,.lc-foot){display:contents}
-  #sec-leads.vista-compacta #leads-cards .lead-card :is(.estado-stepper,.sin-atender-movil,.ec-context,.lc-consulta,.lc-chips,.lc-oferta,.lc-fill,.lc-cta,.lc-cta-vacio){display:none}
+  #sec-leads.vista-compacta #leads-cards .lead-card :is(.estado-stepper,.sin-atender-movil,.ec-context,.lc-consulta,.lc-chips,.lc-oferta,.lc-fill,.lc-cta,.lc-cta-vacio,.lc-rapida){display:none}
   #sec-leads.vista-compacta #leads-cards .lead-card .lead-check{grid-area:chk;position:relative!important;top:auto!important;right:auto!important}
   #sec-leads.vista-compacta #leads-cards .lead-card .ec-ava{grid-area:ava;width:28px;height:28px;font-size:12px}
   #sec-leads.vista-compacta #leads-cards .lead-card .ec-nombre{grid-area:nom;display:block;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -11187,7 +11191,8 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   #sec-leads:not(.vista-compacta) #leads-cards .lead-card :is(.lead-check,.estado-stepper,.sin-atender-movil,.lc-sub,.ec-context,.lc-chips,.lc-fill,.lc-cta-vacio,.lc-head>.chip-seg){display:none}
   #sec-leads:not(.vista-compacta) #leads-cards .lead-card>:is(.lf-viaje,.lf-gestion,.lf-nota,.lc-consulta,.lc-oferta){grid-column:1/-1;min-width:0;margin:0}
   /* El paso que toca, abajo y a todo el ancho; «Ver reserva» con borde porque solo mira. */
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-cta{order:3;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
+  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-rapida{order:3;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
+  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-cta{order:4;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
   #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-cta-ver{background:none;border:1px solid var(--line2);color:var(--txt);box-shadow:none}
   #sec-leads:not(.vista-compacta) #leads-cards .lead-card .ec-ava{grid-area:ava;align-self:start;width:28px;height:28px;font-size:12px;border-radius:8px}
   #sec-leads:not(.vista-compacta) #leads-cards .lead-card .ec-nombre{grid-area:nom;display:block;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

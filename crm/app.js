@@ -10727,6 +10727,7 @@ function wireTarjetaLead(el, lead0, { drag = false } = {}) {
   el.querySelectorAll('.estado-arrow').forEach(btn => btn.addEventListener('click', e => { e.stopPropagation(); moverEstadoLead(lead, Number(btn.dataset.dir)); }));
   el.querySelector('[data-estado-chip]')?.addEventListener('click', e => { e.stopPropagation(); abrirEstadoLeadSheet(lead); });
   el.querySelector('.lc-cta')?.addEventListener('click', e => { e.stopPropagation(); ejecutarAccionLead(lead, e.currentTarget.dataset.accion); });
+  el.querySelector('.lc-rapida')?.addEventListener('click', e => { e.stopPropagation(); cotizacionRapidaLead(actual()); });
   el.querySelector('.lc-mas')?.addEventListener('click', e => { e.stopPropagation(); abrirAccionesLeadSheet(lead); });
 }
 // Menú "⋯" de la tarjeta: todo lo que no es el botón principal. Cada opción
@@ -10984,7 +10985,7 @@ function leadCardHtml(l) {
   // texto entero: llega a 985 caracteres y estiraba toda la fila de la grilla)
   // y UN botón principal según el estado. El resto vive en el menú "⋯".
   const pc = partesConsulta(l.destino_consulta);
-  const fichas = leadsView === 'fichas';
+  const fichas = leadsView === 'fichas', vende = ROL === 'asesor' || ROL === 'admin';
   // "Sin atender" es dato (rol + estado + sin fecha_primer_contacto), no
   // presentación: el CSS (.tiene-sin-atender dentro de @media(max-width:760px))
   // decide qué se ve, así rotar el teléfono no deja la tarjeta desactualizada.
@@ -11032,6 +11033,7 @@ function leadCardHtml(l) {
     ${pc.avisos.length || chipsFichas ? `<div class="lc-chips">${pc.avisos.map(a => `<span class="lc-chip aviso"><i class="fas fa-triangle-exclamation"></i>${esc(a)}</span>`).join('')}${chipsFichas}</div>` : ''}
     ${pc.oferta ? `<div class="lc-oferta" title="${esc(pc.oferta)}"><i class="fas fa-hotel"></i><span>IA recomendó: ${esc(pc.oferta)}</span></div>` : ''}
     <div class="lc-fill"></div>
+    ${vende ? `<button type="button" class="lc-rapida" title="Generar cotización rápida en PDF" aria-label="Cotización rápida en PDF"><i class="fas fa-bolt" aria-hidden="true"></i>Cotización rápida (PDF)</button>` : ''}
     <div class="lc-foot">
       ${ctaTarjetaLeadHtml(cta)}
       ${wa ? `<a class="wa-btn" ${waAtributosLead(l, wa)} title="Abrir WhatsApp" aria-label="Abrir WhatsApp" onclick="event.stopPropagation()"><i class="fab fa-whatsapp"></i></a>` : ''}
