@@ -20516,7 +20516,15 @@ function lyraDatosPdf(b) {
     }
   }
   const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
-  const parecido = (x, y) => { x = norm(x); y = norm(y); return !!x && !!y && (x.includes(y) || y.includes(x)); };
+  const parecido = (x, y) => {
+    x = norm(x); y = norm(y); if (!x || !y) return false;
+    if (x.includes(y) || y.includes(x)) return true;
+    // «Gremary (Posada Gremary)» y «Posada Gremary, paquete 4 días» son la misma opción aunque ninguno contenga al otro.
+    const vacias = new Set(['hotel', 'posada', 'resort', 'de', 'del', 'la', 'el', 'los', 'las', 'y', 'en', 'a', 'al', 'con', 'por', 'para', 'paquete', 'promo', 'promocion', 'escapate', 'todo', 'incluido']);
+    const pals = t => [...new Set(t.split(' ').filter(w => w.length > 2 && !vacias.has(w)))];
+    const a = pals(x), b = pals(y);
+    return !!a.length && !!b.length && (a.every(w => b.includes(w)) || b.every(w => a.includes(w)));
+  };
   const tarjetas = Array.isArray(b.opciones) ? b.opciones : [];
   const presOps = pres?.opciones ?? [];
   const todas = [];
