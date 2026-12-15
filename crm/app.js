@@ -20341,27 +20341,40 @@ function lyraCotizar(opcion, texto) {
   input.dispatchEvent(new Event('input'));
   input.focus();
 }
+// Precio breve para tarjeta/PDF: nunca la fila cruda del tarifario con SGL/DBL/TPL/CHD ni €.
+function lyraPrecioLimpio(txt) {
+  const s = String(txt || '').replace(/€/g, '$').replace(/\$(\d[\d.,]*)\$/g, '$$$1').replace(/[ \t]{2,}/g, ' ').trim();
+  if (!s) return '';
+  if (/\b(?:SGL|DBL|TPL|CPL|CDP|QPL|QTP|SEXT|CHD)\b/i.test(s) || /\s\/\s/.test(s)) {
+    const m = s.match(/\bDBL\b\s*[:\-]?\s*\$?\s*([\d.,]+)/i) || s.match(/\$\s*([\d.,]+)/);
+    return m ? `Desde $${m[1].replace(/\.00$/, '')} por persona por noche` : '';
+  }
+  return s;
+}
 function lyraPintarCotizacion(b) {
   const texto = String(b.texto || '').replaceAll('---BLOQUE---', '\n\n').trim();
   const log = document.getElementById('lyra-log');
-  const fila = (hijo) => { const row = document.createElement('div'); row.className = 'chat-row'; row.innerHTML = lyraMini('neutral'); row.appendChild(hijo); log.appendChild(row); };
+  const fila = (hijo) => { const row = document.createElement('div'); row.className = 'chat-row'; row.innerHTML = lyraMini('neutral'); row.appendChild(hijo); log.appendChild(row); return row; };
   if (Array.isArray(b.opciones) && b.opciones.length) {
     const wrap = document.createElement('div');
     wrap.className = 'cot-cards';
     wrap.innerHTML = b.opciones.map(op => {
       // op.foto ya es el derivado 1280 del Worker de fotos (urlFoto de la EF): la tarjeta pide el de 256.
       const mini = op.foto ? op.foto.replace(/\/_d\/\d+\//, '/_d/256/') : '';
+      const precio = lyraPrecioLimpio(op.precio_texto);
       return `<div class="cot-card">
         ${mini ? `<img class="tc-thumb" src="${esc(mini)}" alt="" loading="lazy">` : `<div class="tc-thumb tc-thumb-vacio"><i class="fas fa-${op.tipo === 'promocion' ? 'tag' : 'image'}"></i></div>`}
         <div class="tc-nombre">${esc(op.titulo)}</div>
-        ${op.precio_texto ? `<div class="tc-precio">${esc(op.precio_texto)}</div>` : ''}
+        ${precio ? `<div class="tc-precio">${esc(precio)}</div>` : ''}
       </div>`;
     }).join('');
     fila(wrap);
   }
-  // Preview del texto que se copia, recortado a ~8 líneas (sin espacios entre etiquetas: la burbuja es pre-wrap).
+  // El texto formal del motor solo se muestra si el asesor pidió el copy (conCopy);
+  // si no, Lyra ya respondió el resumen y queda detrás de «Ver texto».
+  let prev = null, prevFila = null;
   if (texto) {
-    const prev = document.createElement('div');
+    prev = document.createElement('div');
     const largo = texto.split('\n').length > 9 || texto.length > 600;
     prev.className = 'chat-msg bot';
     prev.innerHTML = `<div class="cot-prev-txt${largo ? ' recorte' : ''}">${lyraConEmojis(renderBotText(texto))}</div>`
@@ -20371,7 +20384,9 @@ function lyraPintarCotizacion(b) {
       e.currentTarget.textContent = abierta ? 'Ver menos' : 'Ver todo';
       e.currentTarget.setAttribute('aria-expanded', abierta);
     });
-    fila(prev);
+    prevFila = fila(prev);
+    const soloTexto = !(Array.isArray(b.opciones) && b.opciones.length);
+    prevFila.style.display = b.conCopy || soloTexto ? '' : 'none';
   }
   const acciones = document.createElement('div');
   acciones.className = 'cot-acciones';
@@ -20381,7 +20396,17 @@ function lyraPintarCotizacion(b) {
     btn.innerHTML = `<i class="fas fa-${icono}"></i> ${etiqueta}`;
     btn.onclick = fn;
     acciones.appendChild(btn);
+    return btn;
   };
+  if (prev && !b.conCopy && Array.isArray(b.opciones) && b.opciones.length) {
+    const ver = boton('eye', 'Ver texto', e => {
+      const mostrar = prevFila.style.display === 'none';
+      prevFila.style.display = mostrar ? '' : 'none';
+      e.currentTarget.innerHTML = `<i class="fas fa-${mostrar ? 'eye-slash' : 'eye'}"></i> ${mostrar ? 'Ocultar texto' : 'Ver texto'}`;
+      e.currentTarget.setAttribute('aria-expanded', String(mostrar));
+    });
+    ver.setAttribute('aria-expanded', 'false');
+  }
   if (texto) boton('copy', 'Copiar', async () => { try { await navigator.clipboard.writeText(texto); okToast('Texto copiado'); } catch { errToast('El navegador no dejó copiar'); } });
   if (texto || b.opciones?.length) boton('file-pdf', 'PDF', async e => {
     const btn = e.currentTarget;
@@ -20393,59 +20418,132 @@ function lyraPintarCotizacion(b) {
   if (acciones.children.length) fila(acciones);
   log.scrollTop = log.scrollHeight;
 }
+const lyraMontoFmt = (n, mon) => {
+  const num = Number(n);
+  if (!Number.isFinite(num)) return '';
+  const s = num.toLocaleString('es-VE', { minimumFractionDigits: Number.isInteger(num) ? 0 : 2, maximumFractionDigits: 2 });
+  const m = String(mon || 'USD').toUpperCase();
+  return m === 'USD' || m === 'EUR' ? '$' + s : `${s} ${m}`;
+};
+const lyraFechaBonita = iso => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || '').slice(0, 10));
+  return m ? `${Number(m[3])} de ${MESL[Number(m[2]) - 1]} de ${m[1]}` : '';
+};
 // El texto de Lyra viene armado para WhatsApp (ver la guía de estilo de cotizador-chat): 🏝️ destino, 📍 hotel
 // con sus viñetas de precio, 📅 fechas, 👥 personas, ✨ Incluye, Importante, validez y, al final, el bloque
-// PRESUPUESTO. Si llegó `presupuesto` estructurado, ese bloque sale como tabla y se corta del texto.
+// PRESUPUESTO. El PDF se arma con las tarjetas y el `presupuesto` estructurado (que traen el precio y el
+// total exactos del caso); el texto solo aporta título, fechas, personas e «Incluye» de cada opción.
 function lyraDatosPdf(b) {
-  let texto = String(b.texto || '').replaceAll('---BLOQUE---', '\n');
+  const bruto = String(b.texto || '').replaceAll('---BLOQUE---', '\n');
   const pres = Array.isArray(b.presupuesto?.opciones) && b.presupuesto.opciones.length ? b.presupuesto : null;
-  if (pres) texto = texto.replace(/^[\s*]*PRESUPUESTO\b[\s\S]*$/m, '');
+  const texto = pres ? bruto.replace(/^[\s*]*PRESUPUESTO\b[\s\S]*$/m, '') : bruto;
   const vd = b.voucher_datos && typeof b.voucher_datos === 'object' ? b.voucher_datos : {};
+  const mayus = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
   const d = { cliente: vd.cliente_nombre || '', titulo: '', fechas: '', personas: '', opciones: [], incluye: '', importante: '', notas: [], validez: '' };
-  const vineta = /^[•\-–]\s*/, mayus = s => s.charAt(0).toUpperCase() + s.slice(1);
   let actual = null;
   for (const cruda of texto.split('\n')) {
-    const c = cruda.trim(), l = pdfSinEmojis(c);
+    const c = cruda.trim();
+    if (!c) continue;
+    if (/^\*?PRESUPUESTO\b/i.test(c)) break;
+    const l = pdfSinEmojis(c).replace(/\*\*/g, '').trim();
     if (!l) continue;
-    if (c.startsWith('📍')) d.opciones.push(actual = { titulo: l.replace(/\*/g, ''), lineas: [] });
-    else if (c.startsWith('📅')) d.fechas = l;
-    else if (c.startsWith('👥')) d.personas = l;
-    else if (/^\*?incluye\b/i.test(l)) d.incluye = mayus(l.replace(/^\*?incluye:?\*?\s*/i, ''));
-    else if (/^\*?importante\b/i.test(l)) d.importante = mayus(l.replace(/^\*?importante:?\*?\s*/i, ''));
-    else if (/tarifa (válida|sujeta)|sujeta a cambio/i.test(l)) d.validez = l;
-    else if (actual && vineta.test(l)) actual.lineas.push(l.replace(vineta, ''));
-    else if (!d.titulo && !d.opciones.length && /^\p{Extended_Pictographic}/u.test(c)) d.titulo = l;
-    // Saludo y cierre de chat ("le comparto…:", "¿desea reservar por este WhatsApp?") sobran en un PDF.
-    else if (!/whatsapp|[?:]$/i.test(l)) d.notas.push(l);
+    if (c.startsWith('📍')) {
+      actual = { titulo: l.replace(/\*/g, ''), lineas: [], incluye: [] };
+      d.opciones.push(actual);
+    } else if (c.startsWith('📅')) d.fechas = l.replace(/\*/g, '');
+    else if (c.startsWith('👥')) d.personas = l.replace(/\*/g, '');
+    else if (/^\*?incluye\b/i.test(l)) {
+      const inc = l.replace(/^\*?incluye:?\*?\s*/i, '');
+      if (actual) actual.incluye.push(inc); else d.incluye = d.incluye ? `${d.incluye} ${inc}` : mayus(inc);
+    } else if (/^\*?importante\b/i.test(l)) d.importante = mayus(l.replace(/^\*?importante:?\*?\s*/i, ''));
+    else if (/^\*?tarifas?\b.*(?:v[aá]lid|sujet)|sujetas? a cambio/i.test(l)) d.validez = l;
+    else if (!d.titulo && !d.opciones.length && /^\p{Extended_Pictographic}/u.test(c)) d.titulo = l.replace(/\*/g, '');
+    else if (actual) {
+      if (/^[•\-–]\s*/.test(c)) {
+        const linea = l.replace(/^[•\-–]\s*/, '').replace(/\*/g, '').trim();
+        actual.lineas.push(linea);
+        if (!actual.precio && /\$\s*\d/.test(linea)) {
+          const sinEtiqueta = /^[^:]{1,45}:\s*/.test(linea) ? linea.replace(/^[^:]{1,45}:\s*/, '') : linea;
+          actual.precio = lyraPrecioLimpio(sinEtiqueta);
+        }
+      } else if (!/whatsapp|[?]$/i.test(l) && !/cotizaci[oó]n formal|confirmo disponibilidad|pido disponibilidad|disponibilidad de estas fechas/i.test(l)) {
+        if (actual.incluye.length) actual.incluye[actual.incluye.length - 1] += ` ${l}`;
+        else if (!/^\p{Extended_Pictographic}/u.test(c)) actual.incluye.push(l);
+      }
+    } else if (!/whatsapp|[?:]$/i.test(l) && !/cotizaci[oó]n formal|confirmo disponibilidad|pido disponibilidad|disponibilidad de estas fechas/i.test(l)) {
+      d.notas.push(l.replace(/\*/g, ''));
+    }
   }
-  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
+  const norm = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ').trim();
   const parecido = (x, y) => { x = norm(x); y = norm(y); return !!x && !!y && (x.includes(y) || y.includes(x)); };
   const tarjetas = Array.isArray(b.opciones) ? b.opciones : [];
-  if (!d.opciones.length) d.opciones = tarjetas.map(o => ({ titulo: o.titulo, lineas: [] }));
-  const usadas = new Set();
-  d.opciones.forEach((o, i) => {
-    const t = tarjetas.find(x => parecido(x.titulo, o.titulo)) || (tarjetas.length === d.opciones.length ? tarjetas[i] : null);
-    o.foto = t?.foto || null; o.precio_texto = t?.precio_texto || '';
-    const p = pres && (pres.opciones.find(x => parecido(x.titulo, o.titulo)) || (pres.opciones.length === d.opciones.length ? pres.opciones[i] : null));
-    if (p && !usadas.has(p)) { usadas.add(p); o.tabla = presupuestoTabla(p, pres.noches); }
-  });
-  pres?.opciones.filter(p => !usadas.has(p)).forEach(p => d.opciones.push({ titulo: p.titulo, lineas: [], tabla: presupuestoTabla(p, pres.noches) }));
+  const presOps = pres?.opciones ?? [];
+  const todas = [];
+  for (const c of tarjetas) todas.push({ titulo: c?.titulo || '', card: c, txt: null, pres: null });
+  for (const o of d.opciones) {
+    const ex = todas.find(x => parecido(x.titulo, o.titulo));
+    if (ex) ex.txt = o;
+    else todas.push({ titulo: o.titulo, card: null, txt: o, pres: null });
+  }
+  for (const p of presOps) {
+    const ex = todas.find(x => parecido(x.titulo, p.titulo));
+    if (ex) ex.pres = p;
+    else todas.push({ titulo: p.titulo, card: null, txt: null, pres: p });
+  }
   const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+  const resumenGrupo = pres?.noches
+    ? `${pl(pres.noches, 'noche', 'noches')}${pres.adultos ? `, ${pl(pres.adultos, 'adulto', 'adultos')}${pres.ninos ? ` y ${pl(pres.ninos, 'niño', 'niños')}` : ''}` : ''}`
+    : '';
+  const finales = todas.slice(0, 3).map(x => {
+    const txt = x.txt, card = x.card, p = x.pres;
+    const precio = lyraPrecioLimpio(card?.precio_texto || '') || lyraPrecioLimpio(txt?.precio || '');
+    let total_texto = '';
+    if (Array.isArray(p?.subtotales) && p.subtotales.length) {
+      const totales = p.subtotales.map(s => lyraMontoFmt(s.total, s.moneda)).filter(Boolean).join(' + ');
+      if (totales) total_texto = `Total ${totales}${resumenGrupo ? ` · ${resumenGrupo}` : ''}`;
+    }
+    const o = { titulo: x.titulo || p?.titulo || '', foto: card?.foto || null, precio_texto: precio, total_texto, lineas: [] };
+    const incluye = Array.isArray(txt?.incluye) ? txt.incluye.filter(Boolean).join(' ') : '';
+    if (incluye) o.incluye = mayus(incluye);
+    return o;
+  });
+  if (finales.length === 1 && presOps.length) {
+    const p = todas.find(x => x.pres)?.pres || presOps[0];
+    const tabla = presupuestoTabla(p, pres.noches);
+    tabla.filas = tabla.filas.map(([concepto, detalle, subtotal]) => [
+      String(concepto || '').replace(/\b(\d{4}-\d{2}-\d{2})\s*(?:→|->)\s*(\d{4}-\d{2}-\d{2})\b/, (_, a, b) => {
+        const ma = /^(\d{4})-(\d{2})-(\d{2})$/.exec(a), mb = /^(\d{4})-(\d{2})-(\d{2})$/.exec(b);
+        if (ma && mb && ma[1] === mb[1] && ma[2] === mb[2]) return `${Number(ma[3])} al ${Number(mb[3])} de ${MESL[Number(ma[2]) - 1]} de ${ma[1]}`;
+        return `${lyraFechaBonita(a) || a} al ${lyraFechaBonita(b) || b}`;
+      }),
+      detalle, subtotal,
+    ]);
+    finales[0].tabla = tabla;
+    delete finales[0].total_texto;
+  }
   if (!d.personas && pres?.adultos) d.personas = pl(pres.adultos, 'adulto', 'adultos') + (pres.ninos ? ' y ' + pl(pres.ninos, 'niño', 'niños') : '');
-  const fecha = s => /^\d{4}-\d{2}-\d{2}$/.test(s || '') ? fmtFechaSolo(s) : s;
-  if (!d.fechas && vd.fecha_entrada) d.fechas = [fecha(vd.fecha_entrada), fecha(vd.fecha_salida)].filter(Boolean).join(' al ');
+  if (!d.fechas && vd.fecha_entrada) {
+    const fa = lyraFechaBonita(vd.fecha_entrada) || fmtFechaSolo(vd.fecha_entrada);
+    const fb = vd.fecha_salida ? (lyraFechaBonita(vd.fecha_salida) || fmtFechaSolo(vd.fecha_salida)) : '';
+    d.fechas = [fa, fb].filter(Boolean).join(' al ');
+  }
   if (!d.fechas && pres?.noches) d.fechas = `${pres.noches + 1} días y ${pl(pres.noches, 'noche', 'noches')}`;
-  return d;
+  if (!d.titulo && vd.destino_hospedaje) d.titulo = String(vd.destino_hospedaje);
+  return {
+    cliente: d.cliente, titulo: d.titulo, fechas: d.fechas, personas: d.personas,
+    opciones: finales, incluye: d.incluye, importante: d.importante,
+    notas: [...new Set(d.notas)], validez: d.validez || 'Tarifas sujetas a cambio y a disponibilidad.',
+  };
 }
 // Mismo cálculo que renderPresupuesto (_shared/presupuesto.ts), en columnas.
 function presupuestoTabla(o, noches) {
-  const m = (n, mon) => { const s = Number(n).toLocaleString('es-VE', { minimumFractionDigits: Number.isInteger(+n) ? 0 : 2, maximumFractionDigits: 2 }); return mon === 'USD' ? '$' + s : `${s} ${mon}`; };
+  const m = lyraMontoFmt;
   const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
   const detalle = l => {
     const p = m(l.precio_unitario, l.moneda), nn = pl(noches, 'noche', 'noches');
     return ({ persona_noche: `${p} por persona por noche × ${pl(l.cantidad, 'persona', 'personas')} × ${nn}`,
       habitacion_noche: `${p} por habitación por noche × ${pl(l.cantidad, 'habitación', 'habitaciones')} × ${nn}`,
-      persona: `${p} por persona × ${pl(l.cantidad, 'persona', 'personas')}`, total: `${p} total` })[l.unidad] || p;
+      persona: `${p} por persona × ${pl(l.cantidad, 'persona', 'personas')}`, total: 'Estadía completa' })[l.unidad] || p;
   };
   return { filas: (o.lineas || []).map(l => [l.concepto, detalle(l), m(l.subtotal, l.moneda)]), totales: (o.subtotales || []).map(s => [`Total ${s.moneda}`, m(s.total, s.moneda)]) };
 }
@@ -20475,7 +20573,13 @@ function lyraTurnoAsistente(respuesta, bloques, sticker) {
   cot.forEach(lyraPintarCotizacion);
   res.forEach(lyraPintarReserva);
   if (st) lyraPintarSticker(st);
-  const content = [respuesta, ...cot.map(b => String(b.texto || '').replaceAll('---BLOQUE---', '\n\n')), ...res.map(b => String(b.texto || ''))].join('\n\n') + (st ? `\n[sticker:${st}]` : '');
+  const resumenCot = b => {
+    if (b.conCopy) return String(b.texto || '').replaceAll('---BLOQUE---', '\n\n');
+    if (typeof b.resumen === 'string' && b.resumen.trim()) return `[Cotización mostrada]\n${b.resumen.trim()}`;
+    const ops = Array.isArray(b.opciones) ? b.opciones.map(o => `${o.titulo}${o.precio_texto ? `: ${o.precio_texto}` : ''}`).join('\n') : '';
+    return ops ? `[Cotización mostrada]\n${ops}` : String(b.texto || '').replaceAll('---BLOQUE---', '\n\n');
+  };
+  const content = [respuesta, ...cot.map(resumenCot), ...res.map(b => String(b.texto || ''))].join('\n\n') + (st ? `\n[sticker:${st}]` : '');
   const turno = { role: 'assistant', content, r: respuesta, cot, ...(st ? { st } : {}), ...(res.length ? { res } : {}) };
   gen.reduce((cola, b) => cola.then(() => lyraGenerarCotizacion(b, turno)), Promise.resolve());
   return turno;
@@ -44282,10 +44386,11 @@ async function pdfCotizacionCliente(datos) {
     y += alto + 8;
   }
 
+  const multi = opciones.length > 1;
   opciones.forEach((o, i) => {
-    const foto = fotos[i], fw = 196, fh = 136;
+    const foto = fotos[i], fw = multi ? 152 : 196, fh = multi ? 104 : 136;
     y += 8;
-    seccion(opciones.length > 1 ? `Opción ${i + 1}` : 'Detalle', foto ? fh : 60);
+    seccion(multi ? `Opción ${i + 1}` : 'Detalle', foto ? fh : 60);
     const y0 = y - 8, tx = foto ? X0 + fw + 18 : X0, tw = X1 - tx;
     if (foto) {
       // "Cover": la foto llena el recuadro redondeado y se recorta lo que sobra.
@@ -44298,8 +44403,10 @@ async function pdfCotizacionCliente(datos) {
     y = y0 + 14;
     font('bold', 13, C.txt); doc.splitTextToSize(plano(o.titulo), tw).forEach(l => { doc.text(l, tx, y); y += 17; });
     if (o.precio_texto) { font('semibold', 10.5, C.naranja); doc.splitTextToSize(plano(o.precio_texto), tw).forEach(l => { doc.text(l, tx, y); y += 15; }); }
+    if (o.total_texto) { font('semibold', 10, C.txt); doc.splitTextToSize(plano(o.total_texto), tw).forEach(l => { doc.text(l, tx, y); y += 14; }); }
     y += 4;
     (o.lineas || []).forEach(l => vineta(l, tx, tw, 9.5, C.gris));
+    if (o.incluye) { y += 2; parrafo(`Incluye: ${o.incluye}`, tx, tw, 9, C.gris); }
     if (foto) y = Math.max(y, y0 + fh + 16);
     if (o.tabla?.filas?.length) {
       salto(70);
@@ -44351,7 +44458,7 @@ async function pdfCotizacionCliente(datos) {
     doc.text('Destino y Eventos Lotus 360 · 0241-5144470 / 0424-4634041 · Destinoyeventoslotus360@gmail.com', X0, 766);
     if (n > 1) doc.text(`${p} / ${n}`, X1, 766, { align: 'right' });
   }
-  drRotularPdf(doc, `Cotización ${datos.numero} · revisión ${datos.revision || 1}`);
+  if (datos.numero) drRotularPdf(doc, `Cotización ${datos.numero} · revisión ${datos.revision || 1}`);
   return doc.output('blob');
 }
 
@@ -48455,6 +48562,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-15', id: '2026-12-15-lyra-cotizaciones-breves-pdf', roles: ['admin', 'administrativo', 'asesor', 'marketing'], emoji: '📄', titulo: 'Lyra cotiza más corto y el PDF sale limpio', texto: 'Cuando Lyra cotiza, te responde con máximo 3 opciones (2 por defecto; 3 solo si las pides), una línea por opción y solo la tarifa que corresponde a esas fechas y personas, sin listar todas las tarifas del hotel ni el texto largo del motor. Las fotos y los botones Copiar/PDF quedan debajo; el texto completo para el cliente ahora se abre con «Ver texto» (o sale directo si lo pides con «pásame el copy»). El PDF de Lyra ya no muestra tarifas crudas ni «Cotización undefined»: trae el precio y el total de cada opción, el «Incluye» de cada hotel y entra más compacto.', donde: { sec: 'asistente', label: 'Abrir a Lyra' } },
   { fecha: '2026-12-14', id: '2026-12-14-habitacion-logica-ocupacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Habitaciones automáticas según la cantidad de personas', texto: 'En Cotizaciones, al sumar o bajar adultos la habitación del hotel cambia sola a la que corresponde a esa ocupación (por ejemplo, 4 a 6 personas toma el Estudio y 7 o más el Apartamento). Al pulsar «Combinar con otra habitación» se reparte el grupo de forma pareja y se elige el tipo de cada habitación: 5 personas quedan como una doble y una triple, 7 como un Estudio y una triple, y así con cada configuración del hotel. Si cambias los adultos de una habitación o quitas una, el reparto se ajusta manteniendo la cantidad de personas.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-combinar-habitaciones-mismo-servicio', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Combinar habitaciones en un solo hospedaje', texto: 'En Cotizaciones, «Combinar con otra habitación» ya no crea otro servicio: agrega las habitaciones dentro de la misma tarjeta del hotel. Cada una elige su tipo y sus adultos; comparten hotel, plan, fechas y niños; el precio, el desglose y el PDF suman todas las habitaciones y puedes agregar o quitar habitaciones ahí mismo.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-14', id: '2026-12-14-cotizador-hotel-compacto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Cotizador: el hospedaje se adapta al hotel', texto: 'En Cotizaciones, la tarjeta del hotel ahora ocupa menos alto y cambia según el alojamiento: si hay un solo plan o una sola habitación se muestra como dato fijo; con varios planes van en una fila de chips (o selector si el nombre es largo); «Qué incluye» queda plegado en una línea y al abrirlo muestra solo lo que diferencia a cada plan, sin repetir piscina, wifi y lo demás que traen todos. Los paquetes con salida fija muestran solo las salidas, sin repetir check-in y check-out.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
