@@ -3814,7 +3814,7 @@ async function startApp() {
   window.__rum?.conectar(sb); window.__rum?.mark('arranque:inicio');
   arrancar(
     renderNavItems, renderFavoritos, fijarSolicitudesArriba, setupAvisoPagos, ocultarHeadersVaciosMenu, setupNav, setupMenuMovil, setupAppBar, setupBusquedaGlobal, setupLongPressSeleccion,
-    setupTarifarioTabs, setupLightbox, setupMensajes, setupWhatsapp, setupDms, setupCorreo, setupRedes,
+    setupTarifarioTabs, setupLightbox, setupMensajes, setupWhatsapp, setupDms, setupConvLead, setupCorreo, setupRedes,
     setupPostventa, setupTutorial, setupTutoriales, registrarServiceWorkerConAviso, iniciarCentroNovedades, setupInstalacionPwa, sincronizarSuscripcionPush,
     setupDocumentosRevisiones, setupHoy, setupColaInbox, setupPausaAsesor, setupConsultorIA, setupAsistente, setupLyra, setupBoleteriaSeccion, setupMisNotas, setupContactosDirectos, setupRepartir, setupExportes, setupKpisPlegables,
     setupTareasV2, setupLlamadasWa, setupLlamadasApp, setupTecladoMovil, setupCapasMoviles, setupEstadoBody, setupBarraInf, setupSolicitudesDisp,
@@ -11867,7 +11867,7 @@ function openDrawer(l, opciones = {}) {
   currentLead = l;
   camposSuciosLead = new Set(); conflictoLeadPendiente = false; CONFLICTO_IDS_LEAD = new Set();
   clearTimeout(autoguardadoTimer); clearTimeout(notasTimer);
-  CONV_CACHE = null; CONV_HIST = null; ACTIVIDAD_CACHE = null; CORREO_LEAD_CACHE = null; // se recargan por lead
+  CONV_CACHE = null; CONV_HIST = null; CONV_META = null; CONV_PINTADO = null; ACTIVIDAD_CACHE = null; CORREO_LEAD_CACHE = null; // se recargan por lead
   const wa = l.telefono ? l.telefono.replace(/\D/g, '') : '';
   const av = clientAvatar(l);
   const soloLectura = ROL === 'administrativo';
@@ -12082,7 +12082,7 @@ function openDrawer(l, opciones = {}) {
   document.getElementById('e-a-armar-cot')?.addEventListener('click', () => trasCerrarDrawer(() => cbDesdeLead(l)));
   document.getElementById('e-a-pegar-chat')?.addEventListener('click', () => abrirPegarChat(l));
   document.getElementById('e-a-texto-ia')?.addEventListener('click', () => abrirTextoIA(l));
-  document.getElementById('conv-ver').addEventListener('click', () => openSheet('conv-lead-sheet'));
+  document.getElementById('conv-ver').addEventListener('click', abrirConversacionLead);
   const historial = document.querySelector('details[data-dsec="historial"]');
   historial.addEventListener('toggle', () => { if (historial.open) { cargarActividadLead(l); cargarCorreoLead(l); } });
   if (document.getElementById('res-lista')) {
@@ -12189,7 +12189,7 @@ function tabFichaLead(tab) {
   if (tab === 'hist' && h && !h.open) h.open = true;
   if (esMovil()) { alturaFichaLead(true); document.getElementById('drawer').scrollTop = 0; }
   // «Conversación» abre directo el chat de la IA; sin chat queda el aviso de la pestaña.
-  if (tab === 'conv' && esMovil() && CONV_HIST?.length) openSheet('conv-lead-sheet');
+  if (tab === 'conv' && esMovil() && CONV_HIST?.length) abrirConversacionLead();
 }
 function prepararFichaMovil() {
   const c = document.getElementById('drawerContent');
@@ -12577,7 +12577,7 @@ async function abrirTextoIA(l) {
    mobile-only -- ver .lead-tabs en el CSS). Carga perezosa: solo se pide al
    backend la primera vez que se toca cada pestaña (en desktop, sin tab bar
    visible, nunca se llega a llamar esto). ---------- */
-let CONV_CACHE = null, CONV_HIST = null, ACTIVIDAD_CACHE = null, CORREO_LEAD_CACHE = null;
+let CONV_CACHE = null, CONV_HIST = null, CONV_META = null, CONV_PINTADO = null, ACTIVIDAD_CACHE = null, CORREO_LEAD_CACHE = null;
 
 /* ---------- Viewer de correo completo (Fase 2 del cliente Gmail) ----------
    El cuerpo (texto/html) ya viaja en el select -- guardarlo en un Map en vez
@@ -12926,32 +12926,47 @@ async function cargarCorreoProveedor(p) {
   }).join('');
   entradaLista(box);
 }
+const convMsgVisible = m => !!(m && (String(m.texto || '').trim() || (Array.isArray(m.fotos) && m.fotos.length) || (typeof m.video === 'string' && m.video)));
+function convMsgResumen(m) {
+  const t = String(m?.texto || '').trim();
+  const adj = t.match(/^\[el cliente envi[oó] ([^\]]*?)(?:\s*--[^\]]*)?\]\s*(?:\(ref:[^)]*\))?\s*/i);
+  if (adj) { const resto = t.slice(adj[0].length).trim(); return `Envió ${adj[1]}${resto ? ' — ' + resto : ''}`; }
+  if (t) return t;
+  return m?.video ? 'Envió un video' : 'Envió una foto';
+}
+function convMsgTexto(m) {
+  const t = String(m?.texto || '').trim();
+  if (t) {
+    const adj = t.match(/^\[el cliente envi[oó] ([^\]]*?)(?:\s*--[^\]]*)?\]\s*(?:\(ref:[^)]*\))?\s*/i);
+    return adj ? convMsgResumen(m) : m.texto;
+  }
+  return m?.video ? '[Video]' : '[Foto]';
+}
 async function cargarConversacionLead(l) {
   // Se pide al abrir la ficha: los últimos 3 mensajes van en "Quién es" y el
   // historial completo en la hoja #conv-lead-sheet. Sin conversación, el bloque no aparece.
   const bloque = document.getElementById('conv-bloque'), preview = document.getElementById('conv-preview');
-  const box = document.getElementById('conv-body');
   if (!CONV_HIST) {
-    const { data, error } = await sb.from('manychat_ia_sesiones').select('historial').eq('lead_id', l.id).order('updated_at', { ascending: false }).limit(1);
+    const { data, error } = await sb.from('manychat_ia_sesiones').select('historial,created_at,updated_at').eq('lead_id', l.id).order('updated_at', { ascending: false }).limit(1);
     if (currentLead?.id !== l.id) return;
     if (error) {
       if (bloque) bloque.hidden = false;
       if (preview) preview.innerHTML = '<div class="muted">No se pudo cargar la conversación</div>';
+      const btnVer = document.getElementById('conv-ver'); if (btnVer) btnVer.hidden = true;
       return;
     }
-    CONV_HIST = (data?.[0]?.historial || []).filter(m => m && m.texto);
+    const sesion = data?.[0] || null;
+    CONV_META = sesion ? { created_at: sesion.created_at, updated_at: sesion.updated_at } : null;
+    CONV_HIST = (sesion?.historial || []).filter(convMsgVisible);
   }
   if (bloque) bloque.hidden = !CONV_HIST.length;
   if (!CONV_HIST.length) return;
   const quien = m => m.rol === 'ia' ? 'Lotus IA' : 'Cliente';
-  if (preview) preview.innerHTML = CONV_HIST.slice(-3).map(m => `<div class="conv-mini ${m.rol === 'ia' ? 'ia' : 'lead'}"><b>${quien(m)}:</b> ${esc(m.texto)}</div>`).join('');
-  const red = dmRed(l.canal);
-  CONV_CACHE = dmBurbujasHtml(CONV_HIST, l);
-  if (box) { box.innerHTML = CONV_CACHE; box.className = `dm-body dm-${red.k}`; requestAnimationFrame(() => { box.scrollTop = box.scrollHeight; }); }
-  const sheet = document.getElementById('conv-lead-sheet');
-  if (sheet) sheet.dataset.red = red.k;
-  const canal = document.getElementById('conv-lead-canal');
-  if (canal) canal.innerHTML = `<div class="dm-avatar">${esc(dmInicial(l))}</div><div class="dm-quien"><b>${esc(l.nombre || 'Cliente')}</b><span><i class="${red.icono}"></i> ${red.nombre} · atendido por Lotus IA · ${CONV_HIST.length} mensajes</span></div>`;
+  if (preview) preview.innerHTML = CONV_HIST.slice(-3).map(m => `<div class="conv-mini ${m.rol === 'ia' ? 'ia' : 'lead'}"><b>${quien(m)}:</b> ${esc(convMsgResumen(m))}</div>`).join('');
+  if (document.getElementById('conv-lead-sheet')?.classList.contains('open')) {
+    pintarConvLead();
+    requestAnimationFrame(() => { const box = document.getElementById('conv-body'); if (box) box.scrollTop = box.scrollHeight; });
+  }
 }
 // El historial se pinta como el DM de la red por donde llegó el cliente
 // (Instagram, Messenger, WhatsApp, TikTok); lo demás cae a un chat neutro.
@@ -12969,9 +12984,10 @@ function dmRed(canal) {
 }
 const dmInicial = l => (String(l.nombre || '').trim()[0] || '?').toUpperCase();
 function dmTextoHtml(m) {
-  const adj = String(m.texto).match(/^\[el cliente envi[oó] ([^\]]*?)(?:\s*--[^\]]*)?\]\s*(?:\(ref:[^)]*\))?\s*/i);
-  if (!adj) return `${m.voz ? '<i class="fas fa-microphone dm-voz"></i> ' : ''}${esc(m.texto)}`;
-  const que = adj[1].toLowerCase(), resto = m.texto.slice(adj[0].length);
+  const texto = String(m.texto || '');
+  const adj = texto.match(/^\[el cliente envi[oó] ([^\]]*?)(?:\s*--[^\]]*)?\]\s*(?:\(ref:[^)]*\))?\s*/i);
+  if (!adj) return `${m.voz ? '<i class="fas fa-microphone dm-voz"></i> ' : ''}${esc(texto)}`;
+  const que = adj[1].toLowerCase(), resto = texto.slice(adj[0].length);
   const icono = que.includes('video') ? 'fa-video' : (que.includes('audio') || que.includes('voz')) ? 'fa-microphone' : 'fa-image';
   return `<span class="dm-adjunto"><i class="fas ${icono}"></i> Envió ${esc(adj[1])}</span>${resto ? `<br>${esc(resto)}` : ''}`;
 }
@@ -12981,10 +12997,71 @@ function dmBurbujasHtml(hist, l) {
     const ladoDe = j => hist[j] ? (hist[j].rol === 'ia' ? 'yo' : 'el') : null;
     const pos = ladoDe(i - 1) === lado ? (ladoDe(i + 1) === lado ? 'medio' : 'fin') : (ladoDe(i + 1) === lado ? 'inicio' : 'solo');
     const fotos = (Array.isArray(m.fotos) ? m.fotos : []).filter(u => typeof u === 'string' && /^https:\/\//.test(u));
-    const fotosHtml = fotos.length ? `<div class="dm-fotos">${fotos.slice(0, 6).map(u => `<a href="${esc(u)}" target="_blank" rel="noopener"><img loading="lazy" src="${esc(u.replace('/_d/1280/', '/_d/256/'))}" alt=""></a>`).join('')}</div>` : '';
+    const fotosHtml = fotos.length ? `<div class="dm-fotos">${fotos.slice(0, 6).map((u, k) => `<a href="${esc(dmFotoGrande(u))}" target="_blank" rel="noopener" data-conv-foto="${i}:${k}" aria-label="Abrir foto ${k + 1}"><img loading="lazy" decoding="async" src="${esc(dmFotoMini(u))}" alt="Foto ${k + 1}"></a>`).join('')}</div>` : '';
+    const video = typeof m.video === 'string' && /^https:\/\//.test(m.video) ? `<div class="dm-fotos"><video class="dm-video" controls preload="metadata" playsinline src="${esc(m.video)}"></video></div>` : '';
+    const texto = String(m.texto || '').trim() ? `<div class="dm-burbuja">${dmTextoHtml(m)}</div>` : '';
     const avatar = lado === 'el' ? `<div class="dm-mini-av">${pos === 'fin' || pos === 'solo' ? esc(dmInicial(l)) : ''}</div>` : '';
-    return `<div class="dm-fila ${lado} ${pos}">${avatar}<div class="dm-col">${fotosHtml}<div class="dm-burbuja">${dmTextoHtml(m)}</div></div></div>`;
+    const autor = (pos === 'inicio' || pos === 'solo') ? `<div class="dm-autor">${m.rol === 'ia' ? 'Lotus IA' : 'Cliente'}</div>` : '';
+    return `<div class="dm-fila ${lado} ${pos}">${avatar}<div class="dm-col">${autor}${fotosHtml}${video}${texto}</div></div>`;
   }).join('');
+}
+function pintarConvLead() {
+  const l = currentLead;
+  if (!l || !CONV_HIST?.length) return;
+  const sheet = document.getElementById('conv-lead-sheet'), box = document.getElementById('conv-body');
+  const red = dmRed(l.canal), clave = String(l.id);
+  if (sheet) sheet.dataset.red = red.k;
+  if (CONV_PINTADO !== clave || !box?.innerHTML) {
+    if (!CONV_CACHE) CONV_CACHE = dmBurbujasHtml(CONV_HIST, l);
+    if (box) { box.innerHTML = CONV_CACHE; box.className = `dm-body dm-${red.k}`; }
+    CONV_PINTADO = clave;
+  } else if (box && box.className !== `dm-body dm-${red.k}`) {
+    box.className = `dm-body dm-${red.k}`;
+  }
+  const canal = document.getElementById('conv-lead-canal');
+  if (canal) {
+    const n = CONV_HIST.length, act = CONV_META?.updated_at;
+    const sub = `${red.nombre} · ${n} mensaje${n === 1 ? '' : 's'}${act ? ' · última actividad ' + fmtFechaHoraCaracas(act) : ''}`;
+    canal.innerHTML = `<div class="dm-avatar">${esc(dmInicial(l))}</div><div class="dm-quien"><b id="conv-lead-titulo">${esc(l.nombre || 'Cliente')}</b><span title="${esc(sub)}"><i class="${red.icono}"></i> ${esc(sub)}</span></div>`;
+  }
+}
+function abrirConversacionLead() {
+  openSheet('conv-lead-sheet');
+  const box = document.getElementById('conv-body');
+  if (!CONV_HIST) {
+    if (box) { box.className = 'dm-body'; box.innerHTML = '<div class="dm-vacio"><i class="fas fa-spinner fa-spin"></i><div>Cargando conversación…</div></div>'; }
+    return;
+  }
+  pintarConvLead();
+  requestAnimationFrame(() => { if (box) box.scrollTop = box.scrollHeight; });
+}
+async function copiarConversacionLead() {
+  if (!CONV_HIST?.length) return;
+  const texto = CONV_HIST.map(m => `${m.rol === 'ia' ? 'Lotus IA' : 'Cliente'}: ${convMsgTexto(m)}`).join('\n\n');
+  try {
+    await navigator.clipboard.writeText(texto);
+    okToast('Conversación copiada');
+  } catch {
+    const ta = document.createElement('textarea');
+    ta.value = texto; ta.setAttribute('readonly', ''); ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch {}
+    ta.remove();
+    ok ? okToast('Conversación copiada') : errToast('No se pudo copiar la conversación');
+  }
+}
+function setupConvLead() {
+  document.getElementById('conv-lead-cerrar')?.addEventListener('click', () => closeSheet('conv-lead-sheet'));
+  document.getElementById('conv-lead-copiar')?.addEventListener('click', copiarConversacionLead);
+  document.getElementById('conv-lead-sheet')?.querySelector('.sheet-handle')?.addEventListener('click', () => closeSheet('conv-lead-sheet'));
+  document.getElementById('conv-body')?.addEventListener('click', e => {
+    const a = e.target.closest('[data-conv-foto]'); if (!a || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    const [mi, fi] = String(a.dataset.convFoto || '').split(':').map(Number);
+    const fotos = (CONV_HIST?.[mi]?.fotos || []).filter(u => typeof u === 'string' && /^https:\/\//.test(u));
+    if (!fotos.length) return;
+    e.preventDefault();
+    openLightbox(fotos.map(dmFotoGrande), fi || 0);
+  });
 }
 async function cargarActividadLead(l) {
   const box = document.getElementById('act-body');
@@ -48957,6 +49034,18 @@ function closeSheet(id, fromNav) {
   if (movil) pintarEstadoBody();
 }
 document.getElementById('sheet-bg')?.addEventListener('click', () => { if (sheetAbierta) closeSheet(sheetAbierta); });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+  const t = e.target;
+  if (t instanceof Element && t.closest('input,textarea,select,[contenteditable="true"],[contenteditable=""]')) return;
+  if (document.querySelector('#lightbox.open,#tour-overlay.open,.tut-modal.open,#lyra-panel.show,#chat-panel.abierto,.tk-overlay')) return;
+  if (sheetAbierta) {
+    const el = document.getElementById(sheetAbierta);
+    if (el?.classList.contains('open')) { e.preventDefault(); closeSheet(sheetAbierta); return; }
+  }
+  const drawer = document.getElementById('drawer');
+  if (drawer?.classList.contains('open')) { e.preventDefault(); window.closeDrawer(); }
+});
 
 /* ---------- Fase 0 del rediseño móvil: primitivas compartidas ----------
    Tres helpers que consumen las fases 1-6. Todos son no-ops en escritorio
