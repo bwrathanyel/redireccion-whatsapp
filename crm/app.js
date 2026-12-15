@@ -42728,6 +42728,18 @@ const COT_RAPIDA_ERR = {
   sin_respuesta: 'La IA no respondió. Intenta de nuevo.',
 };
 let cotRapidaEnCurso = null, cotRapidaSeq = 0, cotRapidaDestinos = null, cotRapidaCatalogo = null, cotRapidaPrecalentado = null;
+const cotRapidaFotosCache = new Map();
+function cotRapidaFotosDe(productoId) {
+  const id = Number(productoId);
+  if (!id) return Promise.resolve([]);
+  if (!cotRapidaFotosCache.has(id)) {
+    const p = sb.from('producto_fotos').select('storage_path').eq('producto_id', id).eq('activo', true).order('orden').limit(6)
+      .then(({ data }) => (data || []).map(f => fotoMini(f.storage_path, 640)).filter(Boolean))
+      .catch(() => []);
+    cotRapidaFotosCache.set(id, p);
+  }
+  return cotRapidaFotosCache.get(id);
+}
 function cotRapidaPrecalentarPdf() {
   if (!cotRapidaPrecalentado) {
     cotRapidaPrecalentado = Promise.all([ensureVoucherLibs(), cargarFuentesPdf(), cargarImagenBase64('logolotus-negro.png'), cargarPdfjs().then(pdfWorker)])
@@ -43028,7 +43040,7 @@ async function cotRapidaGenerar(lead, pre = null) {
 }
 // PDF de la cotización rápida: el encabezado y las notas salen del texto del motor, pero las opciones se arman
 // con la lista normalizada (una sola opción por alojamiento distinto, nunca tres habitaciones del mismo hotel).
-function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || []) {
+function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosFallback = new Map()) {
   const pc = partesConsulta(lead.destino_consulta || '');
   const vd = data.voucher_datos && typeof data.voucher_datos === 'object' ? data.voucher_datos : {};
   const base = lyraDatosPdf({
@@ -43053,7 +43065,12 @@ function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || []) {
     const precio = lyraPrecioLimpio(card?.precio_texto || '') || lyraPrecioLimpio(txt?.precio || '');
     const totales = (op?.subtotales || []).map(s => lyraMontoFmt(s.total, s.moneda)).filter(Boolean).join(' + ');
     const total_texto = totales ? `Total ${totales}${resumenGrupo ? ` · ${resumenGrupo}` : ''}` : '';
-    const o = { titulo, foto: card?.foto || null, precio_texto: precio, total_texto, lineas: [] };
+    const foto = x.foto || card?.foto || null;
+    const o = { titulo, foto, precio_texto: precio, total_texto, lineas: [] };
+    // Si la foto de la tarjeta viene vacía o el archivo no carga (algunas del tarifario faltan en Storage),
+    // se prueban las fotos activas del alojamiento en producto_fotos (ver pdfCotizacionCliente).
+    const fallback = (fotosFallback.get(Number(x.producto_id)) || []).filter(u => u && u !== foto).slice(0, 4);
+    if (fallback.length) o.fotos = fallback;
     const caract = Array.isArray(card?.caracteristicas) ? card.caracteristicas.map(c => String(c || '').trim()).filter(Boolean).slice(0, 2) : [];
     if (caract.length) o.caracteristicas = caract;
     if (typeof txt?.incluye === 'string' && txt.incluye && !caract.length) o.incluye = txt.incluye;
@@ -43127,13 +43144,14 @@ async function cotRapidaInfo(lead, data) {
     if (!productoId) productoId = (await cotRapidaProductoPorTitulo(x.titulo).catch(() => null)) || 0;
     const fechas = completar(fechasDeLineas(op)) || base;
     const res = {
-      titulo: x.titulo, card, op, producto_id: productoId || null, ida: fechas?.ida || null, vuelta: fechas?.vuelta || null,
+      titulo: x.titulo, card, op, foto: card?.foto || null, producto_id: productoId || null, ida: fechas?.ida || null, vuelta: fechas?.vuelta || null,
       adultos, ninos, total_objetivo: op ? cotRapidaSumaTotales(op) : null,
     };
     const key = res.producto_id ? `p:${res.producto_id}` : `t:${cbTarNorm(res.titulo)}`;
     const g = grupos.get(key);
     if (!g) { grupos.set(key, res); continue; }
     if (!g.card && res.card) g.card = res.card;
+    if (!g.foto && res.foto) g.foto = res.foto;
     if (!g.op && res.op) { g.op = res.op; g.total_objetivo = res.total_objetivo; }
     if (!g.ida && res.ida) { g.ida = res.ida; g.vuelta = res.vuelta; }
   }
@@ -43193,7 +43211,10 @@ async function cotizacionRapidaLead(l0) {
   const pdfP = datosP.then(async ({ lead, data }) => {
     await pdfListo;
     await ensureVoucherLibs();
-    return pdfCotizacionCliente({ ...cotRapidaPdfData(lead, data), fecha: cbHoy() });
+    const info = data.__cotRapidaInfo || [];
+    const ids = [...new Set(info.map(x => x.producto_id).filter(Boolean))];
+    const fotosFallback = new Map(await Promise.all(ids.map(async id => [Number(id), await cotRapidaFotosDe(id)])));
+    return pdfCotizacionCliente({ ...cotRapidaPdfData(lead, data, info, fotosFallback), fecha: cbHoy() });
   }).catch(e => { console.error('cotización rápida', e); throw conAviso(e); });
   const specP = datosP.then(async ({ lead, data }) => {
     try {
@@ -45226,7 +45247,11 @@ async function pdfCotizacionCliente(datos) {
     return { src, fmt, w, h };
   };
   const opciones = (datos.opciones || []).filter(o => o && (o.titulo || o.tabla));
-  const fotos = await Promise.all(opciones.map(o => cargarFoto(o.foto).catch(() => null)));
+  const fotos = await Promise.all(opciones.map(async o => {
+    const urls = [...new Set([o.foto, ...(Array.isArray(o.fotos) ? o.fotos : [])].filter(Boolean))];
+    for (const url of urls) { const f = await cargarFoto(url).catch(() => null); if (f) return f; }
+    return null;
+  }));
   const emitida = (datos.fecha ? new Date(datos.fecha.slice(0, 10) + 'T12:00:00') : new Date())
     .toLocaleDateString('es-VE', { timeZone: 'America/Caracas', day: 'numeric', month: 'long', year: 'numeric' });
 
