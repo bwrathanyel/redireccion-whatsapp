@@ -265,7 +265,7 @@ const PALETAS_MARCA = [
   ['#fb7185', '#fb923c'], ['#2dd4bf', '#6366f1'], ['#fde047', '#f59e0b'], ['#60a5fa', '#a855f7'],
   ['#f472b6', '#c084fc'], ['#4ade80', '#84cc16'], ['#f43f5e', '#f59e0b'], ['#06b6d4', '#10b981']
 ];
-const LOGO_PROVEEDOR = {
+export const LOGO_PROVEEDOR = {
   1: ['img/proveedores/bt-travel.png'],
   2: ['img/proveedores/campamento-morichal.png'],
   3: ['img/proveedores/hesperia.png', 'oscuro'],
@@ -286,8 +286,8 @@ const LOGO_PROVEEDOR = {
   122: ['img/proveedores/tajamar.png'],
   126: ['img/proveedores/caribbean-suites.png']
 };
-const logoSrc = id => LOGO_PROVEEDOR[id]?.[0];
-const logoOscuro = id => LOGO_PROVEEDOR[id]?.[1] === 'oscuro';
+export const logoSrc = id => LOGO_PROVEEDOR[id]?.[0];
+export const logoOscuro = id => LOGO_PROVEEDOR[id]?.[1] === 'oscuro';
 const MARCAS_MISMAS = ['hesperia', 'caribbean'];
 const normMarca = t => String(t || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 const hashMarca = t => { let h = 5381; for (let i = 0; i < t.length; i++) h = (Math.imul(h, 33) + t.charCodeAt(i)) >>> 0; return h; };

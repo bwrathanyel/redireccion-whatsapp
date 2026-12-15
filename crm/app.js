@@ -16,7 +16,7 @@ import { crearIaPublicaciones } from './ia-publicaciones.js';
 import { crearRecreo } from './recreo.js';
 import { crearTasas } from './tasas.js';
 import { crearFinanzasBanco } from './finanzas-banco.js';
-import { crearFinanzasPorPagar } from './finanzas-por-pagar.js';
+import { crearFinanzasPorPagar, logoSrc, logoOscuro } from './finanzas-por-pagar.js';
 import { crearFinanzasVenta } from './finanzas-venta.js';
 import { crearPanelUniversal } from './panel-universal.js';
 import { crearBoletosEmitidos } from './boletos-emitidos.js';
@@ -25692,10 +25692,14 @@ function prvTarjeta(p, r) {
       return `<div class="prv-m prv-m-vacio"><div class="prv-m-vacio-txt"><i class="fas fa-chart-simple"></i><span>${PRV.ok ? 'Sin ventas con neto cargado todavía' : 'No se pudo calcular el margen'}</span></div>${tipoM ? prvConfFila(p, tipoM, lblM, null) : ''}</div>`;
     })();
   const quien = [p.contacto && esc(p.contacto), p.telefono && (tel.length >= 7 ? `<a href="https://wa.me/${tel}" target="_blank" rel="noopener" title="Escribir por WhatsApp"><i class="fab fa-whatsapp"></i> ${esc(p.telefono)}</a>` : esc(p.telefono))].filter(Boolean).join(' · ');
+  const logoPrv = logoSrc(p.id);
+  const ava = logoPrv
+    ? `<span class="prv-ava prv-ava-logo${logoOscuro(p.id) ? ' prv-ava-oscuro' : ''}" aria-hidden="true"><img src="${esc(logoPrv)}" alt="" loading="lazy" decoding="async"></span>`
+    : `<span class="prv-ava" aria-hidden="true">${esc(prvIniciales(p.nombre))}</span>`;
   return `<article class="prv-card${p.activo ? '' : ' apagado'}" data-prov-id="${p.id}" style="--pc:${color}">
     <div class="prv-perfil">
       <div class="prv-top">
-        <span class="prv-ava" aria-hidden="true">${esc(prvIniciales(p.nombre))}</span>
+        ${ava}
         <div class="prv-id">
           <button class="prv-nom" type="button" aria-label="Abrir ficha de ${esc(p.nombre)}">${esc(p.nombre)} <i class="fas fa-chevron-right" aria-hidden="true"></i></button>
           <div class="prv-tipos">${tipos}</div>
