@@ -40782,7 +40782,7 @@ function cbHotelUnidad(it, filas) {
     if (v) { it.tarifa_variante = v; it.variante_auto = true; } else if (it.variante_auto) { it.tarifa_variante = ''; }
   }
   // Paquete cerrado: la salida fija el regreso.
-  const nPaquete = it.unidad === 'persona' ? Math.max(0, ...candidatas.map(cbTarPaqueteNoches)) : 0;
+  const nPaquete = it.unidad === 'persona' ? Math.max(0, ...(aplican.length ? aplican : candidatas).map(cbTarPaqueteNoches)) : 0;
   if (nPaquete && Number.isFinite(cbTarFecha(it.ida))) it.vuelta = cbTarIso(cbTarFecha(it.ida) + nPaquete * 864e5);
 }
 // Otra habitación que aloja al grupo (2026-11-17, dueño): 3 adultos en la Matrimonial de Mifafi salían como
@@ -42859,12 +42859,95 @@ function cotRapidaFotosDe(productoId) {
   const id = Number(productoId);
   if (!id) return Promise.resolve([]);
   if (!cotRapidaFotosCache.has(id)) {
-    const p = sb.from('producto_fotos').select('storage_path').eq('producto_id', id).eq('activo', true).order('orden').limit(6)
+    const p = sb.from('producto_fotos').select('storage_path').eq('producto_id', id).eq('activo', true).order('orden').limit(8)
       .then(({ data }) => (data || []).map(f => fotoMini(f.storage_path, 640)).filter(Boolean))
       .catch(() => []);
     cotRapidaFotosCache.set(id, p);
   }
   return cotRapidaFotosCache.get(id);
+}
+// Importe citado en un texto de precio («$84», «$1.234,50», «84 USD»).
+function cotRapidaMontoNum(txt) {
+  const m = String(txt || '').match(/\$\s*([\d][\d.,]*)|([\d][\d.,]*)\s*(?:USD|\$)/i);
+  if (!m) return null;
+  const s = (m[1] || m[2] || '').trim();
+  if (!s) return null;
+  let norm = s;
+  const pd = s.lastIndexOf('.'), pc = s.lastIndexOf(',');
+  if (pd >= 0 && pc >= 0) norm = pc > pd ? s.replace(/\./g, '').replace(',', '.') : s.replace(/,/g, '');
+  else if (pc >= 0) norm = s.length - pc - 1 === 3 && s.indexOf(',') === pc ? s.replace(/,/g, '') : s.replace(',', '.');
+  else if (pd >= 0) { const dec = s.length - pd - 1; if (dec === 3 && (s.indexOf('.') !== pd || s.length > 4)) norm = s.replace(/\./g, ''); }
+  const n = Number(norm);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+const COT_RAPIDA_PLANES = [
+  [/todo incluido/, /todo incluido/],
+  [/pension completa|full pension/, /pension completa|full pension/],
+  [/media pension/, /media pension/],
+  [/solo alojamiento/, /solo alojamiento/],
+  [/solo desayuno|desayuno incluido|con desayuno|incluye desayuno/, /desayuno/],
+];
+function cotRapidaPlanCoincide(plan, texto) {
+  const t = cbTarNorm(texto || ''), p = cbTarNorm(plan || '');
+  if (!t || !p) return 0;
+  let s = 0;
+  for (const [reTxt, rePlan] of COT_RAPIDA_PLANES) if (reTxt.test(t) && rePlan.test(p)) s += 25;
+  return s;
+}
+// Total de respaldo para una opción que el presupuesto estructurado no calculó: se recalcula con el
+// mismo motor de Cotizaciones (tarifas, fechas y personas de la opción), sin tocar la pantalla.
+async function cotRapidaTotalMotor(x, hint = '', refPrecio = '') {
+  const id = Number(x?.producto_id);
+  if (!id || !x.ida || !x.vuelta || x.vuelta <= x.ida) return null;
+  const noches = cbTarNoches(x.ida, x.vuelta).length;
+  if (!noches) return null;
+  await cbTraerTarifas(id);
+  await cbTraerHabitaciones(id).catch(() => []);
+  const adultos = Math.max(1, Number(x.adultos) || 1), ninos = Math.max(0, Number(x.ninos) || 0);
+  const base = cbItemVacio('hotel');
+  Object.assign(base, { producto_id: id, nombre: x.titulo || '', ida: x.ida, vuelta: x.vuelta, adultos, ninos, edades_ninos: [], infantes_gratis: true });
+  const filas = cbHotelFilas(base);
+  const planes = cbTarOpciones(filas, 'plan');
+  if (!planes.length) return null;
+  const ref = cotRapidaMontoNum(refPrecio);
+  const candidatos = [];
+  for (const plan of planes) {
+    const it = { ...base, plan, plan_auto: false };
+    cbHotelRecalcular(it);
+    const importe = Number(cbImporte(it)) || 0;
+    if (!(importe > 0) || it._aviso) continue;
+    const tramo = (it.tramos || [])[0] || {};
+    const valores = [importe, importe / noches, importe / adultos, importe / noches / adultos];
+    if (cbTarNum(tramo.tarifa) !== null) valores.push(Number(tramo.tarifa));
+    const precioOk = ref ? valores.some(v => Math.abs(v - ref) <= Math.max(0.01, ref * 0.015)) : false;
+    const planScore = cotRapidaPlanCoincide(plan, hint);
+    candidatos.push({ importe, plan, it, score: (precioOk ? 100 : 0) + planScore, exacto: precioOk || planScore > 0 });
+  }
+  if (!candidatos.length) return null;
+  candidatos.sort((a, b) => b.score - a.score || a.importe - b.importe);
+  const mejor = candidatos[0];
+  const monedas = (mejor.it.tramos || []).map(t => String(t.moneda || 'USD').toUpperCase());
+  const moneda = monedas.every(m => m === 'EUR') ? 'USD' : (mejor.it.tramos || [])[0]?.moneda || 'USD';
+  const nochesMotor = (mejor.it.tramos || []).reduce((s, t) => s + (Number(t.noches) || 0), 0) || noches;
+  return { total: mejor.importe, moneda, noches: nochesMotor, exacto: mejor.exacto || planes.length === 1 };
+}
+async function cotRapidaTotalesFaltantes(data, info) {
+  const out = new Map();
+  const faltan = (info || []).filter(x => Number(x.producto_id) && !(x.op?.subtotales || []).some(s => lyraMontoFmt(s.total, s.moneda)));
+  if (!faltan.length) return out;
+  const sinPres = String(data?.respuesta || '').replace(/^[\s*]*PRESUPUESTO\b[\s\S]*$/m, '');
+  const base = lyraDatosPdf({ texto: sinPres, opciones: [], presupuesto: null, voucher_datos: {} });
+  const txtOps = Array.isArray(base.opciones) ? base.opciones : [];
+  await Promise.all(faltan.map(async x => {
+    try {
+      const txt = txtOps.find(t => [x.titulo, x.card?.titulo, x.op?.titulo].filter(Boolean).some(c => cotRapidaParecido(c, t.titulo)));
+      const refPrecio = x.card?.precio_texto || txt?.precio || '';
+      const hint = [x.titulo, txt?.titulo, x.op?.titulo].filter(Boolean).join(' · ');
+      const r = await cotRapidaTotalMotor(x, hint, refPrecio);
+      if (r) out.set(Number(x.producto_id), r);
+    } catch (e) { console.warn('cotRapidaTotalesFaltantes', e); }
+  }));
+  return out;
 }
 function cotRapidaPrecalentarPdf() {
   if (!cotRapidaPrecalentado) {
@@ -43167,7 +43250,7 @@ async function cotRapidaGenerar(lead, pre = null) {
 }
 // PDF de la cotización rápida: el encabezado y las notas salen del texto del motor, pero las opciones se arman
 // con la lista normalizada (una sola opción por alojamiento distinto, nunca tres habitaciones del mismo hotel).
-function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosFallback = new Map()) {
+function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosFallback = new Map(), totalesFallback = new Map()) {
   const pc = partesConsulta(lead.destino_consulta || '');
   const vd = data.voucher_datos && typeof data.voucher_datos === 'object' ? data.voucher_datos : {};
   const base = lyraDatosPdf({
@@ -43178,7 +43261,8 @@ function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosF
   });
   const pres = data.presupuesto || null;
   const pl = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
-  const resumenGrupo = pres?.noches ? `${pl(pres.noches, 'noche', 'noches')}${pres.adultos ? `, ${pl(pres.adultos, 'adulto', 'adultos')}${pres.ninos ? ` y ${pl(pres.ninos, 'niño', 'niños')}` : ''}` : ''}` : '';
+  const resumenDe = (noches, adultos, ninos) => noches ? `${pl(noches, 'noche', 'noches')}${adultos ? `, ${pl(adultos, 'adulto', 'adultos')}${ninos ? ` y ${pl(ninos, 'niño', 'niños')}` : ''}` : ''}` : '';
+  const resumenGrupo = resumenDe(Number(pres?.noches) || 0, Number(pres?.adultos) || 0, Number(pres?.ninos) || 0);
   const txtOps = Array.isArray(base.opciones) ? base.opciones : [];
   const opciones = [], vistos = new Set();
   for (const x of (info || [])) {
@@ -43191,12 +43275,29 @@ function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosF
     const txt = txtOps.find(t => [x.titulo, card?.titulo, op?.titulo].filter(Boolean).some(c => cotRapidaParecido(c, t.titulo)));
     const precio = lyraPrecioLimpio(card?.precio_texto || '') || lyraPrecioLimpio(txt?.precio || '');
     const totales = (op?.subtotales || []).map(s => lyraMontoFmt(s.total, s.moneda)).filter(Boolean).join(' + ');
-    const total_texto = totales ? `Total ${totales}${resumenGrupo ? ` · ${resumenGrupo}` : ''}` : '';
+    let total_texto = totales ? `Total ${totales}${resumenGrupo ? ` · ${resumenGrupo}` : ''}` : '';
+    if (!total_texto) {
+      const fb = totalesFallback.get(Number(x.producto_id));
+      const monto = fb ? lyraMontoFmt(fb.total, fb.moneda) : '';
+      if (monto) {
+        const nochesX = Number(pres?.noches) || (x.ida && x.vuelta ? cbTarNoches(x.ida, x.vuelta).length : 0);
+        const resX = resumenDe(Number(fb.noches) || nochesX, Number(x.adultos ?? pres?.adultos) || 0, Number(x.ninos ?? pres?.ninos) || 0);
+        total_texto = `${fb.exacto ? 'Total' : 'Total desde'} ${monto}${resX ? ` · ${resX}` : ''}`;
+      }
+    }
     const foto = x.foto || card?.foto || null;
     const o = { titulo, foto, precio_texto: precio, total_texto, lineas: [] };
     // Si la foto de la tarjeta viene vacía o el archivo no carga (algunas del tarifario faltan en Storage),
     // se prueban las fotos activas del alojamiento en producto_fotos (ver pdfCotizacionCliente).
-    const fallback = (fotosFallback.get(Number(x.producto_id)) || []).filter(u => u && u !== foto).slice(0, 4);
+    const normFoto = u => String(u || '').replace(/\/_d\/\d+\//, '/_d/');
+    const vistasFoto = new Set(foto ? [normFoto(foto)] : []);
+    const fallback = [];
+    for (const u of (fotosFallback.get(Number(x.producto_id)) || [])) {
+      const k = normFoto(u);
+      if (!u || !k || vistasFoto.has(k)) continue;
+      vistasFoto.add(k); fallback.push(u);
+      if (fallback.length >= 6) break;
+    }
     if (fallback.length) o.fotos = fallback;
     const caract = Array.isArray(card?.caracteristicas) ? card.caracteristicas.map(c => String(c || '').trim()).filter(Boolean).slice(0, 2) : [];
     if (caract.length) o.caracteristicas = caract;
@@ -43340,8 +43441,11 @@ async function cotizacionRapidaLead(l0) {
     await ensureVoucherLibs();
     const info = data.__cotRapidaInfo || [];
     const ids = [...new Set(info.map(x => x.producto_id).filter(Boolean))];
-    const fotosFallback = new Map(await Promise.all(ids.map(async id => [Number(id), await cotRapidaFotosDe(id)])));
-    return pdfCotizacionCliente({ ...cotRapidaPdfData(lead, data, info, fotosFallback), fecha: cbHoy() });
+    const [fotosFallback, totalesFallback] = await Promise.all([
+      Promise.all(ids.map(async id => [Number(id), await cotRapidaFotosDe(id)])).then(pares => new Map(pares)),
+      cotRapidaTotalesFaltantes(data, info).catch(() => new Map()),
+    ]);
+    return pdfCotizacionCliente({ ...cotRapidaPdfData(lead, data, info, fotosFallback, totalesFallback), fecha: cbHoy() });
   }).catch(e => { console.error('cotización rápida', e); throw conAviso(e); });
   const specP = datosP.then(async ({ lead, data }) => {
     try {
@@ -45378,8 +45482,16 @@ async function pdfCotizacionCliente(datos) {
   const opciones = (datos.opciones || []).filter(o => o && (o.titulo || o.tabla));
   const fotos = await Promise.all(opciones.map(async o => {
     const urls = [...new Set([o.foto, ...(Array.isArray(o.fotos) ? o.fotos : [])].filter(Boolean))];
-    for (const url of urls) { const f = await cargarFoto(url).catch(() => null); if (f) return f; }
-    return null;
+    const cargadas = [], vistas = new Set();
+    for (const url of urls) {
+      const clave = String(url).replace(/\/_d\/\d+\//, '/_d/');
+      if (vistas.has(clave)) continue;
+      vistas.add(clave);
+      const f = await cargarFoto(url).catch(() => null);
+      if (f) cargadas.push(f);
+      if (cargadas.length >= 3) break;
+    }
+    return cargadas;
   }));
   const emitida = (datos.fecha ? new Date(datos.fecha.slice(0, 10) + 'T12:00:00') : new Date())
     .toLocaleDateString('es-VE', { timeZone: 'America/Caracas', day: 'numeric', month: 'long', year: 'numeric' });
@@ -45406,7 +45518,7 @@ async function pdfCotizacionCliente(datos) {
     salto((compacto ? 26 : 34) + alto);
     font('semibold', compacto ? 7.8 : 8.5, C.naranja); doc.text(t.toUpperCase(), X0, y, { charSpace: 1 });
     doc.setDrawColor(...C.linea); doc.setLineWidth(0.8); doc.line(X0, y + (compacto ? 5.5 : 7), X1, y + (compacto ? 5.5 : 7));
-    y += compacto ? 19 : 26;
+    y += compacto ? 17 : 26;
   };
   // Texto con *negrita*: palabra por palabra, partiendo renglones a mano (jsPDF no mezcla fuentes en un text()).
   const parrafo = (txt, x, w, size, rgb) => {
@@ -45457,20 +45569,30 @@ async function pdfCotizacionCliente(datos) {
   }
 
   const multi = opciones.length > 1;
+  const pintarFoto = (f, x, y0, w, h, r) => {
+    // "Cover": la foto llena el recuadro redondeado y se recorta lo que sobra.
+    const k = Math.max(w / f.w, h / f.h), dw = f.w * k, dh = f.h * k;
+    doc.saveGraphicsState();
+    doc.roundedRect(x, y0, w, h, r, r, null); doc.clip(); doc.discardPath();
+    doc.addImage(f.src, f.fmt, x + (w - dw) / 2, y0 + (h - dh) / 2, dw, dh);
+    doc.restoreGraphicsState();
+  };
   opciones.forEach((o, i) => {
-    const foto = fotos[i];
+    const galeria = Array.isArray(fotos[i]) ? fotos[i] : [];
+    const foto = galeria[0] || null;
+    const extras = galeria.slice(1, 3);
     const fw = multi ? (compacto ? 122 : 152) : (compacto ? 156 : 196);
     const fh = multi ? (compacto ? 82 : 104) : (compacto ? 108 : 136);
-    y += compacto ? 4 : 8;
-    seccion(multi ? `Opción ${i + 1}` : 'Detalle', foto ? fh : 60);
+    const gapMini = compacto ? 3 : 6;
+    const altoMini = compacto ? (multi ? 34 : 48) : Math.round(fh * 0.5);
+    const anchoMini = (fw - gapMini) / 2;
+    const fotoAlto = foto ? fh + (extras.length ? gapMini + altoMini : 0) : 60;
+    y += compacto ? 3 : 8;
+    seccion(multi ? `Opción ${i + 1}` : 'Detalle', fotoAlto);
     const y0 = y - (compacto ? 5 : 8), tx = foto ? X0 + fw + (compacto ? 14 : 18) : X0, tw = X1 - tx;
     if (foto) {
-      // "Cover": la foto llena el recuadro redondeado y se recorta lo que sobra.
-      const k = Math.max(fw / foto.w, fh / foto.h), dw = foto.w * k, dh = foto.h * k;
-      doc.saveGraphicsState();
-      doc.roundedRect(X0, y0, fw, fh, 10, 10, null); doc.clip(); doc.discardPath();
-      doc.addImage(foto.src, foto.fmt, X0 + (fw - dw) / 2, y0 + (fh - dh) / 2, dw, dh);
-      doc.restoreGraphicsState();
+      pintarFoto(foto, X0, y0, fw, fh, 10);
+      extras.forEach((f, k) => pintarFoto(f, X0 + k * (anchoMini + gapMini), y0 + fh + gapMini, anchoMini, altoMini, 6));
     }
     y = y0 + (compacto ? 11 : 14);
     const lhTit = compacto ? 14 : 17, lhPre = compacto ? 12.5 : 15, lhTot = compacto ? 12 : 14;
@@ -45484,7 +45606,7 @@ async function pdfCotizacionCliente(datos) {
     } else if (o.incluye) {
       y += 2; parrafo(`Incluye: ${o.incluye}`, tx, tw, compacto ? 8.1 : 9, C.gris);
     }
-    if (foto) y = Math.max(y, y0 + fh + (compacto ? 9 : 16));
+    if (foto) y = Math.max(y, y0 + fotoAlto + (compacto ? 7 : 16));
     if (o.tabla?.filas?.length) {
       salto(70);
       doc.autoTable({
@@ -45511,7 +45633,7 @@ async function pdfCotizacionCliente(datos) {
 
   if (datos.incluye) { y += compacto ? 3 : 6; seccion('Incluye'); parrafo(datos.incluye, X0, W, compacto ? 8.5 : 9.5, C.gris); }
   if (datos.importante) {
-    y += compacto ? 5 : 10;
+    y += compacto ? 4 : 10;
     const fsImp = compacto ? 8 : 9, lhImp = compacto ? 11 : 13, offImp = compacto ? 11 : 16, startImp = compacto ? 21 : 31;
     font('normal', fsImp, C.txt);
     const ls = doc.splitTextToSize(plano(datos.importante), W - 34), alto = (compacto ? 20 : 30) + ls.length * lhImp;
@@ -45520,13 +45642,13 @@ async function pdfCotizacionCliente(datos) {
     doc.setFillColor(...C.ambar); doc.rect(X0, y, 4, alto, 'F');
     font('semibold', compacto ? 7.2 : 8, C.ambarOsc); doc.text('IMPORTANTE', X0 + 18, y + offImp, { charSpace: 1 });
     font('normal', fsImp, C.txt); ls.forEach((l, j) => doc.text(l, X0 + 18, y + startImp + j * lhImp));
-    y += alto + (compacto ? 8 : 16);
+    y += alto + (compacto ? 6 : 16);
   }
   if (datos.notas?.length) {
     y += compacto ? 3 : 6; seccion('Detalles');
     datos.notas.forEach(n => /^[•\-–]\s*/.test(n) ? vineta(n.replace(/^[•\-–]\s*/, ''), X0, W, compacto ? 8.3 : 9.5, C.gris) : parrafo(n, X0, W, compacto ? 8.3 : 9.5, C.gris));
   }
-  if (datos.validez) { y += compacto ? 4 : 10; parrafo(datos.validez, X0, W, compacto ? 7.4 : 8.5, C.gris); }
+  if (datos.validez) { y += compacto ? 3 : 10; parrafo(datos.validez, X0, W, compacto ? 7.4 : 8.5, C.gris); }
 
   const n = doc.getNumberOfPages();
   for (let p = 1; p <= n; p++) {
