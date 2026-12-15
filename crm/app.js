@@ -42931,9 +42931,25 @@ async function cotRapidaTotalMotor(x, hint = '', refPrecio = '') {
   const nochesMotor = (mejor.it.tramos || []).reduce((s, t) => s + (Number(t.noches) || 0), 0) || noches;
   return { total: mejor.importe, moneda, noches: nochesMotor, exacto: mejor.exacto || planes.length === 1 };
 }
+// Último recurso si el motor no puede cotizar la opción (tarifa fuera de temporada para esas fechas, sin
+// tarifas cargadas, etc.): estima el total con el precio que ya muestra la tarjeta y su unidad.
+function cotRapidaEstimadoPrecio(precioTexto, noches, adultos, ninos, moneda = 'USD') {
+  const monto = cotRapidaMontoNum(precioTexto);
+  if (!monto) return null;
+  const n = Math.max(0, Number(noches) || 0), a = Math.max(1, Number(adultos) || 1), ni = Math.max(0, Number(ninos) || 0);
+  const t = cbTarNorm(precioTexto);
+  const porPersona = /por persona|persona\s*\/\s*noche|\bp\/?p\/?n\b/.test(t);
+  const porNoche = /por noche|persona\s*\/\s*noche|\bpp\/n\b|habitacion\s*\/\s*noche/.test(t);
+  let total = monto;
+  if (porPersona) total = monto * (a + ni) * (porNoche ? Math.max(1, n) : 1);
+  else if (porNoche) total = monto * Math.max(1, n);
+  return total > 0 && Number.isFinite(total)
+    ? { total: Math.round(total * 100) / 100, moneda, noches: n || undefined, exacto: ni === 0 }
+    : null;
+}
 async function cotRapidaTotalesFaltantes(data, info) {
   const out = new Map();
-  const faltan = (info || []).filter(x => Number(x.producto_id) && !(x.op?.subtotales || []).some(s => lyraMontoFmt(s.total, s.moneda)));
+  const faltan = (info || []).filter(x => !(x.op?.subtotales || []).some(s => lyraMontoFmt(s.total, s.moneda)));
   if (!faltan.length) return out;
   const sinPres = String(data?.respuesta || '').replace(/^[\s*]*PRESUPUESTO\b[\s\S]*$/m, '');
   const base = lyraDatosPdf({ texto: sinPres, opciones: [], presupuesto: null, voucher_datos: {} });
@@ -42942,9 +42958,19 @@ async function cotRapidaTotalesFaltantes(data, info) {
     try {
       const txt = txtOps.find(t => [x.titulo, x.card?.titulo, x.op?.titulo].filter(Boolean).some(c => cotRapidaParecido(c, t.titulo)));
       const refPrecio = x.card?.precio_texto || txt?.precio || '';
-      const hint = [x.titulo, txt?.titulo, x.op?.titulo].filter(Boolean).join(' · ');
-      const r = await cotRapidaTotalMotor(x, hint, refPrecio);
-      if (r) out.set(Number(x.producto_id), r);
+      const key = x.producto_id ? `p:${Number(x.producto_id)}` : `t:${cotRapidaNormTitulo(x.titulo)}`;
+      let r = null;
+      if (Number(x.producto_id)) {
+        const hint = [x.titulo, txt?.titulo, x.op?.titulo].filter(Boolean).join(' · ');
+        r = await cotRapidaTotalMotor(x, hint, refPrecio).catch(() => null);
+      }
+      if (!r) {
+        const noches = x.ida && x.vuelta ? cbTarNoches(x.ida, x.vuelta).length : (Number(data?.presupuesto?.noches) || 0);
+        const adultos = Number(x.adultos) || Number(data?.presupuesto?.adultos) || 1;
+        const ninos = Math.max(0, Number(x.ninos ?? data?.presupuesto?.ninos) || 0);
+        r = cotRapidaEstimadoPrecio(refPrecio, noches, adultos, ninos);
+      }
+      if (r) out.set(key, r);
     } catch (e) { console.warn('cotRapidaTotalesFaltantes', e); }
   }));
   return out;
@@ -43277,7 +43303,7 @@ function cotRapidaPdfData(lead, data, info = data?.__cotRapidaInfo || [], fotosF
     const totales = (op?.subtotales || []).map(s => lyraMontoFmt(s.total, s.moneda)).filter(Boolean).join(' + ');
     let total_texto = totales ? `Total ${totales}${resumenGrupo ? ` · ${resumenGrupo}` : ''}` : '';
     if (!total_texto) {
-      const fb = totalesFallback.get(Number(x.producto_id));
+      const fb = totalesFallback.get(key);
       const monto = fb ? lyraMontoFmt(fb.total, fb.moneda) : '';
       if (monto) {
         const nochesX = Number(pres?.noches) || (x.ida && x.vuelta ? cbTarNoches(x.ida, x.vuelta).length : 0);
