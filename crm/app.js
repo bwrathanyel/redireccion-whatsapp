@@ -37328,22 +37328,20 @@ async function chatVerDoc(m) {
     el.querySelector('.cdv-titulo small').textContent = `${formatBytes(m.peso_bytes)} · ${pdf.numPages} ${pdf.numPages === 1 ? 'página' : 'páginas'}`;
     s.base = Math.min(cont.clientWidth - 24, 860);
     const px = Math.min(2000, Math.round(s.base * Math.min(devicePixelRatio || 1, 2) * 1.75));
-    const c = document.createElement('canvas'), ctx = c.getContext('2d');
     cont.innerHTML = '';
     for (let i = 1; i <= pdf.numPages; i++) {
       const page = await pdf.getPage(i);
       if (chatDocVisor !== s) return;
       const vp = page.getViewport({ scale: px / page.getViewport({ scale: 1 }).width });
-      c.width = Math.round(vp.width); c.height = Math.round(vp.height);
-      ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+      const canvas = document.createElement('canvas');
+      canvas.width = Math.round(vp.width); canvas.height = Math.round(vp.height);
+      canvas.className = 'cdv-pagina'; canvas.setAttribute('role', 'img'); canvas.setAttribute('aria-label', `Página ${i}`);
+      const ctx = canvas.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, canvas.width, canvas.height);
       await page.render({ canvasContext: ctx, viewport: vp }).promise;
-      const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .9));
       if (chatDocVisor !== s) return;
-      const u = URL.createObjectURL(blob); s.urls.push(u);
-      const img = new Image(); img.src = u; img.alt = `Página ${i}`; img.style.width = Math.round(s.base * s.zoom) + 'px';
-      cont.appendChild(img);
+      canvas.style.width = Math.round(s.base * s.zoom) + 'px';
+      cont.appendChild(canvas);
     }
-    c.width = c.height = 0;
   } catch (e) {
     console.error('visor chat', e);
     if (chatDocVisor === s) cont.innerHTML = `<div class="cdv-aviso"><i class="fas fa-triangle-exclamation"></i> ${esc(e?.aviso || 'No se pudo abrir el documento. Usa Compartir o Descargar.')}</div>`;
@@ -37356,7 +37354,7 @@ function chatDocZoom(dir) {
   if (z === s.zoom) return;
   const rel = cont.scrollTop / (cont.scrollHeight || 1);
   s.zoom = z;
-  cont.querySelectorAll('img').forEach(img => { img.style.width = Math.round(s.base * z) + 'px'; });
+  cont.querySelectorAll('.cdv-pagina').forEach(el => { el.style.width = Math.round(s.base * z) + 'px'; });
   cont.scrollTop = rel * cont.scrollHeight;
 }
 function chatDocCerrar(fromNav) {
