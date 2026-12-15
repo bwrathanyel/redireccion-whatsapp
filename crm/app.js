@@ -10477,6 +10477,7 @@ function abrirAccionesLeadSheet(l) {
     vende && wa && !l.whatsapp_perfil_compartido && { k: 'wa-msg', t: 'Mensaje frecuente por WhatsApp', i: 'fa-comment-dots', go: () => waElegirMensaje(l) },
     vende && { k: 'pagos', t: 'Datos de pago', i: 'fa-building-columns', go: () => metodosPago().abrirHoja({ telefono: wa }) },
     vende && cta !== 'cotizar' && { k: 'cotizar', t: 'Cotizar', i: 'fa-file-invoice-dollar', go: () => cbDesdeLead(l) },
+    vende && { k: 'cot-rapida', t: 'Cotización rápida (PDF)', i: 'fa-wand-magic-sparkles', go: () => cotizacionRapidaLead(l) },
     vende && !l.fecha_cotizacion_enviada && { k: 'reg-cot', t: 'Registrar cotización enviada', i: 'fa-file-circle-check', go: () => registrarCotizacionEnviada(l) },
     (ROL === 'asesor' || esOficina()) && !VENTA.includes(l.estado) && cta !== 'reserva' && { k: 'reserva', t: 'Crear reserva', i: 'fa-plus', go: () => abrirEnviarFacturacionSheet(l) },
     vende && { k: 'boleteria', t: 'Solicitud de boletería', i: 'fa-plane-departure', go: () => abrirSolicitudBoleteria(l) },
@@ -11642,6 +11643,7 @@ function openDrawer(l, opciones = {}) {
       ${wa && vende ? `<button type="button" class="dacc-ic" id="e-a-wa-msg" title="Mensaje frecuente por WhatsApp" aria-label="Mensaje frecuente por WhatsApp"><i class="fas fa-comment-dots"></i></button>` : ''}
       <button type="button" class="dacc-ic" id="e-a-mas" aria-expanded="false" aria-controls="dacc-mas" title="Más acciones" aria-label="Más acciones"><i class="fas fa-ellipsis"></i></button>
     </div>
+    ${vende && !soloLectura ? `<button class="dacc-cot dacc-rapida" id="e-a-cot-rapida" type="button"><i class="fas fa-wand-magic-sparkles"></i><span>Cotización rápida (PDF)</span></button>` : ''}
     ${vende && !l.fecha_cotizacion_enviada ? `<button class="dacc-cot" id="e-a-cotizacion" type="button" data-dtab="cot"><i class="fas fa-file-circle-check"></i><span>Registrar cotización enviada</span></button>` : ''}
     ${vende && !soloLectura && !ESTADOS_SIN_SEGUIMIENTO.includes(l.estado) ? `<div class="dseg" id="d-seg" data-dtab="resumen" role="group" aria-label="Seguimiento">${dsegHtml(l)}</div>` : ''}
     <div class="dacc-mas" id="dacc-mas" hidden>
@@ -11805,6 +11807,7 @@ function openDrawer(l, opciones = {}) {
   };
   document.getElementById('e-a-facturar')?.addEventListener('click', () => abrirEnviarFacturacionSheet(l));
   document.getElementById('e-a-cotizacion')?.addEventListener('click', () => registrarCotizacionEnviada(l));
+  document.getElementById('e-a-cot-rapida')?.addEventListener('click', () => cotizacionRapidaLead(l));
   document.getElementById('e-reasignar')?.addEventListener('click', () => reasignarLeadAdmin(l));
   // Boletería y Cotizar navegan a otra sección: recién cuando el drawer terminó de cerrar.
   document.getElementById('e-a-boleteria')?.addEventListener('click', () => trasCerrarDrawer(() => abrirSolicitudBoleteria(l)));
@@ -11927,7 +11930,7 @@ function prepararFichaMovil() {
   const atajos = ids => ids.map(id => document.getElementById(id)).filter(Boolean)
     .map(b => `<button type="button" class="dq-mas" data-clic="${b.id}">${b.querySelector('i')?.outerHTML || ''}${esc(b.textContent.trim() || b.getAttribute('aria-label') || '')}</button>`).join('');
   document.getElementById('d-conv-atajos').insertAdjacentHTML('beforeend', atajos(['e-a-pegar-chat', 'e-a-texto-ia', 'e-a-wa-msg']));
-  document.getElementById('d-cot-atajos').innerHTML = atajos(['e-a-armar-cot', 'e-a-facturar', 'e-a-boleteria']);
+  document.getElementById('d-cot-atajos').innerHTML = atajos(['e-a-cot-rapida', 'e-a-armar-cot', 'e-a-facturar', 'e-a-boleteria']);
   c.querySelector('.dtabs').onclick = e => { const b = e.target.closest('[data-dtab-btn]'); if (b) tabFichaLead(b.dataset.dtabBtn); };
   c.querySelectorAll('.dtab-atajos').forEach(a => { a.onclick = e => { const b = e.target.closest('[data-clic]'); if (b) document.getElementById(b.dataset.clic)?.click(); }; });
   if (fichaArrastreListo) return;
@@ -36976,10 +36979,10 @@ const chatEsPdf = m => m.pdf || /\.pdf$/i.test(m.nombre_archivo || m.storage_pat
 // de uno de los dos. El visor se abre ya y la firma/descarga/armado corre detrás. Con `clave` el archivo
 // queda guardado y reabrirlo no lo vuelve a bajar.
 let verPdfN = 0;
-function verPdf(fuente, nombre = 'Documento.pdf', zoom = 1, clave) {
+function verPdf(fuente, nombre = 'Documento.pdf', zoom = 1, clave, extra = null) {
   const blob = fuente instanceof Blob ? fuente : null, espera = typeof fuente?.then === 'function' ? fuente : null;
   espera?.catch(() => {});
-  return chatVerDoc({ externo: true, pdf: true, blob, espera, url: blob || espera ? null : fuente, nombre_archivo: nombre, storage_path: clave || `pdf:${++verPdfN}`, peso_bytes: blob?.size || 0, zoom });
+  return chatVerDoc({ externo: true, pdf: true, blob, espera, url: blob || espera ? null : fuente, nombre_archivo: nombre, storage_path: clave || `pdf:${++verPdfN}`, peso_bytes: blob?.size || 0, zoom, ...(extra || {}) });
 }
 const esRutaPdf = p => /\.pdf(\?|$)/i.test(p || '');
 const esRutaImagen = p => /\.(jpe?g|png|webp|gif|avif)(\?|$)/i.test(p || '');
@@ -37115,11 +37118,12 @@ async function chatVerDoc(m) {
   el.innerHTML = `<div class="cdv-barra">
       <button type="button" data-cdv="cerrar" aria-label="Cerrar"><i class="fas fa-arrow-left"></i></button>
       <div class="cdv-titulo">${esc(m.nombre_archivo || 'Documento')}<small>${formatBytes(m.peso_bytes)}</small></div>
+      ${m.accion ? `<button type="button" class="cdv-accion" data-cdv="accion" aria-label="${esc(m.accion.etiqueta || 'Acción')}"><i class="fas ${esc(m.accion.icono || 'fa-pen')}"></i><span>${esc(m.accion.etiqueta || '')}</span></button>` : ''}
       <button type="button" data-cdv="compartir" aria-label="Compartir"><i class="fas fa-share-nodes"></i><span>Compartir</span></button>
       ${m.externo ? '' : '<button type="button" class="wa" data-cdv="wa" aria-label="Enviar por WhatsApp"><i class="fab fa-whatsapp"></i><span>WhatsApp</span></button>'}
       <button type="button" data-cdv="descargar" aria-label="Descargar"><i class="fas fa-download"></i></button>
     </div>
-    <div class="cdv-paginas"><div class="cdv-aviso"><i class="fas fa-spinner fa-spin"></i> Abriendo documento…</div></div>
+    <div class="cdv-paginas"><div class="cdv-aviso"><i class="fas fa-spinner fa-spin"></i> ${esc(m.avisoCarga || 'Abriendo documento…')}</div></div>
     <div class="cdv-zoom"><button type="button" data-cdv="menos" aria-label="Alejar"><i class="fas fa-minus"></i></button><button type="button" data-cdv="mas" aria-label="Acercar"><i class="fas fa-plus"></i></button></div>`;
   const s = chatDocVisor = { el, m, pdf: null, urls: [], zoom: m.zoom || 1, base: 0 };
   el.addEventListener('click', e => {
@@ -37127,6 +37131,12 @@ async function chatVerDoc(m) {
     const b = e.target.closest('[data-cdv]'); if (!b) { if (e.target.classList.contains('cdv-paginas')) chatDocCerrar(); return; }
     const a = b.dataset.cdv;
     if (a === 'cerrar') chatDocCerrar();
+    else if (a === 'accion') {
+      if (!m.accion?.onClick || b.disabled) return;
+      const html = b.innerHTML;
+      b.disabled = true;
+      Promise.resolve(m.accion.onClick()).catch(() => {}).finally(() => { if (b.isConnected) { b.disabled = false; b.innerHTML = html; } });
+    }
     else if (a === 'compartir') chatCompartirAdj(m);
     else if (a === 'wa') chatWhatsappAdj(m);
     else if (a === 'descargar') chatDescargar(m);
@@ -42284,7 +42294,7 @@ async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento, agregar = f
 
 // Lyra (2026-11-11): su herramienta generar_cotizacion se arma y se guarda acá, con el mismo motor de tarifas,
 // Stop Sales, validaciones, número QT, PDF y registro del lead que a mano. Lo que no pasa queda armado para revisar.
-let cbLyraPendiente = null;
+let cbLyraPendiente = null, cbRapidaPendiente = null;
 function cbDesdeLyra(spec) {
   return new Promise(resolver => {
     const reloj = setTimeout(() => { cbLyraPendiente = null; resolver({ error: 'Cotizaciones tardó demasiado en cargar' }); }, 60000);
@@ -42292,7 +42302,40 @@ function cbDesdeLyra(spec) {
     currentSec === 'cotizacion-boletos' ? cbCargarSeccion() : activateSection('cotizacion-boletos');
   });
 }
-async function cbAplicarLyra(spec) {
+// «Corregirla» de la cotización rápida: carga la especificación como borrador editable, sin guardar ni generar número.
+function cbDesdeCotizacionRapida(spec) {
+  return new Promise(resolver => {
+    const reloj = setTimeout(() => { cbRapidaPendiente = null; resolver({ error: 'Cotizaciones tardó demasiado en cargar' }); }, 60000);
+    cbRapidaPendiente = { spec, resolver: r => { clearTimeout(reloj); resolver(r); } };
+    currentSec === 'cotizacion-boletos' ? cbCargarSeccion() : activateSection('cotizacion-boletos');
+  });
+}
+// La cotización rápida trae el total de cada opción, pero cotizador-chat no devuelve plan ni habitación:
+// se busca la combinación del mismo motor que reproduce ese total antes de dejar la tarjeta lista para editar.
+function cbHotelAjustarATotal(it, total) {
+  const objetivo = Number(total) || 0;
+  if (it.tipo !== 'hotel' || !it.producto_id) return false;
+  const filas = cbHotelFilas(it);
+  if (!filas.length) return false;
+  const cerca = () => objetivo > 0 ? Math.abs(cbImporte(it) - objetivo) <= 0.5 : cbImporte(it) > 0 && !it._aviso;
+  if (cerca()) return true;
+  const original = { plan: it.plan, hab: it.hab, plan_auto: it.plan_auto, habitacion_manual: it.habitacion_manual };
+  for (const plan of cbTarOpciones(filas, 'plan')) {
+    Object.assign(it, { plan, plan_auto: false, hab: '', habitacion_manual: false });
+    cbHotelRecalcular(it);
+    if (cerca()) return true;
+    for (const hab of cbTarOpciones(cbTarDelPlan(filas, plan), 'habitacion')) {
+      Object.assign(it, { hab, habitacion_manual: true });
+      cbHotelRecalcular(it);
+      if (cerca()) return true;
+    }
+  }
+  it.plan = original.plan; it.hab = original.hab; it.habitacion_manual = original.habitacion_manual;
+  if (original.plan_auto === undefined) delete it.plan_auto; else it.plan_auto = original.plan_auto;
+  cbHotelRecalcular(it);
+  return false;
+}
+async function cbAplicarLyra(spec, opciones = {}) {
   if (cbGenerando) return { error: 'Ya se está generando otra cotización' };
   if (DR?.edicion('cotizacion')) return { error: 'Hay una cotización en edición en Cotizaciones: guárdala o cancélala primero' };
   await cbGuardarBorrador(); cbResetForm();
@@ -42328,12 +42371,271 @@ async function cbAplicarLyra(spec) {
     cbHotelRecalcular(it);
     const hab = parecido(cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion'), s.habitacion);
     if (hab && hab !== it.hab) { Object.assign(it, { hab, habitacion_manual: true }); cbHotelRecalcular(it); }
+    if (s.total_objetivo != null) {
+      if (!cbHotelAjustarATotal(it, s.total_objetivo) && (!(cbImporte(it) > 0) || it._aviso)) cbHotelAjustarATotal(it, 0);
+    } else if (!(cbImporte(it) > 0) || it._aviso) cbHotelAjustarATotal(it, 0);
   }
   if (spec.como_opciones) window.cbAlternarOpciones(true);
   cbAutoTodos(); cbRenderItems();
+  if (opciones.borrador) {
+    cbActualizarTotal(); cbResumenCliente(); cbProgramarBorrador();
+    return { ok: true };
+  }
   const aviso = cbItems.map(it => it._aviso).find(Boolean) || '';
   await cbGuardar('lyra');
   return cbUltima?.cot ? { cot: cbUltima.cot, aviso: cbUltimoAviso } : { error: cbUltimoAviso || aviso || 'No se pudo generar' };
+}
+
+/* ---------- Cotización rápida desde la ficha del lead (2026-12-15) ----------
+   Un botón en la ficha arma con cotizador-chat (el mismo motor de Lyra) 3 opciones de alojamiento
+   para la consulta concreta del lead, muestra el PDF en el visor del CRM y «Corregirla» carga la
+   cotización en Cotizaciones como borrador editable, sin guardar ni generar número todavía. */
+const COT_RAPIDA_CAMPOS = 'id,nombre,telefono,estado,destino,destino_consulta,personas,fecha_estimada,fecha_viaje_desde,fecha_viaje_hasta,fecha_viaje_exactitud,presupuesto,notas,servicio';
+const COT_RAPIDA_ERR = {
+  no_autenticado: 'Tu sesión venció. Recarga el CRM e intenta de nuevo.',
+  no_configurado: 'El cotizador no está configurado. Avisa a oficina.',
+  timeout_ia: 'La IA tardó demasiado. Intenta de nuevo en un momento.',
+  error_tarifario: 'No se pudo leer el tarifario. Intenta de nuevo.',
+  error_ia: 'La IA no respondió bien. Intenta de nuevo.',
+  respuesta_truncada: 'La respuesta salió incompleta. Intenta de nuevo.',
+  sin_respuesta: 'La IA no respondió. Intenta de nuevo.',
+};
+let cotRapidaEnCurso = null, cotRapidaSeq = 0, cotRapidaDestinos = null, cotRapidaCatalogo = null;
+const cotRapidaParecido = (a, b) => { const x = cbTarNorm(a || ''), y = cbTarNorm(b || ''); return !!x && !!y && (x === y || x.includes(y) || y.includes(x)); };
+const cotRapidaClaveDestino = t => cbTarNorm(t || '').replace(/\b(isla|de|del|la|el|los|las)\b/g, ' ').replace(/\s+/g, ' ').trim();
+const cotRapidaSumaTotales = op => (op?.subtotales || []).reduce((s, x) => s + (Number(x.total) || 0), 0);
+const cotRapidaCantidadOps = d => Math.max(Array.isArray(d?.opciones) ? d.opciones.length : 0, Array.isArray(d?.presupuesto?.opciones) ? d.presupuesto.opciones.length : 0);
+const cotRapidaIso = (a, m, d) => {
+  const mes = MESL.indexOf(cbTarNorm(m || '')), dia = Number(d), anio = Number(a);
+  if (mes < 0 || !(dia >= 1 && dia <= 31) || !(anio >= 2020)) return null;
+  const iso = `${anio}-${String(mes + 1).padStart(2, '0')}-${String(dia).padStart(2, '0')}`;
+  return Number.isFinite(Date.parse(iso + 'T12:00:00Z')) ? iso : null;
+};
+// Fechas de la línea 📅 del texto del motor («5 al 8 de enero de 2027», «31 de diciembre de 2026 al 3 de enero de 2027»).
+function cotRapidaFechasDeTexto(txt) {
+  const t = cbTarNorm(String(txt || ''));
+  let m = t.match(/(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})\s+al\s+(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})/);
+  if (m) { const ida = cotRapidaIso(m[3], m[2], m[1]), vuelta = cotRapidaIso(m[6], m[5], m[4]); if (ida && vuelta && vuelta > ida) return { ida, vuelta }; }
+  m = t.match(/(\d{1,2})\s+al\s+(\d{1,2})\s+de\s+([a-z]+)\s+de\s+(\d{4})/);
+  if (m) { const ida = cotRapidaIso(m[4], m[3], m[1]), vuelta = cotRapidaIso(m[4], m[3], m[2]); if (ida && vuelta && vuelta > ida) return { ida, vuelta }; }
+  return null;
+}
+async function cotRapidaLeadFresco(l) {
+  try {
+    const { data, error } = await sb.from('leads').select(COT_RAPIDA_CAMPOS).eq('id', l.id).maybeSingle();
+    if (!error && data) return { ...l, ...data };
+  } catch (_) { /* si falla, se usa lo que ya está en pantalla */ }
+  return l;
+}
+// El filtro de destino de cotizador-chat compara el texto exacto de productos.destino, y el tarifario
+// tiene variantes («Margarita», «Isla de Margarita», «ISLA MARGARITA»): se agrupan por nombre base y
+// se manda la variante con más productos. Si no hay coincidencia clara, no se filtra.
+async function cotRapidaResolverDestino(lead) {
+  if (!cotRapidaDestinos) {
+    const { data, error } = await sb.from('productos').select('destino').or('activo.eq.true,solo_crm.eq.true').in('tipo', ['hotel', 'paquete']).limit(2000);
+    if (error || !data?.length) return null;
+    const grupos = new Map();
+    data.forEach(p => {
+      if (!p.destino) return;
+      const k = cotRapidaClaveDestino(p.destino); if (!k) return;
+      const g = grupos.get(k) || new Map();
+      g.set(p.destino, (g.get(p.destino) || 0) + 1); grupos.set(k, g);
+    });
+    cotRapidaDestinos = [...grupos].map(([clave, valores]) => ({ clave, destino: [...valores].sort((a, b) => b[1] - a[1])[0][0] })).filter(x => x.clave);
+    if (!cotRapidaDestinos.length) { cotRapidaDestinos = null; return null; }
+  }
+  const buscar = texto => {
+    const t = ` ${cbTarNorm(texto || '')} `; if (!t.trim()) return null;
+    for (const d of cotRapidaDestinos) {
+      const patron = d.clave.split(' ').map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('[^a-z0-9]+');
+      if (new RegExp(`(^|[^a-z0-9])${patron}([^a-z0-9]|$)`).test(t)) return d.destino;
+    }
+    return null;
+  };
+  return buscar(lead.destino) || buscar(partesConsulta(lead.destino_consulta || '').resumen) || null;
+}
+function cotRapidaPrompt(lead, destino) {
+  const v = cbViajeLead(lead), pc = partesConsulta(lead.destino_consulta || '');
+  const exacta = v.fechas?.ida ? `${v.fechas.ida}${v.fechas.vuelta ? ` al ${v.fechas.vuelta}` : ''}` : '';
+  const fechas = [
+    exacta ? `fechas exactas: ${exacta}` : '',
+    lead.fecha_viaje_desde ? `desde ${lead.fecha_viaje_desde}${lead.fecha_viaje_hasta ? ` hasta ${lead.fecha_viaje_hasta}` : ''}${lead.fecha_viaje_exactitud ? ` (${lead.fecha_viaje_exactitud})` : ''}` : '',
+    lead.fecha_estimada ? `fecha estimada escrita: «${lead.fecha_estimada}»` : '',
+    pc.etiquetas?.Fechas ? `fechas en la consulta: «${pc.etiquetas.Fechas}»` : '',
+  ].filter(Boolean);
+  const personas = [
+    lead.personas, pc.etiquetas?.Viajeros,
+    v.adultos ? `${v.adultos} adultos${v.ninos ? `, ${v.ninos} niños` : ''}${v.infantes ? `, ${v.infantes} infantes` : ''}` : '',
+  ].filter(Boolean);
+  return [
+    'Arma AHORA, sin hacer preguntas, una cotización rápida para este cliente con EXACTAMENTE 3 opciones de alojamiento distintas (3 hoteles, posadas o paquetes diferentes del tarifario).',
+    `Hoy es ${cbHoy()} (hora de Venezuela).`,
+    'Datos de la ficha del lead:',
+    `- Cliente: ${lead.nombre || 'Cliente'}`,
+    `- Consulta original: ${pc.resumen || lead.destino_consulta || '(sin texto)'}`,
+    `- Destino: ${destino || lead.destino || '(no indicado)'}`,
+    `- Fechas: ${fechas.join(' · ') || '(sin fecha: elige fechas futuras razonables, por ejemplo dentro de 2 a 4 semanas)'}`,
+    `- Personas: ${personas.join(' · ') || '(sin dato: usa 2 adultos)'}`,
+    `- Presupuesto que mencionó: ${lead.presupuesto ? `$${lead.presupuesto}` : '(no indicado)'}`,
+    `- Ya se le mostró / alojamiento de interés: ${v.hotel || pc.oferta || '(ninguno)'} (inclúyelo entre las 3 opciones solo si de verdad aplica para estas fechas y personas)`,
+    lead.notas ? `- Notas del asesor: ${String(lead.notas).replace(/\s+/g, ' ').slice(0, 600)}` : '',
+    'Reglas para esta cotización:',
+    '- Si la fecha es aproximada (un mes, una quincena o «fin de año»), elige fechas representativas futuras dentro de ese rango que tengan tarifas vigentes; si no hay fecha, propón fechas futuras razonables.',
+    '- Devuelve EXACTAMENTE 3 opciones de alojamiento diferentes entre sí, todas para las mismas fechas y las mismas personas. Si el grupo no entra en una habitación, repártelo en varias habitaciones según la regla de grupos.',
+    '- Cada opción debe llevar su precio para el caso, su total y su línea en el presupuesto estructurado (opciones_recomendadas + presupuesto con las 3 opciones).',
+    '- Incluye SIEMPRE el campo `presupuesto` completo aunque las fechas sean propuestas: fecha_entrada y fecha_salida en AAAA-MM-DD, noches, adultos, ninos y una opción por alojamiento con lineas que incluyan tarifa_id, precio_unitario, moneda, unidad y cantidad.',
+    '- Respeta las reglas de prioridad de venta (todo incluido primero, niño gratis si aplica) y el formato de cotización (🏝️, 📍, 📅, 👥, ✨ Incluye, IMPORTANTE).',
+  ].filter(Boolean).join('\n');
+}
+async function cotRapidaInvoke(messages, filtros) {
+  const { data, error } = await sb.functions.invoke('cotizador-chat', { body: { messages, filtros } });
+  if (error && !data?.error) {
+    try { const cuerpo = await error?.context?.json?.(); if (cuerpo?.error) return { ok: false, error: cuerpo.error }; } catch (_) { /* sin cuerpo */ }
+    throw Object.assign(new Error('cotizador_no_respondio'), { aviso: 'No se pudo conectar con el cotizador. Revisa tu conexión e intenta de nuevo.' });
+  }
+  return data || { ok: false, error: 'sin_respuesta' };
+}
+async function cotRapidaGenerar(lead) {
+  const destino = await cotRapidaResolverDestino(lead).catch(() => null);
+  const filtros = destino ? { destino } : {};
+  const messages = [{ role: 'user', content: cotRapidaPrompt(lead, destino) }];
+  let data = await cotRapidaInvoke(messages, filtros);
+  if (!data?.ok) throw Object.assign(new Error(data?.error || 'sin_respuesta'), { aviso: COT_RAPIDA_ERR[data?.error] || 'No se pudo generar la cotización rápida. Intenta de nuevo.' });
+  if (cotRapidaCantidadOps(data) < 3) {
+    const segundo = 'La respuesta anterior no trajo las 3 opciones de alojamiento completas. Devuelve AHORA la cotización con EXACTAMENTE 3 opciones distintas (3 alojamientos diferentes), las 3 para las mismas fechas y personas, cada una con su total y en el presupuesto estructurado (opciones_recomendadas y presupuesto). No hagas preguntas.';
+    const data2 = await cotRapidaInvoke([...messages, { role: 'assistant', content: String(data.respuesta || '') }, { role: 'user', content: segundo }], filtros).catch(() => null);
+    if (data2?.ok && cotRapidaCantidadOps(data2) > cotRapidaCantidadOps(data)) data = data2;
+  }
+  if (cotRapidaCantidadOps(data) < 1) throw Object.assign(new Error('sin_opciones'), { aviso: 'No encontré opciones para esa solicitud. Completa destino, fechas y personas en la ficha o cotiza a mano.' });
+  return data;
+}
+function cotRapidaPdfData(lead, data) {
+  const pc = partesConsulta(lead.destino_consulta || '');
+  const vd = data.voucher_datos && typeof data.voucher_datos === 'object' ? data.voucher_datos : {};
+  const d = lyraDatosPdf({
+    texto: data.respuesta || '',
+    opciones: Array.isArray(data.opciones) ? data.opciones : [],
+    presupuesto: data.presupuesto || null,
+    voucher_datos: { ...vd, cliente_nombre: lead.nombre || 'Cliente', destino_hospedaje: vd.destino_hospedaje || lead.destino || pc.resumen || '' },
+  });
+  if (!d.cliente) d.cliente = lead.nombre || 'Cliente';
+  if (!d.titulo) d.titulo = [lead.destino || pc.resumen, 'Opciones de alojamiento'].filter(Boolean).join(' · ');
+  return d;
+}
+const COT_RAPIDA_VACIAS = new Set(['hotel', 'posada', 'resort', 'de', 'del', 'la', 'el', 'los', 'las', 'y', 'en', 'a', 'al', 'con', 'por', 'para', 'paquete', 'promo', 'promocion', 'escapate', 'todo', 'incluido']);
+async function cotRapidaProductoPorTitulo(titulo) {
+  if (!cotRapidaCatalogo) {
+    const { data } = await sb.from('productos').select('id,nombre').or('activo.eq.true,solo_crm.eq.true').in('tipo', ['hotel', 'paquete']).limit(2000);
+    cotRapidaCatalogo = data || [];
+  }
+  const n = cbTarNorm(titulo);
+  if (!n) return null;
+  const directo = cotRapidaCatalogo.filter(p => cotRapidaParecido(p.nombre, titulo)).sort((a, b) => (b.nombre || '').length - (a.nombre || '').length)[0];
+  if (directo) return Number(directo.id);
+  // «Posada Gremary, paquete 4 días…» no contiene el nombre exacto «Gremary (Posada Gremary)»: se compara por palabras propias.
+  const palabras = s => [...new Set(cbTarNorm(s).split(' ').filter(w => w.length > 2 && !COT_RAPIDA_VACIAS.has(w)))];
+  const qs = palabras(titulo);
+  if (!qs.length) return null;
+  let mejor = null, mejorS = 0;
+  for (const p of cotRapidaCatalogo) {
+    const ws = palabras(p.nombre);
+    if (!ws.length) continue;
+    const comunes = ws.filter(w => qs.includes(w)).length;
+    if (!comunes) continue;
+    const s = (comunes / ws.length) * 0.7 + (comunes / Math.min(qs.length, ws.length)) * 0.3;
+    if (s > mejorS) { mejorS = s; mejor = p; }
+  }
+  return mejor && mejorS >= 0.55 ? Number(mejor.id) : null;
+}
+// Convierte la respuesta del cotizador en los servicios que espera Cotizaciones (cbAplicarLyra).
+async function cotRapidaSpec(lead, data) {
+  const pres = data.presupuesto || null, cards = Array.isArray(data.opciones) ? data.opciones : [], presOps = Array.isArray(pres?.opciones) ? pres.opciones : [];
+  const v = cbViajeLead(lead), vd = data.voucher_datos && typeof data.voucher_datos === 'object' ? data.voucher_datos : {};
+  const iso = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || '')) ? String(s) : null;
+  const fechasDeLineas = op => {
+    for (const l of op?.lineas || []) {
+      const m = String(l?.concepto || '').match(/(\d{4}-\d{2}-\d{2})\s*(?:→|->)\s*(\d{4}-\d{2}-\d{2})/);
+      if (m && m[2] > m[1]) return { ida: m[1], vuelta: m[2] };
+    }
+    return null;
+  };
+  const completar = f => f?.ida ? { ida: f.ida, ...(f.vuelta && f.vuelta > f.ida ? { vuelta: f.vuelta } : pres?.noches ? { vuelta: cbSumarDias(f.ida, Math.max(1, Number(pres.noches))) } : null) } : null;
+  let base = null;
+  for (const o of presOps) { base = fechasDeLineas(o); if (base) break; }
+  if (!base) base = cotRapidaFechasDeTexto(data.respuesta);
+  if (!base) base = completar({ ida: iso(v.fechas?.ida), vuelta: iso(v.fechas?.vuelta) });
+  if (!base) base = completar({ ida: iso(vd.fecha_entrada), vuelta: iso(vd.fecha_salida) });
+  const lista = [];
+  cards.forEach(c => { if (c?.titulo && !lista.some(x => cotRapidaParecido(x.titulo, c.titulo))) lista.push({ titulo: c.titulo, card: c, op: presOps.find(o => cotRapidaParecido(o.titulo, c.titulo)) || null }); });
+  presOps.forEach(o => { if (o?.titulo && !lista.some(x => cotRapidaParecido(x.titulo, o.titulo))) lista.push({ titulo: o.titulo, card: cards.find(c => cotRapidaParecido(c?.titulo, o.titulo)) || null, op: o }); });
+  const adultos = Math.max(1, Number(pres?.adultos) || Number(v.adultos) || 1), ninos = Math.max(0, Number(pres?.ninos ?? v.ninos) || 0);
+  const servicios = [];
+  for (const x of lista.slice(0, 3)) {
+    const card = x.card, op = x.op;
+    let productoId = card ? (card.tipo === 'producto' ? Number(card.id) : Number(card.producto_id) || 0) : 0;
+    if (!productoId && card?.tipo === 'promocion' && card.id) {
+      const { data: promo } = await sb.from('promociones').select('producto_id').eq('id', card.id).maybeSingle().catch(() => ({}));
+      productoId = Number(promo?.producto_id) || 0;
+    }
+    if (!productoId) productoId = (await cotRapidaProductoPorTitulo(x.titulo).catch(() => null)) || 0;
+    const fechas = completar(fechasDeLineas(op)) || base;
+    if (!productoId || !fechas?.vuelta) continue;
+    servicios.push({
+      tipo: 'hotel', producto_id: productoId, nombre: x.titulo, ida: fechas.ida, vuelta: fechas.vuelta,
+      adultos, ninos, infantes: 0, plan: null, habitacion: null, total_objetivo: op ? cotRapidaSumaTotales(op) : null,
+    });
+  }
+  if (!servicios.length) return null;
+  return { cliente: lead.nombre || lead.telefono || `Lead #${lead.id}`, lead_id: lead.id, servicios, como_opciones: servicios.length > 1, borrador: true };
+}
+async function cotRapidaCorregir(specPromise) {
+  const r = await specPromise;
+  if (!r || r.error) { errToast(r?.error || 'No se pudo preparar la cotización para editar'); return; }
+  const ir = () => trasCerrarDrawer(() => {
+    cbDesdeCotizacionRapida(r).then(res => {
+      if (res?.error) errToast(res.error);
+      else { okToast('Cotización cargada en Cotizaciones para editar'); document.querySelector('#sec-cotizacion-boletos')?.scrollIntoView?.({ block: 'start' }); }
+    });
+  });
+  if (!chatDocVisor) { ir(); return; }
+  let hecho = false;
+  const seguir = () => { if (hecho) return; hecho = true; ir(); };
+  window.addEventListener('popstate', seguir, { once: true });
+  setTimeout(seguir, 400);
+  chatDocCerrar();
+}
+async function cotizacionRapidaLead(l0) {
+  if (!l0) return;
+  if (cotRapidaEnCurso) { errToast('Ya se está generando una cotización rápida. Espera a que termine.'); return; }
+  const btn = document.getElementById('e-a-cot-rapida'), htmlBtn = btn?.innerHTML;
+  if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i><span>Generando cotización…</span>'; }
+  const token = ++cotRapidaSeq;
+  const trabajo = (async () => {
+    try {
+      const lead = await cotRapidaLeadFresco(l0);
+      const data = await cotRapidaGenerar(lead);
+      const spec = await cotRapidaSpec(lead, data).catch(e => { console.error('cotRapidaSpec', e); return null; });
+      await ensureVoucherLibs();
+      const blob = await pdfCotizacionCliente({ ...cotRapidaPdfData(lead, data), fecha: cbHoy() });
+      return { blob, spec: spec || { error: 'No se pudo vincular la cotización a hoteles del tarifario para editarla. Puedes armarla manualmente en Cotizaciones.' } };
+    } catch (e) {
+      console.error('cotización rápida', e);
+      return { error: e?.aviso || e?.message || 'No se pudo generar la cotización rápida. Intenta de nuevo.' };
+    }
+  })();
+  cotRapidaEnCurso = trabajo;
+  trabajo.then(() => {
+    if (cotRapidaEnCurso === trabajo) cotRapidaEnCurso = null;
+    if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = htmlBtn; }
+  });
+  const specPromise = trabajo.then(r => r.error ? { error: r.error } : r.spec);
+  const pdfPromise = trabajo.then(r => { if (r.error) throw { aviso: r.error }; return r.blob; });
+  pdfPromise.catch(() => {});
+  const nombre = docNombre(['Cotización rápida', l0.nombre || l0.telefono || `Lead ${l0.id}`, docFecha(cbHoy())]);
+  verPdf(pdfPromise, nombre, 1, `cot-rapida:${l0.id}:${token}`, {
+    avisoCarga: 'Generando la cotización rápida con 3 opciones de alojamiento…',
+    accion: { etiqueta: 'Corregirla', icono: 'fa-pen', onClick: () => cotRapidaCorregir(specPromise) },
+  });
 }
 const CB_LEAD_CAMPOS = 'id,nombre,telefono,estado,asesor,personas,fecha_estimada,fecha_viaje_desde,fecha_viaje_hasta,fecha_viaje_exactitud,destino,destino_consulta';
 // El chat de Bandeja solo conoce el lead_id: se trae con lo que lee el autorrelleno (destino_consulta, personas, fechas).
@@ -43532,7 +43834,7 @@ function cbResetForm() {
   document.getElementById('cb-cliente-seccion').open = true; cbResumenCliente();
 }
 async function cbCargarSeccion() {
-  const modo = cbLeadPendiente || cbLyraPendiente || cbConfirmacionBtPendiente || (!cbSolicitudPendiente && !document.body.classList.contains('modo-boleteria')) ? 'ventas' : 'boleteria';
+  const modo = cbLeadPendiente || cbLyraPendiente || cbRapidaPendiente || cbConfirmacionBtPendiente || (!cbSolicitudPendiente && !document.body.classList.contains('modo-boleteria')) ? 'ventas' : 'boleteria';
   const primera = !cbListo, cambio = modo !== cbModo;
   if (cambio && !primera) await cbGuardarBorrador();
   cbModo = modo;
@@ -43956,6 +44258,7 @@ async function cbCargarSeccion() {
     }
   }
   if (cbLyraPendiente) { const { spec, resolver } = cbLyraPendiente; cbLyraPendiente = null; resolver(await cbAplicarLyra(spec).catch(e => ({ error: e?.message || String(e) }))); }
+  if (cbRapidaPendiente) { const { spec, resolver } = cbRapidaPendiente; cbRapidaPendiente = null; resolver(await cbAplicarLyra(spec, { borrador: true }).catch(e => ({ error: e?.message || String(e) }))); }
   cbResumenCliente();
   cbOffset = 0;
   await cbCargarHistorial(false);
@@ -48593,6 +48896,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-15', id: '2026-12-15-cotizacion-rapida-ficha', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida con 3 opciones desde la ficha del lead', texto: 'En la ficha del lead ahora hay un botón «Cotización rápida (PDF)» (también en el menú ⋯ de la tarjeta). Arma sola una cotización con 3 opciones de alojamiento para la consulta de ese lead, con fechas, personas, precios y totales del tarifario, y abre el PDF en el visor del CRM para revisarla. Desde el visor, «Corregirla» la lleva a Cotizaciones ya armada y editable, sin guardarla ni asignarle número hasta que tú decidas.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-15', id: '2026-12-15-reservas-finanzas-neto-proveedores', roles: ['admin', 'administrativo'], emoji: '🔗', titulo: 'Reservas y Finanzas conectadas: neto y proveedores sin cambiar de sección', texto: 'En Reservas, cada tarjeta tiene el botón «Finanzas: neto y proveedores» y, dentro de la reserva, «Ver en Finanzas». Abre el detalle de esa venta (costo neto, proveedores, pagos, cuentas por pagar y documentos) encima de la misma pantalla, tenga factura o no, sin ir a buscar la reserva en Facturación. Desde ese detalle, «Ver reserva» regresa a la ficha de la reserva. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-lyra-cotizaciones-breves-pdf', roles: ['admin', 'administrativo', 'asesor', 'marketing'], emoji: '📄', titulo: 'Lyra cotiza más corto y el PDF sale limpio', texto: 'Cuando Lyra cotiza, te responde con máximo 3 opciones (2 por defecto; 3 solo si las pides), una línea por opción y solo la tarifa que corresponde a esas fechas y personas, sin listar todas las tarifas del hotel ni el texto largo del motor. Las fotos y los botones Copiar/PDF quedan debajo; el texto completo para el cliente ahora se abre con «Ver texto» (o sale directo si lo pides con «pásame el copy»). El PDF de Lyra ya no muestra tarifas crudas ni «Cotización undefined»: trae el precio y el total de cada opción, el «Incluye» de cada hotel y entra más compacto.', donde: { sec: 'asistente', label: 'Abrir a Lyra' } },
   { fecha: '2026-12-14', id: '2026-12-14-habitacion-logica-ocupacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Habitaciones automáticas según la cantidad de personas', texto: 'En Cotizaciones, al sumar o bajar adultos la habitación del hotel cambia sola a la que corresponde a esa ocupación (por ejemplo, 4 a 6 personas toma el Estudio y 7 o más el Apartamento). Al pulsar «Combinar con otra habitación» se reparte el grupo de forma pareja y se elige el tipo de cada habitación: 5 personas quedan como una doble y una triple, 7 como un Estudio y una triple, y así con cada configuración del hotel. Si cambias los adultos de una habitación o quitas una, el reparto se ajusta manteniendo la cantidad de personas.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
