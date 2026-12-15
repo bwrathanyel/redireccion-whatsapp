@@ -26842,7 +26842,7 @@ const APTO_ERRORES = {
   dato_invalido: 'Algún dato no es válido o es demasiado largo.',
   no_existe: 'Ya no existe: se recargó la lista.',
 };
-let APTO_PROVS = [], APTO_APTOS = [], APTO_VIDEOS_N = {}, APTO_PRECIOS = {}, APTO_FOTOS = {}, APTO_PROV_SEL = null, APTO_PROV_EDIT = null, APTO_EDIT = null, APTO_HAB_EDIT = null, APTO_PRODUCTOS = null;
+let APTO_PROVS = [], APTO_APTOS = [], APTO_VIDEOS_N = {}, APTO_PRECIOS = {}, APTO_COSTOS = {}, APTO_FOTOS = {}, APTO_PROV_SEL = null, APTO_PROV_EDIT = null, APTO_EDIT = null, APTO_HAB_EDIT = null, APTO_PRODUCTOS = null;
 const aptoProv = id => APTO_PROVS.find(p => p.id === id) || null;
 const aptoMsg = data => APTO_ERRORES[data?.error] || 'No se pudo guardar: ' + (data?.error || '');
 const aptoEl = id => document.getElementById(id);
@@ -26867,9 +26867,10 @@ async function loadApartamentos() {
   if (APTO_TAB === 'disp') loadDisponibilidad();
   const cargando = aptoEl('apto-loading');
   if (!APTO_PROVS.length) cargando?.classList.add('show');
-  const [rp, ra, rv, rq, rf] = await Promise.all([sb.rpc('listar_apto_proveedores'), sb.rpc('listar_apartamentos'), sb.from('apto_videos').select('apartamento_id').eq('activo', true),
+  const rc = esOficina() ? sb.from('apto_precios_proveedor').select('apartamento_id,temporada,monto,limpieza').eq('activo', true) : Promise.resolve({ data: [], error: null });
+  const [rp, ra, rv, rq, rf, rcosto] = await Promise.all([sb.rpc('listar_apto_proveedores'), sb.rpc('listar_apartamentos'), sb.from('apto_videos').select('apartamento_id').eq('activo', true),
     sb.from('apto_precios').select('apartamento_id,temporada,monto').eq('activo', true).eq('modalidad', 'solo_hospedaje'),
-    sb.from('apto_fotos').select('apartamento_id,storage_path').eq('activo', true).order('es_principal', { ascending: false }).order('orden').order('id')]);
+    sb.from('apto_fotos').select('apartamento_id,storage_path').eq('activo', true).order('es_principal', { ascending: false }).order('orden').order('id'), rc]);
   cargando?.classList.remove('show');
   if (rp.error || ra.error) { console.error('apartamentos', rp.error || ra.error); errToast('No se pudieron cargar los apartamentos'); return; }
   APTO_PROVS = rp.data || [];
@@ -26881,6 +26882,9 @@ async function loadApartamentos() {
   if (rq.error) console.warn('apto precios', rq.error.message);
   APTO_PRECIOS = {};
   (rq.data || []).forEach(p => { (APTO_PRECIOS[p.apartamento_id] ||= {})[p.temporada] = Number(p.monto); });
+  if (rcosto.error) console.warn('apto costos proveedor', rcosto.error.message);
+  APTO_COSTOS = {};
+  (rcosto.data || []).forEach(c => { (APTO_COSTOS[c.apartamento_id] ||= {})[c.temporada] = { monto: Number(c.monto), limpieza: c.limpieza == null ? null : Number(c.limpieza) }; });
   if (rf.error) console.warn('apto fotos', rf.error.message);
   APTO_FOTOS = {};
   (rf.data || []).forEach(f => { (APTO_FOTOS[f.apartamento_id] ||= []).push(f.storage_path); });
@@ -26942,6 +26946,7 @@ function aptoEngancharCarruseles(grid, carruseles) {
 const aptoTag = (txt, c) => `<span class="bt-tag" style="--c:${c}">${txt}</span>`;
 const aptoDato = (icono, txt) => `<span><i class="fas ${icono}"></i>${txt}</span>`;
 const APTO_TEMPORADAS = [['baja_media', 'Baja / media', 'apt-precio-baja'], ['alta', 'Alta', 'apt-precio-alta']];
+const APTO_COSTO_CAMPOS = { baja_media: ['apt-costo-baja', 'apt-limpieza-baja'], alta: ['apt-costo-alta', 'apt-limpieza-alta'] };
 // Tarjeta con portada grande (proveedor o apartamento): la foto manda, encima el tipo y
 // cuántas fotos/videos hay; abajo los datos que se usan para cotizar.
 function aptoTarjeta({ attr, i, activo, foto, icono, tipo, nombre, fotos, videos, datos, tags, precio }) {
@@ -26985,6 +26990,7 @@ function aptoPintarDetalle(p) {
         a.capacidad_max && aptoDato('fa-user-group', `Hasta ${fmt(a.capacidad_max)} pers.`),
         a.num_habitaciones != null && aptoDato('fa-bed', `${fmt(a.num_habitaciones)} hab.`),
         a.num_banos != null && aptoDato('fa-bath', `${fmt(a.num_banos)} baño(s)`),
+        a.propietario && aptoDato('fa-user-tie', 'Dueño: ' + esc(a.propietario)),
       ],
       tags: [!areas && !a.capacidad_max && aptoTag('Falta capacidad', 'var(--amber)'), !a.num_fotos && aptoTag('Sin fotos', 'var(--amber)'), !a.activo && aptoTag('Inactivo', 'var(--muted)')],
     });
@@ -27061,13 +27067,18 @@ function aptoLlenarSheet(id, editar = false) {
   [...selTipo.options].forEach(o => { if (o.value === 'areas_comunes') o.remove(); });
   if (areas) selTipo.add(new Option('Áreas comunes', 'areas_comunes'));
   selTipo.value = a?.tipo || 'apartamento'; selTipo.disabled = areas;
-  aptoPoner('apt-nombre', a?.nombre); aptoPoner('apt-estado', a && !a.activo ? '0' : '1');
+  aptoPoner('apt-nombre', a?.nombre); aptoPoner('apt-propietario', a?.propietario); aptoPoner('apt-estado', a && !a.activo ? '0' : '1');
   aptoPoner('apt-capacidad', a?.capacidad_max); aptoPoner('apt-habs', a?.num_habitaciones); aptoPoner('apt-banos', a?.num_banos);
   aptoPoner('apt-amenidades', (a?.amenidades || []).join(', ')); aptoPoner('apt-descripcion', a?.descripcion);
   APTO_TEMPORADAS.forEach(([k, , elId]) => aptoPoner(elId, a ? APTO_PRECIOS[a.id]?.[k] : null));
+  APTO_TEMPORADAS.forEach(([k]) => {
+    const [cId, lId] = APTO_COSTO_CAMPOS[k], c = a ? APTO_COSTOS[a.id]?.[k] : null;
+    aptoPoner(cId, c?.monto); aptoPoner(lId, c?.limpieza);
+  });
   aptoEl('apt-err').textContent = '';
   aptoEl('apt-medidas').hidden = areas;
   aptoEl('apt-precios-wrap').hidden = areas;
+  aptoEl('apt-costos-wrap').hidden = areas || !esOficina();
   aptoEl('apt-habs-wrap').hidden = !a || areas;
   aptoEl('apt-fotos-wrap').hidden = !a;
   aptoEl('apt-nuevo-aviso').hidden = !!a;
@@ -27094,6 +27105,7 @@ function aptoPintarResumen(a) {
   const hecho = (v, t) => v == null ? '' : `<div class="apt-hecho"><b>${fmt(v)}</b><span>${t}</span></div>`;
   const hechos = areas ? '' : hecho(a.capacidad_max, 'Personas') + hecho(a.num_habitaciones, 'Habitaciones') + hecho(a.num_banos, 'Baños');
   const pr = APTO_PRECIOS[a.id] || {}, temps = APTO_TEMPORADAS.filter(([k]) => pr[k] != null);
+  const costos = esOficina() ? (APTO_COSTOS[a.id] || {}) : {}, tempsCosto = APTO_TEMPORADAS.filter(([k]) => costos[k] != null);
   const habs = (a.habitaciones || []).filter(h => h.activo);
   const galeria = fotos.length ? `<div class="apt-gal">
       <div class="apt-gal-pista">${fotos.map((f, i) => `<img src="${esc(fotoMini(f, 1280))}" alt="Foto ${i + 1} de ${fotos.length}" data-gal-i="${i}"${i ? ' loading="lazy"' : ''}>`).join('')}</div>
@@ -27104,9 +27116,10 @@ function aptoPintarResumen(a) {
     ${multi ? `<div class="apt-gal-minis">${fotos.map((f, i) => `<button type="button" data-gal-mini="${i}" aria-label="Ver foto ${i + 1}"${i ? '' : ' class="on"'}><img src="${esc(fotoMini(f, 256))}" alt="" loading="lazy"></button>`).join('')}</div>` : ''}`
     : `<div class="apt-gal apt-gal-vacia"><i class="fas ${areas ? 'fa-tree' : 'fa-door-open'}"></i><span>Todavía sin fotos</span></div>`;
   box.innerHTML = `${galeria}
-    <div class="apt-ver-sub">${[APTO_TIPOS[a.tipo] || a.tipo, prov?.nombre, prov?.ubicacion].filter(Boolean).map(esc).join(' · ')}${a.activo ? '' : ' <span class="bt-tag" style="--c:var(--muted)">Inactivo</span>'}</div>
+    <div class="apt-ver-sub">${[APTO_TIPOS[a.tipo] || a.tipo, prov?.nombre, prov?.ubicacion, a.propietario && 'Dueño: ' + a.propietario].filter(Boolean).map(esc).join(' · ')}${a.activo ? '' : ' <span class="bt-tag" style="--c:var(--muted)">Inactivo</span>'}</div>
     ${hechos ? `<div class="apt-hechos">${hechos}</div>` : ''}
     ${temps.length ? `<div class="apt-precios-ver">${temps.map(([k, txt]) => `<div class="apt-precio-c"><span>${txt}</span><b>USD ${fmt(pr[k])}</b><small>por noche · solo hospedaje</small></div>`).join('')}</div>` : ''}
+    ${tempsCosto.length ? `<div class="apt-precios-ver">${tempsCosto.map(([k, txt]) => `<div class="apt-precio-c"><span>Costo proveedor · ${txt}</span><b>USD ${fmt(costos[k].monto)}</b><small>por noche${costos[k].limpieza != null ? ' · limpieza USD ' + fmt(costos[k].limpieza) : ''}</small></div>`).join('')}</div>` : ''}
     ${amen.length ? `<div class="apt-amen">${amen.map(x => `<span>${esc(x)}</span>`).join('')}</div>` : ''}
     ${a.descripcion ? `<div class="apt-desc">${aptoDescHtml(a.descripcion)}</div>` : ''}
     ${habs.length ? `<div class="apt-sec apt-sec-sep"><i class="fas fa-bed"></i> Distribución</div>
@@ -27269,9 +27282,15 @@ async function guardarApto() {
   if (cap.err || habs.err || banos.err) { err.textContent = 'Capacidad 1-60, habitaciones 0-30 y baños 0-20.'; return; }
   const precios = APTO_TEMPORADAS.map(([k, , elId]) => [k, aptoNum(elId, 1, 99999)]);
   if (precios.some(([, p]) => p.err)) { err.textContent = 'Los precios van en USD enteros, sin decimales.'; return; }
+  const costos = esOficina() ? APTO_TEMPORADAS.map(([k]) => {
+    const [cId, lId] = APTO_COSTO_CAMPOS[k];
+    return [k, { monto: aptoNum(cId, 1, 99999), limpieza: aptoNum(lId, 0, 99999) }];
+  }) : [];
+  if (costos.some(([, c]) => c.monto.err || c.limpieza.err)) { err.textContent = 'El costo y la limpieza del proveedor van en USD enteros.'; return; }
+  if (costos.some(([, c]) => c.monto.v == null && c.limpieza.v != null)) { err.textContent = 'Si cargas la limpieza del proveedor, indica también el costo por noche.'; return; }
   const editando = APTO_EDIT;
   const datos = {
-    nombre, tipo: editando?.tipo === 'areas_comunes' ? 'areas_comunes' : val('apt-tipo'),
+    nombre, propietario: val('apt-propietario'), tipo: editando?.tipo === 'areas_comunes' ? 'areas_comunes' : val('apt-tipo'),
     capacidad_max: cap.v, num_habitaciones: habs.v, num_banos: banos.v,
     amenidades: val('apt-amenidades').split(',').map(s => s.trim()).filter(Boolean),
     descripcion: val('apt-descripcion'), activo: val('apt-estado') === '1',
@@ -27282,7 +27301,14 @@ async function guardarApto() {
   btn.disabled = false;
   if (error) { err.textContent = error.code === '42501' ? 'Solo un admin puede guardar.' : 'No se pudo guardar: ' + (error.message || ''); return; }
   if (!data?.ok) { err.textContent = aptoMsg(data); if (data?.error === 'no_existe') loadApartamentos(); return; }
-  if (datos.tipo !== 'areas_comunes' && !(await aptoGuardarPrecios(editando?.id ?? data.apartamento.id, precios))) errToast('El apartamento se guardó, pero los precios no. Prueba de nuevo.');
+  const aptoGuardadoId = editando?.id ?? data.apartamento.id;
+  let falloPrecio = false, falloCosto = false;
+  if (datos.tipo !== 'areas_comunes') {
+    if (!(await aptoGuardarPrecios(aptoGuardadoId, precios))) falloPrecio = true;
+    if (esOficina() && !(await aptoGuardarCostos(aptoGuardadoId, costos))) falloCosto = true;
+  }
+  if (falloPrecio) errToast('El apartamento se guardó, pero los precios no. Prueba de nuevo.');
+  else if (falloCosto) errToast('El apartamento se guardó, pero el costo del proveedor no. Prueba de nuevo.');
   else okToast(editando ? 'Apartamento actualizado' : 'Apartamento creado');
   await loadApartamentos();
   // Recién creado: se reabre en modo edición para cargar de una vez sus espacios y fotos.
@@ -27302,6 +27328,26 @@ async function aptoGuardarPrecios(aptoId, precios) {
   if (apagar.length) ops.push(sb.from('apto_precios').update({ activo: false, updated_at: new Date().toISOString() }).eq('apartamento_id', aptoId).eq('modalidad', 'solo_hospedaje').in('temporada', apagar));
   const errores = (await Promise.all(ops)).filter(r => r.error);
   errores.forEach(r => console.error('apto precios', r.error));
+  return !errores.length;
+}
+// Costo por noche y limpieza del proveedor (apto_precios_proveedor, solo admin/administrativo).
+// Igual que precios: solo escribe cambios y vaciar ambos campos apaga la fila (activo=false).
+async function aptoGuardarCostos(aptoId, costos) {
+  const antes = APTO_COSTOS[aptoId] || {};
+  const filas = [], apagar = [];
+  for (const [k, c] of costos) {
+    const a = antes[k];
+    if (c.monto.v == null) { if (a) apagar.push(k); continue; }
+    const limp = c.limpieza.v ?? null;
+    if (!a || a.monto !== c.monto.v || (a.limpieza ?? null) !== limp) {
+      filas.push({ apartamento_id: aptoId, temporada: k, monto: c.monto.v, limpieza: limp, moneda: 'USD', activo: true, updated_at: new Date().toISOString() });
+    }
+  }
+  const ops = [];
+  if (filas.length) ops.push(sb.from('apto_precios_proveedor').upsert(filas, { onConflict: 'apartamento_id,temporada' }));
+  if (apagar.length) ops.push(sb.from('apto_precios_proveedor').update({ activo: false, updated_at: new Date().toISOString() }).eq('apartamento_id', aptoId).in('temporada', apagar));
+  const errores = (await Promise.all(ops)).filter(r => r.error);
+  errores.forEach(r => console.error('apto costos proveedor', r.error));
   return !errores.length;
 }
 function setupApartamentos() {
@@ -49500,6 +49546,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-15', id: '2026-12-15-paikla-ciudad-flamingo-unidades', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏡', titulo: 'Paikla Ciudad Flamingo por casas: dueño, precios y costo del proveedor', texto: 'En Apartamentos › Paikla Ciudad Flamingo ahora aparecen las 4 casas del complejo con su propietario: Arenara · Paikla 6 (con piscina privada, Hugo), Paikla 8 (sin piscina, Hugo), Paikla Jordana y Paikla Sencillo (sin piscina, Daniel). Cada ficha muestra el precio de venta por noche en temporada baja/media y alta, y admin/administrativo puede cargar también el costo del proveedor por noche y su limpieza en cada temporada para ver el margen al cotizar. En Tarifario el producto 1030 ahora se llama Paikla Ciudad Flamingo y lista las 4 unidades.', donde: { sec: 'apartamentos', label: 'Ir a Apartamentos' } },
   { fecha: '2026-12-15', id: '2026-12-15-disponibilidad-reglas-cotizador', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad con reglas de cotización, distribución por habitación y paquetes', texto: 'En Disponibilidad › Pedir disponibilidad ya no se pide con «El que tenga» cuando el alojamiento tiene varias opciones: si hay un solo plan o habitación se muestra fijo y, si hay varios, hay que elegir. En alojamientos con reglas propias como Casa Vacacional Playa del Sur se exige plan, tipo de habitación y distribución por habitación, con los mismos mínimos de personas, capacidad y edades del cotizador; si una habitación pedida está en stop sale bloquea el envío y muestra cuál. Quedan bloqueantes la estadía mínima, la capacidad y el mínimo de personas por habitación, y se validan las edades de los niños. También se pueden pedir paquetes: La solicitud muestra la distribución completa (Hab. 1: Estudio con Cocina — 4 adultos) en la ficha y en el mensaje al proveedor, y al aplicarla a Cotizaciones conserva plan, habitación y distribución. La estadía mínima pasó a bloquear el envío cuando no se cumple.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-15', id: '2026-12-15-reparto-horario-asesor', roles: ['admin'], emoji: '🕒', titulo: 'Horario por asesor en el reparto de leads', texto: 'En Equipo › Reparto de leads, el reloj de cada fila abre su horario semanal (por día, con opción «Todo el día»). Fuera de ese horario el asesor cuenta como pausado: su % se reparte entre los demás con la misma regla de la pausa y no le entran leads nuevos ni reasignados; al volver a su horario recupera su % de siempre. Se ve en la fila quién está fuera de horario y a qué hora vuelve. Si una configuración deja horas de la semana sin nadie disponible, no deja guardar.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-15', id: '2026-12-15-reserva-proveedores-cuentas-por-pagar', roles: ['admin', 'administrativo'], emoji: '💸', titulo: 'Pestaña Proveedores en la reserva: cuentas por pagar y pago directo', texto: 'En la ficha de una reserva (Reservas › Abrir reserva) hay una pestaña nueva, «Proveedores», con lo que se le debe a cada proveedor por esa reserva: neto de cada servicio, pagado y saldo. Desde ahí se paga con «Pagar $X» sin salir de la reserva, o se abre la cuenta completa en Finanzas › Facturación › Pagos a proveedores con «Cuenta por pagar». Si falta el proveedor o el neto, lleva a Finanzas para resolverlo. El detalle de la venta en Finanzas también suma «Cuentas por pagar», y el formulario de pago carga solo las cuentas y proveedores aunque vengas de otra sección. Solo admin y administrativo.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },

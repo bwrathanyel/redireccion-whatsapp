@@ -13605,6 +13605,8 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <div class="apt-sec"><i class="fas fa-pen-to-square"></i> Datos de la ficha</div>
         <label class="fl" for="apt-nombre">Nombre</label>
         <input id="apt-nombre" class="ei" maxlength="120" placeholder="Ej. Apartamento Amplio" autocomplete="off">
+        <label class="fl" for="apt-propietario">Propietario / dueño <span class="ef-opc">(opcional)</span></label>
+        <input id="apt-propietario" class="ei" maxlength="120" placeholder="Ej. Hugo" autocomplete="off">
 
         <div class="ef-fila">
           <div style="flex:1"><label class="fl" for="apt-tipo">Tipo</label>
@@ -13632,6 +13634,17 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
           <div class="ef-fila">
             <div style="flex:1"><label class="fl" for="apt-precio-baja">Temporada baja / media</label><input id="apt-precio-baja" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
             <div style="flex:1"><label class="fl" for="apt-precio-alta">Temporada alta</label><input id="apt-precio-alta" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+          </div>
+        </div>
+        <div id="apt-costos-wrap">
+          <div class="apt-sec apt-sec-sep"><i class="fas fa-hand-holding-dollar"></i> Costo del proveedor <small>USD · interno, solo admin/administrativo</small></div>
+          <div class="ef-fila">
+            <div style="flex:1"><label class="fl-sub" for="apt-costo-baja">Baja / media · noche</label><input id="apt-costo-baja" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+            <div style="flex:1"><label class="fl-sub" for="apt-limpieza-baja">Limpieza baja / media</label><input id="apt-limpieza-baja" class="ei" type="number" min="0" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+          </div>
+          <div class="ef-fila">
+            <div style="flex:1"><label class="fl-sub" for="apt-costo-alta">Alta · noche</label><input id="apt-costo-alta" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+            <div style="flex:1"><label class="fl-sub" for="apt-limpieza-alta">Limpieza alta</label><input id="apt-limpieza-alta" class="ei" type="number" min="0" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
           </div>
         </div>
         <div class="edit-err" id="apt-err"></div>
