@@ -5303,7 +5303,10 @@ const PV_PLAN_ESTADO = { al_dia: 'Al día', por_vencer: 'Cuota por vencer', atra
 const PV_PLAN_CUOTA = { pagada: 'Pagada', proxima: 'Próxima', pendiente: 'Pendiente', vencida: 'Vencida' };
 const PV_PLAN_ERR = {
   plan_no_disponible: 'Ese plan ya no existe', plan_cerrado: 'El plan ya está cerrado', cuota_no_disponible: 'Esa cuota no existe', cuota_pagada: 'Esa cuota ya está pagada',
-  fecha_invalida: 'La nueva fecha debe ser futura y posterior a la actual', fecha_despues_de_siguiente: 'Esa fecha pasa la de la cuota siguiente: extiende primero esa', fecha_fuera_de_tope: 'La fecha pasa del tope de 20 días antes del viaje', viaje_sin_fecha: 'La reserva no tiene fecha de viaje',
+  fecha_invalida: 'La nueva fecha debe ser futura y posterior a la actual', fecha_despues_de_siguiente: 'Esa fecha pasa la de la cuota siguiente: extiende primero esa', fecha_fuera_de_tope: 'La fecha pasa de la fecha límite del plan', viaje_sin_fecha: 'La reserva no tiene fecha de viaje',
+  fecha_limite_invalida: 'La fecha límite debe estar entre hoy y la fecha del viaje', inicial_sin_pagar: 'Primero hay que verificar el pago de la inicial',
+  sin_cuotas: 'Debe quedar al menos una cuota pendiente', cuotas_invalidas: 'Datos de cuota inválidos', fechas_invalidas: 'Las fechas deben ser futuras, en orden creciente y no pasar la fecha límite',
+  montos_invalidos: 'Los montos deben ser mayores que cero', montos_no_cuadran: 'Los montos no suman el saldo pendiente',
   plan_no_en_mora: 'El plan ya no está en mora', mora_ya_no_aplica: 'El cliente ya no está en mora: pagó o le extendieron la cuota', pago_en_verificacion: 'Hay un pago por verificar: resuélvelo primero',
   motivo_requerido: 'Hace falta el motivo', sin_abonos: 'No hay abonos para convertir en crédito',
 };
@@ -5315,14 +5318,16 @@ async function pvPlanPintar(c) {
   const p = data?.plan;
   if (error || !p?.ok) { box.innerHTML = ''; return; }
   const abierto = ['al_dia', 'por_vencer', 'atrasado', 'en_mora'].includes(p.estado);
+  const puedeCal = abierto && (esOficina() || ROL === 'asesor');
   const fila = q => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line2);font-size:13px">
-      <b style="min-width:62px">Cuota ${q.n}</b><span style="flex:1;min-width:120px">${fmtFechaSolo(q.vence_el)}${q.extendida ? ' · extendida' : ''} · ${pvPlanUsd(q.monto_usd)}</span>
+      <b style="min-width:62px">${q.n === 1 ? 'Inicial' : `Cuota ${q.n}`}</b><span style="flex:1;min-width:120px">${fmtFechaSolo(q.vence_el)}${q.extendida ? ' · extendida' : ''} · ${pvPlanUsd(q.monto_usd)}</span>
       <span style="color:${q.estado === 'vencida' ? 'var(--danger)' : 'var(--muted)'}">${PV_PLAN_CUOTA[q.estado] || esc(q.estado)}</span>
       ${abierto && esOficina() && q.estado !== 'pagada' ? `<button class="rs-q" type="button" data-pv-plan="extender" data-n="${q.n}" data-vence="${esc(q.vence_el)}">Extender</button>` : ''}
     </div>`;
-  box.innerHTML = `<div class="rs-sec">Plan de abonos <span>${PV_PLAN_ESTADO[p.estado] || esc(p.estado)} · pagado ${pvPlanUsd(p.pagado_usd)} de ${pvPlanUsd(p.total_usd)}</span></div>
-    ${p.estado === 'en_mora' ? '<div class="rv-check"><i class="fas fa-triangle-exclamation"></i> Pasó la gracia sin pagar. Nada se canceló todavía: extiende la cuota o confirma la cancelación.</div>' : ''}
+  box.innerHTML = `<div class="rs-sec">Reserva hoy, viaja después <span>${PV_PLAN_ESTADO[p.estado] || esc(p.estado)} · pagado ${pvPlanUsd(p.pagado_usd)} de ${pvPlanUsd(p.total_usd)}${p.fecha_limite ? ` · antes del ${fmtFechaSolo(p.fecha_limite)}` : ''}</span></div>
+    ${p.estado === 'en_mora' ? '<div class="rv-check"><i class="fas fa-triangle-exclamation"></i> Pasó la gracia sin pagar. Nada se canceló todavía: extiende la cuota, edita el calendario o confirma la cancelación.</div>' : ''}
     ${(p.cuotas || []).map(fila).join('')}
+    ${puedeCal ? `<div class="rs-quick"><button class="rs-q" type="button" data-pv-plan="calendario">Editar calendario</button></div>` : ''}
     ${esOficina() && (abierto || p.estado === 'completado') ? `<div class="rs-quick">
       ${p.estado === 'en_mora' ? '<button class="rs-q" type="button" data-pv-plan="cancelar">Confirmar cancelación por mora</button>' : ''}
       <button class="rs-q" type="button" data-pv-plan="credito">Crédito a favor (factor externo)</button></div>` : ''}`;
@@ -5340,9 +5345,10 @@ async function pvPlanAccion(c, p, btn) {
     const { data } = await sb.rpc('plan_de_reserva', { p_reserva_id: c.id });
     if (data?.plan?.ok) p = data.plan;
   }
+  if (accion === 'calendario') { await pvPlanEditar(c, p); return; }
   if (accion === 'extender') {
-    const tope = p.viaje_inicio ? new Date(new Date(p.viaje_inicio + 'T12:00:00').getTime() - 20 * 86400000).toISOString().slice(0, 10) : null;
-    const fecha = await pedirTexto({ titulo: `Extender la cuota ${btn.dataset.n}`, detalle: `Hoy vence el ${fmtFechaSolo(btn.dataset.vence)}.${tope ? ` Tope: ${fmtFechaSolo(tope)} (20 días antes del viaje).` : ''} El cliente vuelve a recibir los recordatorios con la fecha nueva.`, label: 'Nueva fecha', tipo: 'date', valor: btn.dataset.vence, requerido: true, textoOk: 'Extender' });
+    const tope = p.fecha_limite || (p.viaje_inicio ? new Date(new Date(p.viaje_inicio + 'T12:00:00').getTime() - 20 * 86400000).toISOString().slice(0, 10) : null);
+    const fecha = await pedirTexto({ titulo: `Extender la cuota ${btn.dataset.n}`, detalle: `Hoy vence el ${fmtFechaSolo(btn.dataset.vence)}.${tope ? ` Fecha límite del plan: ${fmtFechaSolo(tope)}.` : ''} El cliente vuelve a recibir los recordatorios con la fecha nueva.`, label: 'Nueva fecha', tipo: 'date', valor: btn.dataset.vence, requerido: true, textoOk: 'Extender' });
     if (!fecha) return;
     rpc = 'plan_extender_cuota'; args = { p_plan_id: p.plan_id, p_n: Number(btn.dataset.n), p_fecha: fecha }; listo = 'Cuota extendida';
   } else if (accion === 'cancelar') {
@@ -5362,6 +5368,77 @@ async function pvPlanAccion(c, p, btn) {
     await pvPlanPintar(c);
     if (accion !== 'extender') { await Promise.all([loadPostventa(), loadStats()]); renderAll(); }
   } finally { btn.disabled = false; }
+}
+// Calendario manual del plan (pauta y fecha límite acordadas con el cliente): solo cuotas pendientes,
+// la inicial verificada no se toca. El servidor revalida montos, orden, tope y rol (plan_reprogramar).
+async function pvPlanEditar(c, p) {
+  const inicial = (p.cuotas || []).find(q => q.n === 1);
+  if (!inicial || inicial.estado !== 'pagada') { errToast('Primero hay que verificar el pago de la inicial'); return; }
+  const editables = (p.cuotas || []).filter(q => q.n > 1 && q.estado !== 'pagada');
+  const pendiente = q => Math.max(0, Math.round((Number(q.monto_usd) - Number(q.cubierto_usd || 0)) * 100) / 100);
+  const hoy = hoyCaracas();
+  const viaje = p.viaje_inicio || '';
+  const r = await confirmarSheet({
+    titulo: 'Editar calendario del plan',
+    detalle: `Ajusta la fecha límite y las cuotas pendientes como lo acordaste con el cliente. Las ya pagadas no se tocan. Saldo pendiente: ${pvPlanUsd(p.saldo_usd)}.`,
+    textoOk: 'Guardar calendario',
+    campos: [{
+      id: 'cal', tipo: 'custom', requerido: true,
+      montar(el) {
+        const fila = (fecha, monto) => `<div class="pv-cal-fila" style="display:flex;gap:6px;align-items:center;margin-bottom:6px">
+          <input class="ei pv-cal-fecha" type="date" value="${esc(fecha)}" style="flex:1;min-width:0">
+          <input class="ei pv-cal-monto" type="number" inputmode="decimal" min="0.01" step="0.01" value="${esc(String(monto))}" style="width:104px" aria-label="Monto USD">
+          <button type="button" class="rs-q pv-cal-quitar" aria-label="Quitar cuota" title="Quitar cuota">×</button>
+        </div>`;
+        el.innerHTML = `<label class="fl" for="pv-cal-limite">Fecha límite para terminar de pagar</label>
+          <input class="ei" id="pv-cal-limite" type="date" value="${esc(p.fecha_limite || '')}" style="margin-bottom:10px">
+          <div id="pv-cal-filas">${(editables.length ? editables : [{ vence_el: '', monto_usd: p.saldo_usd, cubierto_usd: 0 }]).map(q => fila(q.vence_el || '', pendiente(q).toFixed(2))).join('')}</div>
+          <button type="button" class="rs-q" id="pv-cal-agregar">Agregar cuota</button>
+          <p class="csub" style="margin-top:6px">Una fila por cuota pendiente, en orden de fecha. Los montos deben sumar el saldo pendiente; cada pago del cliente se aplica a la cuota más antigua.</p>`;
+        el.querySelector('#pv-cal-agregar').onclick = () => {
+          el.querySelector('#pv-cal-filas').insertAdjacentHTML('beforeend', fila('', ''));
+        };
+        el.querySelector('#pv-cal-filas').addEventListener('click', ev => {
+          const b = ev.target.closest('.pv-cal-quitar'); if (!b) return;
+          if (el.querySelectorAll('.pv-cal-fila').length <= 1) { errToast('Debe quedar al menos una cuota pendiente'); return; }
+          b.closest('.pv-cal-fila').remove();
+        });
+      },
+      leer(el) {
+        return {
+          fecha_limite: el.querySelector('#pv-cal-limite').value,
+          cuotas: Array.from(el.querySelectorAll('.pv-cal-fila')).map(f => ({
+            fecha: f.querySelector('.pv-cal-fecha').value,
+            monto_usd: Number(String(f.querySelector('.pv-cal-monto').value).replace(',', '.')),
+          })),
+        };
+      },
+      validar(v) {
+        if (!v.fecha_limite) return 'Falta la fecha límite.';
+        if (v.fecha_limite < hoy) return 'La fecha límite no puede estar en el pasado.';
+        if (viaje && v.fecha_limite > viaje) return 'La fecha límite no puede pasar la fecha del viaje.';
+        if (!v.cuotas.length) return 'Debe quedar al menos una cuota pendiente.';
+        let ant = '';
+        for (let i = 0; i < v.cuotas.length; i++) {
+          const q = v.cuotas[i];
+          if (!q.fecha) return `Falta la fecha de la cuota ${i + 1}.`;
+          if (q.fecha < hoy) return `La fecha de la cuota ${i + 1} no puede estar en el pasado.`;
+          if (q.fecha > v.fecha_limite) return `La cuota ${i + 1} pasa de la fecha límite.`;
+          if (ant && q.fecha <= ant) return 'Las fechas deben ir en orden creciente.';
+          if (!(q.monto_usd > 0)) return `El monto de la cuota ${i + 1} debe ser mayor que cero.`;
+          ant = q.fecha;
+        }
+        const suma = Math.round(v.cuotas.reduce((a, q) => a + q.monto_usd, 0) * 100) / 100;
+        if (Math.abs(suma - Number(p.saldo_usd)) > 0.01) return `Los montos suman ${pvPlanUsd(suma)} y el saldo pendiente es ${pvPlanUsd(p.saldo_usd)}.`;
+        return null;
+      },
+    }],
+  });
+  if (!r || !r.cal) return;
+  const { data, error } = await sb.rpc('plan_reprogramar', { p_plan_id: p.plan_id, p_fecha_limite: r.cal.fecha_limite, p_cuotas: r.cal.cuotas });
+  if (error || !data?.ok) { console.error('plan_reprogramar', error || data); errToast(PV_PLAN_ERR[data?.error] || 'No se pudo guardar el calendario'); return; }
+  okToast('Calendario actualizado');
+  await pvPlanPintar(c);
 }
 
 const pvPuedeAbonar = () => ['admin', 'asesor', 'administrativo'].includes(ROL);
@@ -17330,7 +17407,7 @@ function pagoWebCard(p) {
   const centavosUsd = p.moneda === 'VES' ? p.monto_usd_centavos : (p.monto_usd_centavos ?? p.monto_centavos);
   const total = p.total_usd == null ? null : Number(p.total_usd);
   // Un pago de plan de abonos es solo una parte del total: no se compara contra él.
-  const planTxt = p.plan_id == null ? '' : p.plan_que === 'saldo' ? 'Saldo completo' : `Cuota ${p.plan_cuota_n} de ${p.plan_cuotas_total}`;
+  const planTxt = p.plan_id == null ? '' : p.plan_que === 'saldo' ? 'Saldo completo' : p.plan_que === 'libre' ? 'Abono libre' : `Cuota ${p.plan_cuota_n} de ${p.plan_cuotas_total}`;
   const descuadre = !planTxt && total != null && centavosUsd != null && Math.abs(Number(centavosUsd) / 100 - total) > 0.01;
   const pend = p.estado === 'pendiente_verificacion';
   const partes = String(p.resumen || '').split(' + ').map(t => t.trim()).filter(Boolean);
@@ -17370,7 +17447,7 @@ function pagoWebCard(p) {
       ${p.disponibilidad === 'sin_cupo' ? `<div class="ec-row" style="color:var(--danger);font-weight:700"><i class="fas fa-ban"></i> El hotel cerró cupo (stop sale) después de la reserva${pend ? ' · el cliente ya declaró el pago: reubícalo o devuélvele el dinero' : ' · aún no paga: contáctalo para cambiar fechas u hotel'}</div>` : ''}
       <div style="margin-top:10px;${PAGO_WEB_MONO};font-size:22px;font-weight:800;line-height:1.2;color:var(--txt)">${esc(pagoWebMontoBanco(p))}</div>
       <div class="ec-row" style="margin-top:2px">${esc(sub)}</div>
-      ${planTxt ? `<div class="ec-row" style="font-weight:700"><i class="fas fa-calendar-check"></i> Plan de abonos · ${esc(planTxt)}</div>` : ''}
+      ${planTxt ? `<div class="ec-row" style="font-weight:700"><i class="fas fa-calendar-check"></i> Reserva hoy, viaja después · ${esc(planTxt)}</div>` : ''}
       ${total != null ? `<div class="ec-row" ${descuadre ? 'style="color:var(--danger);font-weight:700"' : ''}><i class="fas fa-${descuadre ? 'triangle-exclamation' : 'scale-balanced'}"></i> Total de la reserva: $${esc(pagoWebDec(total * 100))}${descuadre ? ' · el monto no coincide' : ''}</div>` : ''}
       <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
         <span style="font-size:12px;color:var(--muted)">Ref.</span>
@@ -50238,14 +50315,20 @@ function resolverConfirmarSheet(valor) {
   const campos = confirmarSheetCampos;
   if (campos && valor) {
     const out = {};
-    let falta = null;
+    let falta = null, problema = null;
     campos.forEach((c, i) => {
       const el = document.getElementById(`csc-${i}`);
       const v = c.tipo === 'custom' ? (c.leer ? c.leer(el) : null) : c.tipo === 'check' ? !!el?.checked : c.tipo === 'radio' ? (el?.querySelector('input:checked')?.value ?? '') : (el?.value ?? '').trim();
       const requerido = typeof c.requeridoSi === 'function' ? !!c.requeridoSi(out) : c.requerido;
       if (requerido && c.tipo !== 'check' && c.tipo !== 'custom' && !v && !falta) falta = c;
+      if (c.tipo === 'custom' && c.validar && !problema) problema = c.validar(v) || null;
       out[c.id ?? i] = v;
     });
+    if (problema) {
+      const err = document.getElementById('confirmar-sheet-error');
+      err.textContent = problema; err.style.display = '';
+      return;
+    }
     if (falta) {
       const err = document.getElementById('confirmar-sheet-error');
       err.textContent = `Falta: ${falta.label || 'un dato'}.`; err.style.display = '';
@@ -50492,6 +50575,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-16', id: '2026-12-16-reserva-hoy-viaja-despues', roles: ['admin', 'administrativo', 'asesor'], emoji: '🗓️', titulo: '«Reserva hoy, viaja después»: plan de pagos flexible en la reserva', texto: 'El plan de pagos de la web ahora se llama «Reserva hoy, viaja después»: la inicial depende de los días hasta la fecha límite (30 % desde 90 días, 40 % de 60 a 89, 50 % de 30 a 59, 70 % de 15 a 29; con menos de 15 solo pago total) y el saldo se reparte en cuotas quincenales (día 15 y último del mes) o mensuales, según elija el cliente. El cliente puede abonar cualquier día o monto antes de la fecha límite. En la ficha de la reserva, la sección muestra la fecha límite y «Editar calendario» (oficina y asesor dueño) permite fijar fechas, montos y fecha límite como se acordó con el cliente.' },
   { fecha: '2026-12-16', id: '2026-12-16-reparto-horario-tramos', roles: ['admin'], emoji: '🕒', titulo: 'Horario de reparto con varios tramos en un mismo día', texto: 'En Equipo › Reparto de leads, el horario semanal de cada asesor ahora permite agregar más de un tramo por día con «+ Tramo» (por ejemplo, sábado de 00:00 a 07:00 y de 18:00 a 24:00). Fuera de esos tramos su % se reparte entre los demás igual que una pausa y no le entran leads ni reasignados. El horario de un solo tramo sigue funcionando igual que antes.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-16', id: '2026-12-16-playa-sur-bs-euro-fin-de-ano', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏷️', titulo: 'Playa del Sur: Estudio con monto en Bs a tasa euro y mínimo 4 noches en Fin de Año', texto: 'En Cotizaciones de Casa Vacacional Playa del Sur la temporada alta ahora se divide en Navidad (15 al 28 de diciembre, mínimo 3 noches) y Fin de Año (29 de diciembre al 15 de enero, mínimo 4 noches). El Estudio con Cocina cuesta por noche en divisa $120 para 4 personas, $150 para 5 y $180 para 6; pagando en bolívares a tasa BCV euro, las 5 personas se calculan sobre $175 y las 6 personas sobre $210 (las 4 quedan en $120). Al cotizar en bolívares el total usa esos montos; el PDF y el libro de tarifas también lo indican.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-16', id: '2026-12-16-punta-blanca-1-noche', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Sunsol Punta Blanca: suplemento por 1 noche en la cotización', texto: 'Las cotizaciones de Sunsol Punta Blanca de una sola noche suman el suplemento por estadía de 1 noche: $29 por adulto y $15 por niño de 4 a 10 años. Al elegir fechas de 1 noche aparece la tarjeta «Suplemento por 1 noche» dentro del hotel y se suma al total; el PDF de la cotización lo muestra desglosado. En «Condiciones de la tarifa» y en la ficha del hotel se indica que el traslado desde Puerto El Yaque a Coche viene incluido con la tarifa. La ficha ya muestra el precio con margen en «Políticas del hotel».' },
