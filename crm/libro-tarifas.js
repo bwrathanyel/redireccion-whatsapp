@@ -61,7 +61,7 @@ const personaNum = (t, k) => { const v = t?.precios?.[k]; if (v === null || v ==
 export function modoPersona(t) {
   const p = t?.precios;
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
-  const positivas = Object.keys(p).filter(k => k !== 'base' && !PERSONA_NINO.test(k) && (personaNum(t, k) ?? 0) > 0);
+  const positivas = Object.keys(p).filter(k => k !== 'base' && !/_eur$/.test(k) && !PERSONA_NINO.test(k) && (personaNum(t, k) ?? 0) > 0);
   if (!positivas.length) return null;
   if (positivas.every(k => PERSONA_PAX.test(k))) {
     const ns = positivas.map(k => +PERSONA_PAX.exec(k)[1]).sort((a, b) => a - b);
@@ -105,7 +105,7 @@ export function crearLibroTarifas({ esc, raiz, error, cargarProductos, cargarRan
   // `precios` mezcla montos con datos que no son plata (flags, ids, cupos, horas, capacidad):
   // sin este filtro salían como «$1», «$273» o «$0» en excursiones y traslados.
   const NO_MONTO = /^(incluye_traslado|no_incluye|posada_id|items|pax_min|pax_max|min_pax|horas|hora_extra|capacidad|edad_.*|margen|tasas|vigencia_.*|ruta.*|etiqueta|modalidad|sentido|tramo|vehiculo|clase|naviera|buque|notas)$/;
-  const preciosVenta = t => T.preciosLista(t).filter(q => !NO_MONTO.test(q.k) && typeof t.precios?.[q.k] !== 'boolean');
+  const preciosVenta = t => T.preciosLista(t).filter(q => !NO_MONTO.test(q.k) && !/_eur$/.test(q.k) && typeof t.precios?.[q.k] !== 'boolean');
   function celda(t) {
     const p = T.precio(t, 'dbl'), dia = T.diaDe(t);
     const otros = preciosVenta(t).filter(q => q.k !== p.k).map(q => `${corto(q.k)} ${T.monto(t, q.k)}`);
