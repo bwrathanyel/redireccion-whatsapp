@@ -187,6 +187,24 @@ button.pp-estado{background:none;font:inherit;font-size:11px;font-weight:700;cur
 .pp-rep-fila.on{border-color:var(--accent)}
 .pp-rep-fila small{display:block;font-size:11px;color:var(--muted)}
 .pp-rep-fila input{text-align:right}
+.pp-dest-card{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border:1px solid color-mix(in srgb,var(--accent) 38%,var(--line));border-radius:11px;background:color-mix(in srgb,var(--accent) 7%,var(--bg))}
+.pp-dest-card>div{min-width:0}
+.pp-dest-card b{font-size:13px}
+.pp-dest-card small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
+.pp-dest-m{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+.pp-dest-m b{display:block;font-size:17px;letter-spacing:-.01em}
+.pp-dest-m small{margin:0}
+.pp-rep-caja{border:1px solid var(--line);border-radius:10px;padding:9px 10px}
+.pp-rep-cab{display:flex;align-items:center;justify-content:space-between;gap:9px}
+.pp-rep-cab>div{min-width:0}
+.pp-rep-cab b{display:block;font-size:12px}
+.pp-rep-cab small{display:block;color:var(--muted);font-size:11px;margin-top:2px}
+.pp-rep-fija{display:flex;flex-direction:column;gap:7px}
+.pp-rep-res{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:center;padding:7px 9px;border:1px solid var(--line);border-radius:10px}
+.pp-rep-res small{display:block;font-size:11px;color:var(--muted)}
+.pp-rep-res-n{text-align:right;font-variant-numeric:tabular-nums}
+.pp-rep-res-n b{display:block;font-size:13px}
+.pp-rep-res-n small{margin:0}
 .pp-tot{display:flex;justify-content:space-between;gap:11px;flex-wrap:wrap;font-size:12px;font-weight:700;padding:9px 2px}
 .pp-err{color:var(--danger);font-size:12px;font-weight:700;min-height:16px}
 .pp-pie{display:flex;gap:9px;padding-top:11px}
@@ -907,7 +925,9 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     return true;
   }
   function abrirPago({ proveedorId = null, cxpId = null, mov = null, preCxp = [] } = {}) {
-    const f = form = { idem: crypto.randomUUID(), proveedorId, mov, pre: cxpId ? [cxpId] : preCxp.map(Number), cxp: [], tasa: null, tasaErr: null,
+    const pre = [...new Set((cxpId ? [cxpId] : preCxp).map(Number).filter(Boolean))];
+    const f = form = { idem: crypto.randomUUID(), proveedorId, mov, pre, modo: pre.length === 1 ? 'cuenta' : pre.length > 1 ? 'varias' : 'general',
+      editandoRep: false, cargandoCxp: !!proveedorId, aviso: '', cxp: [], tasa: null, tasaErr: null,
       archivo: null, subida: null, ocr: '', guardando: false, tocado: false, montoTocado: !!mov,
       cuentaId: mov ? mov.cuenta_id : cuentaDefecto(), fecha: mov ? mov.fecha : hoy(), monto: mov ? Number(mov.monto) : null,
       referencia: mov ? (mov.referencia || '') : '', nota: '' };
@@ -936,7 +956,12 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   async function cargarCxpForm() {
     const f = form, { data } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: f.proveedorId, p_incluir_pagadas: false });
     if (form !== f) return;
+    f.cargandoCxp = false;
     f.cxp = (data || []).filter(c => c.saldo > 0).map(c => ({ ...c, on: f.pre.includes(c.cxp_id) && !c.sin_migrar, aplicar: 0 }));
+    if (f.modo !== 'general' && !f.cxp.some(c => c.on)) {
+      f.modo = 'general'; f.pre = []; f.editandoRep = false;
+      f.aviso = 'La reserva elegida ya no tiene saldo pendiente. Revisá el reparto antes de guardar.';
+    }
     fijarMonto(); repartir(); pintarForm();
   }
   // Sin monto escrito a mano: el pago = lo que suman las cuentas elegidas (en la moneda de la cuenta).
@@ -991,6 +1016,42 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   }
   function setOcr(t) { if (!form) return; form.ocr = t; const el = hoja.querySelector('#pp-f-ocr'); if (el) el.textContent = t; }
 
+  function htmlDestino(f) {
+    const aviso = f.aviso ? `<div class="pp-err" style="margin-top:6px">${esc(f.aviso)}</div>` : '';
+    if (f.cargandoCxp) return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">${f.modo === 'cuenta' ? 'Se aplica a esta reserva' : 'Aplicación del pago'}</div><div class="pp-rep-caja"><div class="pp-vacio" style="padding:10px 0">Cargando reservas pendientes…</div></div></div>`;
+    if (!f.cxp.length) {
+      const vacio = !f.proveedorId ? 'Elegí el proveedor para ver sus cuentas.' : 'Sin cuentas pendientes: todo el pago queda como saldo a favor (anticipo).';
+      return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Aplicación del pago</div><div class="pp-vacio" style="padding:10px 0">${vacio}</div></div>`;
+    }
+    if (f.modo === 'cuenta') {
+      const x = f.cxp.find(c => c.on) || f.cxp.find(c => c.cxp_id === f.pre[0]) || f.cxp[0];
+      return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Se aplica a esta reserva</div>
+        <div class="pp-dest-card"><div><b>${esc(x.codigo || '—')}</b>${x.servicio ? ` · ${esc(x.servicio)}` : ''}<small>${esc(x.cliente || 'Sin cliente')} · viaje ${dia(x.fecha_inicio)}</small></div>
+          <div class="pp-dest-m"><small>Debo</small><b>${usd(x.saldo)}</b></div></div>
+        ${aviso}<div class="pp-tot" id="pp-f-tot"></div></div>`;
+    }
+    if (f.modo === 'varias') {
+      const sel = f.cxp.filter(c => c.on);
+      const filas = f.editandoRep
+        ? `<div class="pp-rep">${sel.map(x => `<div class="pp-rep-fila on" data-pp-fila="${x.cxp_id}"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · debo ${usd(x.saldo)}</small></div>
+            <input class="ei" type="number" inputmode="decimal" min="0" step="0.01" max="${x.saldo}" data-pp-apl="${x.cxp_id}" value="${x.aplicar || ''}" placeholder="0" aria-label="Monto a aplicar a ${esc(x.codigo || '')}"></div>`).join('')}</div>`
+        : `<div class="pp-rep-fija">${sel.map(x => `<div class="pp-rep-res"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · debo ${usd(x.saldo)}</small></div>
+            <div class="pp-rep-res-n"><b data-pp-aplv="${x.cxp_id}">${usd(x.aplicar || 0)}</b><small>a aplicar</small></div></div>`).join('')}</div>`;
+      return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Se aplica a ${sel.length} reserva${sel.length === 1 ? '' : 's'}${f.editandoRep ? '<button type="button" class="pp-link" id="pp-f-auto">Repartir automático</button>' : ''}<button type="button" class="pp-link" id="pp-f-toggle">${f.editandoRep ? 'Listo' : 'Ajustar montos'}</button></div>
+        ${filas}${aviso}<div class="pp-tot" id="pp-f-tot"></div></div>`;
+    }
+    if (f.editandoRep) {
+      return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Aplicación del pago<button type="button" class="pp-link" id="pp-f-auto">Repartir automático</button><button type="button" class="pp-link" id="pp-f-toggle">Listo</button></div>
+        <div class="pp-rep">${f.cxp.map(x => `<div class="pp-rep-fila${x.sin_migrar ? ' off' : ''}${x.aplicar > 0 ? ' on' : ''}" data-pp-fila="${x.cxp_id}"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · debo ${usd(x.saldo)}${x.sin_migrar ? ' · abono viejo sin migrar' : ''}</small></div>
+          <input class="ei" type="number" inputmode="decimal" min="0" step="0.01" max="${x.saldo}" data-pp-apl="${x.cxp_id}" value="${x.aplicar || ''}" placeholder="0" aria-label="Monto a aplicar a ${esc(x.codigo || '')}"${x.sin_migrar ? ' disabled' : ''}></div>`).join('')}</div>
+        ${aviso}<div class="pp-tot" id="pp-f-tot"></div></div>`;
+    }
+    const prov = f.proveedorId ? nombreProv(f.proveedorId) : 'el proveedor';
+    return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Aplicación del pago</div>
+      <div class="pp-rep-caja"><div class="pp-rep-cab"><div><b>Reparto automático</b><small>El pago se reparte entre las reservas pendientes más antiguas de ${esc(prov)}. Podés ajustar los montos a mano.</small></div><button type="button" class="pp-link" id="pp-f-toggle">Editar reparto</button></div></div>
+      ${aviso}<div class="pp-tot" id="pp-f-tot"></div></div>`;
+  }
+
   function pintarForm() {
     if (!form) return;
     const act = document.activeElement, foco = hoja.contains(act) ? (act.dataset?.ppApl ? `[data-pp-apl="${act.dataset.ppApl}"]` : act.id ? '#' + act.id : null) : null;
@@ -1007,11 +1068,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       <div><label class="fl" for="pp-f-fecha">Fecha</label><input class="ei" id="pp-f-fecha" type="date" max="${hoy()}" value="${esc(f.fecha || '')}"${fijo ? ' disabled' : ''}></div>
       <div><label class="fl" for="pp-f-monto">Monto (${c?.moneda || 'USD'})</label><input class="ei" id="pp-f-monto" type="number" inputmode="decimal" min="0.01" step="0.01" value="${f.monto ?? ''}"${fijo ? ' disabled' : ''}><div class="pp-eq" id="pp-f-eq"></div></div>
       <div><label class="fl" for="pp-f-ref">Referencia <span style="font-weight:400">(opcional)</span></label><input class="ei" id="pp-f-ref" type="text" value="${esc(f.referencia)}"${fijo ? ' disabled' : ''}></div>
-      <div class="ancho"><div class="pp-sub" style="margin-top:4px">A qué cuentas va${f.cxp.length ? '<button type="button" class="pp-link" id="pp-f-auto">Repartir automático</button>' : ''}</div>
-        <div class="pp-rep">${!f.proveedorId ? '<div class="pp-vacio">Elegí el proveedor para ver sus cuentas.</div>' : !f.cxp.length ? '<div class="pp-vacio">Sin cuentas pendientes: todo el pago queda como saldo a favor (anticipo).</div>' : f.cxp.map(x => `
-          <div class="pp-rep-fila${x.sin_migrar ? ' off' : ''}${x.on ? ' on' : ''}"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · debo ${usd(x.saldo)}${x.sin_migrar ? ' · abono viejo sin migrar' : ''}</small></div>
-            <input class="ei" type="number" inputmode="decimal" min="0" step="0.01" max="${x.saldo}" data-pp-apl="${x.cxp_id}" value="${x.aplicar || ''}" placeholder="0" aria-label="Monto a aplicar a ${esc(x.codigo || '')}"${x.sin_migrar ? ' disabled' : ''}></div>`).join('')}</div>
-        <div class="pp-tot" id="pp-f-tot"></div></div>
+      ${htmlDestino(f)}
       <div class="ancho"><label class="fl" for="pp-f-nota">Nota <span style="font-weight:400">(opcional)</span></label><input class="ei" id="pp-f-nota" type="text" value="${esc(f.nota)}"></div>
       <div class="pp-err ancho" id="pp-f-err" role="alert"></div>
     </div>
@@ -1024,17 +1081,28 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const eq = hoja.querySelector('#pp-f-eq'), tot = hoja.querySelector('#pp-f-tot'), m = usdForm(), apl = totalRep(), resto = r2(m - apl);
     const prov = form.proveedorId ? nombreProv(form.proveedorId) : 'el proveedor';
     if (eq) eq.innerHTML = cuentaForm()?.moneda === 'VES' ? (form.tasa ? `Tasa ${form.tasa} · equivale a <b>${usd(m)}</b>` : `<span class="pp-alerta">${esc(form.tasaErr || 'Buscando tasa…')}</span>`) : '';
-    if (tot) tot.innerHTML = m <= 0 ? '' : `<span>Pago ${usd(m)}</span><span>Aplicado ${usd(apl)}</span>${apl > m + 0.004 ? `<span class="pp-error-txt">Excede ${usd(apl - m)}</span>`
+    hoja.querySelectorAll('[data-pp-aplv]').forEach(el => { const c = form.cxp.find(x => x.cxp_id === Number(el.dataset.ppAplv)); if (c) el.textContent = usd(c.aplicar || 0); });
+    if (!tot) return;
+    if (form.modo === 'cuenta') {
+      const c = form.cxp.find(x => x.on);
+      if (!c || m <= 0) { tot.innerHTML = ''; return; }
+      const sobra = r2(m - Number(c.saldo)), falta = r2(Number(c.saldo) - apl);
+      tot.innerHTML = `<span>Aplicado ${usd(apl)}</span>${sobra > 0.004 ? `<span class="pp-verde">${usd(sobra)} a favor de ${esc(prov)}</span>`
+        : falta > 0.004 ? `<span class="pp-alerta">Queda debiendo ${usd(falta)}</span>` : '<span class="pp-verde">Reserva pagada</span>'}`;
+      return;
+    }
+    tot.innerHTML = m <= 0 ? '' : `<span>Pago ${usd(m)}</span><span>Aplicado ${usd(apl)}</span>${apl > m + 0.004 ? `<span class="pp-error-txt">Excede ${usd(apl - m)}</span>`
       : resto > 0 ? `<span class="pp-verde">Queda a favor de ${esc(prov)}: ${usd(resto)}</span>` : '<span class="pp-verde">Cubre justo</span>'}`;
   }
   function pintarReparto() {
     hoja.querySelectorAll('[data-pp-apl]').forEach(i => { const c = form.cxp.find(x => x.cxp_id === Number(i.dataset.ppApl)); if (c && document.activeElement !== i) i.value = c.aplicar || ''; });
+    hoja.querySelectorAll('[data-pp-fila]').forEach(el => { const c = form.cxp.find(x => x.cxp_id === Number(el.dataset.ppFila)); if (c) el.classList.toggle('on', Number(c.aplicar) > 0); });
   }
 
   hoja.addEventListener('change', e => {
     if (!form) return;
     const t = e.target;
-    if (t.id === 'pp-f-prov') { form.proveedorId = Number(t.value) || null; form.cxp = []; form.pre = []; form.tocado = false; pintarForm(); if (form.proveedorId) cargarCxpForm(); }
+    if (t.id === 'pp-f-prov') { form.proveedorId = Number(t.value) || null; form.cxp = []; form.pre = []; form.modo = 'general'; form.editandoRep = false; form.aviso = ''; form.cargandoCxp = !!form.proveedorId; form.tocado = false; pintarForm(); if (form.proveedorId) cargarCxpForm(); }
     else if (t.id === 'pp-f-cuenta') { form.cuentaId = Number(t.value); pintarForm(); actualizarTasa(); }
     else if (t.id === 'pp-f-fecha') { form.fecha = t.value; actualizarTasa(); }
     else if (t.id === 'pp-f-comp') { form.archivo = t.files?.[0] || null; form.subida = null; form.ocr = ''; pintarForm(); if (form.archivo) leer(form.archivo); }
@@ -1060,6 +1128,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     if (!form) return;
     if (e.target.closest('#pp-f-quitar')) { e.preventDefault(); form.archivo = null; form.subida = null; form.ocr = ''; pintarForm(); }
     else if (e.target.closest('#pp-f-cancelar')) { form = null; cerrarSheet('pp-sheet'); }
+    else if (e.target.closest('#pp-f-toggle')) { form.editandoRep = !form.editandoRep; pintarForm(); }
     else if (e.target.closest('#pp-f-auto')) { form.tocado = false; repartir(); pintarReparto(); pintarTotales(); }
     else if (e.target.closest('#pp-f-guardar')) guardar();
   });
