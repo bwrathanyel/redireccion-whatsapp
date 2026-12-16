@@ -31116,6 +31116,8 @@ async function tarDescartarBorrador() {
   if (!await confirmarSheet({ titulo: 'Descartar versión BT', detalle: 'El catálogo queda como está. El borrador se archiva.', textoOk: 'Descartar', destructivo: true })) return;
   await tarCerrarBorrador('descartar_excursiones_borrador', 'Borrador descartado');
 }
+// Búsqueda sin acentos: "Adicora" encuentra "Adícora" (dueño 2026-12-16).
+const tpNormBusq = s => String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 function renderTarifario() {
   if (!tarTab) return;
   detenerCarruseles();
@@ -31125,6 +31127,7 @@ function renderTarifario() {
   document.getElementById('tar-grid').style.display = tarTab === 'ia' ? 'block' : 'grid';
   if (tarTab === 'ia') { tarCmpBarPintar(); renderTarifarioIA(); return; }
   const q = val('tar-search').trim().toLowerCase();
+  const qNorm = tpNormBusq(q);
   const data = tarCache[tarTab] || [];
   const fDestino = val('tar-f-destino'), fTipo = val('tar-f-tipo');
   const fPrecio = val('tar-f-precio') ? Number(val('tar-f-precio')) : null;
@@ -31136,7 +31139,7 @@ function renderTarifario() {
 
   let filtered = data.filter(x => {
     if (!fOcultas && tarTab !== 'promo' && tarTab !== 'hotsale' && x.activo === false) return false;
-    if (q &&!(x.nombre || x.titulo || '').toLowerCase().includes(q) && !`${x.destino || ''} ${x.localidad || ''} ${x.ubicacion || ''}`.toLowerCase().includes(q)) return false;
+    if (q && !tpNormBusq(x.nombre || x.titulo || '').includes(qNorm) && !tpNormBusq(`${x.destino || ''} ${x.localidad || ''} ${x.ubicacion || ''}`).includes(qNorm)) return false;
     if (tarTab === 'hotel') {
       // El destino (chip) se aplica después: los chips cuentan con todos los demás filtros.
       const ag = agregarHotel(x);
