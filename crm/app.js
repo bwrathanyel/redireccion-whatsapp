@@ -7192,7 +7192,7 @@ function rvCalPoner(ini, fin) {
 function rvCalElegir(iso) {
   const c = RV_FORM?.cal; if (!c) return;
   const ini = val('rv-s-inicio'), fin = val('rv-s-fin');
-  if (rvRangoUnico()) { rvCalPoner(iso, null); return rvCalCerrar(true); }
+  if (rvRangoUnico()) { rvCalPoner(iso, iso); return rvCalCerrar(true); }
   if (c.campo === 'inicio' || !ini || iso < ini) { c.campo = 'fin'; rvCalPoner(iso, fin && fin > iso ? null : ''); document.querySelector(`#rv-s-cal [data-dia="${iso}"]`)?.focus({ preventScroll: true }); return; }
   if (iso === ini && val('rv-s-tipo') === 'hospedaje') return;
   rvCalPoner(null, iso); rvCalCerrar(true);
@@ -8418,7 +8418,10 @@ async function rvGuardarServicio(btn) {
     if (val('rv-s-tl') === rvDtLocal(previo?.time_limit)) delete datos.time_limit;
   }
   else {
-    const inicio = val('rv-s-inicio') || null, fin = val('rv-s-fin') || null, precio = Number(val('rv-s-precio') || 0);
+    // Rango de una sola fecha (full day, solo ida, boleto con tramos): el «Hasta» oculto puede conservar una fecha vieja
+    // y al mover el servicio más adelante disparaba «rango_invalido» aunque esa fecha ni se usa (la final = la inicial).
+    const inicio = val('rv-s-inicio') || null, precio = Number(val('rv-s-precio') || 0);
+    const fin = rvRangoUnico() || val('rv-s-tipo') === 'full_day' ? inicio : (val('rv-s-fin') || null);
     if (inicio && fin && fin < inicio) { err.textContent = RV_ERR.rango_invalido; return; }
     if (!(precio >= 0)) { err.textContent = RV_ERR.precio_invalido; return; }
     datos = {
