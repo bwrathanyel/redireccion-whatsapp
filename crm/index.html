@@ -6347,6 +6347,14 @@ button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,te
 .rv-sugs{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
 .rv-sugs button{min-height:36px;padding:0 12px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--txt);font-family:inherit;font-size:12px;font-weight:600;cursor:pointer}
 .rv-sugs button.on{border-color:var(--accent);background:var(--accent-soft)}
+/* Aerolínea del boleto (como Boletos emitidos): select agrupado con su logo al lado */
+.rv-aer-campo{display:flex;align-items:stretch;gap:8px}
+.rv-aer-campo select.ei{flex:1;min-width:0}
+.rv-aer-logo{flex:none;display:inline-flex;align-items:center;justify-content:center;min-width:44px;padding:4px 8px;background:#fff;border-radius:10px}
+.rv-aer-logo[hidden]{display:none}
+.rv-aer-logo img{max-height:24px;max-width:88px;display:block}
+.rv-aer-logo span{font-size:11px;font-weight:800;color:#0f172a;white-space:nowrap}
+.rv-sf .rv-aer-otra{margin-top:8px}
 /* Calendario de rango, horas sugeridas y tarjetas del tarifario en el formulario de servicio (20-nov) */
 .rv-fecha{display:flex;align-items:center;gap:7px;width:100%;text-align:left;cursor:pointer;font-family:inherit;font-size:14px;font-weight:600;color:var(--txt)}
 .rv-fecha i{color:var(--accent)}

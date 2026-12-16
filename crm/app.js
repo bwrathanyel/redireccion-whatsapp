@@ -19,7 +19,7 @@ import { crearFinanzasBanco } from './finanzas-banco.js';
 import { crearFinanzasPorPagar, logoSrc, logoOscuro } from './finanzas-por-pagar.js';
 import { crearFinanzasVenta } from './finanzas-venta.js';
 import { crearPanelUniversal } from './panel-universal.js';
-import { crearBoletosEmitidos } from './boletos-emitidos.js';
+import { crearBoletosEmitidos, AEROLINEAS } from './boletos-emitidos.js';
 import { crearCalendarioRango } from './cotizaciones-calendario.js';
 import { crearImportacionServicio } from './reservas-importacion.js';
 import { serviciosDeImportacion, viajerosDeImportacion, sincronizarViajerosImportados, finalizarImportaciones } from './reservas-importacion-borrador.js';
@@ -5768,6 +5768,17 @@ const RV_ESTADOS_BASE = { cotizado: 'Cotizado', solicitado: 'Solicitado', confir
 // Los tres de boleto solo entran o salen por boleteria_registrar_evento: el select del form no los ofrece.
 const RV_ESTADOS = { ...RV_ESTADOS_BASE, cambiado: 'Cambiado', reembolso_solicitado: 'Reembolso solicitado', reembolsado: 'Reembolsado' };
 const rvEstadoOpts = sel => rvOpts(RV_ESTADOS_BASE[sel] || !RV_ESTADOS[sel] ? RV_ESTADOS_BASE : { [sel]: RV_ESTADOS[sel], ...RV_ESTADOS_BASE }, sel);
+// Selector de estado del servicio (editar servicio, admin/asesor): los 4 del flujo normal y, en boletos,
+// Emitido (lo pone Boletería). Los tres estados de boletería (cambiado, reembolso_solicitado, reembolsado)
+// no se ofrecen: se cambian con las acciones del boleto; si es el estado guardado, se conserva seleccionado.
+const RV_ESTADOS_SERVICIO = { cotizado: 'Cotizado', solicitado: 'Solicitado', confirmado: 'Confirmado', cancelado: 'Cancelado' };
+const rvEstadoServicioOpts = (actual, tipo) => {
+  const ops = tipo === 'boleto_aereo'
+    ? { cotizado: 'Cotizado', solicitado: 'Solicitado', confirmado: 'Confirmado', emitido: 'Emitido', cancelado: 'Cancelado' }
+    : { ...RV_ESTADOS_SERVICIO };
+  if (actual && !ops[actual] && RV_ESTADOS[actual]) ops[actual] = RV_ESTADOS[actual];
+  return rvOpts(ops, actual);
+};
 // Claves permitidas por detalle_servicio_valido(); si se agrega una allá, sumarla acá.
 const RV_DETALLE = {
   boleto_aereo: [['aerolinea', 'Aerolínea'], ['ruta', 'Ruta']],
@@ -6980,7 +6991,7 @@ function rvFormServicio(p) {
   p.innerHTML = `<div class="edit-box rv-form rv-sf" data-rv-form><div class="rv-editor-titulo"><i class="fas fa-suitcase-rolling" aria-hidden="true"></i><div><h2>${s ? 'Editar servicio' : 'Nuevo servicio'}</h2>${s ? `<span>${esc(rvServicioTitulo(s))}</span>` : ''}</div></div>
     <div class="rv-fila rv-editor-tipo">
       <div><label class="fl" for="rv-s-tipo">Tipo</label><select class="ei" id="rv-s-tipo">${rvOpts(RV_TIPOS, s?.tipo || RV_FORM.tipoInicial || 'hospedaje')}</select></div>
-      <div><label class="fl" for="rv-s-estado">Estado</label><select class="ei" id="rv-s-estado">${rvOpts(RV_ESTADOS, s?.estado || 'cotizado')}</select></div>
+      <div><label class="fl" for="rv-s-estado">Estado</label><select class="ei" id="rv-s-estado">${rvEstadoServicioOpts(s?.estado || 'cotizado', s?.tipo || RV_FORM.tipoInicial || 'hospedaje')}</select></div>
     </div>
     ${previo.length ? `<p class="csub rv-previo" style="margin:2px 0 10px"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Tomado del servicio anterior (${esc(rvServicioTitulo(ref))}): ${previo.join(', ')}. Puedes cambiarlo.</p>` : ''}
     <div id="rv-s-import" class="rvi" hidden></div>
@@ -7032,7 +7043,8 @@ function rvFormServicio(p) {
     if (!selector.isConnected || (control && RV_IMPORT !== control)) return;
     selector.value = nuevo; tipoAnterior = nuevo;
     if (desc.dataset.manual !== '1') desc.value = '';
-    if (!s && !rvAgente() && est.dataset.manual !== '1') est.value = val('rv-s-tipo') === 'boleto_aereo' ? 'emitido' : 'cotizado';
+    const estActual = !s && !rvAgente() && est.dataset.manual !== '1' ? (nuevo === 'boleto_aereo' ? 'emitido' : 'cotizado') : (est.value || s?.estado || 'cotizado');
+    est.innerHTML = rvEstadoServicioOpts(estActual, nuevo); est.value = estActual;
     if (!s && precio.dataset.auto === '1') { precio.value = ''; precio.dataset.auto = ''; }
     rvCalCerrar(); rvDetalleCampos(rvLeerDetalle()); rvAptoCampo(); rvHoraVisible(); rvRangoPintar(); rvContextoPintar();
   };
@@ -7380,12 +7392,13 @@ const rvCampoDetalle = (k, l, t, det, ancho) => t === 'bool'
   : `<div${ancho ? ' class="rv-ancho"' : ''}><label class="fl" for="rv-s-det-${k}">${l}</label><input class="ei" id="rv-s-det-${k}" data-rv-det="${k}" data-t="${t || ''}" ${t === 'num' ? 'type="number" min="0" step="1"' : t === 'time' ? 'type="time"' : 'maxlength="200"'} value="${esc(det[k] ?? '')}"></div>`;
 function rvDetalleCampos(det) {
   const tipo = val('rv-s-tipo'), arriba = RV_DETALLE_TOP[tipo] || [];
-  const tras = tipo === 'traslado_terrestre';
+  const tras = tipo === 'traslado_terrestre', combo = RV_DET_COMBO[tipo];
   const campos = (RV_DETALLE[tipo] || []).filter(([k]) => !arriba.includes(k) && !(tras && k === 'vehiculo' && !det.vehiculo));
   const calc = campos.filter(c => c[2] === 'calc'), resto = campos.filter(c => c[2] !== 'calc');
   document.getElementById('rv-s-calc').innerHTML = calc.map(([k, l, t]) => rvCampoDetalle(k, l, t, det)).join('');
-  document.getElementById('rv-s-detalle').innerHTML = resto.length ? `<div class="rv-sec"><i class="fas fa-${tras ? 'route' : 'list-ul'}"></i> ${tras ? 'Ruta del traslado' : tipo === 'full_day' ? 'Detalle de la excursión' : 'Detalles del servicio'}</div><div class="rv-fila">${resto.map(([k, l, t, w]) => rvCampoDetalle(k, l, t, det, w)).join('')}</div>` : '';
+  document.getElementById('rv-s-detalle').innerHTML = resto.length ? `<div class="rv-sec"><i class="fas fa-${tras ? 'route' : 'list-ul'}"></i> ${tras ? 'Ruta del traslado' : tipo === 'full_day' ? 'Detalle de la excursión' : 'Detalles del servicio'}</div><div class="rv-fila">${resto.map(([k, l, t, w]) => combo?.has(k) ? rvCampoDetalleCombo(k, l, det, w) : rvCampoDetalle(k, l, t, det, w)).join('')}</div>` : '';
   document.getElementById('rv-s-top').innerHTML = tipo === 'boleto_aereo' ? rvBoletoRutaHtml(det) : RV_TAR_TIPO[tipo] ? rvTarHtml(tipo) : '';
+  rvDetalleCombos(tipo);
   if (tipo === 'hospedaje') rvHotelInit(det); else if (tipo === 'boleto_aereo') rvBoletoInit(); else if (tras || tipo === 'full_day') { rvPrefillReserva(tipo); rvTarInit(tipo); }
   rvNochesCampo(); rvFechasAviso();
 }
@@ -7411,6 +7424,7 @@ function rvPrefillReserva(tipo) {
   const destinoTxt = document.getElementById('rv-s-destino')?.selectedOptions[0]?.text || '';
   const iata = String(bol?.detalle.ruta || '').split('-')[1] || RV_AEROPUERTO_DESTINO.find(([re]) => re.test(destinoTxt))?.[1];
   if (iata) poner('rv-s-det-origen', iata);
+  rvDetOrigenNom();
   const o = val('rv-s-det-origen'), a = /^[A-Z]{3}$/.test(o) ? `aeropuerto ${o}` : o, h = val('rv-s-det-destino');
   if (a && h && !val('rv-s-desc')) rvDescAuto(`Traslado ${a} – ${h} – ${a}`);
 }
@@ -7811,6 +7825,95 @@ function rvCombo(inp, lista, buscar, pintar, elegir) {
   lista.addEventListener('mousedown', e => e.preventDefault());
   lista.addEventListener('click', e => { const o = e.target.closest('[data-i]'); if (o) elegirItem(items[Number(o.dataset.i)]); });
 }
+// Campos del detalle con sugerencias del catálogo o del tarifario (aeropuerto, hotel, ferry, aseguradora):
+// combobox como los de hotel/ruta del boleto, sin dejar de aceptar texto libre.
+const RV_DET_COMBO = { traslado_terrestre: new Set(['origen', 'destino']), traslado_maritimo: new Set(['embarcadero', 'embarcacion', 'clase']), seguro: new Set(['aseguradora']) };
+const RV_DET_PH = { origen: 'CCS o ciudad', destino: 'Hotel de la reserva o del tarifario', embarcadero: 'Puerto La Cruz', embarcacion: 'Gran Cacique · buque', clase: 'Turístico', aseguradora: 'Assist Card, Universal Assistance...' };
+const RV_ASEGURADORAS = ['Assist Card', 'Universal Assistance', 'Plus Travel Assist'];
+function rvCampoDetalleCombo(k, l, det, ancho) {
+  return `<div${ancho ? ' class="rv-ancho"' : ''}><label class="fl" for="rv-s-det-${k}">${l}</label><input class="ei" id="rv-s-det-${k}" data-rv-det="${k}" data-t="" maxlength="200" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="rv-s-det-${k}-lista" aria-autocomplete="list" placeholder="${esc(RV_DET_PH[k] || '')}" value="${esc(det[k] ?? '')}"><div class="rv-lista" id="rv-s-det-${k}-lista" role="listbox" hidden></div>${k === 'origen' ? '<div class="csub" id="rv-s-det-origen-nom"></div>' : ''}</div>`;
+}
+function rvDetOrigenNom() {
+  const inp = document.getElementById('rv-s-det-origen'), nom = document.getElementById('rv-s-det-origen-nom');
+  if (!inp || !nom) return;
+  const v = inp.value.trim(), code = /^[A-Za-z]{3}$/.test(v) ? v.toUpperCase() : rvIataDe(v);
+  const a = code && (bolCatalogo?.aeropuertos || []).find(x => x.iata_code === code);
+  nom.textContent = a ? `${code} · ${rvAeropuertoTxt(a)}` : '';
+}
+function rvAeropuertoCombo(inp, lista, alCambiar) {
+  rvCombo(inp, lista, rvAeropuertoBuscar, rvAeropuertoOpcion, a => {
+    inp.value = a.iata_code; rvDetOrigenNom();
+    inp.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+  inp.addEventListener('input', rvDetOrigenNom);
+  inp.addEventListener('change', () => {
+    const v = inp.value.trim(), code = /^[A-Za-z]{3}$/.test(v) ? v.toUpperCase() : rvIataDe(v);
+    if (code && code !== inp.value) inp.value = code;
+    rvDetOrigenNom(); alCambiar?.();
+  });
+  if (!bolCatalogo) bolAsegurarCatalogo().then(() => { rvDetOrigenNom(); alCambiar?.(); }).catch(() => {});
+}
+function rvHotelDestinoCombo(inp, lista) {
+  rvCombo(inp, lista, async q => {
+    const n = bolNorm(q), dest = bolNorm(rvDestinoTxt()), out = [], vistos = new Set();
+    const add = (nombre, extra) => {
+      const txt = String(nombre || '').trim(), k = bolNorm(txt);
+      if (!k || vistos.has(k) || (n && !k.includes(n))) return;
+      vistos.add(k); out.push({ nombre: txt, extra });
+    };
+    (RV_DET?.servicios || []).filter(s => s.tipo === 'hospedaje' && !s.anulado_en).forEach(s => add(s.detalle?.hotel || s.descripcion, 'En esta reserva'));
+    try { await cbCargarProductos(); } catch (_e) { /* sin catálogo quedan los de la reserva */ }
+    const hoteles = [...cbHoteles.values()].filter(p => p.tipo === 'hotel').sort((a, b) => String(a.nombre || '').localeCompare(String(b.nombre || ''), 'es'));
+    hoteles.filter(p => dest && bolNorm(p.destino || '') === dest).forEach(p => add(p.nombre, p.destino || ''));
+    hoteles.filter(p => !dest || bolNorm(p.destino || '') !== dest).forEach(p => add(p.nombre, p.destino || ''));
+    return out.slice(0, 10);
+  }, h => `<span>${esc(h.nombre)}</span><small>${esc(h.extra || '')}</small>`, h => { inp.value = h.nombre; inp.dispatchEvent(new Event('change', { bubbles: true })); });
+  inp.addEventListener('focus', () => { if (!inp.value.trim()) inp.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+let RV_FERRY_SUGS = null, RV_FERRY_SUGS_P = null;
+function rvFerrySugerencias() {
+  if (RV_FERRY_SUGS) return Promise.resolve(RV_FERRY_SUGS);
+  RV_FERRY_SUGS_P ||= sb.from('tarifas').select('precios').eq('precios->>modalidad', 'ferry').eq('vigente', true)
+    .then(({ data, error }) => {
+      if (error) throw error;
+      const emb = new Set(), bar = new Set(), cla = new Set();
+      CB_FERRY_RUTAS.map(r => r[1]).join(' ⇄ ').split('⇄').forEach(x => { const n = x.trim(); if (n) emb.add(n); });
+      (data || []).forEach(t => {
+        const p = t.precios || {};
+        String(p.ruta_texto || '').split('⇄').forEach(x => { const n = x.trim(); if (n) emb.add(n); });
+        if (p.buque) bar.add([CB_FERRY_NAVIERA, p.buque].filter(Boolean).join(' · '));
+        if (p.clase) cla.add(String(p.clase));
+      });
+      return RV_FERRY_SUGS = { embarcadero: [...emb].sort((a, b) => a.localeCompare(b, 'es')), embarcacion: [...bar].sort(), clase: [...cla].sort() };
+    }).catch(e => { console.error('rvFerrySugerencias', e); RV_FERRY_SUGS_P = null; return { embarcadero: [], embarcacion: [], clase: [] }; });
+  return RV_FERRY_SUGS_P;
+}
+function rvFerryCombo(inp, lista, k) {
+  rvCombo(inp, lista, async q => {
+    const s = await rvFerrySugerencias(), n = bolNorm(q);
+    return (s[k] || []).filter(x => !n || bolNorm(x).includes(n)).slice(0, 12);
+  }, x => `<span>${esc(x)}</span>`, x => { inp.value = x; inp.dispatchEvent(new Event('change', { bubbles: true })); });
+  inp.addEventListener('focus', () => { if (!inp.value.trim()) inp.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+function rvAseguradoraCombo(inp, lista) {
+  const ops = () => [...new Set([...RV_ASEGURADORAS, ...(RV_DET?.servicios || []).filter(s => s.tipo === 'seguro' && s.detalle?.aseguradora).map(s => String(s.detalle.aseguradora).trim())].filter(Boolean))];
+  rvCombo(inp, lista, async q => {
+    const n = bolNorm(q);
+    return ops().filter(x => !n || bolNorm(x).includes(n)).slice(0, 10);
+  }, x => `<span>${esc(x)}</span>`, x => { inp.value = x; inp.dispatchEvent(new Event('change', { bubbles: true })); });
+  inp.addEventListener('focus', () => { if (!inp.value.trim()) inp.dispatchEvent(new Event('input', { bubbles: true })); });
+}
+function rvDetalleCombos(tipo) {
+  const inp = k => document.getElementById(`rv-s-det-${k}`), lista = k => document.getElementById(`rv-s-det-${k}-lista`);
+  if (tipo === 'traslado_terrestre') {
+    if (inp('origen') && lista('origen')) rvAeropuertoCombo(inp('origen'), lista('origen'), rvVueloInfo);
+    if (inp('destino') && lista('destino')) rvHotelDestinoCombo(inp('destino'), lista('destino'));
+  } else if (tipo === 'traslado_maritimo') {
+    ['embarcadero', 'embarcacion', 'clase'].forEach(k => { if (inp(k) && lista(k)) rvFerryCombo(inp(k), lista(k), k); });
+  } else if (tipo === 'seguro') {
+    if (inp('aseguradora') && lista('aseguradora')) rvAseguradoraCombo(inp('aseguradora'), lista('aseguradora'));
+  }
+}
 // Hospedaje (pedido del dueño 13-nov): «Hotel o posada» se elige del tarifario con los selectores de Cotizaciones
 // (buscador con foto, plan y habitación con foto, precio con cbHotelRecalcular); «Crear reserva» usa este mismo editor en borrador;
 // «Apartamento propio» usa apto_disponibilidad. No se mezclan: el selector de apartamento ya no sale con un hotel.
@@ -8148,6 +8251,42 @@ function rvIataDe(txt) {
   return hit.length === 1 ? hit[0].iata_code : '';
 }
 const rvAeropuertoTxt = a => [a.nombre_comercial, a.ciudad].filter(Boolean).join(', ');
+// Aerolínea del boleto: misma lista de Boletos emitidos (nombres, grupos y logos). Acepta los
+// nombres viejos del catálogo («Avior», «LASER», «RUTACA») por nombre, id, IATA o primera palabra.
+function rvAerInfo(nombre) {
+  const n = bolNorm(nombre); if (!n) return null;
+  return AEROLINEAS.find(a => [a.nombre, a.id, a.iata].some(x => x && bolNorm(x) === n))
+    || AEROLINEAS.find(a => bolNorm(a.nombre).split(' ')[0] === n) || null;
+}
+function rvAerCatalogoId(nombre) {
+  const lista = bolCatalogo?.aerolineas || [], n = bolNorm(nombre), info = rvAerInfo(nombre);
+  return lista.find(a => bolNorm(a.nombre) === (info ? bolNorm(info.nombre) : n))?.id
+    || (info ? lista.find(a => (info.iata && bolNorm(a.iata_code) === bolNorm(info.iata)) || bolNorm(a.nombre) === bolNorm(info.id)
+      || bolNorm(a.nombre).split(' ')[0] === bolNorm(info.nombre).split(' ')[0])?.id : null) || null;
+}
+function rvAerOpciones(sel) {
+  return ['nacional', 'internacional'].map(g => `<optgroup label="${g === 'nacional' ? 'Nacionales' : 'Internacionales'}">${AEROLINEAS.filter(a => a.grupo === g).map(a => `<option value="${esc(a.nombre)}"${a.nombre === sel ? ' selected' : ''}>${esc(a.nombre)}</option>`).join('')}</optgroup>`).join('');
+}
+const rvAerLogoHtml = info => !info ? '' : info.logo ? `<img src="img/aerolineas/${info.id}.png" alt="">` : `<span>${esc(info.nombre)}</span>`;
+const rvAerCatalogoInfo = id => { const a = (bolCatalogo?.aerolineas || []).find(x => String(x.id) === String(id)); return a ? (rvAerInfo(a.nombre) || rvAerInfo(a.iata_code)) : null; };
+function rvAerOpcionesCatalogo(selId) {
+  const lista = (bolCatalogo?.aerolineas || []).filter(a => (a.activa !== false && a.activo !== false) || String(a.id) === String(selId)), usados = new Set();
+  let html = '';
+  [['nacional', 'Nacionales'], ['internacional', 'Internacionales']].forEach(([g, label]) => {
+    const items = lista.filter(a => { const info = rvAerInfo(a.nombre) || rvAerInfo(a.iata_code); if (info?.grupo !== g) return false; usados.add(a.id); return true; });
+    if (items.length) html += `<optgroup label="${label}">${items.map(a => `<option value="${a.id}"${String(a.id) === String(selId) ? ' selected' : ''}>${esc(a.nombre)}</option>`).join('')}</optgroup>`;
+  });
+  const resto = lista.filter(a => !usados.has(a.id));
+  if (resto.length) html += `<optgroup label="Otras">${resto.map(a => `<option value="${a.id}"${String(a.id) === String(selId) ? ' selected' : ''}>${esc(a.nombre)}</option>`).join('')}</optgroup>`;
+  return html;
+}
+function rvAeropuertoBuscar(q) {
+  const n = bolNorm(q); if (!n) return Promise.resolve([]);
+  const rank = a => { const c = bolNorm(a.iata_code); return c === n ? 0 : c.startsWith(n) ? 1 : 2; };
+  return bolAsegurarCatalogo().then(() => (bolCatalogo?.aeropuertos || []).filter(a => bolNorm(`${a.iata_code} ${a.ciudad || ''} ${a.nombre_comercial || ''}`).includes(n))
+    .sort((a, b) => rank(a) - rank(b)).slice(0, 6));
+}
+const rvAeropuertoOpcion = a => `<span><b>${esc(a.iata_code)}</b> · ${esc(rvAeropuertoTxt(a))}</span>`;
 function rvBoletoRutaHtml(det) {
   const iatas = rvRutaIatas(det.ruta || ''), simple = iatas.length === 2 || (iatas.length === 3 && iatas[0] === iatas[2]);
   const campo = (k, lab, v, ej) => `<div><label class="fl" for="rv-s-${k}">${lab}</label>
@@ -8156,9 +8295,17 @@ function rvBoletoRutaHtml(det) {
   const ruta = det.ruta && !simple
     ? `<label class="fl" for="rv-s-ruta">Ruta</label><input class="ei" id="rv-s-ruta" data-rv-det="ruta" data-t="" maxlength="200" value="${esc(det.ruta)}"><div class="csub">Ruta con escalas o fuera del catálogo: se deja tal cual (ej.: VLN-PMV-VLN). Los tramos se cargan en Tramos.</div>`
     : `<div class="rv-2">${campo('or', 'Origen (IATA)', iatas[0] || '', 'CCS')}${campo('de', 'Destino (IATA)', iatas[1] || '', 'PMV')}</div><input type="hidden" id="rv-s-ruta" data-rv-det="ruta" data-t="" value="${esc(det.ruta ?? '')}">`;
-  return `${ruta}<label class="fl" for="rv-s-aerolinea">Aerolínea</label>
-    <input class="ei" id="rv-s-aerolinea" data-rv-det="aerolinea" data-t="" maxlength="200" autocomplete="off" placeholder="Avior, Laser, Conviasa..." value="${esc(det.aerolinea ?? '')}">
-    <div class="rv-sugs" id="rv-s-aer-sugs"></div>`;
+  const guardada = String(det.aerolinea ?? '').trim(), info = rvAerInfo(guardada);
+  const selAer = info ? info.nombre : guardada ? '__otra__' : '';
+  return `${ruta}<label class="fl" for="rv-s-aerolinea-sel">Aerolínea</label>
+    <div class="rv-aer-campo">
+      <select class="ei" id="rv-s-aerolinea-sel">
+        <option value="">Elige la aerolínea…</option>${rvAerOpciones(selAer)}
+        <option value="__otra__"${selAer === '__otra__' ? ' selected' : ''}>Otra aerolínea…</option>
+      </select><span class="rv-aer-logo" id="rv-s-aer-logo"${info ? '' : ' hidden'}>${rvAerLogoHtml(info)}</span>
+    </div>
+    <input class="ei rv-aer-otra" id="rv-s-aerolinea-otra" maxlength="120" autocomplete="off" aria-label="Nombre de la aerolínea" placeholder="Nombre de la aerolínea" value="${esc(info ? '' : guardada)}"${selAer === '__otra__' ? '' : ' hidden'}>
+    <input type="hidden" id="rv-s-aerolinea" data-rv-det="aerolinea" data-t="" value="${esc(info ? info.nombre : guardada)}">`;
 }
 // Origen y destino -> ruta («CCS-PMV-CCS»), nombre del aeropuerto bajo cada campo y descripción automática.
 // Con escribir=false solo repinta los nombres (al abrir un boleto ya guardado no se reescribe su ruta).
@@ -8178,34 +8325,36 @@ function rvBoletoSync(escribir = true) {
   if (hid) hid.value = or && de ? [or, de, rt ? or : ''].filter(Boolean).join('-') : '';
   rvDescAuto(or && de ? `${or} → ${de}, ${rt ? 'ida y vuelta' : 'solo ida'}` : '');
 }
-function rvBoletoAerolineas() {
-  const box = document.getElementById('rv-s-aer-sugs'); if (!box) return;
-  const actual = bolNorm(val('rv-s-aerolinea'));
-  box.innerHTML = (bolCatalogo?.aerolineas || []).filter(a => a.activa !== false && a.activo !== false).slice(0, 8)
-    .map(a => `<button type="button" data-aer="${esc(a.nombre)}"${bolNorm(a.nombre) === actual ? ' class="on" aria-pressed="true"' : ' aria-pressed="false"'}>${esc(a.nombre)}</button>`).join('');
+// Select de aerolínea -> nombre en el campo oculto (detalle.aerolinea) y logo al lado, como en Boletos emitidos.
+function rvBoletoAerSync() {
+  const sel = document.getElementById('rv-s-aerolinea-sel'), otra = document.getElementById('rv-s-aerolinea-otra'),
+    hid = document.getElementById('rv-s-aerolinea'), logo = document.getElementById('rv-s-aer-logo');
+  if (!sel || !otra || !hid) return;
+  const esOtra = sel.value === '__otra__';
+  otra.hidden = !esOtra;
+  const info = !esOtra && sel.value ? AEROLINEAS.find(a => a.nombre === sel.value) || rvAerInfo(sel.value) : null;
+  hid.value = esOtra ? otra.value.trim() : sel.value;
+  if (!logo) return;
+  logo.innerHTML = rvAerLogoHtml(info); logo.hidden = !info;
 }
 function rvBoletoInit() {
   ['or', 'de'].forEach(k => {
     const inp = document.getElementById(`rv-s-${k}`); if (!inp) return;
-    rvCombo(inp, document.getElementById(`rv-s-${k}-lista`), async q => {
-      await bolAsegurarCatalogo();
-      const n = bolNorm(q); if (!n) return [];
-      const rank = a => { const c = bolNorm(a.iata_code); return c === n ? 0 : c.startsWith(n) ? 1 : 2; };
-      return (bolCatalogo?.aeropuertos || []).filter(a => bolNorm(`${a.iata_code} ${a.ciudad || ''} ${a.nombre_comercial || ''}`).includes(n))
-        .sort((a, b) => rank(a) - rank(b)).slice(0, 6);
-    }, a => `<span><b>${esc(a.iata_code)}</b> · ${esc(rvAeropuertoTxt(a))}</span>`, a => { inp.value = a.iata_code; rvBoletoSync(); });
+    rvCombo(inp, document.getElementById(`rv-s-${k}-lista`), rvAeropuertoBuscar, rvAeropuertoOpcion, a => { inp.value = a.iata_code; rvBoletoSync(); });
     inp.addEventListener('input', () => rvBoletoSync());
     document.getElementById(`rv-s-${k}-nom`)?.addEventListener('click', e => {
       const b = e.target.closest('[data-iata-agregar]'); if (b) bolIataBoton(b, () => rvBoletoSync());
     });
   });
-  document.getElementById('rv-s-aerolinea')?.addEventListener('input', rvBoletoAerolineas);
-  document.getElementById('rv-s-aer-sugs')?.addEventListener('click', e => {
-    const b = e.target.closest('[data-aer]'); if (!b) return;
-    document.getElementById('rv-s-aerolinea').value = b.dataset.aer; rvBoletoAerolineas();
+  const selAer = document.getElementById('rv-s-aerolinea-sel');
+  selAer?.addEventListener('change', () => {
+    rvBoletoAerSync();
+    if (selAer.value === '__otra__') document.getElementById('rv-s-aerolinea-otra')?.focus();
   });
+  document.getElementById('rv-s-aerolinea-otra')?.addEventListener('input', rvBoletoAerSync);
+  rvBoletoAerSync();
   rvBoletoSync(false);
-  bolAsegurarCatalogo().then(() => { rvBoletoAerolineas(); rvBoletoSync(false); });
+  bolAsegurarCatalogo().then(() => rvBoletoSync(false));
 }
 async function rvGuardarServicio(btn) {
   if (RV_IMPORT?.activo) return RV_IMPORT.guardar();
@@ -8254,7 +8403,7 @@ async function rvGuardarServicio(btn) {
       }
     }
     if (datos.tipo === 'boleto_aereo') {
-      if (!String(datos.detalle.aerolinea || '').trim()) { err.textContent = 'Falta la aerolínea del boleto.'; return; }
+      if (!String(datos.detalle.aerolinea || '').trim()) { err.textContent = 'Falta la aerolínea del boleto.'; document.getElementById('rv-s-aerolinea-sel')?.focus(); return; }
       if (!String(datos.detalle.ruta || datos.descripcion || '').trim()) { err.textContent = 'Falta la ruta del boleto (ej.: Valencia - Porlamar - Valencia).'; return; }
       if (!String(datos.descripcion || '').trim()) datos.descripcion = String(datos.detalle.ruta).trim();
       if (!tramosPrevios.length && !datos.fecha_inicio) { err.textContent = 'Falta la fecha de ida.'; return; }
@@ -8438,21 +8587,46 @@ function rvBoletoMenu(s) {
     ev('Agregar nota', 'nota')].filter(Boolean);
 }
 const rvServicioForm = () => (RV_DET.servicios || []).find(x => x.id === RV_FORM.id);
+let rvTramoUid = 0;
+function rvTramoNom(fila) {
+  fila.querySelectorAll('[data-k$="_iata"]').forEach(inp => {
+    const nom = inp.parentElement.querySelector('[data-iata-nom]'); if (!nom) return;
+    const v = inp.value.trim(), code = /^[A-Za-z]{3}$/.test(v) ? v.toUpperCase() : rvIataDe(v);
+    const a = code && (bolCatalogo?.aeropuertos || []).find(x => x.iata_code === code);
+    nom.textContent = a ? `${code} · ${rvAeropuertoTxt(a)}` : '';
+  });
+}
 function rvTramoFila(t = {}) {
   const box = document.getElementById('rv-tramos'); if (!box) return;
-  const aer = (bolCatalogo?.aerolineas || []).map(a => `<option value="${a.id}" ${a.id === t.aerolinea_id ? 'selected' : ''}>${esc(a.nombre)}</option>`).join('');
+  const uid = 'rvt' + (++rvTramoUid), aer = rvAerCatalogoInfo(t.aerolinea_id);
   box.insertAdjacentHTML('beforeend', `<div class="rv-tramo">
-    <div class="rv-3"><div><label class="fl">Origen</label><input class="ei" data-k="origen_iata" list="rv-iatas" maxlength="3" value="${esc(t.origen_iata || '')}" placeholder="CCS"></div><div><label class="fl">Destino</label><input class="ei" data-k="destino_iata" list="rv-iatas" maxlength="3" value="${esc(t.destino_iata || '')}" placeholder="MIA"></div><div><label class="fl">Vuelo</label><input class="ei" data-k="numero_vuelo" maxlength="12" value="${esc(t.numero_vuelo || '')}"></div></div>
-    <div class="rv-2"><div><label class="fl">Sale (hora local)</label><input class="ei" data-k="sale_en" type="datetime-local" value="${esc(String(t.sale_en || '').slice(0, 16))}"></div><div><label class="fl">Llega (hora local)</label><input class="ei" data-k="llega_en" type="datetime-local" value="${esc(String(t.llega_en || '').slice(0, 16))}"></div></div>
-    <div class="rv-2"><div><label class="fl">Aerolínea</label><select class="ei" data-k="aerolinea_id"><option value="">—</option>${aer}</select></div><div><label class="fl">Clase</label><input class="ei" data-k="clase" maxlength="20" value="${esc(t.clase || '')}"></div></div>
+    <div class="rv-3"><div><label class="fl" for="${uid}-or">Origen</label><input class="ei" id="${uid}-or" data-k="origen_iata" maxlength="40" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="${uid}-or-lista" aria-autocomplete="list" placeholder="CCS" value="${esc(t.origen_iata || '')}"><div class="rv-lista" id="${uid}-or-lista" role="listbox" hidden></div><div class="csub" data-iata-nom></div></div><div><label class="fl" for="${uid}-de">Destino</label><input class="ei" id="${uid}-de" data-k="destino_iata" maxlength="40" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false" aria-controls="${uid}-de-lista" aria-autocomplete="list" placeholder="MIA" value="${esc(t.destino_iata || '')}"><div class="rv-lista" id="${uid}-de-lista" role="listbox" hidden></div><div class="csub" data-iata-nom></div></div><div><label class="fl" for="${uid}-vuelo">Vuelo</label><input class="ei" id="${uid}-vuelo" data-k="numero_vuelo" maxlength="12" value="${esc(t.numero_vuelo || '')}"></div></div>
+    <div class="rv-2"><div><label class="fl" for="${uid}-sale">Sale (hora local)</label><input class="ei" id="${uid}-sale" data-k="sale_en" type="datetime-local" value="${esc(String(t.sale_en || '').slice(0, 16))}"></div><div><label class="fl" for="${uid}-llega">Llega (hora local)</label><input class="ei" id="${uid}-llega" data-k="llega_en" type="datetime-local" value="${esc(String(t.llega_en || '').slice(0, 16))}"></div></div>
+    <div class="rv-2"><div><label class="fl" for="${uid}-aer">Aerolínea</label><div class="rv-aer-campo"><select class="ei" id="${uid}-aer" data-k="aerolinea_id"><option value="">—</option>${rvAerOpcionesCatalogo(t.aerolinea_id)}</select><span class="rv-aer-logo"${aer ? '' : ' hidden'}>${rvAerLogoHtml(aer)}</span></div></div><div><label class="fl" for="${uid}-clase">Clase</label><input class="ei" id="${uid}-clase" data-k="clase" maxlength="20" value="${esc(t.clase || '')}"></div></div>
     <div class="csub" data-iata-nota></div>
     <button class="btn-sm rv-danger" type="button" data-rv-accion="tramo-menos"><i class="fas fa-trash"></i> Quitar tramo</button></div>`);
   const fila = box.lastElementChild;
-  fila.addEventListener('input', e => { if (e.target.matches('[data-k$="_iata"]')) rvTramoIatas(fila); });
+  fila.querySelectorAll('[data-k$="_iata"]').forEach(inp => {
+    rvCombo(inp, document.getElementById(inp.getAttribute('aria-controls')), rvAeropuertoBuscar, rvAeropuertoOpcion, a => {
+      inp.value = a.iata_code; rvTramoNom(fila); rvTramoIatas(fila);
+    });
+    inp.addEventListener('input', () => { rvTramoNom(fila); rvTramoIatas(fila); });
+    inp.addEventListener('change', () => {
+      const v = inp.value.trim(), code = /^[A-Za-z]{3}$/.test(v) ? v.toUpperCase() : rvIataDe(v);
+      if (code && code !== inp.value) inp.value = code;
+      rvTramoNom(fila); rvTramoIatas(fila);
+    });
+  });
+  const selAer = fila.querySelector('select[data-k="aerolinea_id"]'), logo = fila.querySelector('.rv-aer-logo');
+  selAer.addEventListener('change', () => {
+    const info = rvAerCatalogoInfo(selAer.value);
+    logo.innerHTML = rvAerLogoHtml(info); logo.hidden = !info;
+  });
   fila.querySelector('[data-iata-nota]').addEventListener('click', e => {
     const b = e.target.closest('[data-iata-agregar]');
     if (b) bolIataBoton(b, () => document.querySelectorAll('#rv-tramos .rv-tramo').forEach(f => rvTramoIatas(f)));
   });
+  rvTramoNom(fila);
   rvTramoIatas(fila);
 }
 function rvTramoIatas(fila) {
@@ -8471,9 +8645,8 @@ function rvTramosSugeridos(s) {
 }
 function rvFormTramos(p) {
   const s = rvServicioForm(); if (!s) { RV_FORM = null; return rvRenderServicios(); }
-  const iatas = (bolCatalogo?.aeropuertos || []).map(a => `<option value="${esc(a.iata_code)}">${esc(a.nombre_comercial || a.ciudad || '')}</option>`).join('');
   p.innerHTML = `<div class="edit-box rv-form" data-rv-form><div class="eb-title"><i class="fas fa-route"></i> Tramos · ${esc(s.detalle?.ruta || s.descripcion || 'Boleto aéreo')}</div>
-    <div class="csub">Horas locales de cada aeropuerto, como salen en el boleto.</div><datalist id="rv-iatas">${iatas}</datalist>
+    <div class="csub">Horas locales de cada aeropuerto, como salen en el boleto.</div>
     <div id="rv-tramos"></div>
     <button class="dbtn gh rv-add" type="button" data-rv-accion="tramo-mas"><i class="fas fa-plus"></i> Agregar tramo</button>
     ${rvBotones('guardar-tramos')}</div>`;
@@ -8483,7 +8656,7 @@ function rvFormTramos(p) {
 async function rvGuardarTramos(btn) {
   const err = document.getElementById('rv-f-err');
   const tramos = [...document.querySelectorAll('#rv-tramos .rv-tramo')].map(f => {
-    const o = {}; f.querySelectorAll('[data-k]').forEach(x => { if (x.value.trim()) o[x.dataset.k] = x.value.trim(); });
+    const o = {}; f.querySelectorAll('[data-k]').forEach(x => { if (x.value.trim()) o[x.dataset.k] = x.dataset.k.endsWith('_iata') ? x.value.trim().toUpperCase() : x.value.trim(); });
     if (o.aerolinea_id) o.aerolinea_id = Number(o.aerolinea_id);
     return o;
   }).filter(o => Object.keys(o).length);
@@ -8505,8 +8678,7 @@ async function rvCrearTramosBoleto(servicioId, datos) {
   const rt = datos.detalle?.ida_vuelta === true;
   if (rt && !vuelta) return { aviso: 'Falta la fecha de vuelta para armar los tramos.' };
   if (rt && !hVuelta) return { aviso: 'Falta la hora de vuelta para armar los tramos.' };
-  const aer = (bolCatalogo?.aerolineas || []).find(a => bolNorm(a.nombre) === bolNorm(datos.detalle?.aerolinea || ''));
-  const base = { aerolinea_id: aer?.id || null, clase: '' };
+  const base = { aerolinea_id: rvAerCatalogoId(datos.detalle?.aerolinea || ''), clase: '' };
   const tramos = [{ ...base, origen_iata: iatas[0], destino_iata: iatas[1], sale_en: `${ida}T${hIda}` }];
   if (rt) tramos.push({ ...base, origen_iata: iatas[1], destino_iata: iatas[0], sale_en: `${vuelta}T${hVuelta}` });
   const { data, error } = await sb.rpc('boleteria_guardar_tramos', { p_servicio_id: servicioId, p_tramos: tramos });
@@ -49852,6 +50024,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-16', id: '2026-12-16-reservas-campos-comodos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Reservas: aerolínea, traslados y estado más fáciles de elegir', texto: 'En Reservas › Servicios, al editar un servicio: la Aerolínea del boleto se elige de una lista agrupada en Nacionales e Internacionales, con su logo al lado y opción «Otra aerolínea»; en Tramos, Origen y Destino buscan en el catálogo de aeropuertos y la Aerolínea sale agrupada con su logo. En Traslado terrestre, Aeropuerto sugiere los del catálogo y Hotel los de la reserva y el tarifario; en Traslado marítimo, Embarcadero, Embarcación y Clase sugieren las opciones del ferry; en Seguro, Aseguradora sugiere las habituales. El Estado del servicio muestra solo los estados del flujo (Cotizado, Solicitado, Confirmado y Cancelado; en boletos también Emitido) y conserva los de Boletería si ya los tiene.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-paikla-ciudad-flamingo-unidades', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏡', titulo: 'Paikla Ciudad Flamingo por casas: dueño, precios y costo del proveedor', texto: 'En Apartamentos › Paikla Ciudad Flamingo ahora aparecen las 4 casas del complejo con su propietario: Arenara · Paikla 6 (con piscina privada, Hugo), Paikla 8 (sin piscina, Hugo), Paikla Jordana y Paikla Sencillo (sin piscina, Daniel). Cada ficha muestra el precio de venta por noche en temporada baja/media y alta, y admin/administrativo puede cargar también el costo del proveedor por noche y su limpieza en cada temporada para ver el margen al cotizar. En Tarifario el producto 1030 ahora se llama Paikla Ciudad Flamingo y lista las 4 unidades.', donde: { sec: 'apartamentos', label: 'Ir a Apartamentos' } },
   { fecha: '2026-12-15', id: '2026-12-15-disponibilidad-reglas-cotizador', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad con reglas de cotización, distribución por habitación y paquetes', texto: 'En Disponibilidad › Pedir disponibilidad ya no se pide con «El que tenga» cuando el alojamiento tiene varias opciones: si hay un solo plan o habitación se muestra fijo y, si hay varios, hay que elegir. En alojamientos con reglas propias como Casa Vacacional Playa del Sur se exige plan, tipo de habitación y distribución por habitación, con los mismos mínimos de personas, capacidad y edades del cotizador; si una habitación pedida está en stop sale bloquea el envío y muestra cuál. Quedan bloqueantes la estadía mínima, la capacidad y el mínimo de personas por habitación, y se validan las edades de los niños. También se pueden pedir paquetes: La solicitud muestra la distribución completa (Hab. 1: Estudio con Cocina — 4 adultos) en la ficha y en el mensaje al proveedor, y al aplicarla a Cotizaciones conserva plan, habitación y distribución. La estadía mínima pasó a bloquear el envío cuando no se cumple.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-15', id: '2026-12-15-reparto-horario-asesor', roles: ['admin'], emoji: '🕒', titulo: 'Horario por asesor en el reparto de leads', texto: 'En Equipo › Reparto de leads, el reloj de cada fila abre su horario semanal (por día, con opción «Todo el día»). Fuera de ese horario el asesor cuenta como pausado: su % se reparte entre los demás con la misma regla de la pausa y no le entran leads nuevos ni reasignados; al volver a su horario recupera su % de siempre. Se ve en la fila quién está fuera de horario y a qué hora vuelve. Si una configuración deja horas de la semana sin nadie disponible, no deja guardar.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
