@@ -42381,6 +42381,7 @@ function cbLimpiarItem(it) {
     if (it.tramos?.length) o.tramos = it.tramos.map(tramo);
     if (it.tramo_salida && it.tramos?.length) o.tramo_salida = tramo(it.tramo_salida);
     if (Array.isArray(it.cenas) && it.cenas.length) o.cenas = it.cenas.map(c => ({ fecha: c.fecha || null, nombre: c.nombre, adt: Number(c.adt), chd: cbTarNum(c.chd), neto_adt: cbTarNum(c.neto_adt), neto_chd: cbTarNum(c.neto_chd), ...(c.edades ? { edades: c.edades } : {}), ...(c.opcional ? { opcional: true, clave: c.clave } : {}), ...(c.una_noche ? { una_noche: true } : {}) }));
+    if (Array.isArray(it.incluye_tarifa) && it.incluye_tarifa.length) o.incluye_tarifa = it.incluye_tarifa.map(String);
     if (it.early_checkin) o.early_checkin = true;
     if (it.late_checkout) o.late_checkout = true;
     if (it.habitaciones_auto) { o.habitaciones_auto = true; o.habitaciones_antes = Number(it.habitaciones_antes) || 1; }
@@ -42416,6 +42417,7 @@ function cbDetalle(it) {
     d.push(tipo === 'tour' ? `TOUR: ${U(it.nombre)}` : tipo === 'fullday' ? `FULL DAY: ${U(it.nombre)}` : U(it.nombre));
     add('FECHA', cbFechaCorta(it.ida));
   }
+  if (tipo === 'hotel' && Array.isArray(it.incluye_tarifa)) it.incluye_tarifa.forEach(x => d.push(`INCLUYE: ${U(x)}`));
   if (it.extra) d.push(...U(it.extra).split('\n'));
   return d.join('\n');
 }
@@ -42471,6 +42473,7 @@ function cbDetalleCliente(it) {
   }
   else add('', `${it.cant} × $${cbMonto(it.tarifa)}`);
   cbHotelExtras(it).forEach(x => add(x.nombre, `${x.texto} · $${cbMonto(x.monto)}`));
+  if (it.tipo === 'hotel' && Array.isArray(it.incluye_tarifa)) it.incluye_tarifa.forEach(x => add('Incluye', x));
   if (it.extra) add('', it.extra);
   return d.join('\n');
 }
@@ -44070,19 +44073,32 @@ async function cbPrecargarHotelDeLead(l, otroLead) {
   if (it.auto) Object.keys(datos).forEach(k => delete it.auto[k]);
   cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
 }
-const cbHoteles = new Map(), cbHotelTarifas = new Map(), cbHotelPeticiones = new Map(), cbGarantias = new Map();
+const cbHoteles = new Map(), cbHotelTarifas = new Map(), cbHotelPeticiones = new Map(), cbGarantias = new Map(), cbIncluyeTarifa = new Map();
+// Frases de la ficha que dicen qué viene incluido con la tarifa (ej. Sunsol Punta Blanca: traslado Puerto El Yaque–Coche).
+const cbIncluyeTarifaDe = txt => String(txt || '').split(/(?<=[.!])\s+|\n+/).map(s => s.trim()).filter(s => /\bincluid[oa]s?\s+(?:con|en)\s+la\s+tarifa\b/i.test(s));
 // La descripción completa pesa ~130 KB en todo el catálogo: se pide solo la del hotel elegido.
 function cbTraerGarantia(id) {
   if (!cbGarantias.has(id)) cbGarantias.set(id, sb.from('productos').select('descripcion,requisitos,aviso_obligatorio').eq('id', id).maybeSingle()
-    .then(({ data, error }) => { if (error) throw error; return cbGarantiaDeTexto(data?.descripcion, data?.requisitos, data?.aviso_obligatorio); })
+    .then(({ data, error }) => {
+      if (error) throw error;
+      cbIncluyeTarifa.set(Number(id), cbIncluyeTarifaDe(data?.requisitos));
+      return cbGarantiaDeTexto(data?.descripcion, data?.requisitos, data?.aviso_obligatorio);
+    })
     .catch(e => { cbGarantias.delete(id); throw e; }));
   return cbGarantias.get(id);
 }
 // Cotizaciones guardadas antes de 2026-12-01 no traen la garantía: se completa al abrirlas.
 function cbGarantiasCompletar() {
-  cbItems.filter(it => it.tipo === 'hotel' && it.producto_id && it.garantia == null && !it._garantiaPedida).forEach(it => {
+  cbItems.filter(it => it.tipo === 'hotel' && it.producto_id && (it.garantia == null || it.incluye_tarifa == null) && !it._garantiaPedida).forEach(it => {
     it._garantiaPedida = true;
-    cbTraerGarantia(Number(it.producto_id)).then(g => { if (g && it.garantia == null && cbItems.includes(it)) { it.garantia = g; cbRenderItems(); } }).catch(() => {});
+    cbTraerGarantia(Number(it.producto_id)).then(g => {
+      if (!cbItems.includes(it)) return;
+      let cambio = false;
+      if (g && it.garantia == null) { it.garantia = g; cambio = true; }
+      const inc = cbIncluyeTarifa.get(Number(it.producto_id));
+      if (inc && it.incluye_tarifa == null) { it.incluye_tarifa = inc.slice(); cambio = true; }
+      if (cambio) cbRenderItems();
+    }).catch(() => {});
   });
 }
 const cbHotelHabitaciones = new Map(), cbHabPeticiones = new Map(), cbFotosErrores = new Set();
@@ -44264,7 +44280,7 @@ function cbTragarClickFantasma() {
 async function cbHotelElegir(card, id) {
   const i = +card.dataset.i, it = cbItems[i], p = cbHoteles.get(Number(id)); if (!it || !p) return;
   const carga = (it._cargaHotel || 0) + 1;
-  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', variante_auto: false, habitacion_manual: false, habitaciones: 1, habitaciones_auto: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '', plan_auto: true });
+  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', variante_auto: false, habitacion_manual: false, habitaciones: 1, habitaciones_auto: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '', incluye_tarifa: [], plan_auto: true });
   // Hotel nuevo = cotización nueva: no arrastrar habitaciones/variante/reparto del hotel anterior.
   ['habitaciones_antes', 'reparto_adultos', 'habitaciones_lista', 'habitaciones_fijas', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches'].forEach(k => delete it[k]);
   try {
@@ -44272,6 +44288,7 @@ async function cbHotelElegir(card, id) {
     const [, , garantia] = await Promise.all([cbTraerTarifas(p.id), cbTraerHabitaciones(p.id), cbTraerGarantia(p.id).catch(() => '')]);
     if (!cbItems.includes(it) || it._cargaHotel !== carga || it.producto_id !== p.id) return;
     it.garantia = garantia;
+    it.incluye_tarifa = (cbIncluyeTarifa.get(Number(p.id)) || []).slice();
     it.plan = cbTarOpciones(cbHotelFilas(it), 'plan')[0] || ''; cbHotelRecalcular(it);
   } catch (error) {
     console.error('cbHotelElegir', error);
@@ -44824,7 +44841,8 @@ function cbAvisoEsInfo(it, a) {
 function cbHotelAvisoTarifasHtml(it) {
   if (it._cargando) return '';
   const avisos = (it.tarifa_avisos || []).filter(a => !cbTramosConds(it).has(a));
-  const infos = avisos.filter(a => cbAvisoEsInfo(it, a));
+  const propios = (it.incluye_tarifa || []).filter(a => a && !avisos.includes(a));
+  const infos = [...propios, ...avisos.filter(a => cbAvisoEsInfo(it, a))];
   const problema = it._desactualizado || it._tarifaError || (!it.tarifa_manual && it.ida && it.vuelta);
   const mensajes = [...new Set([...(problema && it._aviso && !cbMinNochesActivo(it) ? [it._aviso] : []), ...avisos.filter(a => !infos.includes(a))])];
   const nota = it._aviso && !problema ? `<p class="cb-aviso">${esc(it._aviso)}</p>` : '';
@@ -50421,7 +50439,7 @@ function setupTutoriales() {
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
   { fecha: '2026-12-16', id: '2026-12-16-playa-sur-bs-euro-fin-de-ano', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏷️', titulo: 'Playa del Sur: Estudio con monto en Bs a tasa euro y mínimo 4 noches en Fin de Año', texto: 'En Cotizaciones de Casa Vacacional Playa del Sur la temporada alta ahora se divide en Navidad (15 al 28 de diciembre, mínimo 3 noches) y Fin de Año (29 de diciembre al 15 de enero, mínimo 4 noches). El Estudio con Cocina cuesta por noche en divisa $120 para 4 personas, $150 para 5 y $180 para 6; pagando en bolívares a tasa BCV euro, las 5 personas se calculan sobre $175 y las 6 personas sobre $210 (las 4 quedan en $120). Al cotizar en bolívares el total usa esos montos; el PDF y el libro de tarifas también lo indican.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
-  { fecha: '2026-12-16', id: '2026-12-16-punta-blanca-1-noche', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Sunsol Punta Blanca: suplemento por 1 noche en la cotización', texto: 'Las cotizaciones de Sunsol Punta Blanca de una sola noche suman el suplemento por estadía de 1 noche: $29 por adulto y $15 por niño de 4 a 10 años. Al elegir fechas de 1 noche aparece la tarjeta «Suplemento por 1 noche» dentro del hotel y se suma al total; el PDF de la cotización lo muestra desglosado. La ficha del hotel ya muestra el precio con margen en «Políticas del hotel».' },
+  { fecha: '2026-12-16', id: '2026-12-16-punta-blanca-1-noche', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Sunsol Punta Blanca: suplemento por 1 noche en la cotización', texto: 'Las cotizaciones de Sunsol Punta Blanca de una sola noche suman el suplemento por estadía de 1 noche: $29 por adulto y $15 por niño de 4 a 10 años. Al elegir fechas de 1 noche aparece la tarjeta «Suplemento por 1 noche» dentro del hotel y se suma al total; el PDF de la cotización lo muestra desglosado. En «Condiciones de la tarifa» y en la ficha del hotel se indica que el traslado desde Puerto El Yaque a Coche viene incluido con la tarifa. La ficha ya muestra el precio con margen en «Políticas del hotel».' },
   { fecha: '2026-12-16', id: '2026-12-16-fluidez-movil', roles: ['admin', 'administrativo', 'asesor'], emoji: '⚡', titulo: 'CRM en el celular mucho más fluido', texto: 'En el teléfono el CRM ahora se mueve más suave: el menú lateral, el desplazamiento de las listas y la apertura de la ficha del lead ya no dan tirones. Al tocar un lead la ficha entra al instante y termina de cargar su contenido en un par de cuadros; la conversación con la IA se empieza a pedir de una vez. En Leads el buscador vuelve a verse completo («Buscar lead…»), las pestañas que no caben se insinúan con un degradé y desaparecieron las barras de scroll que tapaban contenido. Además, en esta segunda pasada los toques en el menú, estrellas, pestañas, hojas y botones de cerrar responden al instante (ya no recalculan toda la pantalla), abrir y cerrar la ficha u hojas no frena la animación, y Balance, Facturación, Proveedores y Empresas se precargan en segundo plano para abrirse casi al instante.' },
   { fecha: '2026-12-16', id: '2026-12-16-reservas-campos-comodos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Reservas: aerolínea, traslados y estado más fáciles de elegir', texto: 'En Reservas › Servicios, al editar un servicio: la Aerolínea del boleto se elige de una lista agrupada en Nacionales e Internacionales, con su logo al lado y opción «Otra aerolínea»; en Tramos, Origen y Destino buscan en el catálogo de aeropuertos y la Aerolínea sale agrupada con su logo. En Traslado terrestre, Aeropuerto sugiere los del catálogo y Hotel los de la reserva y el tarifario; en Traslado marítimo, Embarcadero, Embarcación y Clase sugieren las opciones del ferry; en Seguro, Aseguradora sugiere las habituales. El Estado del servicio muestra solo los estados del flujo (Cotizado, Solicitado, Confirmado y Cancelado; en boletos también Emitido) y conserva los de Boletería si ya los tiene.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-paikla-ciudad-flamingo-unidades', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏡', titulo: 'Paikla Ciudad Flamingo por casas: dueño, precios y costo del proveedor', texto: 'En Apartamentos › Paikla Ciudad Flamingo ahora aparecen las 4 casas del complejo con su propietario: Arenara · Paikla 6 (con piscina privada, Hugo), Paikla 8 (sin piscina, Hugo), Paikla Jordana y Paikla Sencillo (sin piscina, Daniel). Cada ficha muestra el precio de venta por noche en temporada baja/media y alta, y admin/administrativo puede cargar también el costo del proveedor por noche y su limpieza en cada temporada para ver el margen al cotizar. En Tarifario el producto 1030 ahora se llama Paikla Ciudad Flamingo y lista las 4 unidades.', donde: { sec: 'apartamentos', label: 'Ir a Apartamentos' } },
