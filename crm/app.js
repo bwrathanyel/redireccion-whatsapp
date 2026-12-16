@@ -7052,7 +7052,8 @@ function rvFormServicio(p) {
   const cal = document.getElementById('rv-s-cal');
   cal.addEventListener('click', rvCalClick);
   cal.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); rvCalCerrar(true); } });
-  document.getElementById('rv-s-destino').addEventListener('change', () => {
+  document.getElementById('rv-s-destino').addEventListener('change', e => {
+    if (e.isTrusted) e.target.dataset.auto = '';
     const t = val('rv-s-tipo');
     if (RV_TAR_TIPO[t]) { rvPrefillReserva(t); rvTarCards(); rvFechasAviso(); } else if (t === 'hospedaje') rvHotelCards();
   });
@@ -7984,12 +7985,17 @@ function rvHotelHtml() {
 const rvDestinoPorNombre = txt => bolNorm(txt) ? (RV_DESTINOS || []).find(d => bolNorm(d.nombre) === bolNorm(txt)) || null : null;
 // El destino del producto es texto libre del tarifario («Margarita», «MERIDA»): si no coincide exacto con el catálogo se resuelve
 // con el mismo resolver_destino_id que usa el servidor al guardar. Pone el destino en el selector sin pisar una elección posterior.
-async function rvDestinoAuto(p, { soloVacio = false } = {}) {
-  const txt = String(p?.destino || '').trim(); if (!txt) return;
+async function rvDestinoResolver(txt) {
+  txt = String(txt || '').trim(); if (!txt) return null;
   if (!RV_DESTINOS) { const l = await sb.rpc('listar_destinos', { p_solo_activos: true }); if (!l.error) RV_DESTINOS = l.data || []; }
   let d = rvDestinoPorNombre(txt);
   if (!d) { const n = bolNorm(txt), c = (RV_DESTINOS || []).filter(x => bolNorm(x.nombre).includes(n) || n.includes(bolNorm(x.nombre))); if (c.length === 1) d = c[0]; }
   if (!d) { const r = await sb.rpc('resolver_destino_id', { p_texto: txt }); if (!r.error && r.data) d = (RV_DESTINOS || []).find(x => x.id === Number(r.data)) || null; }
+  return d || null;
+}
+async function rvDestinoAuto(p, { soloVacio = false } = {}) {
+  const txt = String(p?.destino || '').trim(); if (!txt) return;
+  const d = await rvDestinoResolver(txt);
   const sel = document.getElementById('rv-s-destino');
   if (!d || !sel || (soloVacio && sel.value) || sel.value === String(d.id)) return;
   sel.value = String(d.id);
@@ -8307,6 +8313,45 @@ function rvBoletoRutaHtml(det) {
     <input class="ei rv-aer-otra" id="rv-s-aerolinea-otra" maxlength="120" autocomplete="off" aria-label="Nombre de la aerolínea" placeholder="Nombre de la aerolínea" value="${esc(info ? '' : guardada)}"${selAer === '__otra__' ? '' : ' hidden'}>
     <input type="hidden" id="rv-s-aerolinea" data-rv-det="aerolinea" data-t="" value="${esc(info ? info.nombre : guardada)}">`;
 }
+// El Destino del servicio sigue al aeropuerto de destino del boleto (LRV → Los Roques, PMV → Isla de Margarita).
+// No pisa un destino elegido a mano: si el destino guardado coincide con el del boleto, sigue al aeropuerto;
+// si es otro, se respeta. Un cambio manual en el selector deja de seguirlo.
+function rvBoletoDestinoCodigo() {
+  const de = document.getElementById('rv-s-de');
+  if (de) {
+    const v = val('rv-s-de'), code = bolCatalogo ? rvIataDe(v) : '';
+    return code || (/^[A-Za-z]{3}$/.test(v) ? v.toUpperCase() : '');
+  }
+  const ruta = val('rv-s-ruta');
+  const iatas = bolCatalogo && ruta ? rvRutaIatas(ruta) : [];
+  return iatas.filter(c => c !== iatas[0]).pop() || iatas[iatas.length - 1] || '';
+}
+async function rvBoletoDestinoAuto() {
+  const sel = document.getElementById('rv-s-destino'), form = RV_FORM; if (!sel || !form) return;
+  const tk = form._bolDestTk = (form._bolDestTk || 0) + 1;
+  if (!bolCatalogo) { try { await bolAsegurarCatalogo(); } catch (_e) { return; } }
+  const vigente = () => tk === form._bolDestTk && RV_FORM === form && sel.isConnected;
+  if (!vigente()) return;
+  const code = rvBoletoDestinoCodigo();
+  if (!code) {
+    if (sel.dataset.auto === '1') { sel.value = ''; sel.dataset.auto = ''; }
+    return;
+  }
+  const a = (bolCatalogo?.aeropuertos || []).find(x => x.iata_code === code);
+  const textos = [...new Set([a?.nombre_comercial, a?.ciudad, code].map(x => String(x || '').trim()).filter(Boolean))];
+  for (const txt of textos) {
+    const d = await rvDestinoResolver(txt);
+    if (!vigente()) return;
+    if (!d) continue;
+    if (sel.value && sel.dataset.auto !== '1') {
+      if (sel.value === String(d.id)) sel.dataset.auto = '1';
+      return;
+    }
+    if (sel.value !== String(d.id)) { sel.value = String(d.id); sel.dataset.auto = '1'; }
+    return;
+  }
+  if (sel.dataset.auto === '1') { sel.value = ''; sel.dataset.auto = ''; }
+}
 // Origen y destino -> ruta («CCS-PMV-CCS»), nombre del aeropuerto bajo cada campo y descripción automática.
 // Con escribir=false solo repinta los nombres (al abrir un boleto ya guardado no se reescribe su ruta).
 function rvBoletoSync(escribir = true) {
@@ -8324,6 +8369,7 @@ function rvBoletoSync(escribir = true) {
   const hid = document.getElementById('rv-s-ruta');
   if (hid) hid.value = or && de ? [or, de, rt ? or : ''].filter(Boolean).join('-') : '';
   rvDescAuto(or && de ? `${or} → ${de}, ${rt ? 'ida y vuelta' : 'solo ida'}` : '');
+  rvBoletoDestinoAuto();
 }
 // Select de aerolínea -> nombre en el campo oculto (detalle.aerolinea) y logo al lado, como en Boletos emitidos.
 function rvBoletoAerSync() {
@@ -8354,7 +8400,8 @@ function rvBoletoInit() {
   document.getElementById('rv-s-aerolinea-otra')?.addEventListener('input', rvBoletoAerSync);
   rvBoletoAerSync();
   rvBoletoSync(false);
-  bolAsegurarCatalogo().then(() => rvBoletoSync(false));
+  rvBoletoDestinoAuto();
+  bolAsegurarCatalogo().then(() => { rvBoletoSync(false); rvBoletoDestinoAuto(); });
 }
 async function rvGuardarServicio(btn) {
   if (RV_IMPORT?.activo) return RV_IMPORT.guardar();
