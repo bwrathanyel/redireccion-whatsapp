@@ -6163,7 +6163,7 @@ async function pvVerUltimoVoucher(c, btn, antes = () => {}) {
     const hasta = Date.now() + 20000;
     while (!(RV_RESERVA_ID === c.id && RV_DET) && Date.now() < hasta) await new Promise(r => setTimeout(r, 150));
     if (RV_RESERVA_ID !== c.id || !RV_DET) { errToast('No se pudo cargar la reserva para generar el voucher'); return; }
-    await rvGenerarVoucherReserva(null, { ver: true });
+    await rvGenerarVoucherReserva(null);
   } finally { btn.disabled = false; }
 }
 function rvRender() {
@@ -6368,7 +6368,7 @@ function rvDetalleTexto(s) {  return (RV_DETALLE[s.tipo] || []).filter(([k]) => 
     .map(([k, l, t]) => `${l}: ${t === 'bool' ? (s.detalle[k] ? 'sí' : 'no') : s.detalle[k]}`).join(' · ');
 }
 // Voucher de una reserva que ya existe: se arma con la reserva + sus servicios y pasajeros, sin crear
-// venta ni tocar facturación. Queda descargado y adjunto a la ficha del servicio.
+// venta ni tocar facturación. Se muestra en el visor del CRM y queda adjunto a la ficha del servicio.
 async function rvGenerarVoucher(servicioId, btn) {
   const c = PV_ACTUAL, det = RV_DET || {}, r = det.reserva || {}, s0 = (det.servicios || []).find(x => x.id === servicioId);
   if (!c || !s0) return errToast('No pude leer el servicio. Reabre la reserva e intenta de nuevo.');
@@ -6435,11 +6435,11 @@ async function rvGenerarVoucher(servicioId, btn) {
     await ensureVoucherLibs();
     const blob = new Blob([await construirVoucherPdf(v)], { type: 'application/pdf' });
     const nombre = docNombre([`Voucher ${v.codigo_reserva || c.id}`, v.cliente_nombre, v.destino_hospedaje, docFecha(s0.fecha_inicio)]);
+    verPdf(blob, nombre);
     const falla = await vcAdjuntarVoucherReemplazando(c.id, servicioId, blob, nombre);
-    vcDescargarConHora(blob, nombre);
-    if (falla) errToast(`Voucher generado y descargado, pero no se adjuntó a la ficha: ${falla}`);
+    if (falla) errToast(`Voucher generado, pero no se adjuntó a la ficha: ${falla}`);
     else if (s0.tipo === 'boleto_aereo' && !(det.boletos || []).some(b => b.servicio_id === s0.id && b.numero_ticket)) errToast('Voucher generado y adjunto, pero el boleto todavía no tiene e-tickets cargados (botón Tickets).');
-    else okToast('Voucher generado, descargado y adjunto a la reserva');
+    else okToast('Voucher generado y adjunto a la reserva');
   } catch (e) {
     errToast('No se pudo generar el voucher: ' + (e?.message || e));
   } finally {
@@ -6681,7 +6681,7 @@ async function rvGuardarRecibos(recibos) {
 // Voucher de la reserva (lote 3: une el del paquete y el de abonos): todos los servicios (hotel + vuelos +
 // traslados...) y, si hay abonos, cada abono. Si falta cédula, teléfono o forma de pago, la misma hoja
 // de confirmación los pide antes de armar el PDF.
-async function rvGenerarVoucherReserva(btn, { ver = false } = {}) {
+async function rvGenerarVoucherReserva(btn) {
   const c = PV_ACTUAL, det = RV_DET || {}, r = det.reserva || {};
   const servs = (det.servicios || []).filter(s => !s.anulado_en && s.estado !== 'cancelado');
   if (!servs.length) { errToast('La reserva no tiene servicios activos para el voucher.'); return; }
@@ -6777,12 +6777,11 @@ async function rvGenerarVoucherReserva(btn, { ver = false } = {}) {
     // También deja sin efecto los «Voucher abonos» del hotel de antes de unir los dos botones.
     const deAbonos = d => String(d.nombre || '').startsWith(`Voucher abonos ${codigo || RV_RESERVA_ID} - `);
     let falla = null;
-    // Primero se muestra; la subida a la ficha (lenta con mala conexión) sigue detrás.
-    if (ver) verPdf(blob, nombre); else vcDescargarConHora(blob, nombre);
+    // Primero se muestra en el visor del CRM; la subida a la ficha (lenta con mala conexión) sigue detrás.
+    verPdf(blob, nombre);
     try { falla = await vcAdjuntarVoucherReemplazando(RV_RESERVA_ID, null, blob, nombre, deAbonos); } catch (e) { falla = e?.message || 'error de red'; }
-    const hecho = ver ? 'generado' : 'generado y descargado';
-    if (falla) { errToast(`${que} ${hecho}, pero no se adjuntó a la reserva: ${falla}`); if (guardoPax) rvCargar(); }
-    else { okToast(`${que} ${ver ? 'generado y adjunto' : 'generado, descargado y adjunto'}` +(pax.length ? '' : ' · sin pasajeros cargados')); rvCargar(); }
+    if (falla) { errToast(`${que} generado, pero no se adjuntó a la reserva: ${falla}`); if (guardoPax) rvCargar(); }
+    else { okToast(`${que} generado y adjunto` +(pax.length ? '' : ' · sin pasajeros cargados')); rvCargar(); }
   } catch (e) {
     errToast(`No se pudo generar el ${que.toLowerCase()}: ` + (e?.message || e));
   } finally {
@@ -40187,8 +40186,6 @@ async function vcAdjuntarPdf(reservaId, servicioId, blob, nombre) {
   return error || !data?.ok ? rvErr(error, data) : null;
 }
 function vcDescargar(blob, nombre) { descargarArchivo(blob, nombre); }
-// Con la hora en el nombre: el navegador del teléfono abría el PDF viejo con el mismo nombre en vez del nuevo.
-const vcDescargarConHora = (blob, nombre) => vcDescargar(blob, nombre.replace(/\.pdf$/i, '') + ' ' + new Date().toLocaleTimeString('es-VE', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false }).replace(/\D/g, '-') + '.pdf');
 // El voucher nuevo reemplaza a los anteriores del mismo tipo (mismo servicio y mismo inicio de nombre).
 async function vcAdjuntarVoucherReemplazando(reservaId, servicioId, blob, nombre, tambien = () => false) {
   const base = nombre.split(' - ').slice(0, 2).join(' - ') + ' - ';
