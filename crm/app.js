@@ -10637,7 +10637,10 @@ function setupFilters() {
   ['f-canal', 'f-estado', 'f-asesor', 'f-anio', 'f-servicio', 'f-desde', 'f-hasta', 'f-sin-telefono', 'f-seguimiento', 'f-historico'].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener('change', () => { page = 1; loadTable(); renderChips(); }); });
   let deb; document.getElementById('global-search').addEventListener('input', () => { clearTimeout(deb); deb = setTimeout(refresh, 300); });
   initDateRangePicker('f');
-  leadsView = initViewSwitcher('leads-view-switch', 'leads', 'tarjetas', v => { leadsView = v; applyLeadsView(); });
+  leadsView = initViewSwitcher('leads-view-switch', 'leads', 'tarjetas', v => {
+    const antes = leadsView; leadsView = v; applyLeadsView();
+    if ((antes === 'lista') !== (v === 'lista')) loadTable(true);
+  });
   // Clave propia del teléfono (view_leads_movil): el escritorio no la usa. Por defecto, la ficha F.
   const aplicarVistaMovil = v => document.getElementById('sec-leads')?.classList.toggle('vista-compacta', v === 'compacta');
   aplicarVistaMovil(initViewSwitcher('leads-movil-switch', 'leads_movil', 'etiquetas', aplicarVistaMovil, ['etiquetas', 'compacta']));
@@ -10893,7 +10896,13 @@ async function loadTable(silencioso) {
   pintarBotonParaCerrar();
   // Sin applyLeadsView la grilla queda oculta y el primer lead en vivo (parcharLeadLive) se agrega a un contenedor invisible.
   if (!data.length) { empty.classList.add('show'); document.getElementById('tbody').innerHTML = ''; document.getElementById('leads-cards').innerHTML = ''; document.getElementById('pager').innerHTML = ''; applyLeadsView(); return; }
-  document.getElementById('tbody').innerHTML = data.map((l, i) => {
+  // En móvil la vista por defecto es tarjetas: no hace falta construir también
+  // las 25 filas de la tabla oculta (y viceversa). La otra vista se pide al
+  // cambiarla desde el selector de vista.
+  const vistaLista = leadsView === 'lista';
+  const tbody = document.getElementById('tbody');
+  if (vistaLista) {
+  tbody.innerHTML = data.map((l, i) => {
     const cc = CANAL_CLASS[l.canal] ?? '', wa = l.telefono ? l.telefono.replace(/\D/g, '') : '', av = clientAvatar(l);
     return `<tr>
       <td class="solo-admin-borrar"><input type="checkbox" class="lead-check" data-id="${l.id}" ${SELECTED_LEADS.has(l.id) ? 'checked' : ''}></td>
@@ -10909,13 +10918,14 @@ async function loadTable(silencioso) {
   }).join('');
   [...document.querySelectorAll('#tbody tr')].forEach((tr, i) => tr.addEventListener('click', () => openDrawer(data[i])));
   document.querySelectorAll('#tbody [data-wa-msg]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); waElegirMensaje(data[+b.dataset.waMsg]); }));
+  } else tbody.innerHTML = '';
   const cardsEl = document.getElementById('leads-cards');
-  cardsEl.innerHTML = data.map(leadCardHtml).join('');
+  cardsEl.innerHTML = vistaLista ? '' : data.map(leadCardHtml).join('');
   // Entrada escalonada (Fase 6) SOLO en esta carga completa -- se saca la
   // clase después de que termina la última tarjeta con delay (12 * 40ms +
   // duración) para que un parche en vivo posterior (parcharLeadLive) no la
   // vuelva a disparar sobre una tarjeta que solo cambió de estado.
-  if (silencioso !== true) {
+  if (!vistaLista && silencioso !== true) {
     cardsEl.classList.add('entrada-lista');
     clearTimeout(cardsEl._entradaLista);
     cardsEl._entradaLista = setTimeout(() => cardsEl.classList.remove('entrada-lista'), 800);
@@ -10924,7 +10934,7 @@ async function loadTable(silencioso) {
   // (arrastrar-y-soltar). Se rearma en cada render.
   LEADS_PAGINA = {};
   data.forEach(l => { LEADS_PAGINA[l.id] = l; });
-  wireLeadCards(cardsEl, data, { drag: true });
+  if (!vistaLista) wireLeadCards(cardsEl, data, { drag: true });
   marcarLeadsConReserva(data, { pagina: true });
   wireLeadChecks();
   document.querySelectorAll('.solo-admin-borrar').forEach(el => el.style.display = ROL === 'admin' ? '' : 'none');
@@ -12441,12 +12451,18 @@ function prepararEstadoFicha() {
 }
 function alturaFichaLead(completa) { document.getElementById('drawer').classList.toggle('d-completa', completa); }
 function tabFichaLead(tab) {
-  const c = document.getElementById('drawerContent');
+  const c = document.getElementById('drawerContent'), dr = document.getElementById('drawer');
+  // Leer el scroll antes de tocar dataset/clases: escribir scrollTop después de
+  // invalidar estilos forzaba maquetar toda la ficha (~100 ms en el Poco).
+  const resetScroll = esMovil() && dr.scrollTop > 0;
   c.dataset.dtab = tab;
   c.querySelectorAll('[data-dtab-btn]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.dtabBtn === tab)));
   const h = c.querySelector('details[data-dsec="historial"]');
   if (tab === 'hist' && h && !h.open) h.open = true;
-  if (esMovil()) { alturaFichaLead(true); document.getElementById('drawer').scrollTop = 0; }
+  if (esMovil()) {
+    if (!dr.classList.contains('d-completa')) alturaFichaLead(true);
+    if (resetScroll) dr.scrollTop = 0;
+  }
   // «Conversación» abre directo el chat de la IA; sin chat queda el aviso de la pestaña.
   if (tab === 'conv' && esMovil() && CONV_HIST?.length) abrirConversacionLead();
 }
@@ -12470,7 +12486,10 @@ function prepararFichaMovil() {
   d._limpiarArrastre = soltar;
   d.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) { soltar(); return; }
-    if (!esFicha() || d.scrollTop > 2 || !e.target.closest('.dhead-lead') || e.target.closest('.dtabs,button,a,select,input,textarea')) return;
+    // Primero descartar toques en botones/pestañas/contenido: antes se leía
+    // d.scrollTop en cada toque dentro de la ficha y forzaba ~100 ms de layout.
+    if (!e.target.closest('.dhead-lead') || e.target.closest('.dtabs,button,a,select,input,textarea')) return;
+    if (!esFicha() || d.scrollTop > 2) return;
     y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; t0 = Date.now(); d.style.transition = 'none';
   }, { passive: true });
   d.addEventListener('touchmove', e => {
@@ -12505,8 +12524,12 @@ function pintarLecturaDatos() {
   const c = document.querySelector('#d-datos .dl-consulta'), ver = document.getElementById('d-vermas');
   if (!c || !ver) return;
   c.classList.remove('abierta'); ver.textContent = 'Ver más';
-  // Recién pintado: el alto real ya existe si el drawer está en el DOM.
-  requestAnimationFrame(() => { ver.hidden = c.scrollHeight <= c.clientHeight + 2; });
+  // Medir después del primer pintado (doble rAF): leer scrollHeight en el mismo
+  // cuadro del montaje forzaba maquetar la ficha entera (~85 ms en el Poco).
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    if (!ver.isConnected || !c.isConnected) return;
+    ver.hidden = c.scrollHeight <= c.clientHeight + 2;
+  }));
 }
 function irASeccionDrawer(id) {
   const el = document.querySelector(`.dhago details[data-dsec="${id}"]`);
@@ -13227,7 +13250,7 @@ async function cargarConversacionLead(l) {
   if (preview) preview.innerHTML = CONV_HIST.slice(-3).map(m => `<div class="conv-mini ${m.rol === 'ia' ? 'ia' : 'lead'}"><b>${quien(m)}:</b> ${esc(convMsgResumen(m))}</div>`).join('');
   if (document.getElementById('conv-lead-sheet')?.classList.contains('open')) {
     pintarConvLead();
-    requestAnimationFrame(() => { const box = document.getElementById('conv-body'); if (box) box.scrollTop = box.scrollHeight; });
+    requestAnimationFrame(() => requestAnimationFrame(() => { const box = document.getElementById('conv-body'); if (box) box.scrollTop = box.scrollHeight; }));
   }
 }
 // El historial se pinta como el DM de la red por donde llegó el cliente
@@ -13295,7 +13318,7 @@ function abrirConversacionLead() {
     return;
   }
   pintarConvLead();
-  requestAnimationFrame(() => { if (box) box.scrollTop = box.scrollHeight; });
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (box && box.isConnected) box.scrollTop = box.scrollHeight; }));
 }
 async function copiarConversacionLead() {
   if (!CONV_HIST?.length) return;
@@ -20844,7 +20867,7 @@ function lyraSeguirCursor() {
   if (LYRA.dormida || LYRA.expr === 'pensando' || document.hidden || document.body.classList.contains('lyra-moviendo') || MQ_MENOS_MOV.matches) return;
   // Celular con el menú o la bandeja de Tareas siguiendo al dedo: mover los ojos recalculaba
   // ~115 nodos del orbe por cuadro (--lx/--ly heredan) y el orbe queda tapado igual.
-  if (MQ_MOVIL_LYRA.matches && /\b(menu-arrastrando|menu-abierto|tk-lock)\b/.test(document.body.className)) return;
+  if (MQ_MOVIL_LYRA.matches && (MENU_ABIERTO || MENU_ARRASTRANDO || document.body.classList.contains('tk-lock'))) return;
   // El orbe casi no se mueve (dock del sidebar / FAB fijo): medirlo una vez por
   // segundo y no en cada frame, justo después de que lyraMirar escribió estilos.
   if (!LYRA.rectOrb || Date.now() - LYRA.rectOrbT > 1000) {
@@ -20907,6 +20930,9 @@ let lyraQuietaT = 0;
 // .desliza en la sección activa las apaga solo mientras dura el scroll.
 let deslizaT = 0, deslizaEl = null;
 function marcarDeslizando() {
+  // En táctil no hay hover que apagar: cambiar la clase de la sección entera en
+  // cada ráfaga de scroll solo sumaba recálculo de estilos.
+  if (esMovil()) return;
   if (!deslizaT) (deslizaEl = document.querySelector('.section.active'))?.classList.add('desliza');
   clearTimeout(deslizaT);
   deslizaT = setTimeout(() => { deslizaT = 0; deslizaEl?.classList.remove('desliza'); deslizaEl = null; }, 250);
@@ -46977,12 +47003,12 @@ function pintarPestanasNav(sec, secEl) {
   // rAF: leer scrollWidth/offsetLeft en el click obligaba a maquetar la sección
   // entera de forma síncrona antes de devolver el evento (~300 ms en el Poco).
   const g = esMovil() && secEl.querySelector('.nav-tabs-sec');
-  if (g) requestAnimationFrame(() => {
+  if (g) requestAnimationFrame(() => setTimeout(() => {
     if (!g.isConnected) return;
     if (g.scrollWidth > g.clientWidth + 2) g.classList.add('tabs-scroll');
     const on = g.querySelector('.seg.on');
     if (on) g.scrollLeft = Math.max(0, on.offsetLeft - (g.clientWidth - on.offsetWidth) / 2);
-  });
+  }, 0));
 }
 // Tras reordenar los padres, cada hija vuelve pegada a su padre (así el
 // buscador las muestra en su lugar).
@@ -47199,7 +47225,11 @@ function activateSection(sec, fromNav) {
   if (sec === 'correo' || document.getElementById('correo-nav')) correoMod().navCorreo(sec === 'correo');
   // Clase en .main en vez de .main:has(#sec-x.active): ese :has se re-evaluaba con
   // cualquier mutación dentro de .main e invalidaba todos sus DIV (cargador, renders).
-  const mainEl = document.querySelector('.main'); mainEl?.classList.toggle('en-correo', sec === 'correo'); mainEl?.classList.toggle('en-facturacion', sec === 'facturacion'); mainEl?.classList.toggle('en-leads', sec === 'leads');
+  const mainEl = document.querySelector('.main'); mainEl?.classList.toggle('en-correo', sec === 'correo'); mainEl?.classList.toggle('en-facturacion', sec === 'facturacion');
+  // en-leads va en la barra móvil y el banner (elementos chicos), no en .main:
+  // cambiar una clase en .main invalidaba estilos de todas las secciones.
+  document.querySelector('.mobile-brand')?.classList.toggle('en-leads', sec === 'leads');
+  document.getElementById('recordatorios-banner-m')?.classList.toggle('en-leads', sec === 'leads');
   document.body.classList.toggle('en-cotizar', sec === 'cotizacion-boletos');
   // Entrada de la sección nueva. La clase se saca al terminar para que el
   // transform de la animación no quede vivo más de lo necesario (ver
@@ -47379,7 +47409,17 @@ function menuAncho() {
   return MENU_ANCHO_CACHE;
 }
 addEventListener('resize', () => { MENU_ANCHO_CACHE = 0; }, { passive: true });
-function menuAbierto() { return document.body.classList.contains('menu-abierto'); }
+let MENU_ABIERTO = false, MENU_ARRASTRANDO = false;
+function menuAbierto() { return MENU_ABIERTO; }
+function fijarMenuAbierto(abierto) {
+  MENU_ABIERTO = !!abierto;
+  const aside = document.querySelector('.sidebar'), scrim = document.getElementById('side-scrim');
+  aside?.classList.toggle('menu-abierto', MENU_ABIERTO);
+  scrim?.classList.toggle('menu-abierto', MENU_ABIERTO);
+  FAB_CAPA_ESTADO.menu = MENU_ABIERTO;
+  actualizarFabsOcultas();
+  actualizarBloqueoScroll();
+}
 function hayOverlayAbierto() {
   return !!sheetAbierta
     || document.getElementById('drawer')?.classList.contains('open')
@@ -47390,7 +47430,7 @@ function hayOverlayAbierto() {
 }
 function abrirMenuMovil() {
   if (!esMovil() || menuAbierto()) return;
-  document.body.classList.add('menu-abierto');
+  fijarMenuAbierto(true);
   document.getElementById('menu-btn')?.setAttribute('aria-expanded', 'true');
   navPush({ type: 'menu' });
   // Después de que el menú termina de entrar: la primera vez la cola llega lista al switch.
@@ -47403,7 +47443,7 @@ function abrirMenuMovil() {
 // history.back() para saber cuál se consumió.
 function cerrarMenuMovil(modo) {
   if (!menuAbierto()) return;
-  document.body.classList.remove('menu-abierto');
+  fijarMenuAbierto(false);
   document.getElementById('menu-btn')?.setAttribute('aria-expanded', 'false');
   if (modo === 'fromNav') return;
   if (modo === 'silencioso') { if (NAV_STACK.at(-1)?.type === 'menu') { if (esMovil()) navConsume(); else NAV_STACK.pop(); } return; }
@@ -47571,7 +47611,9 @@ function setupMenuMovil() {
     document.removeEventListener('touchmove', mover);
     if (cuadro) { cancelAnimationFrame(cuadro); cuadro = 0; }
     if (eje === 'x') {
-      document.body.classList.remove('menu-arrastrando');
+      aside.classList.remove('menu-arrastrando');
+      scrim?.classList.remove('menu-arrastrando');
+      MENU_ARRASTRANDO = false;
       aside.style.transform = '';
       if (scrim) scrim.style.opacity = '';
     }
@@ -47585,8 +47627,10 @@ function setupMenuMovil() {
       if (!e.target.closest('.sidebar')) return;   // el fondo ya cierra con click
       abriendo = false;
     } else {
-      // Sobre un carrusel (cola de Leads, fotos…) el dedo lo desplaza: no abre el menú.
-      if (t.clientX > MENU_BORDE || enScrollX(e.target)) return;
+      // Sin getComputedStyle acá: en el borde izquierdo (menú, estrellas, iconos)
+      // enScrollX leía estilos de todos los ancestros y forzaba el recálculo del
+      // documento entero en cada toque (~300 ms en el Poco, RUM 2026-12-16).
+      if (t.clientX > MENU_BORDE) return;
       abriendo = true;
     }
     if (hayOverlayAbierto()) return;
@@ -47604,11 +47648,16 @@ function setupMenuMovil() {
       // secciones es peor que no tener gesto: el eje se decide una vez.
       eje = Math.abs(dx) >= Math.abs(dy) * 1.3 ? 'x' : 'y';
       if (eje !== 'x') { fin(); return; }
+      // Sobre un carrusel horizontal el dedo lo desplaza: no abrir el menú. Se
+      // consulta recién acá (un gesto horizontal real), no en cada toque.
+      if (!menuAbierto() && enScrollX(e.target)) { fin(); return; }
       // Medidas cacheadas: leer layout/estilos en pleno touchmove forzaba un
       // recálculo de ~80 ms justo en el primer cuadro del gesto.
       ancho = menuAncho();
       zf = zoomFactor();
-      document.body.classList.add('menu-arrastrando');
+      aside.classList.add('menu-arrastrando');
+      scrim?.classList.add('menu-arrastrando');
+      MENU_ARRASTRANDO = true;
     }
     e.preventDefault();
     // El recorrido de cierre es el ancho del panel + lo que queda fuera de
@@ -47655,19 +47704,17 @@ const PREFETCH_SECCIONES = [
   ['balance', () => loadBalance()],
   ['empresas', () => loadEmpresas()],
   ['proveedores', () => loadProveedores()],
-  ['stop-sales', () => loadStopSalesVigentes()],
   ['facturacion', () => loadFacturacion()],
-  ['gestion-personal', () => loadGestionPersonal()],
 ];
 let PREFETCH_COLA = [], PREFETCH_PROGRAMADO = false, PREFETCH_PAUSA = 0;
 function capaAbiertaPrefetch() {
-  return document.body.classList.contains('menu-abierto') || document.getElementById('drawer')?.classList.contains('open') || !!sheetAbierta || document.body.classList.contains('lyra-abierta') || document.hidden;
+  return MENU_ABIERTO || document.getElementById('drawer')?.classList.contains('open') || !!sheetAbierta || document.body.classList.contains('lyra-abierta') || document.hidden;
 }
 function setupPrefetchMovil() {
   if (!esMovil() || !esOficina()) return;
   const c = navigator.connection || {};
   if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return;
-  const pausar = () => { PREFETCH_PAUSA = performance.now() + 700; };
+  const pausar = () => { PREFETCH_PAUSA = performance.now() + 900; };
   ['touchstart', 'wheel', 'scroll'].forEach(ev => addEventListener(ev, pausar, { capture: true, passive: true }));
   setTimeout(activarPrefetchMovil, 1800);
 }
@@ -49678,7 +49725,8 @@ const FAB_POR_SECCION = {
   'mis-notas': { icono: 'fas fa-plus', label: 'Nueva nota', guard: () => !!document.getElementById('notas-nueva'), onClick: () => document.getElementById('notas-nueva')?.click() },
 };
 function sincronizarFAB(sec) {
-  document.body.classList.remove('fabs-ocultos');
+  FAB_OCULTOS_SCROLL = false;
+  actualizarFabsOcultas();
   const def = FAB_POR_SECCION[sec];
   if (!def || !esMovil() || (def.guard && !def.guard())) { desmontarFAB(); return; }
   montarFAB(sec, def);
@@ -49739,6 +49787,26 @@ function medirEntornoCapas() {
 function pedirGeometriaCapasMoviles() {
   if (!CAPAS_MOVILES.raf) CAPAS_MOVILES.raf = requestAnimationFrame(geometriaCapasMoviles);
 }
+const FAB_CAPA_ESTADO = { hoja: false, drawer: false, mfs: false, menu: false };
+let FAB_OCULTOS_SCROLL = false;
+function actualizarFabsOcultas() {
+  if (!esMovil()) return;
+  const st = FAB_CAPA_ESTADO;
+  const capa = st.hoja || st.drawer || st.mfs || st.menu;
+  const chat = document.querySelector('.chat-fab');
+  if (chat) chat.classList.toggle('fab-oculta', capa || (FAB_OCULTOS_SCROLL && !chat.classList.contains('hay-nuevos')));
+  const mfab = document.querySelector('body > .mfab');
+  if (mfab) mfab.classList.toggle('fab-oculta', capa || FAB_OCULTOS_SCROLL);
+  const lyra = document.getElementById('lyra-fab');
+  if (lyra) lyra.classList.toggle('fab-oculta', st.menu || st.mfs || FAB_OCULTOS_SCROLL);
+}
+function actualizarBloqueoScroll() {
+  const bloqueado = !!CAPAS_MOVILES.bloqueado || (typeof MENU_ABIERTO !== 'undefined' && MENU_ABIERTO);
+  if (CAPAS_MOVILES.scrollBloqueado === bloqueado) return;
+  CAPAS_MOVILES.scrollBloqueado = bloqueado;
+  document.body.style.overflow = bloqueado ? 'hidden' : '';
+  document.body.style.overscrollBehavior = bloqueado ? 'none' : '';
+}
 function scrollCapasMoviles(abiertas) {
   const estado = CAPAS_MOVILES;
   const yPagina = typeof SCROLL_PAGINA_Y === 'number' ? SCROLL_PAGINA_Y : (document.body.scrollTop || window.scrollY || 0);
@@ -49748,12 +49816,14 @@ function scrollCapasMoviles(abiertas) {
   // cambia de verdad: reescribirlo en cada sección invalidaba layout al pedo.
   if (estado.bloqueado !== abiertas) {
     estado.bloqueado = abiertas;
-    document.body.style.overflow = abiertas ? 'hidden' : '';
-    document.body.style.overscrollBehavior = abiertas ? 'none' : '';
+    actualizarBloqueoScroll();
   }
   if (!abiertas && estado.scroll) {
     const antes = estado.scroll; estado.scroll = null;
-    if (antes.seccion === document.querySelector('.section.active')?.id) {
+    // Si el scroll no se movió (lo normal: body overflow hidden lo conserva),
+    // no reescribir scrollTo/scrollTop: forzaban layout justo al cerrar la hoja.
+    const seMovio = typeof SCROLL_PAGINA_Y === 'undefined' || SCROLL_PAGINA_Y !== antes.body;
+    if (seMovio && antes.seccion === document.querySelector('.section.active')?.id) {
       window.scrollTo(antes.x, antes.y); document.body.scrollTop = antes.body;
       if (typeof SCROLL_PAGINA_Y === 'number') SCROLL_PAGINA_Y = antes.y;
     }
@@ -49873,10 +49943,15 @@ function setupTecladoMovil() {
 const ESTADO_BODY_CLASES = ['sheet', 'drawer', 'mfs', 'section', 'dm-shell'];
 function pintarEstadoBody() {
   const b = document.body.classList, sec = document.querySelector('.section.active');
-  b.toggle('con-sheet', !!document.querySelector('.sheet.open'));
-  b.toggle('con-drawer', !!document.querySelector('.drawer.open'));
-  b.toggle('con-mfs', !!document.querySelector('.mfs.open'));
-  b.toggle('con-mfab', !!document.querySelector('body>.mfab'));
+  const hoja = !!document.querySelector('.sheet.open');
+  const drawer = !!document.querySelector('.drawer.open');
+  const mfs = !!document.querySelector('.mfs.open');
+  const mfab = !!document.querySelector('body>.mfab');
+  document.getElementById('drawer')?.classList.toggle('detras-de-hoja', hoja);
+  document.getElementById('toasts')?.classList.toggle('hoja-abierta', hoja);
+  Object.assign(FAB_CAPA_ESTADO, { hoja, drawer, mfs, menu: typeof MENU_ABIERTO !== 'undefined' && MENU_ABIERTO });
+  actualizarFabsOcultas();
+  b.toggle('con-mfab', mfab);
   b.toggle('con-vp', !!document.getElementById('vista-previa-banner'));
   b.toggle('ver-chat-on', !!sec?.querySelector('.dm-shell.ver-chat'));
   b.toggle('en-voucher', sec?.id === 'sec-voucher');
@@ -49914,7 +49989,7 @@ function fabScrollFrame() {
   if (Math.abs(dy) < 8) return;
   FAB_SCROLL_Y.set(t, y);
   const ocultar = dy > 0 && y > 40;
-  if (document.body.classList.contains('fabs-ocultos') !== ocultar) document.body.classList.toggle('fabs-ocultos', ocultar);
+  if (FAB_OCULTOS_SCROLL !== ocultar) { FAB_OCULTOS_SCROLL = ocultar; actualizarFabsOcultas(); }
   lyraCerrarGlobo();
 }
 document.addEventListener('scroll', e => {
@@ -50284,7 +50359,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-16', id: '2026-12-16-fluidez-movil', roles: ['admin', 'administrativo', 'asesor'], emoji: '⚡', titulo: 'CRM en el celular mucho más fluido', texto: 'En el teléfono el CRM ahora se mueve más suave: el menú lateral, el desplazamiento de las listas y la apertura de la ficha del lead ya no dan tirones. Al tocar un lead la ficha entra al instante y termina de cargar su contenido en un par de cuadros; la conversación con la IA se empieza a pedir de una vez. En Leads el buscador vuelve a verse completo («Buscar lead…»), las pestañas que no caben se insinúan con un degradé y desaparecieron las barras de scroll que tapaban contenido. Además, las secciones de oficina más usadas (Balance, Facturación, Proveedores, Empresas, Stop Sales y Equipo) se precargan en segundo plano para abrirse casi al instante.' },
+  { fecha: '2026-12-16', id: '2026-12-16-fluidez-movil', roles: ['admin', 'administrativo', 'asesor'], emoji: '⚡', titulo: 'CRM en el celular mucho más fluido', texto: 'En el teléfono el CRM ahora se mueve más suave: el menú lateral, el desplazamiento de las listas y la apertura de la ficha del lead ya no dan tirones. Al tocar un lead la ficha entra al instante y termina de cargar su contenido en un par de cuadros; la conversación con la IA se empieza a pedir de una vez. En Leads el buscador vuelve a verse completo («Buscar lead…»), las pestañas que no caben se insinúan con un degradé y desaparecieron las barras de scroll que tapaban contenido. Además, en esta segunda pasada los toques en el menú, estrellas, pestañas, hojas y botones de cerrar responden al instante (ya no recalculan toda la pantalla), abrir y cerrar la ficha u hojas no frena la animación, y Balance, Facturación, Proveedores y Empresas se precargan en segundo plano para abrirse casi al instante.' },
   { fecha: '2026-12-16', id: '2026-12-16-reservas-campos-comodos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Reservas: aerolínea, traslados y estado más fáciles de elegir', texto: 'En Reservas › Servicios, al editar un servicio: la Aerolínea del boleto se elige de una lista agrupada en Nacionales e Internacionales, con su logo al lado y opción «Otra aerolínea»; en Tramos, Origen y Destino buscan en el catálogo de aeropuertos y la Aerolínea sale agrupada con su logo. En Traslado terrestre, Aeropuerto sugiere los del catálogo y Hotel los de la reserva y el tarifario; en Traslado marítimo, Embarcadero, Embarcación y Clase sugieren las opciones del ferry; en Seguro, Aseguradora sugiere las habituales. El Estado del servicio muestra solo los estados del flujo (Cotizado, Solicitado, Confirmado y Cancelado; en boletos también Emitido) y conserva los de Boletería si ya los tiene.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-paikla-ciudad-flamingo-unidades', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏡', titulo: 'Paikla Ciudad Flamingo por casas: dueño, precios y costo del proveedor', texto: 'En Apartamentos › Paikla Ciudad Flamingo ahora aparecen las 4 casas del complejo con su propietario: Arenara · Paikla 6 (con piscina privada, Hugo), Paikla 8 (sin piscina, Hugo), Paikla Jordana y Paikla Sencillo (sin piscina, Daniel). Cada ficha muestra el precio de venta por noche en temporada baja/media y alta, y admin/administrativo puede cargar también el costo del proveedor por noche y su limpieza en cada temporada para ver el margen al cotizar. En Tarifario el producto 1030 ahora se llama Paikla Ciudad Flamingo y lista las 4 unidades.', donde: { sec: 'apartamentos', label: 'Ir a Apartamentos' } },
   { fecha: '2026-12-15', id: '2026-12-15-disponibilidad-reglas-cotizador', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad con reglas de cotización, distribución por habitación y paquetes', texto: 'En Disponibilidad › Pedir disponibilidad ya no se pide con «El que tenga» cuando el alojamiento tiene varias opciones: si hay un solo plan o habitación se muestra fijo y, si hay varios, hay que elegir. En alojamientos con reglas propias como Casa Vacacional Playa del Sur se exige plan, tipo de habitación y distribución por habitación, con los mismos mínimos de personas, capacidad y edades del cotizador; si una habitación pedida está en stop sale bloquea el envío y muestra cuál. Quedan bloqueantes la estadía mínima, la capacidad y el mínimo de personas por habitación, y se validan las edades de los niños. También se pueden pedir paquetes: La solicitud muestra la distribución completa (Hab. 1: Estudio con Cocina — 4 adultos) en la ficha y en el mensaje al proveedor, y al aplicarla a Cotizaciones conserva plan, habitación y distribución. La estadía mínima pasó a bloquear el envío cuando no se cumple.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },

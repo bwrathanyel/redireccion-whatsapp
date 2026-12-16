@@ -236,7 +236,7 @@ body{zoom:.9}
    <body> pasa a ser el único contenedor de scroll real, explícito. */
 html{-webkit-text-size-adjust:100%;background:var(--bg);height:100%;overflow:hidden;overscroll-behavior:none}
 body{font-family:var(--font-ui);background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased;height:100%;overflow-x:hidden;overflow-y:auto;-webkit-overflow-scrolling:touch;overscroll-behavior:none}
-body.lb-lock,body.menu-abierto,body.tk-lock{overflow:hidden}
+body.lb-lock,body.tk-lock{overflow:hidden}
 body::before{content:'';position:fixed;inset:0;background:
   radial-gradient(900px 500px at 12% -8%,rgba(var(--accent-rgb),.10),transparent 60%),
   radial-gradient(1000px 600px at 110% 10%,rgba(74,158,255,.10),transparent 55%);z-index:-1;pointer-events:none}
@@ -391,8 +391,8 @@ body.modo-boleteria .modo-seg-bol{background:rgba(46,107,255,.2);color:#7fb0ff}
    encima de .sheet/#drawer/#lightbox, y no hace falta -- el menú se cierra
    antes de abrir cualquiera de esos. */
 .side-scrim{position:fixed;inset:0;background:rgba(4,6,12,.55);opacity:0;pointer-events:none;transition:opacity var(--dur-normal) var(--ease-salida);z-index:64;will-change:opacity}
-body.menu-abierto .side-scrim{opacity:1;pointer-events:auto}
-body.menu-arrastrando .side-scrim{transition:none;pointer-events:auto}
+.side-scrim.menu-abierto{opacity:1;pointer-events:auto}
+.side-scrim.menu-arrastrando{transition:none;pointer-events:auto}
 .menu-btn{position:relative;width:42px;height:42px;flex-shrink:0;border-radius:12px;border:1px solid var(--line2);background:var(--panel-solid);color:var(--txt);font-size:16px;cursor:pointer;display:none;align-items:center;justify-content:center;transition:transform var(--dur-rapida) var(--ease-salida),border-color .15s}
 .menu-btn:active{transform:scale(.92)}
 .menu-dot{display:none;position:absolute;top:7px;right:7px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--panel-solid)}
@@ -1116,7 +1116,7 @@ td.td-wa .wa-msg{margin-left:4px}
 .drawer.open{transform:translateX(0)}
 /* Con una hoja abierta encima de la ficha, el drawer queda inerte y el click en
    cualquier lado de la ficha cae al fondo de la hoja (que la cierra). */
-body.con-sheet > #drawer{pointer-events:none;filter:brightness(.55) saturate(.85)}
+#drawer.detras-de-hoja{pointer-events:none;filter:brightness(.55) saturate(.85)}
 /* «Ver reserva» desde la tarjeta del lead: la ficha de la reserva brilla 2 s al abrir. */
 .drawer.rv-brillo{animation:rvBrillo 2s ease-out}
 @keyframes rvBrillo{0%,55%{box-shadow:0 0 0 2px var(--accent),0 0 32px 6px rgba(var(--accent-rgb),.55),inset 0 0 0 2px var(--accent)}100%{box-shadow:0 0 0 0 transparent,0 0 0 0 transparent,inset 0 0 0 0 transparent}}
@@ -3744,7 +3744,7 @@ body.en-whatsapp :is(.chat-fab,.chat-globo){display:none!important}
 @media(max-width:760px){
   .chat-fab{right:16px;bottom:calc(18px + var(--safe-b) + var(--bi-h,0px));z-index:55}
   body.con-mfab .chat-fab{bottom:calc(86px + var(--safe-b) + var(--bi-h,0px));width:46px;height:46px;font-size:18px}
-  body.menu-abierto .chat-fab,body.con-sheet .chat-fab,body.con-drawer .chat-fab,body.lyra-abierta .chat-fab,body.fabs-ocultos .chat-fab:not(.hay-nuevos){opacity:0;pointer-events:none;transform:translateY(18px) scale(.85)}
+  body.lyra-abierta .chat-fab,.chat-fab.fab-oculta:not(.hay-nuevos){opacity:0;pointer-events:none;transform:translateY(18px) scale(.85)}
   body.chat-on .main{padding-bottom:calc(92px + var(--safe-b) + var(--bi-h,0px))}
   body.chat-on.con-mfab .main{padding-bottom:calc(146px + var(--safe-b) + var(--bi-h,0px))}
   .chat-globo{right:16px;bottom:calc(86px + var(--safe-b) + var(--bi-h,0px));max-width:min(300px,calc(100vw - 32px))}
@@ -6046,8 +6046,8 @@ body:not(.gp-ver-reasignaciones) #ase-ver-reasig{display:none}
   .sidebar{position:fixed;top:12px;bottom:12px;left:12px;height:auto;width:min(300px,82vw);z-index:65;border:1px solid var(--line2);border-radius:20px;overflow:hidden;transform:translateX(calc(-100% - 80px));transition:transform var(--dur-hoja) var(--ease-salida);background:var(--bg2);will-change:transform}
   :root[data-theme="light"] .sidebar{background:var(--bg2)}
   body .sidebar{box-shadow:0 22px 60px rgba(0,0,0,.5)}
-  body.menu-abierto .sidebar{transform:none}
-  body.menu-arrastrando .sidebar{transition:none}
+  .sidebar.menu-abierto{transform:none}
+  .sidebar.menu-arrastrando{transition:none}
   .side-cerrar{display:grid;place-items:center}
   .nav-item.nav-solo-movil{display:flex}
   /* Ya no hay barra fija abajo: lo que se pegaba encima de ella solo necesita
@@ -7510,7 +7510,7 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .tip-lotus::after{content:"";position:absolute;left:var(--ax,50%);top:100%;width:9px;height:9px;margin:-4px 0 0 -4.5px;background:var(--tip-bg);border-right:1px solid var(--tip-borde);border-bottom:1px solid var(--tip-borde);border-bottom-right-radius:2px;transform:rotate(45deg)}
 .tip-lotus.abajo::after{top:0;margin-top:-5px;transform:rotate(225deg)}
 :root[data-theme="light"] .tip-lotus{--tip-bg:var(--txt);--tip-fg:var(--panel-solid);--tip-borde:transparent;box-shadow:0 8px 22px rgba(59,42,19,.24),0 2px 6px rgba(59,42,19,.16)}
-html.tip-presionando,html.tip-presionando *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+.tip-presionando,.tip-presionando *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (max-width:760px){.tip-lotus{padding:9px 13px;font-size:13px;border-radius:12px}}
 @media (prefers-reduced-motion:reduce){.tip-lotus,.tip-lotus.on,.tip-lotus.abajo{transform:none;transition:opacity .01s}}
 .ssx-fila.pano{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)}
@@ -8489,7 +8489,7 @@ a.ia-dato:hover{color:var(--txt);border-color:rgba(var(--accent-rgb),.4)}
      lateral (65), del drawer (60/61) y de la hoja (70/71). */
   .mfab{display:flex;position:fixed;right:16px;bottom:calc(18px + var(--safe-b) + var(--bi-h,0px));width:56px;height:56px;align-items:center;justify-content:center;border:none;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:20px;cursor:pointer;box-shadow:0 10px 26px -6px rgba(var(--accent-rgb),.5);z-index:55;transition:transform var(--dur-rapida) var(--ease-salida),opacity var(--dur-rapida) linear}
   .mfab:active{transform:scale(.92)}
-  body.menu-abierto .mfab,body.con-sheet .mfab,body.con-drawer .mfab{opacity:0;pointer-events:none;transform:scale(.8)}
+  .mfab.fab-oculta{opacity:0;pointer-events:none;transform:scale(.8)}
 
   /* Popovers absolutos convertidos a hoja por popoverASheet(): el helper les
      agrega .sheet, pero conservan su propio display legacy. */
@@ -9667,12 +9667,12 @@ body.lyra-ventana .lyra-orb .lo-arco i{animation-duration:1s}
      por encima con scroll; al bajar se apartan (fabsOcultos en app.js). Las
      pantallas de chat tienen su barra de escritura abajo: ahí Lyra no va. */
   body.lyra-on .main,body.con-mfab .main{padding-bottom:calc(92px + var(--safe-b) + var(--bi-h,0px))}
-  body.fabs-ocultos .lyra-fab,body.fabs-ocultos .mfab{opacity:0;pointer-events:none;transform:translateY(18px) scale(.85)}
+  .lyra-fab.fab-oculta,.mfab.fab-oculta{opacity:0;pointer-events:none;transform:translateY(18px) scale(.85)}
   /* Oculto (scroll hacia abajo, panel de Lyra) o tapado por el menú, el orbe seguía con ~19
      animaciones infinitas: cada cuadro con trabajo en el hilo principal (scroll, arrastres) les
      recalculaba estilo y capas. content-visibility:hidden las frena; cambia recién cuando
      terminó el fundido de salida y vuelve al instante. */
-  body.fabs-ocultos .lyra-fab,body.lyra-abierta .lyra-fab,body.menu-abierto .lyra-fab{content-visibility:hidden;transition:opacity var(--dur-rapida),transform var(--dur-rapida) var(--ease-salida),content-visibility 0s linear var(--dur-hoja) allow-discrete}
+  .lyra-fab.fab-oculta,body.lyra-abierta .lyra-fab{content-visibility:hidden;transition:opacity var(--dur-rapida),transform var(--dur-rapida) var(--ease-salida),content-visibility 0s linear var(--dur-hoja) allow-discrete}
   /* Las zetas solo se ven dormida (.lo-zz va en opacity:0): despierta no tienen por qué correr. */
   .lyra-orb:not([data-expr=dormida]) .lo-zz i{animation-play-state:paused}
   .lyra-oir{width:34px;height:34px;font-size:13px;opacity:.75}
@@ -9944,7 +9944,7 @@ body.lyra-ventana .lyra-orb .lo-arco i{animation-duration:1s}
 :root[data-theme="light"] .sheet.sheet-lateral.open{box-shadow:-20px 0 60px rgba(var(--ink-rgb),.1)}
 }
 @media(max-width:760px){
-:root[data-theme="light"] body.menu-abierto .sidebar{box-shadow:0 22px 60px rgba(var(--ink-rgb),.1)}
+:root[data-theme="light"] .sidebar.menu-abierto{box-shadow:0 22px 60px rgba(var(--ink-rgb),.1)}
 :root[data-theme="light"] .mobile-brand{background:rgba(var(--surface-rgb),.9)}
 :root[data-theme="light"] .mfs{box-shadow:0 -20px 50px rgba(var(--ink-rgb),.1)}
 }
@@ -10722,7 +10722,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 /* QA móvil 2026-11-06 */
 @media (max-width:760px){
   /* FABs: nada flotante sobre paneles, hojas de filtros, teclado ni barras fijas */
-  body.lyra-abierta .mfab,body.con-mfs :is(.mfab,.chat-fab,.lyra-fab),body.teclado :is(.mfab,.chat-fab,.lyra-fab){opacity:0;pointer-events:none;transform:scale(.8)}
+  body.lyra-abierta .mfab,body.teclado :is(.mfab,.chat-fab,.lyra-fab){opacity:0;pointer-events:none;transform:scale(.8)}
   body.en-voucher :is(.lyra-fab,.chat-fab){bottom:calc(84px + var(--safe-b) + var(--bi-h,0px))}
   body.en-cotiz-boletos :is(.lyra-fab,.chat-fab){bottom:calc(132px + var(--safe-b) + var(--bi-h,0px))}
   body.teclado #sec-cotizacion-boletos .cb-resumen-col,body.teclado #sec-voucher .vc-pie{display:none}
@@ -10767,7 +10767,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   /* Avisos: visibles sobre hojas y sin comerse toques */
   #toasts{pointer-events:none}
   .toast{pointer-events:auto}
-  body.con-sheet #toasts{z-index:1300;bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
+  #toasts.hoja-abierta{z-index:1300;bottom:auto;top:calc(10px + env(safe-area-inset-top,0px))}
   body.ver-chat-on #toasts{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px))}
   .toast-undo{min-height:40px;padding:0 14px;font-size:13px}
 
@@ -11093,9 +11093,9 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 /* !important: el div trae style="display:flex" en línea y ganaba fuera de Leads. */
 .mobile-brand>.leads-pipeline-head{display:none !important}
 @media(max-width:760px){
-  .main.en-leads .mobile-brand{padding-block:4px;padding-top:calc(4px + env(safe-area-inset-top,0px));margin-bottom:9px}
-  .main.en-leads .mobile-brand :is(.mb-tit,#ab-buscar),.main.en-leads .topbar{display:none}
-  .main.en-leads .mobile-brand>.leads-pipeline-head{display:flex !important;flex:1 1 auto;min-width:0;align-items:center;gap:9px;margin:0 !important;min-height:0}
+  .mobile-brand.en-leads{padding-block:4px;padding-top:calc(4px + env(safe-area-inset-top,0px));margin-bottom:9px}
+  .mobile-brand.en-leads :is(.mb-tit,#ab-buscar){display:none}
+  .mobile-brand.en-leads>.leads-pipeline-head{display:flex !important;flex:1 1 auto;min-width:0;align-items:center;gap:9px;margin:0 !important;min-height:0}
   .mobile-brand>.leads-pipeline-head .search{display:block;flex:1 1 auto;min-width:0;width:auto;margin:0}
   .mobile-brand>.leads-pipeline-head .search input{height:var(--tap,44px);padding-block:0}
   .mobile-brand>.leads-pipeline-head .mfs-trigger{margin:0;flex:none}
@@ -11135,9 +11135,9 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   .rol-asesor [data-leads-panel="frios"]{margin-top:18px;padding-top:14px}
 
   /* Feedback del dueño: aviso, subpestañas y «Al día» en una línea cada uno. */
-  .main.en-leads #recordatorios-banner-m{margin:0 0 7px;padding:3px 4px 3px 10px;gap:6px}
-  .main.en-leads #recordatorios-banner-m span{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .main.en-leads #recordatorios-banner-m button{flex:none;width:auto;min-width:0;min-height:30px;height:30px;padding-block:0}
+  #recordatorios-banner-m.en-leads{margin:0 0 7px;padding:3px 4px 3px 10px;gap:6px}
+  #recordatorios-banner-m.en-leads span{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #recordatorios-banner-m.en-leads button{flex:none;width:auto;min-width:0;min-height:30px;height:30px;padding-block:0}
   #sec-leads .nav-tabs-sec{margin-bottom:7px;padding:2px;border-radius:12px}
   #sec-leads .nav-tabs-sec .seg{min-height:34px;padding:0 11px;font-size:12.5px}
   #sec-leads .nav-tabs-sec .seg i{display:none}
@@ -11388,10 +11388,10 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
      y el buscador de Leads tenga ancho real. */
   .mobile-brand{gap:8px}
   .mobile-brand .menu-btn,.mobile-brand .ab-act{width:38px;height:38px;border-radius:11px;font-size:14px}
-  .main.en-leads .mobile-brand #ab-tutorial{display:none}
-  .main.en-leads .mobile-brand>.leads-pipeline-head{gap:7px}
-  .main.en-leads .mobile-brand .live-indicator{gap:0}
-  .main.en-leads .mobile-brand .live-status{display:none}
+  .mobile-brand.en-leads #ab-tutorial{display:none}
+  .mobile-brand.en-leads>.leads-pipeline-head{gap:7px}
+  .mobile-brand.en-leads .live-indicator{gap:0}
+  .mobile-brand.en-leads .live-status{display:none}
   .mobile-brand .mb-t{font-size:15.5px}
   .mobile-brand .mb-s{font-size:10.5px}
   /* Pestañas horizontales: degradé en el borde cuando hay más de las que se ven. */

@@ -139,23 +139,28 @@
     if (e.pointerType === 'mouse') return ocultar();
     // ---------- Táctil: mantener presionado ----------
     ocultar();
+    if (presion) { clearTimeout(presion.t); presion.el.classList.remove('tip-presionando'); presion = null; }
     const el = objetivo(e.target);
     if (!el) return;
-    tomar(el); // fuera el title ya: Android mostraría el suyo con el mismo gesto
-    document.documentElement.classList.add('tip-presionando');
+    // Un toque normal no toca el DOM: recién si se mantiene apretado se quita
+    // el title y se prepara el globo. Antes cada toque escribía atributos/clases
+    // (en <html> con selector `*`) y forzaba ~80-150 ms de estilos en el Poco.
     presion = { el, x: e.clientX, y: e.clientY, mostrado: false };
     presion.t = setTimeout(() => {
-      if (!presion) return;
+      if (!presion || !el.isConnected) return;
+      if (!tomar(el)) return;
       presion.mostrado = true;
+      el.classList.add('tip-presionando');
       navigator.vibrate?.(8);
       mostrar(el);
     }, RETARDO_TACTIL);
-  }, true);
+  }, { capture: true, passive: true });
 
   const finPresion = (e) => {
     if (!presion) return;
+    const el = presion.el;
     clearTimeout(presion.t);
-    document.documentElement.classList.remove('tip-presionando');
+    el.classList.remove('tip-presionando');
     const { mostrado } = presion;
     presion = null;
     if (!mostrado) return soltar();

@@ -1091,9 +1091,11 @@ export function crearTareas({ sb, esc, rol, miId, irA, abrirLead, abrirReserva, 
     const aplicar = () => { raf = 0; const x = Math.max(0, ancho + dx); aside.style.transform = `translateX(${x}px)`; scrim.style.opacity = String(1 - x / ancho); };
     document.addEventListener('touchstart', e => {
       activo = false;
-      if (!esMovil() || e.touches.length !== 1 || panelMovil || document.querySelector('.tk-overlay') || document.body.classList.contains('menu-abierto') || hayOverlayAbierto?.()) return;
+      // Sin scrollX (getComputedStyle/medidas) en touchstart: forzaba layout en
+      // cada toque del borde derecho. Se consulta recién si el gesto es horizontal.
+      if (!esMovil() || e.touches.length !== 1 || panelMovil || document.querySelector('.tk-overlay') || document.getElementById('side-scrim')?.classList.contains('menu-abierto') || hayOverlayAbierto?.()) return;
       const t = e.touches[0];
-      if (t.clientX < innerWidth - BORDE || e.target.closest?.('input,textarea,select') || scrollX(e.target)) return;
+      if (t.clientX < innerWidth - BORDE || e.target.closest?.('input,textarea,select')) return;
       x0 = t.clientX; y0 = t.clientY; t0 = Date.now(); dx = 0; eje = null; aside = null; activo = true;
     }, { passive: true });
     document.addEventListener('touchmove', e => {
@@ -1104,6 +1106,7 @@ export function crearTareas({ sb, esc, rol, miId, irA, abrirLead, abrirReserva, 
         if (Math.abs(dx) + Math.abs(dy) < 10) return;
         eje = dx < 0 && Math.abs(dx) > Math.abs(dy) * 1.2 ? 'x' : 'y';
         if (eje === 'y') { activo = false; return; }
+        if (scrollX(e.target)) { activo = false; return; }
         const ov = abrirPanelMovil(true);
         aside = ov.querySelector('.tk-panel-lateral'); scrim = ov.querySelector('.tk-scrim');
         ancho = aside.offsetWidth || 1;
