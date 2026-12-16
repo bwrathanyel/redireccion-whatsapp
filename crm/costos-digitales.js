@@ -155,8 +155,9 @@ export function crearCostosDigitales({ sb, esc, ok, error, confirmar, hoy, rol =
     if (e || !data) { error('No se pudieron cargar los costos digitales'); return; }
     datos = data; render();
     cargarInd();
-    // Refresco cada 15 s solo con la sección a la vista y en el mes actual.
-    reloj ||= setInterval(() => { if (off === 0 && raiz.offsetParent && !document.hidden) cargarInd(); }, 15000);
+    // Refresco cada 60 s solo con la sección a la vista y en el mes actual. La
+    // sección activa se consulta por clase (offsetParent forzaba layout).
+    reloj ||= setInterval(() => { if (off === 0 && raiz.closest('.section')?.classList.contains('active') && !document.hidden) cargarInd(); }, 60000);
   }
 
   async function editar(s) {

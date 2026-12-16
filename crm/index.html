@@ -1116,7 +1116,7 @@ td.td-wa .wa-msg{margin-left:4px}
 .drawer.open{transform:translateX(0)}
 /* Con una hoja abierta encima de la ficha, el drawer queda inerte y el click en
    cualquier lado de la ficha cae al fondo de la hoja (que la cierra). */
-body:has(.sheet.open) > #drawer{pointer-events:none;filter:brightness(.55) saturate(.85)}
+body.con-sheet > #drawer{pointer-events:none;filter:brightness(.55) saturate(.85)}
 /* «Ver reserva» desde la tarjeta del lead: la ficha de la reserva brilla 2 s al abrir. */
 .drawer.rv-brillo{animation:rvBrillo 2s ease-out}
 @keyframes rvBrillo{0%,55%{box-shadow:0 0 0 2px var(--accent),0 0 32px 6px rgba(var(--accent-rgb),.55),inset 0 0 0 2px var(--accent)}100%{box-shadow:0 0 0 0 transparent,0 0 0 0 transparent,inset 0 0 0 0 transparent}}
@@ -2580,6 +2580,7 @@ body.arrastrando-lead #leads-tabs .seg[data-leads-tab="facturacion"]{
 .tp-foto.grande img{transition:opacity .9s ease}
 .tp-foto img.tp-b{opacity:0}
 .tp-foto img.tp-b.on{opacity:1}
+.tp-foto img.tp-b.tp-corte{transition:none!important}
 @media (prefers-reduced-motion:reduce){.tp-foto.grande img{transition:none}}
 .tp-foto.grande::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,rgba(0,0,0,.62))}
 .tp-tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
@@ -3994,8 +3995,8 @@ body.en-whatsapp :is(.chat-fab,.chat-globo){display:none!important}
 .wa-lista .msg-inbox-row.wa-nuevo .msg-inbox-hora{color:var(--wa);font-weight:700}
 .wa-lista .wa-pend{background:var(--wa);color:#04210f;margin-left:auto;min-width:20px;text-align:center}
 @keyframes wa-titila{50%{background:color-mix(in srgb,var(--wa) 24%,transparent)}}
-body:not(:has(#sec-whatsapp.active)) .wa-avisa{animation:wa-titila 1.4s ease-in-out infinite;box-shadow:inset 3px 0 0 var(--wa)}
-body:not(:has(#sec-whatsapp.active)) .wa-avisa .badge,.wa-badge-grp{background:var(--wa);color:#04210f}
+body:not(.en-whatsapp) .wa-avisa{animation:wa-titila 1.4s ease-in-out infinite;box-shadow:inset 3px 0 0 var(--wa)}
+body:not(.en-whatsapp) .wa-avisa .badge,.wa-badge-grp{background:var(--wa);color:#04210f}
 @media(prefers-reduced-motion:reduce){.wa-lista .msg-inbox-row.wa-nuevo,body .wa-avisa{animation:none}}
 .toast.toast-wa{cursor:pointer}
 .toast.toast-wa > i{color:var(--wa)}
@@ -11092,9 +11093,9 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 /* !important: el div trae style="display:flex" en línea y ganaba fuera de Leads. */
 .mobile-brand>.leads-pipeline-head{display:none !important}
 @media(max-width:760px){
-  .main:has(#sec-leads.active) .mobile-brand{padding-block:4px;padding-top:calc(4px + env(safe-area-inset-top,0px));margin-bottom:9px}
-  .main:has(#sec-leads.active) .mobile-brand :is(.mb-tit,#ab-buscar),.main:has(#sec-leads.active) .topbar{display:none}
-  .main:has(#sec-leads.active) .mobile-brand>.leads-pipeline-head{display:flex !important;flex:1 1 auto;min-width:0;align-items:center;gap:9px;margin:0 !important;min-height:0}
+  .main.en-leads .mobile-brand{padding-block:4px;padding-top:calc(4px + env(safe-area-inset-top,0px));margin-bottom:9px}
+  .main.en-leads .mobile-brand :is(.mb-tit,#ab-buscar),.main.en-leads .topbar{display:none}
+  .main.en-leads .mobile-brand>.leads-pipeline-head{display:flex !important;flex:1 1 auto;min-width:0;align-items:center;gap:9px;margin:0 !important;min-height:0}
   .mobile-brand>.leads-pipeline-head .search{display:block;flex:1 1 auto;min-width:0;width:auto;margin:0}
   .mobile-brand>.leads-pipeline-head .search input{height:var(--tap,44px);padding-block:0}
   .mobile-brand>.leads-pipeline-head .mfs-trigger{margin:0;flex:none}
@@ -11134,9 +11135,9 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   .rol-asesor [data-leads-panel="frios"]{margin-top:18px;padding-top:14px}
 
   /* Feedback del dueño: aviso, subpestañas y «Al día» en una línea cada uno. */
-  .main:has(#sec-leads.active) #recordatorios-banner-m{margin:0 0 7px;padding:3px 4px 3px 10px;gap:6px}
-  .main:has(#sec-leads.active) #recordatorios-banner-m span{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .main:has(#sec-leads.active) #recordatorios-banner-m button{flex:none;width:auto;min-width:0;min-height:30px;height:30px;padding-block:0}
+  .main.en-leads #recordatorios-banner-m{margin:0 0 7px;padding:3px 4px 3px 10px;gap:6px}
+  .main.en-leads #recordatorios-banner-m span{flex:1 1 0;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .main.en-leads #recordatorios-banner-m button{flex:none;width:auto;min-width:0;min-height:30px;height:30px;padding-block:0}
   #sec-leads .nav-tabs-sec{margin-bottom:7px;padding:2px;border-radius:12px}
   #sec-leads .nav-tabs-sec .seg{min-height:34px;padding:0 11px;font-size:12.5px}
   #sec-leads .nav-tabs-sec .seg i{display:none}
@@ -11352,6 +11353,54 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   .dbx-fila{grid-template-columns:minmax(0,1fr) 72px 56px 38px;gap:8px;padding:0 6px;min-height:var(--tap)}
   .dbx-pista{height:8px}
   .pstep{padding:0 6px;min-height:var(--tap)}
+}
+
+/* ============ FLUIDEZ MÓVIL (2026-12-16) ============
+   Ajustes solo ≤760px, sin tocar escritorio. El teléfono del dueño (Poco X7)
+   reportó por RUM cuadros de 300-700 ms en scroll/menú/tarifario y una
+   apertura de ficha de ~0,5-0,9 s. Acá: sin animaciones de sección/listas
+   completas, sin scrollbars que comen ancho, tarjetas fuera de pantalla sin
+   maquetar y cabecera de Leads con lugar real para el buscador. */
+@media(max-width:760px){
+  /* Nada de animar la sección entera (capa gigante por cambio de pantalla) ni
+     escalonar 20+ tarjetas con delays: el contenido aparece ya pintado. */
+  .section.active,.section.entrando{animation:none!important}
+  .entrada-lista>*,#leads-cards.entrada-lista>.entity-card{animation:none!important}
+  .lt-card,.bt-hotel,.bt-kpis .kpi{animation:none!important}
+  /* Scrollbar de escritorio (9px) se veía como una barra blanca sobre el
+     contenido y robaba ancho útil en el teléfono. */
+  html,body,*{scrollbar-width:none}
+  ::-webkit-scrollbar{width:0;height:0;display:none}
+  /* Tarjetas de listas largas: el navegador no maqueta ni pinta las que están
+     fuera de pantalla. */
+  #leads-cards>.entity-card{content-visibility:auto;contain-intrinsic-size:auto 248px}
+  .lt-card{content-visibility:auto;contain-intrinsic-size:auto 220px}
+  #prov-tbody>.lt-card,#emp-tbody>.lt-card{content-visibility:auto;contain-intrinsic-size:auto 220px}
+  /* Esqueleto liviano de la ficha mientras termina de entrar la hoja. */
+  .dskel{padding:16px 20px calc(20px + var(--safe-b));display:flex;flex-direction:column;gap:10px}
+  .dskel .tbl-state{padding:0;align-items:stretch}
+  .dskel .skel-bar{height:18px}
+  .dskel .skel-bar:first-child{width:58%;height:30px}
+  /* Cajón lateral opaco: el tema oscuro/claro le ponía un degradé semitransparente
+     y durante la entrada se veía el contenido de atrás atravesado. */
+  .sidebar{background:var(--bg2)!important;-webkit-backdrop-filter:none!important;backdrop-filter:none!important}
+  /* Cabecera móvil: botones un poco más chicos para que el título no se corte
+     y el buscador de Leads tenga ancho real. */
+  .mobile-brand{gap:8px}
+  .mobile-brand .menu-btn,.mobile-brand .ab-act{width:38px;height:38px;border-radius:11px;font-size:14px}
+  .main.en-leads .mobile-brand #ab-tutorial{display:none}
+  .main.en-leads .mobile-brand>.leads-pipeline-head{gap:7px}
+  .main.en-leads .mobile-brand .live-indicator{gap:0}
+  .main.en-leads .mobile-brand .live-status{display:none}
+  .mobile-brand .mb-t{font-size:15.5px}
+  .mobile-brand .mb-s{font-size:10.5px}
+  /* Pestañas horizontales: degradé en el borde cuando hay más de las que se ven. */
+  .nav-tabs-sec.tabs-scroll{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);mask-image:linear-gradient(90deg,#000 calc(100% - 26px),transparent);padding-right:22px;scroll-behavior:smooth}
+  /* FABs un poco más chicos y despegados del borde. */
+  .chat-fab{width:50px;height:50px;font-size:20px;right:14px}
+  .lyra-fab .lyra-orb{--s:44px}
+  .lyra-fab{left:12px}
+  .mfab{width:50px;height:50px}
 }
 
 /* ============ MODO LIVIANO (html[data-lite]) ============

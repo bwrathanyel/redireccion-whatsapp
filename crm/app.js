@@ -3817,7 +3817,7 @@ async function startApp() {
     setupTarifarioTabs, setupLightbox, setupMensajes, setupWhatsapp, setupDms, setupConvLead, setupCorreo, setupRedes,
     setupPostventa, setupTutorial, setupTutoriales, registrarServiceWorkerConAviso, iniciarCentroNovedades, setupInstalacionPwa, sincronizarSuscripcionPush,
     setupDocumentosRevisiones, setupHoy, setupColaInbox, setupPausaAsesor, setupConsultorIA, setupAsistente, setupLyra, setupBoleteriaSeccion, setupMisNotas, setupContactosDirectos, setupRepartir, setupExportes, setupKpisPlegables,
-    setupTareasV2, setupLlamadasWa, setupLlamadasApp, setupTecladoMovil, setupCapasMoviles, setupEstadoBody, setupBarraInf, setupSolicitudesDisp,
+    setupTareasV2, setupLlamadasWa, setupLlamadasApp, setupTecladoMovil, setupCapasMoviles, setupEstadoBody, setupBarraInf, setupSolicitudesDisp, setupPrefetchMovil,
   );
   window.__rum?.mark('arranque:setups1-fin');
   if (ROL === 'marketing') {
@@ -12033,13 +12033,15 @@ async function drEmpresaPintar(l) {
   };
 }
 function openDrawer(l, opciones = {}) {
+  clearTimeout(FICHA_DIFERIDA_T); FICHA_DIFERIDA_T = 0;
   if (RV_IMPORT?.sucio) return rvImportSalir().then(ok => { if (ok) openDrawer(l, opciones); });
   const rumDr = window.__rum?.drawer(l?.id);
   RV_IMPORT?.destruir(); RV_IMPORT = null;
+  const abrirRapido = esMovil() && !document.getElementById('drawer').classList.contains('open');
   currentLead = l;
   camposSuciosLead = new Set(); conflictoLeadPendiente = false; CONFLICTO_IDS_LEAD = new Set();
   clearTimeout(autoguardadoTimer); clearTimeout(notasTimer);
-  CONV_CACHE = null; CONV_HIST = null; CONV_META = null; CONV_PINTADO = null; ACTIVIDAD_CACHE = null; CORREO_LEAD_CACHE = null; // se recargan por lead
+  CONV_CACHE = null; CONV_HIST = null; CONV_META = null; CONV_PINTADO = null; CONV_PROMESA = null; ACTIVIDAD_CACHE = null; CORREO_LEAD_CACHE = null; // se recargan por lead
   const wa = l.telefono ? l.telefono.replace(/\D/g, '') : '';
   const av = clientAvatar(l);
   const soloLectura = ROL === 'administrativo';
@@ -12059,7 +12061,7 @@ function openDrawer(l, opciones = {}) {
   const badges = `${badgeNombreDudoso(l)}${badgeLeadRescatado(l)}${badgeContactoDirecto(l)}${badgeAsignadoEnLote(l)}${badgeCampanaOrigen(l)}`;
   if (l.meta_ad_id || l.meta_ref) queueMicrotask(() => pintarOrigenAnuncio(l.id));
   if (l.meta_post_id || /instagram|facebook/i.test(l.canal || '')) queueMicrotask(() => pintarOrigenPublicacion(l.id));
-  document.getElementById('drawerContent').innerHTML = `
+  const cabeceraHtml = `
     <div class="dhead dhead-lead" style="--est:${estColor}"><div class="dava" style="background:${av.color}22;color:${av.color}"><i class="fas ${av.icon}"></i></div>
       <div class="dhead-info"><div class="dn"><span id="d-nombre">${esc(nombreLead(l))}</span>${badgePrioridadIA(l)}${badgeSeguidorIG(l)}</div>
       <div class="dm"><span class="dm-chip"><i class="fas fa-phone"></i>${textoTelefonoLead(l)}</span>${l.canal ? `<span class="dm-chip"><i class="${iconoCanalLead(l.canal)}"></i>${esc(l.canal)}</span>` : ''}${l.destino ? `<span class="dm-chip"><i class="fas fa-location-dot"></i>${esc(l.destino)}</span>` : ''}<span class="dm-chip"><i class="fas fa-clock"></i>${esc(tiempoRelativo(fechaLlegadaLead(l)))}</span></div>
@@ -12072,8 +12074,8 @@ function openDrawer(l, opciones = {}) {
         <button type="button" class="dh-est-ar" data-dir="1" aria-label="Etapa siguiente"><i class="fas fa-chevron-right"></i></button>
         <div class="dh-est-pr"><span class="dh-est-barra">${EMBUDO_FICHA.map(() => '<span></span>').join('')}</span><span id="dh-est-n"></span></div>
       </div>
-      <div class="dtabs" role="tablist" aria-label="Secciones de la ficha">${FICHA_TABS.map(([k, t], i) => `<button type="button" role="tab" class="dtab" data-dtab-btn="${k}" aria-selected="${i === 0}">${t}</button>`).join('')}</div></div>
-
+      <div class="dtabs" role="tablist" aria-label="Secciones de la ficha">${FICHA_TABS.map(([k, t], i) => `<button type="button" role="tab" class="dtab" data-dtab-btn="${k}" aria-selected="${i === 0}">${t}</button>`).join('')}</div></div>`;
+  const cuerpoHtml = () => `
     <div class="dacc">
       <label class="dacc-estado" id="dacc-estado" style="--est:${estColor}"><span class="sr-only">Estado</span>
         <select id="e-estado" ${dis}>${opt(ESTADOS_EDIT, ESTADOS_EDIT.includes(l.estado) ? l.estado : 'POR ATENDER')}</select><i class="fas fa-chevron-down"></i></label>
@@ -12191,8 +12193,11 @@ function openDrawer(l, opciones = {}) {
         </details>
       </div>
     </div>`;
-
-  const datos = document.getElementById('d-datos');
+  const montar = (rapido) => {
+    const dr = document.getElementById('drawer');
+    dr.scrollTop = 0;
+    document.getElementById('drawerContent').innerHTML = cabeceraHtml + cuerpoHtml();
+    const datos = document.getElementById('d-datos');
   pintarLecturaDatos();
   drEmpresaPintar(l);
   if (MI_USUARIO_ID) tareasV2().bloqueLead(document.getElementById('d-tareas-body'), { id: l.id, nombre: nombreLead(l), estado: l.estado, asesor: l.asesor });
@@ -12266,19 +12271,54 @@ function openDrawer(l, opciones = {}) {
     if (!document.getElementById('res-lista')) lpCargarReservas(l);
     cargarLinksPagoLead(l);
   }
-  const rumConv = cargarConversacionLead(l);
-  document.getElementById('drawer').classList.add('open');
+    const rumConv = cargarConversacionLead(l);
+    if (rapido) {
+      Promise.resolve(rumConv).then(() => rumDr?.datos(), () => rumDr?.datos());
+    } else {
+      document.getElementById('drawer').classList.add('open');
+      document.getElementById('drawerBg').classList.add('open');
+      rumDr?.visible(); Promise.resolve(rumConv).then(() => rumDr?.datos(), () => rumDr?.datos());
+      navPush({ type: 'drawer' });
+    }
+    if (vende && !soloLectura) setTimeout(() => cotRapidaPrecalentarPdf(), 1000);
+    if (opciones.seccion) setTimeout(() => irASeccionDrawer(opciones.seccion), rapido ? 20 : 320);
+  };
+  if (!abrirRapido) { montar(false); return; }
+  // Apertura inmediata en móvil: la hoja entra con una cabecera liviana + esqueleto
+  // y el cuerpo completo se monta cuando termina la animación de entrada. Antes se
+  // armaba toda la ficha (~300-500 ms) antes de agregar .open, y el toque parecía colgado.
+  const drawerEl = document.getElementById('drawer');
+  const contenido = document.getElementById('drawerContent');
+  // Abrir ANTES de insertar HTML: iniciar las transiciones con el DOM recién
+  // cambiado obligaba a recalcular estilos de todo el documento en el click.
+  drawerEl.classList.add('open');
   document.getElementById('drawerBg').classList.add('open');
-  rumDr?.visible(); Promise.resolve(rumConv).then(() => rumDr?.datos(), () => rumDr?.datos());
-  document.getElementById('drawer').scrollTop = 0;
+  contenido.innerHTML = cabeceraHtml + '<div class="dskel" aria-hidden="true"><div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div><div class="skel-bar"></div></div></div>';
+  contenido.querySelector('.dhead-lead')?.insertAdjacentHTML('beforeend', '<button type="button" class="dclose dclose-lead" aria-label="Cerrar" title="Cerrar" onclick="window.closeDrawer()"><i class="fas fa-xmark"></i></button>');
   navPush({ type: 'drawer' });
-  if (vende && !soloLectura) setTimeout(() => cotRapidaPrecalentarPdf(), 500);
-  if (opciones.seccion) setTimeout(() => irASeccionDrawer(opciones.seccion), 320);
+  rumDr?.visible();
+  // La conversación se pide ya, mientras entra la hoja; al montar el cuerpo se
+  // reusa la misma promesa en vuelo y se pinta sin un segundo fetch.
+  Promise.resolve(cargarConversacionLead(l)).catch(() => {});
+  const montarDespues = () => {
+    FICHA_DIFERIDA_T = 0;
+    if (currentLead !== l || !drawerEl.classList.contains('open')) return;
+    montar(true);
+  };
+  const alTerminar = e => {
+    if (e.target !== drawerEl || e.propertyName !== 'transform') return;
+    drawerEl.removeEventListener('transitionend', alTerminar);
+    clearTimeout(FICHA_DIFERIDA_T);
+    montarDespues();
+  };
+  drawerEl.addEventListener('transitionend', alTerminar);
+  FICHA_DIFERIDA_T = setTimeout(() => { drawerEl.removeEventListener('transitionend', alTerminar); montarDespues(); }, 340);
 }
 // Ficha del lead en móvil (≤760px): hoja de 2 alturas, pestañas y barra de
 // acciones abajo. El CSS solo actúa en móvil; en escritorio esto no cambia nada.
 const FICHA_TABS = [['resumen', 'Resumen'], ['conv', 'Conversación'], ['cot', 'Cotización'], ['hist', 'Historial']];
 let fichaArrastreListo = false;
+let FICHA_DIFERIDA_T = 0;
 function pintarEstadoFicha(est, dir = 0) {
   const col = ESTADO_COLORS[est] || '#8b93ad';
   document.getElementById('dacc-estado')?.style.setProperty('--est', col);
@@ -12749,7 +12789,7 @@ async function abrirTextoIA(l) {
    mobile-only -- ver .lead-tabs en el CSS). Carga perezosa: solo se pide al
    backend la primera vez que se toca cada pestaña (en desktop, sin tab bar
    visible, nunca se llega a llamar esto). ---------- */
-let CONV_CACHE = null, CONV_HIST = null, CONV_META = null, CONV_PINTADO = null, ACTIVIDAD_CACHE = null, CORREO_LEAD_CACHE = null;
+let CONV_CACHE = null, CONV_HIST = null, CONV_META = null, CONV_PINTADO = null, CONV_PROMESA = null, ACTIVIDAD_CACHE = null, CORREO_LEAD_CACHE = null;
 
 /* ---------- Viewer de correo completo (Fase 2 del cliente Gmail) ----------
    El cuerpo (texto/html) ya viaja en el select -- guardarlo en un Map en vez
@@ -13118,8 +13158,11 @@ async function cargarConversacionLead(l) {
   // Se pide al abrir la ficha: los últimos 3 mensajes van en "Quién es" y el
   // historial completo en la hoja #conv-lead-sheet. Sin conversación, el bloque no aparece.
   const bloque = document.getElementById('conv-bloque'), preview = document.getElementById('conv-preview');
+  if (!CONV_HIST && CONV_PROMESA?.id === l.id) await CONV_PROMESA.promesa;
   if (!CONV_HIST) {
-    const { data, error } = await sb.from('manychat_ia_sesiones').select('historial,created_at,updated_at').eq('lead_id', l.id).order('updated_at', { ascending: false }).limit(1);
+    const promesa = sb.from('manychat_ia_sesiones').select('historial,created_at,updated_at').eq('lead_id', l.id).order('updated_at', { ascending: false }).limit(1);
+    CONV_PROMESA = { id: l.id, promesa };
+    const { data, error } = await promesa;
     if (currentLead?.id !== l.id) return;
     if (error) {
       if (bloque) bloque.hidden = false;
@@ -18099,6 +18142,10 @@ window.closeDrawer = (fromNav) => {
     if (movil && (!drawer.classList.contains('open') || entrada !== navEntradaMovil('drawer') || contenido !== document.getElementById('drawerContent')?.firstElementChild)) return;
     tarDrawerSolicitud++;
     drawer.classList.remove('open'); document.getElementById('drawerBg').classList.remove('open');
+    // Dejar la ficha arriba para la próxima apertura sin escribir scrollTop en
+    // el click (eso forzaba el layout del documento entero).
+    clearTimeout(drawer._resetScrollT);
+    drawer._resetScrollT = setTimeout(() => { if (!drawer.classList.contains('open')) drawer.scrollTop = 0; }, 360);
     if (movil) { drawer._limpiarArrastre?.(); if (entrada) navConsume(entrada); pintarEstadoBody(); }
     else if (!fromNav) navConsume();
     if (cbLead) setTimeout(cbRefrescarLeadFicha, 800);
@@ -20365,6 +20412,7 @@ function setupLyra() {
   });
   document.addEventListener('pointerdown', lyraActividad, { passive: true });
   document.addEventListener('pointermove', e => {
+    if (e.pointerType === 'touch') return; // en dedo no hay cursor que seguir: evita ~115 nodos por cuadro
     LYRA.px = e.clientX; LYRA.py = e.clientY; LYRA.actividad = Date.now();
     if (LYRA.dormida) lyraDespertar();
     if (!LYRA.raf) LYRA.raf = requestAnimationFrame(lyraSeguirCursor);
@@ -31170,6 +31218,7 @@ function renderTarifario() {
   tarObserver.disconnect();
   grid._tarById = byId;
   [...document.querySelectorAll('#tar-grid .tar-item')].forEach(el => tarWireItem(el, byId.get(el.dataset.id)));
+  if (tarTab === 'hotel') tpFotosObservar();
   tarCmpBarPintar();
 }
 
@@ -31398,23 +31447,47 @@ function tpFotoRotativaHtml(urls) {
   return `<div class="tp-foto grande"${varias ? ` data-fotos="${esc(JSON.stringify(urls.slice(1)))}"` : ''}>${urls[0] ? `<img src="${esc(urls[0])}" alt="" decoding="async">` : '<i class="fas fa-hotel" aria-hidden="true"></i>'}${varias ? '<img class="tp-b" alt="" aria-hidden="true" decoding="async">' : ''}`;
 }
 const tpReducido = matchMedia('(prefers-reduced-motion: reduce)');
-function tpFotosTick() {
-  if (tarTab !== 'hotel' || document.hidden || tpReducido.matches) return;
-  const ahora = Date.now(), alto = innerHeight;
+// Solo los tiles a la vista rotan su foto. Antes un setInterval de 700 ms
+// recorría todo #tar-grid y medía cada tile con getBoundingClientRect aunque
+// el Tarifario estuviera oculto: 400-670 ms de layout forzado por tick en
+// pleno scroll de Leads (RUM 2026-12-16).
+const tpFotosVisibles = new Set();
+const tpFotosIO = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entradas => {
+  for (const en of entradas) {
+    if (en.isIntersecting) tpFotosVisibles.add(en.target);
+    else tpFotosVisibles.delete(en.target);
+  }
+}, { rootMargin: '80px 0px' }) : null;
+function tpFotosObservar() {
+  if (!tpFotosIO) return;
   document.querySelectorAll('#tar-grid .tp-foto[data-fotos]').forEach(el => {
+    if (!el._tpObs) { el._tpObs = 1; tpFotosIO.observe(el); }
+  });
+}
+function tpFotosTick() {
+  if (currentSec !== 'tarifario' || tarTab !== 'hotel' || document.hidden || tpReducido.matches) return;
+  if (!tpFotosVisibles.size) return;
+  const ahora = Date.now();
+  for (const el of tpFotosVisibles) {
+    if (!el.isConnected) { tpFotosVisibles.delete(el); tpFotosIO?.unobserve(el); continue; }
     if (!el._tpProx) el._tpProx = ahora + 1500 + Math.random() * 3500;
-    if (ahora < el._tpProx) return;
-    const r = el.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > alto) return;
+    if (ahora < el._tpProx) continue;
     el._tpProx = ahora + 3800 + Math.random() * 2400;
     const lista = JSON.parse(el.dataset.fotos), url = lista[(el._tpI = (el._tpI || 0) + 1) % lista.length], [a, b] = el.querySelectorAll('img');
-    if (!a || !b || a.src === url) return;
+    if (!a || !b || a.src === url) continue;
     b.onload = () => {
       b.classList.add('on');
-      setTimeout(() => { a.src = url; b.style.transition = 'none'; b.classList.remove('on'); void b.offsetWidth; b.style.transition = ''; }, 1000);
+      setTimeout(() => {
+        if (!b.isConnected) return;
+        a.src = url;
+        b.classList.add('tp-corte');
+        b.classList.remove('on');
+        requestAnimationFrame(() => requestAnimationFrame(() => b.classList.remove('tp-corte')));
+      }, 1000);
     };
     b.src = url;
-  });
+    break; // una sola rotación por tick: nunca dos layouts largos seguidos
+  }
 }
 function tpTileHtml(d, ctx) {
   const items = ctx.ok.filter(x => (destinoDe(x) || 'Otros') === d);
@@ -46193,7 +46266,7 @@ window.addEventListener('popstate', () => {
    historial del navegador chocaba con eso. Con un drawer/sheet abierto, el
    atrás se le deja al navegador para que siga cerrando la capa. */
 const HIST = { pila: [], i: -1, moviendo: false };
-const histScroll = () => window.scrollY || document.body.scrollTop || 0;
+const histScroll = () => esMovil() ? SCROLL_PAGINA_Y : (window.scrollY || document.body.scrollTop || 0);
 function histGuardarScroll() { const e = HIST.pila[HIST.i]; if (e) e.scroll = histScroll(); }
 function histRegistrar(sec) {
   if (HIST.moviendo || HIST.pila[HIST.i]?.sec === sec) return histPintar();
@@ -46717,13 +46790,21 @@ function conSondeoNav(fn) {
 // Cada sondeo recalcula estilos de TODO el documento (clase en body): se hace
 // una sola vez por combinación de clases de body + ancho y se reusa.
 let NAV_VIS = null, NAV_VIS_CLAVE = '';
+// Ancho cacheado: leer innerWidth en pleno click fuerza layout si hay estilos
+// pendientes (medido ~90 ms por llamada en el Poco X7, 2026-12-16).
+let NAV_ANCHO = outerWidth || 0;
+addEventListener('resize', () => { NAV_ANCHO = innerWidth; }, { passive: true });
 function seccionRestringidaAsesor(sec) {
   sec = SECCIONES_REUBICADAS[sec] || sec;
   return ROL === 'asesor' && (sec === 'grp-directorio' || PADRE_DE[sec] === 'grp-directorio');
 }
 function navVisiblePorRol(el) {
   if (!el || seccionRestringidaAsesor(el.dataset.sec)) return false;
-  const clave = document.body.className.replace(/nav-(sondeo|buscando)/g, '') + '|' + innerWidth;
+  // Clave solo con las clases que cambian la visibilidad del menú (rol, modo,
+  // entradas opcionales). Antes metía TODO body.className: abrir una hoja o
+  // montar un FAB invalidaba el caché y el sondeo (clase nav-sondeo en body ->
+  // recálculo de estilos de todo el documento) corría en cada cambio de sección.
+  const clave = [...document.body.classList].filter(c => /^(rol-|nav-ver-|asesor-|modo-boleteria$)/.test(c)).join(' ') + '|' + NAV_ANCHO;
   if (!NAV_VIS || NAV_VIS_CLAVE !== clave) { NAV_VIS = new Map(); NAV_VIS_CLAVE = clave; }
   if (!NAV_VIS.has(el)) conSondeoNav(() => document.querySelectorAll('#sidebar-nav > .nav-item').forEach(x => NAV_VIS.set(x, getComputedStyle(x).display !== 'none')));
   return NAV_VIS.has(el) ? NAV_VIS.get(el) : conSondeoNav(() => getComputedStyle(el).display !== 'none');
@@ -46820,6 +46901,8 @@ function ubicarBuscadorLeads() {
   if (!s || !sec || !head) return;
   if (!buscadorLeadsMQ) { buscadorLeadsMQ = true; KPI_MQ.addEventListener('change', ubicarBuscadorLeads); }
   const barra = document.querySelector('.mobile-brand'), panel = sec.querySelector('[data-leads-panel="pipeline"]');
+  const input = s.querySelector('input');
+  if (input) { if (!input.dataset.phOriginal) input.dataset.phOriginal = input.placeholder; input.placeholder = KPI_MQ.matches ? 'Buscar lead…' : input.dataset.phOriginal; }
   if (KPI_MQ.matches) {
     if (barra && head.parentElement !== barra) barra.querySelector('.mb-tit')?.after(head);
     if (s.parentElement !== head) head.querySelector('.live-indicator').after(s);
@@ -46842,9 +46925,17 @@ function pintarPestanasNav(sec, secEl) {
   const badgeDe = it => { const b = it.badge && document.getElementById(it.badge), t = b && b.style.display !== 'none' ? b.textContent.trim() : ''; return /^[1-9]/.test(t) ? ` <span class="badge">${esc(t)}</span>` : ''; };
   secEl.insertAdjacentHTML('afterbegin', `<div class="seg-group nav-tabs-sec" role="tablist">${hermanas.map(it =>
     `<button type="button" class="seg${it.sec === sec ? ' on' : ''}" role="tab" aria-selected="${it.sec === sec}" data-nav-tab="${it.sec}"><i class="${it.icon}"></i> ${esc(it.label)}${badgeDe(it)}</button>`).join('')}</div>`);
-  // En el celular las pestañas desbordan: la activa queda centrada a la vista.
-  const g = esMovil() && secEl.querySelector('.nav-tabs-sec'), on = g && g.querySelector('.seg.on');
-  if (on) g.scrollLeft = on.offsetLeft - (g.clientWidth - on.offsetWidth) / 2;
+  // En el celular las pestañas desbordan: la activa queda centrada a la vista
+  // y si sobran se marca con degradé al borde (tabs-scroll). La medición va en
+  // rAF: leer scrollWidth/offsetLeft en el click obligaba a maquetar la sección
+  // entera de forma síncrona antes de devolver el evento (~300 ms en el Poco).
+  const g = esMovil() && secEl.querySelector('.nav-tabs-sec');
+  if (g) requestAnimationFrame(() => {
+    if (!g.isConnected) return;
+    if (g.scrollWidth > g.clientWidth + 2) g.classList.add('tabs-scroll');
+    const on = g.querySelector('.seg.on');
+    if (on) g.scrollLeft = Math.max(0, on.offsetLeft - (g.clientWidth - on.offsetWidth) / 2);
+  });
 }
 // Tras reordenar los padres, cada hija vuelve pegada a su padre (así el
 // buscador las muestra en su lugar).
@@ -47033,9 +47124,12 @@ function activateSection(sec, fromNav) {
   // Salto instantáneo, no 'smooth': el scroll suave de ~400ms se pisaba con la
   // entrada de la sección. Va ANTES de mostrar la sección nueva: después forzaba
   // su layout completo en el mismo click (scrollTo/scrollTop esperan layout).
+  // En móvil se usa la Y cacheada: leer window.scrollY/body.scrollTop acá
+  // forzaba el layout de todo lo que había quedado pendiente (~50-200 ms).
+  const yActual = esMovil() ? SCROLL_PAGINA_Y : (window.scrollY || document.body.scrollTop || 0);
   histGuardarScroll();
-  if (currentSec) SCROLL_SECCION[currentSec] = { y: window.scrollY || document.body.scrollTop || 0, t: Date.now() };
-  if (window.scrollY || document.body.scrollTop) { window.scrollTo({ top: 0, behavior: 'auto' }); document.body.scrollTop = 0; }
+  if (currentSec) SCROLL_SECCION[currentSec] = { y: yActual, t: Date.now() };
+  if (yActual > 0) { window.scrollTo({ top: 0, behavior: 'auto' }); document.body.scrollTop = 0; SCROLL_PAGINA_Y = 0; }
   if (currentSec === 'leads' && sec !== 'leads') detenerPollLeads();
   if (currentSec === 'whatsapp' && sec !== 'whatsapp') { waDetenerPoll(); if (waActual) waCerrarChat(true, true); }
   currentSec = sec;
@@ -47053,17 +47147,19 @@ function activateSection(sec, fromNav) {
   secEl.classList.add('active');
   // Volver a una sección ya vista (hace menos de 30 min) deja el scroll donde estaba.
   const vuelta = yaVista && SCROLL_SECCION[sec];
-  if (vuelta && vuelta.y > 0 && Date.now() - vuelta.t < 1800000) requestAnimationFrame(() => { window.scrollTo({ top: vuelta.y, behavior: 'auto' }); if (!window.scrollY) document.body.scrollTop = vuelta.y; });
+  if (vuelta && vuelta.y > 0 && Date.now() - vuelta.t < 1800000) requestAnimationFrame(() => { window.scrollTo({ top: vuelta.y, behavior: 'auto' }); document.body.scrollTop = vuelta.y; SCROLL_PAGINA_Y = vuelta.y; });
   pintarPestanasNav(sec, secEl);
   if (sec === 'correo' || document.getElementById('correo-nav')) correoMod().navCorreo(sec === 'correo');
   // Clase en .main en vez de .main:has(#sec-x.active): ese :has se re-evaluaba con
   // cualquier mutación dentro de .main e invalidaba todos sus DIV (cargador, renders).
-  const mainEl = document.querySelector('.main'); mainEl?.classList.toggle('en-correo', sec === 'correo'); mainEl?.classList.toggle('en-facturacion', sec === 'facturacion');
+  const mainEl = document.querySelector('.main'); mainEl?.classList.toggle('en-correo', sec === 'correo'); mainEl?.classList.toggle('en-facturacion', sec === 'facturacion'); mainEl?.classList.toggle('en-leads', sec === 'leads');
   document.body.classList.toggle('en-cotizar', sec === 'cotizacion-boletos');
   // Entrada de la sección nueva. La clase se saca al terminar para que el
   // transform de la animación no quede vivo más de lo necesario (ver
-  // .section.entrando en index.html).
-  requestAnimationFrame(() => {
+  // .section.entrando en index.html). En móvil no se anima la sección entera:
+  // pintar un bloque de miles de nodos con opacidad/transform cuesta un cuadro
+  // largo en cada cambio de sección.
+  if (!esMovil()) requestAnimationFrame(() => {
     secEl.classList.add('entrando');
     secEl.addEventListener('animationend', () => secEl.classList.remove('entrando'), { once: true });
   });
@@ -47098,6 +47194,7 @@ function activateSection(sec, fromNav) {
 const TAR_REFRESCO_MS = 120000;
 const ULTIMA_CARGA = {};
 const SCROLL_SECCION = {};
+let SCROLL_PAGINA_Y = 0; // última Y de scroll de la página (la actualiza el listener pasivo de FAB)
 let DASH_SUCIO = false;
 const SECS_DASH = new Set(['dashboard', 'pipeline', 'gestion-personal']);
 // Con esas secciones ocultas no se reconstruyen sus charts a cada lead nuevo; se pintan al entrar.
@@ -47210,8 +47307,31 @@ const MENU_MIN = 55;     // px reales para confirmar por distancia
 const MENU_VEL = 0.35;   // px reales/ms para confirmar por velocidad
 function esMovil() { return MENU_MQ.matches; }
 // Píxeles reales del dedo vs píxeles CSS: body{zoom:.9} (index.html) hace que
-// 100px de dedo NO sean 100px de translateX.
-function zoomFactor() { return parseFloat(getComputedStyle(document.body).zoom) || 1; }
+// 100px de dedo NO sean 100px de translateX. Se cachea: getComputedStyle en
+// cada touchmove forzaba el recálculo de estilos pendiente (~80 ms por gesto
+// medido en el Poco X7, RUM 2026-12-16).
+let ZOOM_CACHE = 0;
+function zoomFactor() {
+  if (!ZOOM_CACHE) ZOOM_CACHE = parseFloat(getComputedStyle(document.body).zoom) || 1;
+  return ZOOM_CACHE;
+}
+function invalidarCacheZoom() {
+  ZOOM_CACHE = 0;
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => { zoomFactor(); });
+}
+if (typeof MutationObserver === 'function') {
+  new MutationObserver(invalidarCacheZoom).observe(document.documentElement, { attributes: true, attributeFilter: ['data-fuente'] });
+}
+let _zoomResizeT = 0;
+addEventListener('resize', () => { clearTimeout(_zoomResizeT); _zoomResizeT = setTimeout(invalidarCacheZoom, 120); }, { passive: true });
+let MENU_ANCHO_CACHE = 0;
+function menuAncho() {
+  if (MENU_ANCHO_CACHE) return MENU_ANCHO_CACHE;
+  const a = document.querySelector('.sidebar');
+  MENU_ANCHO_CACHE = (a && a.getBoundingClientRect().width) || Math.min(300, innerWidth * 0.82) || 280;
+  return MENU_ANCHO_CACHE;
+}
+addEventListener('resize', () => { MENU_ANCHO_CACHE = 0; }, { passive: true });
 function menuAbierto() { return document.body.classList.contains('menu-abierto'); }
 function hayOverlayAbierto() {
   return !!sheetAbierta
@@ -47390,6 +47510,8 @@ function setupMenuMovil() {
   // devuelve el control al CSS borrando el transform inline.
   let activo = false, abriendo = false, x0 = 0, y0 = 0, t0 = 0, eje = null, ancho = 280, zf = 1;
   let cuadro = 0, avance = 0;
+  MENU_MQ.addEventListener?.('change', () => { MENU_ANCHO_CACHE = 0; invalidarCacheZoom(); });
+  setTimeout(() => { if (esMovil()) { menuAncho(); zoomFactor(); } }, 400);
   const pintar = () => {
     cuadro = 0;
     aside.style.transform = `translateX(${avance / zf}px)`;
@@ -47435,8 +47557,9 @@ function setupMenuMovil() {
       // secciones es peor que no tener gesto: el eje se decide una vez.
       eje = Math.abs(dx) >= Math.abs(dy) * 1.3 ? 'x' : 'y';
       if (eje !== 'x') { fin(); return; }
-      // Una vez por arrastre: getComputedStyle en cada touchmove forzaba el recálculo de estilos pendiente.
-      ancho = aside.getBoundingClientRect().width || 280;
+      // Medidas cacheadas: leer layout/estilos en pleno touchmove forzaba un
+      // recálculo de ~80 ms justo en el primer cuadro del gesto.
+      ancho = menuAncho();
       zf = zoomFactor();
       document.body.classList.add('menu-arrastrando');
     }
@@ -47474,6 +47597,50 @@ function setupMenuMovil() {
   });
 }
 
+/* ---------- Precarga en segundo plano de secciones pesadas (móvil) ----------
+   Las secciones de oficina que más se abren desde el menú (Balance, Empresas,
+   Proveedores, Stop Sales, Facturación, Equipo) tardaban ~1 s en pintar su
+   primer dato. Se cargan en segundo plano, de a una, cuando el teléfono está
+   quieto (se pausa mientras hay scroll/toque) y se adelanta al abrir el menú.
+   Cada visita sigue recargando sus datos en vivo: esto solo evita el primer
+   esqueleto vacío. */
+const PREFETCH_SECCIONES = [
+  ['balance', () => loadBalance()],
+  ['empresas', () => loadEmpresas()],
+  ['proveedores', () => loadProveedores()],
+  ['stop-sales', () => loadStopSalesVigentes()],
+  ['facturacion', () => loadFacturacion()],
+  ['gestion-personal', () => loadGestionPersonal()],
+];
+let PREFETCH_COLA = [], PREFETCH_PROGRAMADO = false, PREFETCH_PAUSA = 0;
+function capaAbiertaPrefetch() {
+  return document.body.classList.contains('menu-abierto') || document.getElementById('drawer')?.classList.contains('open') || !!sheetAbierta || document.body.classList.contains('lyra-abierta') || document.hidden;
+}
+function setupPrefetchMovil() {
+  if (!esMovil() || !esOficina()) return;
+  const c = navigator.connection || {};
+  if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return;
+  const pausar = () => { PREFETCH_PAUSA = performance.now() + 700; };
+  ['touchstart', 'wheel', 'scroll'].forEach(ev => addEventListener(ev, pausar, { capture: true, passive: true }));
+  setTimeout(activarPrefetchMovil, 1800);
+}
+function activarPrefetchMovil() {
+  if (PREFETCH_PROGRAMADO || !esMovil() || !esOficina()) return;
+  const c = navigator.connection || {};
+  if (c.saveData || /(^|-)2g$/.test(c.effectiveType || '')) return;
+  PREFETCH_PROGRAMADO = true;
+  PREFETCH_COLA = PREFETCH_SECCIONES.filter(([sec]) => !SECCIONES_CARGADAS.has(sec) && sec !== currentSec);
+  const paso = async () => {
+    if (!PREFETCH_COLA.length) return;
+    if (performance.now() < PREFETCH_PAUSA || capaAbiertaPrefetch()) { setTimeout(paso, 450); return; }
+    const [sec, cargar] = PREFETCH_COLA.shift();
+    if (SECCIONES_CARGADAS.has(sec) || currentSec === sec) { setTimeout(paso, 120); return; }
+    try { await cargar(); } catch (_) { /* la sección cargará al abrirse */ }
+    if (PREFETCH_COLA.length) setTimeout(paso, 700);
+  };
+  setTimeout(paso, 300);
+}
+
 /* ---------- Barra superior (móvil) ----------
    Se esconde al bajar y vuelve al subir, como una app nativa. Solo transform:
    animar alto/padding forzaría layout en cada cuadro del scroll. */
@@ -47496,7 +47663,7 @@ function setupAppBar() {
     pendiente = true;
     requestAnimationFrame(() => {
       pendiente = false;
-      const y = document.body.scrollTop;
+      const y = SCROLL_PAGINA_Y;
       // Umbral de 6px: sin él, el rebote de iOS y el propio recolocado de la
       // barra hacen que aparezca y desaparezca sola con el dedo quieto.
       if (Math.abs(y - ultimo) < 6) return;
@@ -49477,6 +49644,7 @@ function montarCapaMovil(el) {
   if (!el || !esMovil()) return;
   const popover = POPOVER_SHEETS.has(el);
   if (!CAPAS_MOVILES.lugares.has(el)) {
+    el._capaArriba = undefined;
     const atributos = Object.fromEntries(['inert', 'role', 'aria-modal', 'aria-hidden', 'tabindex'].map(k => [k, el.getAttribute(k)]));
     const marca = !popover && el.parentNode !== document.body ? document.createComment('capa-movil') : null;
     if (marca) el.before(marca);
@@ -49498,25 +49666,50 @@ function prepararCierreLeadMovil() {
 function geometriaCapasMoviles() {
   CAPAS_MOVILES.raf = 0;
   if (!esMovil()) return;
+  // Las variables van en la capa abierta, no en body: una custom property en
+  // body invalida el estilo de TODO el árbol (medido ~200 ms reales al abrir
+  // una ficha en el Poco X7, RUM 2026-12-16).
+  const capa = CAPAS_MOVILES.superior;
+  if (!capa) return;
+  // Valores de visualViewport cacheados: leer visualViewport.height/offsetTop
+  // justo después de insertar la ficha fuerza el layout del documento entero.
+  const zoom = CAPAS_MOVILES.geoZoom || zoomFactor();
+  const alto = CAPAS_MOVILES.geoAlto || innerHeight || 600;
+  const fondo = CAPAS_MOVILES.geoFondo || 0;
+  const az = String(zoom), aa = (alto / zoom) + 'px', af = (fondo / zoom) + 'px';
+  const s = capa.style;
+  if (CAPAS_MOVILES.zoom !== az) { CAPAS_MOVILES.zoom = az; s.setProperty('--capa-zoom', az); }
+  if (CAPAS_MOVILES.alto !== aa) { CAPAS_MOVILES.alto = aa; s.setProperty('--capa-alto', aa); }
+  if (CAPAS_MOVILES.fondo !== af) { CAPAS_MOVILES.fondo = af; s.setProperty('--capa-fondo', af); }
+}
+function medirEntornoCapas() {
   const vv = window.visualViewport, zoom = zoomFactor();
   const visible = vv && Math.abs(vv.scale - 1) < .01;
   const alto = visible ? vv.height : window.innerHeight;
   const fondo = visible ? Math.max(0, window.innerHeight - alto - vv.offsetTop) : 0;
-  const s = document.body.style;
-  s.setProperty('--capa-zoom', zoom);
-  s.setProperty('--capa-alto', (alto / zoom) + 'px');
-  s.setProperty('--capa-fondo', (fondo / zoom) + 'px');
+  CAPAS_MOVILES.geoZoom = zoom; CAPAS_MOVILES.geoAlto = alto; CAPAS_MOVILES.geoFondo = fondo;
 }
 function pedirGeometriaCapasMoviles() {
   if (!CAPAS_MOVILES.raf) CAPAS_MOVILES.raf = requestAnimationFrame(geometriaCapasMoviles);
 }
 function scrollCapasMoviles(abiertas) {
   const estado = CAPAS_MOVILES;
-  if (abiertas && !estado.scroll) estado.scroll = { x: window.scrollX, y: window.scrollY, body: document.body.scrollTop, seccion: document.querySelector('.section.active')?.id };
-  document.body.classList.toggle('capas-moviles-abiertas', abiertas);
+  const yPagina = typeof SCROLL_PAGINA_Y === 'number' ? SCROLL_PAGINA_Y : (document.body.scrollTop || window.scrollY || 0);
+  if (abiertas && !estado.scroll) estado.scroll = { x: 0, y: yPagina, body: yPagina, seccion: document.querySelector('.section.active')?.id };
+  // Estilo inline solo en body (no clase en body: recalculaba estilos de todos
+  // los descendientes que dependen de clases de <body>). Solo se toca cuando
+  // cambia de verdad: reescribirlo en cada sección invalidaba layout al pedo.
+  if (estado.bloqueado !== abiertas) {
+    estado.bloqueado = abiertas;
+    document.body.style.overflow = abiertas ? 'hidden' : '';
+    document.body.style.overscrollBehavior = abiertas ? 'none' : '';
+  }
   if (!abiertas && estado.scroll) {
     const antes = estado.scroll; estado.scroll = null;
-    if (antes.seccion === document.querySelector('.section.active')?.id) { window.scrollTo(antes.x, antes.y); document.body.scrollTop = antes.body; }
+    if (antes.seccion === document.querySelector('.section.active')?.id) {
+      window.scrollTo(antes.x, antes.y); document.body.scrollTop = antes.body;
+      if (typeof SCROLL_PAGINA_Y === 'number') SCROLL_PAGINA_Y = antes.y;
+    }
   }
 }
 function sincronizarCapasMoviles() {
@@ -49531,9 +49724,11 @@ function sincronizarCapasMoviles() {
         if (sitio.marca?.parentNode) { sitio.marca.replaceWith(el); }
         for (const [k, v] of Object.entries(sitio.atributos)) { if (v === null) el.removeAttribute(k); else el.setAttribute(k, v); }
       }
+      for (const [el] of estado.lugares) el._capaArriba = undefined;
       estado.lugares.clear(); estado.focos.clear(); estado.superior = null;
       scrollCapasMoviles(false);
       for (const k of ['--capa-zoom', '--capa-alto', '--capa-fondo']) document.body.style.removeProperty(k);
+      estado.zoom = estado.alto = estado.fondo = null;
       return;
     }
     const hojas = [...document.querySelectorAll('.sheet.open')], drawers = [...document.querySelectorAll('.drawer.open')];
@@ -49543,28 +49738,33 @@ function sincronizarCapasMoviles() {
     if (superior !== anterior) {
       if (superior && !estado.focos.has(superior)) estado.focos.set(superior, document.activeElement);
       estado.superior = superior;
+      estado.zoom = estado.alto = estado.fondo = null;
     }
     for (const [el] of estado.lugares) {
       if (!el.matches('.sheet,.drawer')) continue;
       const arriba = el === superior;
+      if (el._capaArriba === arriba) continue; // ya está en ese estado: no reescribir atributos en cada cambio de sección
+      el._capaArriba = arriba;
       el.inert = !arriba;
       el.setAttribute('aria-hidden', String(!arriba));
       el.setAttribute('role', 'dialog');
       el.setAttribute('aria-modal', String(arriba));
       if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
-      if (!el.classList.contains('open')) el._limpiarArrastre?.();
+      if (!arriba) el._limpiarArrastre?.();
     }
     // Los popovers legacy conservan su propio portal, pero no el foco debajo de otra hoja.
-    for (const [el, pop] of POPOVER_SHEETS) if (pop.montado) el.inert = el !== superior;
+    for (const [el, pop] of POPOVER_SHEETS) if (pop.montado && el._capaArriba !== (el === superior)) { el._capaArriba = el === superior; el.inert = el !== superior; }
     prepararCierreLeadMovil();
     scrollCapasMoviles(!!superior);
     if (superior !== anterior) {
       const volver = anterior && !anterior.classList.contains('open') ? estado.focos.get(anterior) : null;
       if (anterior && !anterior.classList.contains('open')) estado.focos.delete(anterior);
-      if (volver?.isConnected && (!superior || superior.contains(volver))) volver.focus({ preventScroll: true });
-      else if (superior && !superior.contains(document.activeElement)) superior.focus({ preventScroll: true });
+      // No enfocar la hoja al abrir: focus() sobre el drawer recién insertado
+      // forzaba ~150 ms de estilo/layout en el Poco (medido 2026-12-16). El
+      // foco vuelve al disparador al cerrar; Tab ya entra a la capa superior.
+      if (!superior && volver?.isConnected) setTimeout(() => { if (volver.isConnected) volver.focus({ preventScroll: true }); }, 0);
     }
-    pedirGeometriaCapasMoviles();
+    if (superior) pedirGeometriaCapasMoviles();
   } finally { estado.sincronizando = false; }
 }
 function setupCapasMoviles() {
@@ -49576,9 +49776,16 @@ function setupCapasMoviles() {
   };
   montar();
   MENU_MQ.addEventListener('change', montar);
-  window.addEventListener('resize', pedirGeometriaCapasMoviles);
-  window.visualViewport?.addEventListener('resize', pedirGeometriaCapasMoviles);
-  window.visualViewport?.addEventListener('scroll', pedirGeometriaCapasMoviles);
+  const geoSiCapa = () => {
+    requestAnimationFrame(() => {
+      medirEntornoCapas();
+      if (CAPAS_MOVILES.superior) pedirGeometriaCapasMoviles();
+    });
+  };
+  window.addEventListener('resize', geoSiCapa);
+  window.visualViewport?.addEventListener('resize', geoSiCapa);
+  window.visualViewport?.addEventListener('scroll', geoSiCapa);
+  setTimeout(medirEntornoCapas, 600);
   new MutationObserver(pedirGeometriaCapasMoviles).observe(document.documentElement, { attributes: true, attributeFilter: ['data-fuente'] });
   document.addEventListener('keydown', e => {
     const top = CAPAS_MOVILES.superior;
@@ -49645,24 +49852,30 @@ function setupEstadoBody() {
    contenedores propios; el umbral acumula para que un arrastre lento cuente. */
 const FAB_SCROLL_Y = new WeakMap();
 let FAB_SCROLL_T = null;
-// Un cálculo por frame (las lecturas de scrollHeight/clientHeight por evento
-// forzaban layout varias veces por frame durante el scroll).
+// Un cálculo por frame, SIN leer scrollHeight/clientHeight: esas lecturas
+// forzaban el layout del documento entero en cada cuadro de scroll (medido
+// 300-450 ms en Leads, RUM 2026-12-16). Los FAB se apartan al bajar y vuelven
+// al subir; el scroll de la página es el único que los mueve.
 function fabScrollFrame() {
   const t = FAB_SCROLL_T; FAB_SCROLL_T = null;
-  if (!t || t.closest?.('.sheet,.drawer,.lyra-panel')) return;
-  const y = t.scrollTop, prev = FAB_SCROLL_Y.get(t);
+  if (!t) return;
+  const y = t === document ? (document.body.scrollTop || window.scrollY || 0) : t.scrollTop;
+  if (t === document) SCROLL_PAGINA_Y = y;
+  const prev = FAB_SCROLL_Y.get(t);
   if (prev === undefined) { FAB_SCROLL_Y.set(t, y); return; }
-  if (Math.abs(y - prev) < 8) return;
+  const dy = y - prev;
+  if (Math.abs(dy) < 8) return;
   FAB_SCROLL_Y.set(t, y);
-  const ocultar = y > prev && y > 40 && y + t.clientHeight < t.scrollHeight - 4;
-  document.body.classList.toggle('fabs-ocultos', ocultar);
+  const ocultar = dy > 0 && y > 40;
+  if (document.body.classList.contains('fabs-ocultos') !== ocultar) document.body.classList.toggle('fabs-ocultos', ocultar);
   lyraCerrarGlobo();
 }
 document.addEventListener('scroll', e => {
-  const t = e.target === document ? document.scrollingElement : e.target;
-  if (!esMovil() || !t) return;
+  if (!esMovil()) return;
+  const t = e.target;
+  if (t !== document && t !== document.body && t !== document.scrollingElement) return;
   if (!FAB_SCROLL_T) requestAnimationFrame(fabScrollFrame);
-  FAB_SCROLL_T = t;
+  FAB_SCROLL_T = document;
 }, { capture: true, passive: true });
 // El globo de Lyra tapa lo que tiene debajo: cualquier toque fuera lo cierra.
 document.addEventListener('pointerdown', e => {
@@ -50024,6 +50237,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-16', id: '2026-12-16-fluidez-movil', roles: ['admin', 'administrativo', 'asesor'], emoji: '⚡', titulo: 'CRM en el celular mucho más fluido', texto: 'En el teléfono el CRM ahora se mueve más suave: el menú lateral, el desplazamiento de las listas y la apertura de la ficha del lead ya no dan tirones. Al tocar un lead la ficha entra al instante y termina de cargar su contenido en un par de cuadros; la conversación con la IA se empieza a pedir de una vez. En Leads el buscador vuelve a verse completo («Buscar lead…»), las pestañas que no caben se insinúan con un degradé y desaparecieron las barras de scroll que tapaban contenido. Además, las secciones de oficina más usadas (Balance, Facturación, Proveedores, Empresas, Stop Sales y Equipo) se precargan en segundo plano para abrirse casi al instante.' },
   { fecha: '2026-12-16', id: '2026-12-16-reservas-campos-comodos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Reservas: aerolínea, traslados y estado más fáciles de elegir', texto: 'En Reservas › Servicios, al editar un servicio: la Aerolínea del boleto se elige de una lista agrupada en Nacionales e Internacionales, con su logo al lado y opción «Otra aerolínea»; en Tramos, Origen y Destino buscan en el catálogo de aeropuertos y la Aerolínea sale agrupada con su logo. En Traslado terrestre, Aeropuerto sugiere los del catálogo y Hotel los de la reserva y el tarifario; en Traslado marítimo, Embarcadero, Embarcación y Clase sugieren las opciones del ferry; en Seguro, Aseguradora sugiere las habituales. El Estado del servicio muestra solo los estados del flujo (Cotizado, Solicitado, Confirmado y Cancelado; en boletos también Emitido) y conserva los de Boletería si ya los tiene.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-15', id: '2026-12-15-paikla-ciudad-flamingo-unidades', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏡', titulo: 'Paikla Ciudad Flamingo por casas: dueño, precios y costo del proveedor', texto: 'En Apartamentos › Paikla Ciudad Flamingo ahora aparecen las 4 casas del complejo con su propietario: Arenara · Paikla 6 (con piscina privada, Hugo), Paikla 8 (sin piscina, Hugo), Paikla Jordana y Paikla Sencillo (sin piscina, Daniel). Cada ficha muestra el precio de venta por noche en temporada baja/media y alta, y admin/administrativo puede cargar también el costo del proveedor por noche y su limpieza en cada temporada para ver el margen al cotizar. En Tarifario el producto 1030 ahora se llama Paikla Ciudad Flamingo y lista las 4 unidades.', donde: { sec: 'apartamentos', label: 'Ir a Apartamentos' } },
   { fecha: '2026-12-15', id: '2026-12-15-disponibilidad-reglas-cotizador', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad con reglas de cotización, distribución por habitación y paquetes', texto: 'En Disponibilidad › Pedir disponibilidad ya no se pide con «El que tenga» cuando el alojamiento tiene varias opciones: si hay un solo plan o habitación se muestra fijo y, si hay varios, hay que elegir. En alojamientos con reglas propias como Casa Vacacional Playa del Sur se exige plan, tipo de habitación y distribución por habitación, con los mismos mínimos de personas, capacidad y edades del cotizador; si una habitación pedida está en stop sale bloquea el envío y muestra cuál. Quedan bloqueantes la estadía mínima, la capacidad y el mínimo de personas por habitación, y se validan las edades de los niños. También se pueden pedir paquetes: La solicitud muestra la distribución completa (Hab. 1: Estudio con Cocina — 4 adultos) en la ficha y en el mensaje al proveedor, y al aplicarla a Cotizaciones conserva plan, habitación y distribución. La estadía mínima pasó a bloquear el envío cuando no se cumple.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
