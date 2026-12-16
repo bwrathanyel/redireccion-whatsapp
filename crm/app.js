@@ -9920,17 +9920,25 @@ const repartoFecha = t => {
 const repartoMarcados = f => new Set(Object.keys(f.mezcla).filter(k => f.mezcla[k] > 0));
 // Horario del reparto: por día null (no atiende) u {inicio,fin} HH:MM (fin 24:00 permite día completo).
 const REP_DIAS = [['lun', 'Lun'], ['mar', 'Mar'], ['mie', 'Mié'], ['jue', 'Jue'], ['vie', 'Vie'], ['sab', 'Sáb'], ['dom', 'Dom']];
+function repartoHorarioDia(v) {
+  const arr = Array.isArray(v) ? v : (v && typeof v === 'object' ? [v] : []);
+  return arr.filter(w => w && typeof w === 'object');
+}
 function repartoHorarioCfg(h) {
-  return !!h && typeof h === 'object' && Object.values(h).some(v => v && typeof v === 'object');
+  return !!h && typeof h === 'object' && Object.values(h).some(v => repartoHorarioDia(v).length > 0);
 }
 function repartoResumenHorario(h) {
   if (!repartoHorarioCfg(h)) return '';
   const label = k => (REP_DIAS.find(d => d[0] === k) || [k, k])[1];
   const dias = REP_DIAS.map(([k]) => {
-    const w = h[k];
-    if (!w || typeof w !== 'object') return null;
-    const ini = String(w.inicio || '').slice(0, 5), fin = String(w.fin || '').slice(0, 5);
-    return ini === '00:00' && fin === '24:00' ? 'todo el día' : `${ini}–${fin}`;
+    const ws = repartoHorarioDia(h[k]);
+    if (!ws.length) return null;
+    const hora = w => `${String(w.inicio || '').slice(0, 5)}–${String(w.fin || '').slice(0, 5)}`;
+    if (ws.length === 1) {
+      const ini = String(ws[0].inicio || '').slice(0, 5), fin = String(ws[0].fin || '').slice(0, 5);
+      return ini === '00:00' && fin === '24:00' ? 'todo el día' : `${ini}–${fin}`;
+    }
+    return ws.map(hora).join(', ');
   });
   const partes = [];
   for (let i = 0; i < dias.length;) {
@@ -10465,6 +10473,38 @@ function abrirHorarioReparto(nombre) {
   btnOk.textContent = 'Guardar';
   const h = repartoHorarioCfg(f.horario) ? f.horario : null;
   const activo = !!h;
+  const tramoHtml = (w, quitar) => {
+    const ini = w ? String(w.inicio || '').slice(0, 5) : '';
+    const fin = w ? String(w.fin || '').slice(0, 5) : '';
+    const todo = !!w && ini === '00:00' && fin === '24:00';
+    return `<div class="rep-horario-tramo">
+      <input class="ei" type="time" data-hd-inicio value="${todo || !w ? '09:00' : ini}" aria-label="Desde">
+      <input class="ei" type="time" data-hd-fin value="${todo || !w ? '21:00' : (fin === '24:00' ? '00:00' : fin)}" aria-label="Hasta">
+      <label class="rep-horario-todo"><input type="checkbox" data-hd-todo ${todo ? 'checked' : ''}> Todo el día</label>
+      ${quitar ? '<button type="button" class="rep-horario-del" data-hd-del title="Quitar tramo" aria-label="Quitar tramo"><i class="fas fa-times"></i></button>' : ''}
+    </div>`;
+  };
+  const tramoDe = tr => {
+    const todo = tr.querySelector('[data-hd-todo]').checked;
+    if (todo) return { inicio: '00:00', fin: '24:00' };
+    return { inicio: tr.querySelector('[data-hd-inicio]').value || '09:00', fin: tr.querySelector('[data-hd-fin]').value || '21:00' };
+  };
+  const syncDia = diaEl => {
+    const on = diaEl.querySelector('[data-hd-on]').checked;
+    diaEl.querySelectorAll('.rep-horario-tramo').forEach(tr => {
+      const todo = tr.querySelector('[data-hd-todo]').checked;
+      tr.querySelectorAll('input[type=time]').forEach(i => { i.disabled = !on || todo; });
+      tr.querySelector('[data-hd-todo]').disabled = !on;
+    });
+    const add = diaEl.querySelector('[data-hd-add]');
+    if (add) add.disabled = !on;
+  };
+  const pintarTramos = (diaEl, ventanas) => {
+    const lista = ventanas && ventanas.length ? ventanas : [{ inicio: '09:00', fin: '21:00' }];
+    const quitar = lista.length > 1;
+    diaEl.querySelector('.rep-horario-tramos').innerHTML = lista.map(w => tramoHtml(w, quitar)).join('');
+    syncDia(diaEl);
+  };
   box.innerHTML = `<div class="rep-horario-sheet">
     <label class="rep-horario-switch"><input type="checkbox" id="rep-horario-activo" ${activo ? 'checked' : ''}> <span>Atender solo en este horario</span></label>
     <div class="rep-horario-ayuda">Fuera de este horario su % se reparte entre los demás (igual que una pausa) y no le entran leads ni reasignados. Apagado = atiende siempre.</div>
@@ -10474,25 +10514,37 @@ function abrirHorarioReparto(nombre) {
         <button type="button" class="btn-sec" id="rep-horario-todos">Todos 24 h</button>
       </div>
       ${DIAS_HORARIO.map(([k, label]) => {
-        const w = h && h[k] && typeof h[k] === 'object' ? h[k] : null;
-        const on = !!w;
-        const ini = w ? String(w.inicio || '').slice(0, 5) : '';
-        const fin = w ? String(w.fin || '').slice(0, 5) : '';
-        const todo = on && ini === '00:00' && fin === '24:00';
+        const ws = h ? repartoHorarioDia(h[k]) : [];
+        const lista = ws.length ? ws : [{ inicio: '09:00', fin: '21:00' }];
         return `<div class="rep-row rep-horario-dia" data-dia="${k}">
-          <label class="rep-horario-dia-label"><input type="checkbox" data-hd-on ${on ? 'checked' : ''}> ${label}</label>
-          <input class="ei" type="time" data-hd-inicio value="${todo || !on ? '09:00' : ini}" ${on && !todo ? '' : 'disabled'} aria-label="Desde ${label}">
-          <input class="ei" type="time" data-hd-fin value="${todo || !on ? '21:00' : (fin === '24:00' ? '00:00' : fin)}" ${on && !todo ? '' : 'disabled'} aria-label="Hasta ${label}">
-          <label class="rep-horario-todo"><input type="checkbox" data-hd-todo ${todo ? 'checked' : ''} ${on ? '' : 'disabled'}> Todo el día</label>
+          <label class="rep-horario-dia-label"><input type="checkbox" data-hd-on ${ws.length ? 'checked' : ''}> ${label}</label>
+          <div class="rep-horario-dia-col">
+            <div class="rep-horario-tramos">${lista.map(w => tramoHtml(w, lista.length > 1)).join('')}</div>
+            <button type="button" class="btn-sec rep-horario-add" data-hd-add title="Agregar otro tramo en este día">+ Tramo</button>
+          </div>
         </div>`;
       }).join('')}
     </div>
   </div>`;
-  const syncRow = row => {
-    const on = row.querySelector('[data-hd-on]').checked;
-    const todo = row.querySelector('[data-hd-todo]').checked;
-    row.querySelectorAll('input[type=time]').forEach(i => { i.disabled = !on || todo; });
-    row.querySelector('[data-hd-todo]').disabled = !on;
+  box.querySelectorAll('[data-dia]').forEach(syncDia);
+  box.onchange = e => {
+    if (e.target.matches('[data-hd-on],[data-hd-todo]')) syncDia(e.target.closest('[data-dia]'));
+  };
+  box.onclick = e => {
+    const diaEl = e.target.closest('[data-dia]');
+    if (!diaEl) return;
+    if (e.target.closest('[data-hd-add]')) {
+      const ws = [...diaEl.querySelectorAll('.rep-horario-tramo')].map(tramoDe);
+      ws.push({ inicio: '09:00', fin: '21:00' });
+      pintarTramos(diaEl, ws);
+      return;
+    }
+    const del = e.target.closest('[data-hd-del]');
+    if (del) {
+      const trs = [...diaEl.querySelectorAll('.rep-horario-tramo')];
+      const idx = trs.indexOf(del.closest('.rep-horario-tramo'));
+      pintarTramos(diaEl, trs.map(tramoDe).filter((_, i) => i !== idx));
+    }
   };
   box.querySelectorAll('[data-dia]').forEach(row => {
     row.querySelectorAll('input').forEach(inp => inp.addEventListener('change', () => syncRow(row)));
@@ -10507,9 +10559,7 @@ function abrirHorarioReparto(nombre) {
   document.getElementById('rep-horario-copiar').addEventListener('click', () => {
     const first = box.querySelector('[data-dia]');
     const on = first.querySelector('[data-hd-on]').checked;
-    const todo = first.querySelector('[data-hd-todo]').checked;
-    const ini = first.querySelector('[data-hd-inicio]').value || '09:00';
-    const fin = first.querySelector('[data-hd-fin]').value || '21:00';
+    const ws = [...first.querySelectorAll('.rep-horario-tramo')].map(tramoDe).map(w => ({ ...w }));
     box.querySelectorAll('[data-dia]').forEach(row => {
       row.querySelector('[data-hd-on]').checked = on;
       row.querySelector('[data-hd-todo]').checked = todo && on;
@@ -10564,11 +10614,15 @@ async function guardarHorarioSheet() {
         const on = row.querySelector('[data-hd-on]').checked;
         const todo = row.querySelector('[data-hd-todo]').checked;
         if (!on) { horario[dia] = null; return; }
-        if (todo) { horario[dia] = { inicio: '00:00', fin: '24:00' }; return; }
-        horario[dia] = {
-          inicio: row.querySelector('[data-hd-inicio]').value || '09:00',
-          fin: row.querySelector('[data-hd-fin]').value || '21:00',
-        };
+        const tramos = [...row.querySelectorAll('.rep-horario-tramo')].map(tr => {
+          const todo = tr.querySelector('[data-hd-todo]').checked;
+          if (todo) return { inicio: '00:00', fin: '24:00' };
+          return {
+            inicio: tr.querySelector('[data-hd-inicio]').value || '09:00',
+            fin: tr.querySelector('[data-hd-fin]').value || '21:00',
+          };
+        });
+        horario[dia] = !tramos.length ? null : (tramos.length === 1 ? tramos[0] : tramos);
       });
       if (!Object.values(horario).some(Boolean)) { errToast('Marcá al menos un día o apagá «Atender solo en este horario»'); return; }
     }
@@ -50438,6 +50492,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-16', id: '2026-12-16-reparto-horario-tramos', roles: ['admin'], emoji: '🕒', titulo: 'Horario de reparto con varios tramos en un mismo día', texto: 'En Equipo › Reparto de leads, el horario semanal de cada asesor ahora permite agregar más de un tramo por día con «+ Tramo» (por ejemplo, sábado de 00:00 a 07:00 y de 18:00 a 24:00). Fuera de esos tramos su % se reparte entre los demás igual que una pausa y no le entran leads ni reasignados. El horario de un solo tramo sigue funcionando igual que antes.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-16', id: '2026-12-16-playa-sur-bs-euro-fin-de-ano', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏷️', titulo: 'Playa del Sur: Estudio con monto en Bs a tasa euro y mínimo 4 noches en Fin de Año', texto: 'En Cotizaciones de Casa Vacacional Playa del Sur la temporada alta ahora se divide en Navidad (15 al 28 de diciembre, mínimo 3 noches) y Fin de Año (29 de diciembre al 15 de enero, mínimo 4 noches). El Estudio con Cocina cuesta por noche en divisa $120 para 4 personas, $150 para 5 y $180 para 6; pagando en bolívares a tasa BCV euro, las 5 personas se calculan sobre $175 y las 6 personas sobre $210 (las 4 quedan en $120). Al cotizar en bolívares el total usa esos montos; el PDF y el libro de tarifas también lo indican.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-16', id: '2026-12-16-punta-blanca-1-noche', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Sunsol Punta Blanca: suplemento por 1 noche en la cotización', texto: 'Las cotizaciones de Sunsol Punta Blanca de una sola noche suman el suplemento por estadía de 1 noche: $29 por adulto y $15 por niño de 4 a 10 años. Al elegir fechas de 1 noche aparece la tarjeta «Suplemento por 1 noche» dentro del hotel y se suma al total; el PDF de la cotización lo muestra desglosado. En «Condiciones de la tarifa» y en la ficha del hotel se indica que el traslado desde Puerto El Yaque a Coche viene incluido con la tarifa. La ficha ya muestra el precio con margen en «Políticas del hotel».' },
   { fecha: '2026-12-16', id: '2026-12-16-fluidez-movil', roles: ['admin', 'administrativo', 'asesor'], emoji: '⚡', titulo: 'CRM en el celular mucho más fluido', texto: 'En el teléfono el CRM ahora se mueve más suave: el menú lateral, el desplazamiento de las listas y la apertura de la ficha del lead ya no dan tirones. Al tocar un lead la ficha entra al instante y termina de cargar su contenido en un par de cuadros; la conversación con la IA se empieza a pedir de una vez. En Leads el buscador vuelve a verse completo («Buscar lead…»), las pestañas que no caben se insinúan con un degradé y desaparecieron las barras de scroll que tapaban contenido. Además, en esta segunda pasada los toques en el menú, estrellas, pestañas, hojas y botones de cerrar responden al instante (ya no recalculan toda la pantalla), abrir y cerrar la ficha u hojas no frena la animación, y Balance, Facturación, Proveedores y Empresas se precargan en segundo plano para abrirse casi al instante.' },
