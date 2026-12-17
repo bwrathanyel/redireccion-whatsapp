@@ -41054,15 +41054,17 @@ function cbSupCenas(s) {
 const cbSupEdades = x => { const m = /\b(?:chd|ni[ñn]os?)\b\D{0,10}?(\d{1,2})\s*(?:-|a)\s*(\d{1,2})\b(?![^$€\d]{0,15}(?:no\s+pagan|gratis))/i.exec(x); return m ? `${Number(m[1])}-${Number(m[2])}` : null; };
 // Suplemento opcional sin fecha de evento («Almuerzo o cena adicional: $30 por persona»): un cargo único por persona.
 // Los de plan por noche (media pensión, todo incluido, desayuno) dependen de la temporada, que el tarifario no liga
-// a la tarifa: esos siguen como texto. «Por persona» sin precio de niño cobra igual al niño.
+// a la tarifa: esos siguen como texto. «Por persona» sin precio de niño cobra igual al niño. Si el bloque trae
+// `venta_adt`/`venta_chd`, ese es el precio al cliente por persona (sin el +15 % genérico; Guaripete 2026-12-17).
 function cbSupUnico(s) {
   const x = String(s.texto || ''); if (/pensi[oó]n|todo\s+incluido|desayuno|temporada|descuento/i.test(`${x} ${s.temporada || ''}`)) return null;
   const montos = [...x.matchAll(/[$€]\s*(\d+(?:[.,]\d{1,2})?)|(\d+(?:[.,]\d{1,2})?)\s*[$€](?!\s*\d)/g)].map(m => Number((m[1] || m[2]).replace(',', '.')));
   if (!montos.length) return null;
   const nino = /\b(chd|ni[ñn]os?)\b/i.test(x), precio = cbSupFee;
   const chd = nino && montos.length > 1 ? montos[1] : !nino && /por\s+persona/i.test(x) ? montos[0] : null;
+  const venta = cbTarNum(s.venta_adt), ventaNino = cbTarNum(s.venta_chd);
   const nombre = (x.split(/[:.(]/)[0].replace(/suplementos?\s+(opcional(es)?\s+)?/i, '').trim() || 'Suplemento del hotel').toLowerCase();
-  return { fecha: null, nombre: nombre[0].toUpperCase() + nombre.slice(1), adt: precio(montos[0]), chd: chd === null ? null : precio(chd), neto_adt: montos[0], neto_chd: chd, edades: chd === null ? null : cbSupEdades(x) };
+  return { fecha: null, nombre: nombre[0].toUpperCase() + nombre.slice(1), adt: venta !== null ? venta : precio(montos[0]), chd: ventaNino !== null ? ventaNino : chd === null ? null : precio(chd), neto_adt: montos[0], neto_chd: chd, edades: chd === null ? null : cbSupEdades(x) };
 }
 // Suplemento por estadía de 1 noche (dueño 2026-12-16, Sunsol Punta Blanca): el PDF lo trae en `otras`
 // («ESTADÍA POR (1) NOCHE ... APLICA SUPLEMENTO DE $25 NETO POR PERSONA. CHD PAGA EL 50%...»). Se cobra
@@ -42830,9 +42832,10 @@ window.cbAgregarTrasladoAeropuerto = () => {
   cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
 };
 // Traslados en lancha a los cayos según la posada (dueño 2026-12-09). El precio viene por pareja; se cobra la
-// mitad por persona, así 2 adultos pagan justo el precio de la pareja.
+// mitad por persona, así 2 adultos pagan justo el precio de la pareja. Precios publicado + 5 % (dueño 2026-12-17:
+// la posada da 10 % de comisión): Madrisky $60 → $63; Francisky $80 → $84.
 const CB_TRASLADOS_HOTEL = {
-  284: [{ clave: 'madrisky', nombre: 'Madrisky', pareja: 70 }, { clave: 'francisky', nombre: 'Francisky', pareja: 92 }],
+  284: [{ clave: 'madrisky', nombre: 'Madrisky', pareja: 63 }, { clave: 'francisky', nombre: 'Francisky', pareja: 84 }],
 };
 const cbTrasladosHotel = id => CB_TRASLADOS_HOTEL[Number(id)] || [];
 const cbTrasladoHotelIdx = t => cbItems.findIndex(x => x.tipo === 'traslado' && cbTarNorm(x.ruta) === cbTarNorm(`Traslado a ${t.nombre}`));
