@@ -38,9 +38,21 @@ export function crearCalendarioRango({ raiz, obtener, aplicar, esc }) {
   }
   function escala() { return parseFloat(win.getComputedStyle(doc.body).zoom) || 1; }
   // Un solo panel también en escritorio: dos meses lado a lado confundían la vista (dueño 2026-11-24).
+  // En el teléfono es una capa centrada (con fondo oscurecido por CSS) que nunca queda tapada por el pie de la hoja.
   function colocar() {
     if (!vigente()) { cerrar(); return; }
-    const z = escala(), b = campo(estado.origen).getBoundingClientRect();
+    const z = escala(), movil = win.innerWidth <= 720, vv = win.visualViewport;
+    if (movil) {
+      const margen = 8, ancho = win.innerWidth, alto = (vv?.height || win.innerHeight), arriba = vv?.offsetTop || 0;
+      panel.style.width = `${Math.min(420, (ancho - margen * 2) / z)}px`;
+      panel.style.maxHeight = `${Math.max(240, alto / z - margen * 2)}px`;
+      const r = panel.getBoundingClientRect();
+      const x = Math.max(margen, (ancho - r.width) / 2);
+      const y = arriba + Math.max(margen, (alto - r.height) / 2);
+      panel.style.left = `${x / z}px`; panel.style.top = `${y / z}px`;
+      return;
+    }
+    const b = campo(estado.origen).getBoundingClientRect();
     const margen = win.innerWidth < 360 ? 0 : 8, ancho = (win.innerWidth - margen * 2) / z;
     panel.style.width = `${Math.min(380, ancho)}px`;
     const r = panel.getBoundingClientRect();

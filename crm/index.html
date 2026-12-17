@@ -5005,6 +5005,7 @@ body:not(.modo-boleteria) #sheet-salir-modo-boleteria{display:none}
 .cb-item-cab .cb-tipo{width:auto;padding:5px 10px;font-size:12.5px;font-weight:600}
 .cb-add{width:auto;margin-top:10px;padding:8px 14px}
 .cb-add-barra{display:flex;flex-wrap:wrap;gap:8px}
+.cb-add-btns{display:flex;flex:1 1 auto;flex-wrap:wrap;align-items:center;gap:8px;min-width:0}
 .cb-add[hidden]{display:none!important}
 .cb-modo-opc{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:10px;font-size:12.5px;color:var(--muted)}
 .cb-opc-switch{display:inline-flex;align-items:center;gap:7px;cursor:pointer;min-height:28px}.cb-opc-switch input{width:15px;height:15px;margin:0}
@@ -5202,8 +5203,8 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
   #sec-cotizacion-boletos .cb-hoja-pie .cb-hoja-listo{width:auto;min-height:44px;padding:0 26px;font-weight:700;border-color:var(--accent);background:var(--accent);color:var(--on-accent)}
   .cb-conds summary{min-height:44px;display:flex;align-items:center;font-size:13px;font-weight:600;color:var(--accent-txt);cursor:pointer}
   .cb-conds .cb-condicion{display:block;margin-top:6px}
-  body:has(#sec-cotizacion-boletos.active .cb-hoja-abierta){overflow:hidden}
-  body:has(#sec-cotizacion-boletos.active .cb-hoja-abierta) :is(.barra-inf,#sec-cotizacion-boletos .cb-resumen-col){display:none}
+  body.cb-hoja-on{overflow:hidden}
+  body.cb-hoja-on :is(.barra-inf,#sec-cotizacion-boletos .cb-resumen-col){display:none}
   body.teclado .cb-hoja-abierta>.cb-hoja-pie{display:none}
   /* Hotel elegido como ficha: tocarla abre la búsqueda a pantalla completa. */
   .cb-hoja-abierta .cb-picker:has(>.cb-hotel-foto){position:relative;grid-template-columns:54px minmax(0,1fr);padding:8px 10px;border-radius:12px;background:var(--panel-solid)}
@@ -5249,7 +5250,7 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
   #sec-cotizacion-boletos .cb-envio .cb-acciones button{flex:none;width:100%;min-height:52px;justify-content:flex-start;padding:0 16px;font-size:15px;text-align:left}
   #sec-cotizacion-boletos .cb-envio .cb-acciones button{border:1px solid var(--line2);background:var(--panel-solid);color:var(--txt)}
   #sec-cotizacion-boletos .cb-envio .cb-acciones .cb-wa{order:-1;border-color:var(--wa);background:var(--wa);color:#fff;font-weight:700}
-  body:has(#sec-cotizacion-boletos.active .cb-envio-abierto) .barra-inf{display:none}
+  body.cb-envio-on .barra-inf{display:none}
   #sec-cotizacion-boletos .cb-envio .cb-action-long{display:inline}#sec-cotizacion-boletos .cb-envio .cb-action-short{display:none}
 }
 @media (min-width:721px){.cb-enviar-movil,.cb-envio-cab,.cb-envio-aviso{display:none!important}.cb-envio{display:contents}}
@@ -11434,6 +11435,73 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 :root[data-lite] :is(.spin,.fa-spin,.fa-spinner,.fa-pulse,#boot-splash .boot-aro){animation-duration:1s!important;animation-iteration-count:infinite!important}
 :root[data-lite] body{background:var(--bg)}
 :root[data-lite] body::before,:root[data-lite] .tg-foto::before{display:none}
+
+/* ============ COTIZACIONES MÓVIL (2026-12-16) ============
+   Menos scroll y menos render en el teléfono: pestañas que caben sin cortarse,
+   acciones en una fila deslizable, hoja de servicio a pantalla completa con una
+   sola cabecera, condiciones/garantía plegadas, calendario como capa centrada e
+   historial oculto hasta tocar «Ver todas». El escritorio no cambia. */
+@media (max-width:720px){
+  #sec-cotizacion-boletos>.nav-tabs-sec{gap:4px}
+  #sec-cotizacion-boletos>.nav-tabs-sec .seg{flex:1 1 0;min-width:0;justify-content:center;padding:0 4px;font-size:clamp(11px,3.3vw,12.8px);gap:4px}
+  #sec-cotizacion-boletos>.nav-tabs-sec .seg i{display:none}
+  #sec-cotizacion-boletos .cb-cliente-seccion .doc-contenido{padding:2px 0 8px}
+  #sec-cotizacion-boletos .cb-cab-grid{gap:10px}
+  #sec-cotizacion-boletos .cb-add-barra{flex-direction:column;align-items:stretch;gap:6px}
+  #sec-cotizacion-boletos .cb-add-btns{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding:0 0 2px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #sec-cotizacion-boletos .cb-add-btns::-webkit-scrollbar{display:none}
+  #sec-cotizacion-boletos .cb-add-btns .cb-add{flex:0 0 auto;white-space:nowrap;min-height:42px;padding:6px 11px;font-size:12.5px;gap:5px}
+  #sec-cotizacion-boletos .cb-opc-switch{display:inline-flex;align-self:flex-start;margin-left:0;min-height:36px;padding:0 2px;font-size:12px}
+  #sec-cotizacion-boletos .vc-recientes{padding:10px 12px}
+  #sec-cotizacion-boletos .vc-reciente{padding:8px 0}
+  #cb-historial-card{display:none}
+  #sec-cotizacion-boletos.cb-hist-abierta #cb-historial-card{display:block;scroll-margin-top:8px}
+  #sec-cotizacion-boletos .cb-resumen-col{padding-top:8px}
+
+  /* Hoja de servicio a pantalla completa: sin la barra de la app cortada arriba. */
+  #sec-cotizacion-boletos .cb-editor .cb-items .cb-item.cb-hoja-abierta{inset:0;border-top:0;border-radius:0;background:var(--bg);box-shadow:none;padding-top:env(safe-area-inset-top,0px)}
+  #sec-cotizacion-boletos .cb-editor .cb-hoja-abierta>.cb-hoja-cab{padding:8px 12px 6px;gap:6px;border-bottom:1px solid var(--line);background:var(--panel-solid)}
+  .cb-hoja-atras{flex:none;display:grid;place-items:center;width:40px;height:40px;padding:0;border:0;border-radius:10px;background:none;color:var(--txt);font-size:16px;cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .cb-hoja-atras:active{background:var(--line)}
+  .cb-hoja-atras:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  #sec-cotizacion-boletos .cb-hoja-abierta>.cb-hoja-cab b{flex:none;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+  #sec-cotizacion-boletos .cb-hoja-cab .cb-tipo-hoja{flex:1;width:auto;min-width:0;max-width:none;min-height:38px;padding:4px 26px 4px 10px;font-size:16px;font-weight:600}
+  #sec-cotizacion-boletos .cb-hoja-cab .cb-link{min-height:40px;padding:0 6px;white-space:nowrap}
+  #sec-cotizacion-boletos .cb-editor .cb-hoja-abierta>.cb-item-cab:not(:has(.cb-opcion)){display:none}
+  #sec-cotizacion-boletos .cb-hoja-abierta>.cb-item-grid,#sec-cotizacion-boletos .cb-hoja-abierta.cb-plegado>.cb-item-grid{padding:6px 14px 16px;gap:10px}
+  #sec-cotizacion-boletos .cb-hoja-abierta>.cb-hoja-pie{padding:8px 14px calc(8px + var(--safe-b))}
+  #sec-cotizacion-boletos .cb-editor .cb-hoja-abierta .cb-pax{gap:8px 10px;padding-top:8px}
+  #sec-cotizacion-boletos .cb-editor .cb-hoja-abierta .cb-pax-c{gap:8px}
+  #sec-cotizacion-boletos .cb-hoja-abierta .cb-unidad-field>.fl{display:none}
+  #sec-cotizacion-boletos .cb-hoja-abierta .cb-hotel-extras{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 8px;margin:4px 0 2px}
+  #sec-cotizacion-boletos .cb-hoja-abierta .cb-check{min-height:44px;align-items:center;gap:6px;font-size:12px;line-height:1.25}
+  #sec-cotizacion-boletos .cb-hoja-abierta .cb-check small{font-size:10.5px;line-height:1.15}
+
+  /* Condiciones y garantía: plegadas en el teléfono para que la hoja no sea un muro de texto. */
+  .cb-conds-det{display:block}
+  .cb-conds-det>summary{display:flex;align-items:center;gap:8px;min-height:44px;padding:0;list-style:none;cursor:pointer}
+  .cb-conds-det>summary::-webkit-details-marker{display:none}
+  .cb-conds-det>summary::after{content:"Ver";margin-left:auto;font-size:12px;font-weight:700;color:var(--accent-txt)}
+  .cb-conds-det[open]>summary::after{content:"Ocultar"}
+  .cb-aviso-tarifas.cb-conds-det{padding:6px 12px;gap:0}
+  .cb-aviso-tarifas.cb-conds-det>summary strong{font-size:13px;color:var(--txt)}
+  .cb-aviso-tarifas.cb-conds-det .cb-conds-body{display:grid;gap:4px;padding:2px 0 8px;color:var(--muted);font-size:12.5px;line-height:1.45}
+  .cb-garantia.cb-garantia-det{display:block;padding:6px 12px;margin:0 0 10px}
+  .cb-garantia-det>summary{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 8px;min-height:36px;list-style:none;cursor:pointer}
+  .cb-garantia-det>summary::-webkit-details-marker{display:none}
+  .cb-garantia-det>summary::after{content:"Ver";margin-left:auto;font-size:12px;font-weight:700;color:#b45309}
+  .cb-garantia-det[open]>summary::after{content:"Ocultar"}
+  .cb-garantia-det>summary span{font-size:12.5px}
+  .cb-garantia-det>summary strong{font-size:17px}
+  .cb-garantia-det>small{display:block;padding:4px 0 6px;font-size:12px;color:var(--muted);font-weight:400;line-height:1.45}
+
+  /* Calendario: capa propia centrada, con fondo oscurecido, sin quedar debajo del pie de la hoja. */
+  .cb-cal{padding:12px;border-radius:16px;box-shadow:0 0 0 100vmax rgba(0,0,0,.55),0 16px 40px rgba(0,0,0,.35);overscroll-behavior:contain}
+  .cb-cal-cab strong{font-size:14px}
+  .cb-cal-extremos{gap:8px;margin:8px 0}
+  .cb-cal-mes h4{margin:4px 0 8px}
+  .cb-picker-lista .cb-picker-vacio{text-align:center}
+}
 </style>
 </head>
 <body>
@@ -14374,7 +14442,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         </div>
         </details>
         <div id="cb-items" class="cb-items"></div>
-        <div class="cb-add-barra"><button class="dbtn cb-add" type="button" onclick="cbAgregarItem()"><i class="fas fa-plus"></i> Agregar servicio</button><button id="cb-traslado-apto" class="dbtn cb-add" type="button" hidden onclick="cbAgregarTrasladoAeropuerto()" title="Traslado común ida y vuelta: $20 por adulto, $12 por niño"><i class="fas fa-van-shuttle"></i> Traslado aeropuerto</button><button class="dbtn cb-add" type="button" onclick="cbAgregarFerry()" title="Ferry Gran Cacique: Puerto La Cruz o Cumaná ⇄ Margarita"><i class="fas fa-ship"></i> Ferry Margarita</button><button id="cb-buscar-posadas-bt" class="dbtn cb-add" type="button" hidden onclick="cbBuscarPosadasBt()"><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button id="cb-pedir-disp" class="dbtn cb-add" type="button" onclick="cbPedirDisponibilidad()" title="Manda los hoteles de esta cotización a un admin para que confirme disponibilidad y precio"><i class="fas fa-hotel"></i> Pedir disponibilidad</button><label class="cb-opc-switch" title="Cada hotel o paquete es una opción con su propio total y no se suman. Lo marcado «En todas» (vuelo, traslado) entra en cada opción."><input type="checkbox" role="switch" id="cb-opciones" onchange="cbAlternarOpciones(this.checked)"> Opciones para elegir</label></div>
+        <div class="cb-add-barra"><div class="cb-add-btns"><button class="dbtn cb-add" type="button" onclick="cbAgregarItem()"><i class="fas fa-plus"></i> Agregar servicio</button><button id="cb-traslado-apto" class="dbtn cb-add" type="button" hidden onclick="cbAgregarTrasladoAeropuerto()" title="Traslado común ida y vuelta: $20 por adulto, $12 por niño"><i class="fas fa-van-shuttle"></i> Traslado aeropuerto</button><button class="dbtn cb-add" type="button" onclick="cbAgregarFerry()" title="Ferry Gran Cacique: Puerto La Cruz o Cumaná ⇄ Margarita"><i class="fas fa-ship"></i> Ferry Margarita</button><button id="cb-buscar-posadas-bt" class="dbtn cb-add" type="button" hidden onclick="cbBuscarPosadasBt()"><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button id="cb-pedir-disp" class="dbtn cb-add" type="button" onclick="cbPedirDisponibilidad()" title="Manda los hoteles de esta cotización a un admin para que confirme disponibilidad y precio"><i class="fas fa-hotel"></i> Pedir disponibilidad</button></div><label class="cb-opc-switch" title="Cada hotel o paquete es una opción con su propio total y no se suman. Lo marcado «En todas» (vuelo, traslado) entra en cada opción."><input type="checkbox" role="switch" id="cb-opciones" onchange="cbAlternarOpciones(this.checked)"> Opciones para elegir</label></div>
         <div id="cb-opc-elegir" class="cb-opc-elegir" hidden></div>
         <details class="cb-textos">
           <summary>Notas y términos del PDF</summary>
@@ -14412,7 +14480,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       </div>
       </div>
 
-      <div class="card">
+      <div class="card" id="cb-historial-card">
         <div class="cb-hist-cab">
           <div class="csub" id="cb-historial-titulo" tabindex="-1">Cotizaciones generadas</div>
           <div class="cb-hist-filtros">
