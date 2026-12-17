@@ -5313,24 +5313,45 @@ const PV_PLAN_ERR = {
 const pvPlanUsd = n => '$' + nf('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0);
 async function pvPlanPintar(c) {
   const box = document.getElementById('pv-e-plan'); if (!box) return;
-  const { data, error } = await sb.rpc('plan_de_reserva', { p_reserva_id: c.id });
+  const [{ data, error }, { data: dataCom }] = await Promise.all([
+    sb.rpc('plan_de_reserva', { p_reserva_id: c.id }),
+    sb.rpc('plan_comision_historial', { p_reserva_id: c.id }),
+  ]);
   if (box !== document.getElementById('pv-e-plan')) return;
   const p = data?.plan;
   if (error || !p?.ok) { box.innerHTML = ''; return; }
   const abierto = ['al_dia', 'por_vencer', 'atrasado', 'en_mora'].includes(p.estado);
   const puedeCal = abierto && (esOficina() || ROL === 'asesor');
+  const numFmt = (n, min = 2, max = 2) => nf('es-VE', { minimumFractionDigits: min, maximumFractionDigits: max }).format(Number(n) || 0);
   const fila = q => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line2);font-size:13px">
       <b style="min-width:62px">${q.n === 1 ? 'Inicial' : `Cuota ${q.n}`}</b><span style="flex:1;min-width:120px">${fmtFechaSolo(q.vence_el)}${q.extendida ? ' · extendida' : ''} · ${pvPlanUsd(q.monto_usd)}</span>
       <span style="color:${q.estado === 'vencida' ? 'var(--danger)' : 'var(--muted)'}">${PV_PLAN_CUOTA[q.estado] || esc(q.estado)}</span>
       ${abierto && esOficina() && q.estado !== 'pagada' ? `<button class="rs-q" type="button" data-pv-plan="extender" data-n="${q.n}" data-vence="${esc(q.vence_el)}">Extender</button>` : ''}
     </div>`;
+  const com = dataCom?.ok && dataCom.plan_id ? dataCom : null;
+  const venta = com?.comision_venta;
+  const estadoVenta = venta
+    ? ({ verificada: venta.pago_el ? `comisión en el corte del ${fmtFechaSolo(venta.pago_el)}` : 'comisión verificada',
+         liquidada: venta.pago_el ? `liquidada · paga el ${fmtFechaSolo(venta.pago_el)}` : 'liquidada',
+         pagada: venta.pagada_en ? `pagada el ${fmtFechaSolo(String(venta.pagada_en).slice(0, 10))}` : 'pagada' }[venta.estado] || esc(venta.estado))
+    : (p.estado === 'completado' ? 'sin venta de comisión' : (p.estado === 'cancelado' || p.estado === 'credito' ? 'devengos revertidos' : 'se paga al saldar el plan'));
+  const filaMov = m => `<div style="display:flex;flex-wrap:wrap;gap:6px;padding:5px 0;border-top:1px solid var(--line2);font-size:12px;${m.tipo === 'reversion' ? 'color:var(--muted)' : ''}">
+      <b style="min-width:62px">${m.tipo === 'reversion' ? 'Reversión' : 'Devengo'}</b>
+      <span style="flex:1;min-width:150px">${fmtFechaSolo(m.fecha_abono)} · ${esc(m.asesor || 'Sin asesor')} · base ${pvPlanUsd(m.base_usd)}${m.pct_comision != null ? ` × ${Number(m.pct_comision)} %` : ''}</span>
+      <span>${esc(m.moneda)} ${numFmt(m.monto_original)}${m.tasa_usd_ves ? ` · tasa ${numFmt(m.tasa_usd_ves, 2, 4)}` : ''}</span>
+      <b style="min-width:110px;text-align:right">${pvPlanUsd(m.fondo_usd || 0)}${m.fondo_bs_equivalente != null ? ` · Bs ${numFmt(m.fondo_bs_equivalente)}` : ''}</b>
+    </div>`;
+  const bloqueFondo = com ? `<div class="rs-sec" style="margin-top:10px">Fondo de comisión <span>${pvPlanUsd(com.fondo_usd || 0)}${Math.abs(Number(com.fondo_bs) || 0) > 0 ? ` · Bs ${numFmt(com.fondo_bs)}` : ''} · ${estadoVenta}</span></div>
+    ${(com.movimientos || []).length ? `<div>${com.movimientos.map(filaMov).join('')}</div>` : '<div class="csub">Sin abonos verificados todavía.</div>'}` : '';
   box.innerHTML = `<div class="rs-sec">Reserva hoy, viaja después <span>${PV_PLAN_ESTADO[p.estado] || esc(p.estado)} · pagado ${pvPlanUsd(p.pagado_usd)} de ${pvPlanUsd(p.total_usd)}${p.fecha_limite ? ` · antes del ${fmtFechaSolo(p.fecha_limite)}` : ''}</span></div>
+    ${p.recargo_pct > 0 ? `<div class="csub" style="margin:4px 0">Total ${pvPlanUsd(p.total_usd)} = contado ${pvPlanUsd(p.precio_base_usd)} + recargo ${p.recargo_pct} % (${pvPlanUsd(p.recargo_usd)})</div>` : ''}
     ${p.estado === 'en_mora' ? '<div class="rv-check"><i class="fas fa-triangle-exclamation"></i> Pasó la gracia sin pagar. Nada se canceló todavía: extiende la cuota, edita el calendario o confirma la cancelación.</div>' : ''}
     ${(p.cuotas || []).map(fila).join('')}
     ${puedeCal ? `<div class="rs-quick"><button class="rs-q" type="button" data-pv-plan="calendario">Editar calendario</button></div>` : ''}
     ${esOficina() && (abierto || p.estado === 'completado') ? `<div class="rs-quick">
       ${p.estado === 'en_mora' ? '<button class="rs-q" type="button" data-pv-plan="cancelar">Confirmar cancelación por mora</button>' : ''}
-      <button class="rs-q" type="button" data-pv-plan="credito">Crédito a favor (factor externo)</button></div>` : ''}`;
+      <button class="rs-q" type="button" data-pv-plan="credito">Crédito a favor (factor externo)</button></div>` : ''}
+    ${bloqueFondo}`;
   box.onclick = e => { const b = e.target.closest('[data-pv-plan]'); if (b) pvPlanAccion(c, p, b); };
   // guardar_postventa reactiva la reserva: con el plan cancelado o en crédito se perdería el cierre.
   if (['cancelado', 'credito'].includes(p.estado)) {
@@ -50724,6 +50745,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-16', id: '2026-12-16-reserva-hoy-recargo-fondo-comision', roles: ['admin', 'administrativo', 'asesor'], emoji: '📈', titulo: 'Reserva hoy, viaja después: recargo por tramo y fondo de comisión por abono', texto: 'El plan de pagos ahora suma un recargo sobre el precio de contado según los días hasta la fecha límite: 8 % desde 90 días (inicial 30 %), 6 % de 60 a 89 (40 %), 5 % de 30 a 59 (50 %) y 3 % de 15 a 29 (70 %). El precio se muestra desglosado y el recargo queda fijado al reservar. La comisión del asesor se calcula solo sobre la base sin recargo: por cada abono verificado se guarda una línea en el historial con el monto, la tasa de ese día, la base, el % y el fondo en USD y en Bs equivalentes; el asesor cobra cuando el plan queda saldado y, si se cancela o pasa a crédito antes de completarse, los devengos se revierten. En la ficha de la reserva se ve el fondo de comisión y todo su historial.' },
   { fecha: '2026-12-16', id: '2026-12-16-paikla-cotizaciones-por-apartamento', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏡', titulo: 'Paikla en Cotizaciones: elige el apartamento con foto y precio por noche', texto: 'En Cotizaciones, Paikla Ciudad Flamingo ya no pide plan ni habitación: muestra sus 4 casas como mini fichas con foto, capacidad y precio por apartamento y noche (temporada baja/media o alta según las fechas), y se elige con un clic. El total se calcula por apartamento y noche solo hospedaje; los niños van incluidos en la capacidad del apartamento.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-16', id: '2026-12-16-reserva-hoy-viaja-despues', roles: ['admin', 'administrativo', 'asesor'], emoji: '🗓️', titulo: '«Reserva hoy, viaja después»: plan de pagos flexible en la reserva', texto: 'El plan de pagos de la web ahora se llama «Reserva hoy, viaja después»: la inicial depende de los días hasta la fecha límite (30 % desde 90 días, 40 % de 60 a 89, 50 % de 30 a 59, 70 % de 15 a 29; con menos de 15 solo pago total) y el saldo se reparte en cuotas quincenales (día 15 y último del mes) o mensuales, según elija el cliente. El cliente puede abonar cualquier día o monto antes de la fecha límite. En la ficha de la reserva, la sección muestra la fecha límite y «Editar calendario» (oficina y asesor dueño) permite fijar fechas, montos y fecha límite como se acordó con el cliente.' },
   { fecha: '2026-12-16', id: '2026-12-16-reparto-horario-tramos', roles: ['admin'], emoji: '🕒', titulo: 'Horario de reparto con varios tramos en un mismo día', texto: 'En Equipo › Reparto de leads, el horario semanal de cada asesor ahora permite agregar más de un tramo por día con «+ Tramo» (por ejemplo, sábado de 00:00 a 07:00 y de 18:00 a 24:00). Fuera de esos tramos su % se reparte entre los demás igual que una pausa y no le entran leads ni reasignados. El horario de un solo tramo sigue funcionando igual que antes.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
