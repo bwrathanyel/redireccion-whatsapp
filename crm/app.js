@@ -6281,7 +6281,7 @@ const RV_VOUCHER_PAGOS = ['Zelle', 'Pago móvil', 'Transferencia bancaria', 'Efe
 const RV_METODO_A_VOUCHER = { 'Pago móvil': 'Pago móvil', Zelle: 'Zelle', Efectivo: 'Efectivo USD', Transferencia: 'Transferencia bancaria', TDC: 'Punto de venta', Binance: 'Binance / USDT', 'Banesco Panamá': 'Transferencia bancaria', Bizum: 'Bizum' };
 // Hay abonos guardados ya con la etiqueta del voucher ('Binance / USDT', 'Transferencia bancaria'): se aceptan tal cual.
 const rvFormaVoucher = m => RV_VOUCHER_PAGOS.includes(m) ? m : RV_METODO_A_VOUCHER[m] || '';
-const RV_TIPO_DOC = { cedula: 'Cédula', pasaporte: 'Pasaporte', rif: 'RIF', otro: 'Otro' };
+const RV_TIPO_DOC = { cedula: 'Cédula', extranjero: 'Extranjero', pasaporte: 'Pasaporte', rif: 'RIF', otro: 'Otro' };
 const RV_DOC_TIPOS = { voucher: 'Voucher', boleto: 'Boleto', comprobante: 'Comprobante', documento_identidad: 'Documento de identidad', otro: 'Otro' };
 const RV_DOC_MIMES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'];
 // Las URLs firmadas de los tickets duran 120 s (se cachean 90).
@@ -7206,7 +7206,7 @@ async function rvGenerarVoucherReserva(btn) {
   if (faltan.length) {
     const campos = [
       { id: 'cliente', label: 'Nombre y apellido', valor: cliente, requerido: true, placeholder: 'Titular de la reserva' },
-      { id: 'tipoDoc', label: 'Documento del titular', tipo: 'select', valor: prev.tipoDoc || fuenteDoc?.tipo_documento || 'cedula', requerido: true, opciones: Object.entries(RV_TIPO_DOC).map(([v, t]) => ({ v, t })) },
+      { id: 'tipoDoc', label: 'Documento del titular', tipo: 'select', valor: prev.tipoDoc || rvTipoDocMostrar(fuenteDoc?.tipo_documento || 'cedula', fuenteDoc?.numero_documento), requerido: true, opciones: Object.entries(RV_TIPO_DOC).map(([v, t]) => ({ v, t })) },
       { id: 'documento', label: 'Número de documento', valor: documento, requerido: true, placeholder: 'V-12.345.678' },
       { id: 'nacionalidad', label: 'Nacionalidad', valor: prev.nacionalidad ?? paxDoc?.nacionalidad ?? '', placeholder: 'Venezolana' },
       { id: 'telefono', label: 'Teléfono', valor: telefono, requerido: true, placeholder: '0414-1234567' },
@@ -7237,7 +7237,7 @@ async function rvGenerarVoucherReserva(btn) {
     if (!f) return;
     ({ recibos, ...datos } = f);
     // Enter en el número no pasa por el blur que limpia una «V-» sola.
-    if (datos.tipoDoc === 'cedula' && !rvDocDigitos(datos.documento)) { errToast('Falta el número de cédula del titular.'); return; }
+    if ((datos.tipoDoc === 'cedula' || datos.tipoDoc === 'extranjero') && !rvDocDigitos(datos.documento)) { errToast('Falta el número de cédula del titular.'); return; }
     RV_VOUCHER_PAQUETE.set(RV_RESERVA_ID, datos);
     guardoPax = await rvVoucherDocAPasajero(paxDoc, datos);
     if (recibos?.length) await rvGuardarRecibos(recibos);
@@ -7275,8 +7275,8 @@ async function rvGenerarVoucherReserva(btn) {
 // La cédula escrita en la hoja del voucher también queda en Pasajeros; sin pasajeros, entra el titular.
 async function rvVoucherDocAPasajero(p, { cliente, tipoDoc, documento, nacionalidad }) {
   if (rvVista() === 'boleteria') return false;
-  const tipo = RV_TIPO_DOC[tipoDoc] ? tipoDoc : 'cedula';
-  const num = tipo === 'cedula' ? rvDocMostrar(documento, 'cedula') : String(documento || '').trim().replace(/\./g, '').toUpperCase();
+  const tipoSel = RV_TIPO_DOC[tipoDoc] ? tipoDoc : 'cedula', tipo = tipoSel === 'extranjero' ? 'cedula' : tipoSel;
+  const num = (tipoSel === 'cedula' || tipoSel === 'extranjero') ? rvDocMostrar(documento, tipoSel) : String(documento || '').trim().replace(/\./g, '').toUpperCase();
   const nac = String(nacionalidad || '').trim();
   if (!num || (p && p.numero_documento === num && (p.tipo_documento || 'cedula') === tipo && (p.nacionalidad || '') === nac)) return false;
   const datos = { tipo_documento: tipo, numero_documento: num, nacionalidad: nac };
@@ -9495,7 +9495,7 @@ function rvRenderPasajeros(suave) {
   const ps = RV_DET.pasajeros || [], edita = rvPuedeEditar();
   const filas = ps.length ? ps.map(x => {
     const nom = rvNombreCompleto(x) || 'Sin nombre';
-    const doc = [x.numero_documento ? `${RV_TIPO_DOC[x.tipo_documento] || 'Doc.'} ${rvDocMostrar(x.numero_documento, x.tipo_documento)}` : 'Sin cédula todavía', x.telefono].filter(Boolean).join(' · ');
+    const doc = [x.numero_documento ? `${RV_TIPO_DOC[rvTipoDocMostrar(x.tipo_documento, x.numero_documento)] || 'Doc.'} ${rvDocMostrar(x.numero_documento, x.tipo_documento)}` : 'Sin cédula todavía', x.telefono].filter(Boolean).join(' · ');
     return `<div class="rv-per"><div class="rv-per-av">${esc(initials(nom))}</div>
       <div class="rv-per-main"><div class="rv-per-n">${esc(nom)}${x.titular ? '<span class="rv-chip acc">Titular</span>' : ''}</div>
       <div class="rv-per-sub">${esc(doc)}</div></div>
@@ -9520,10 +9520,13 @@ function rvRenderPasajeros(suave) {
 }
 const rvDocDigitos = v => String(v ?? '').replace(/\D/g, '').slice(0, 9);
 const rvDocPuntos = d => d.replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+// «Extranjero» es la cédula E-: se guarda como tipo «cedula» con el número E-… y se muestra aparte.
+const rvTipoDocMostrar = (tipo, num) => tipo === 'extranjero' || (tipo === 'cedula' && /^e/i.test(String(num || '').trim())) ? 'extranjero' : tipo;
 function rvDocMostrar(v, tipo) {
   const s = String(v ?? '').trim();
-  if (tipo !== 'cedula') return s.replace(/\./g, '');
-  const pref = /^e/i.test(s) ? 'E-' : 'V-';
+  const t = rvTipoDocMostrar(tipo, s);
+  if (t !== 'cedula' && t !== 'extranjero') return s.replace(/\./g, '');
+  const pref = t === 'extranjero' ? 'E-' : 'V-';
   const d = rvDocDigitos(s);
   return d ? pref + rvDocPuntos(d) : pref;
 }
@@ -9532,16 +9535,22 @@ const rvNacionalidadDoc = (tipo, num) => tipo === 'cedula' && /^V-\s*\d/i.test(S
 // «Venezolana» solo si la nacionalidad está vacía o la había puesto esto mismo: lo escrito a mano se respeta.
 function rvDocEnlazar(tipoSel, num, nac, { prefijoVacio = true } = {}) {
   let nacAuto = '';
+  const esCed = t => t === 'cedula' || t === 'extranjero';
   const nacion = () => { if (!nac) return; const n = rvNacionalidadDoc(tipoSel.value, num.value); if (!nac.value.trim() || nac.value === nacAuto) { nac.value = n; nacAuto = n; } };
-  const formatear = () => { if (tipoSel.value === 'cedula' && (prefijoVacio || rvDocDigitos(num.value))) num.value = rvDocMostrar(num.value, 'cedula'); };
+  const formatear = () => {
+    const s = num.value.trim();
+    if (tipoSel.value === 'cedula' && /^e/i.test(s)) tipoSel.value = 'extranjero';
+    else if (tipoSel.value === 'extranjero' && /^v/i.test(s)) tipoSel.value = 'cedula';
+    if (esCed(tipoSel.value) && (prefijoVacio || rvDocDigitos(num.value))) num.value = rvDocMostrar(num.value, tipoSel.value);
+  };
   const aplicar = () => {
     formatear();
-    if (!prefijoVacio && tipoSel.value === 'cedula' && !rvDocDigitos(num.value)) num.value = '';
-    num.inputMode = tipoSel.value === 'cedula' ? 'numeric' : 'text';
+    if (!prefijoVacio && esCed(tipoSel.value) && !rvDocDigitos(num.value)) num.value = '';
+    num.inputMode = esCed(tipoSel.value) ? 'numeric' : 'text';
     nacion();
   };
   aplicar();
-  tipoSel.onchange = () => { if (tipoSel.value !== 'cedula') num.value = num.value.replace(/^[VEve]-\s*/, '').replace(/\./g, ''); aplicar(); };
+  tipoSel.onchange = () => { num.value = num.value.replace(/^[VEve]-\s*/, '').replace(/\./g, ''); aplicar(); };
   num.oninput = () => { formatear(); nacion(); };
   num.onblur = aplicar;
   return aplicar;
@@ -9549,7 +9558,7 @@ function rvDocEnlazar(tipoSel, num, nac, { prefijoVacio = true } = {}) {
 function rvFormPasajero(p) {
   const x = RV_FORM.id ? (RV_DET.pasajeros || []).find(y => y.id === RV_FORM.id) : null;
   if (RV_FORM.id && !x) { RV_FORM = null; return rvRenderPasajeros(); }
-  const tipo = x?.tipo_documento || 'cedula';
+  const tipo = rvTipoDocMostrar(x?.tipo_documento || 'cedula', x?.numero_documento);
   const campo = (id, label, v, extra = '') => `<div><label class="fl">${label}</label><input class="ei" id="rv-p-${id}" value="${esc(v || '')}" ${extra}></div>`;
   const abierto = x?.nacionalidad || x?.telefono || x?.titular ? ' open' : '';
   p.innerHTML = `<div class="edit-box rv-form" data-rv-form><div class="eb-title"><i class="fas fa-user"></i> ${x ? 'Editar pasajero' : 'Nuevo pasajero'}</div>
@@ -9614,7 +9623,7 @@ function rvPasajeroSugerido(nombre, btn) {
 async function rvGuardarPasajero(btn) {
   const err = document.getElementById('rv-f-err'), id = RV_FORM?.id || null;
   if (!val('rv-p-nombre').trim()) { err.textContent = RV_ERR.nombre_requerido; return; }
-  const tipo = val('rv-p-tipodoc') || 'cedula', num = val('rv-p-numdoc').trim();
+  const tipoSel = val('rv-p-tipodoc') || 'cedula', tipo = tipoSel === 'extranjero' ? 'cedula' : tipoSel, num = val('rv-p-numdoc').trim();
   const datos = {
     nombre: val('rv-p-nombre'), apellido: val('rv-p-apellido'), tipo_documento: tipo,
     numero_documento: tipo === 'cedula' && !rvDocDigitos(num) ? '' : num,
@@ -51614,6 +51623,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-pasajero-cedula-extranjera', roles: ['admin', 'asesor', 'administrativo', 'boleteria'], emoji: '🪪', titulo: 'Pasajeros: cédula extranjera con selección «Extranjero» y prefijo E-', texto: 'Al leer una cédula de extranjero con «Leer cédula o pasaporte», o al elegir «Extranjero» en Documento, la selección queda en Extranjero y el número se escribe con E- (por ejemplo E-19.771.422) en vez de V-. Lo mismo aplica al formulario del voucher del titular y a la lista de Pasajeros; los pasajeros ya guardados con su cédula E- aparecen como Extranjero.' },
   { fecha: '2026-12-18', id: '2026-12-18-crear-reserva-cliente-nuevo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🆕', titulo: 'Crear reserva para un cliente que no está en el CRM', texto: 'En Reservas, al pulsar «Crear reserva» ahora también puedes atender a un cliente nuevo que todavía no está como lead: escribe su nombre y teléfono en «Cliente nuevo» (o toca ese botón cuando la búsqueda no arroje resultados), se crea su ficha y pasas directo al asistente de siempre para cargar los servicios, el pago y crear la reserva. Si la búsqueda no encuentra a nadie, el aviso te ofrece crear el cliente nuevo con un clic.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-18', id: '2026-12-18-calculadora-flotante-tasas', roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'], emoji: '🧮', titulo: 'Calculadora flotante en todo el CRM: normal y con las tasas del día', texto: 'Ahora hay un ícono fijo de calculadora, discreto, abajo a la derecha en todas las pantallas del CRM (en el celular, sobre el botón de Mensajes). Abre una calculadora normal con teclado y también la pestaña «Tasas del día»: muestra el dólar BCV, el euro BCV y Binance USDT de hoy, y convierte al instante cualquier monto entre dólares, euros, USDT y bolívares, con botón para copiar el resultado. Las tasas se consultan en vivo; si pasaron más de 5 minutos se renuevan solas o con «Actualizar». Se usa con el mouse o con el teclado (números, operadores, Enter y Supr).' },
   { fecha: '2026-12-18', id: '2026-12-18-cotizacion-rapida-sin-tarifa', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida: solo alojamientos con tarifa vigente para las fechas', texto: 'La cotización rápida ya no muestra alojamientos sin precio para las fechas del viaje (por ejemplo, una posada que todavía no tiene tarifa cargada para ese mes): si el cotizador sugiere uno que no tiene tarifa vigente, lo descarta y pide otra opción con precio. Las opciones del PDF salen todas con su precio y total.', donde: { sec: 'leads', label: 'Ir a Leads' } },
