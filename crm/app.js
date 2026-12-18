@@ -4238,12 +4238,43 @@ try { const p = JSON.parse(localStorage.getItem('pv-prefs2') || '{}'); if (p.ord
 function pvGuardarPrefs() {
   try { localStorage.setItem('pv-prefs2', JSON.stringify({ orden: PV_ORDEN, vista: PV_VISTA })); } catch {}
 }
-// «Crear reserva» desde Reservas: se elige el cliente y sigue la hoja de siempre.
-let pvNuevaTk = 0, pvNuevaTimer = null;
+// «Crear reserva» desde Reservas: se elige el cliente o se crea uno nuevo (que no está en el CRM como lead) y sigue la hoja de siempre.
+let pvNuevaTk = 0, pvNuevaTimer = null, pvNuevaCreando = false;
+function pvNuevaModo(nuevo) {
+  const buscar = document.getElementById('pv-nueva-buscar'), alta = document.getElementById('pv-nueva-nuevo');
+  if (!buscar || !alta) return;
+  buscar.hidden = nuevo; alta.hidden = !nuevo;
+  if (!nuevo) document.getElementById('pv-nueva-err').textContent = '';
+}
 function pvNuevaAbrir() {
   pvNuevaTk++; document.getElementById('pv-nueva-q').value = ''; document.getElementById('pv-nueva-res').innerHTML = '';
+  pvNuevaModo(false);
   openSheet('pv-nueva-sheet');
   document.getElementById('pv-nueva-q').focus();
+}
+// Cliente que no está en el CRM: se crea la ficha (Manual CRM) y sigue el asistente de reserva.
+function pvNuevaNuevo() {
+  const f = leadBusqueda(val('pv-nueva-q'));
+  document.getElementById('pv-nueva-nombre').value = f.tel ? '' : f.q;
+  document.getElementById('pv-nueva-tel').value = f.tel ? f.q : '';
+  document.getElementById('pv-nueva-err').textContent = '';
+  pvNuevaModo(true);
+  (document.getElementById('pv-nueva-nombre').value ? document.getElementById('pv-nueva-tel') : document.getElementById('pv-nueva-nombre')).focus();
+}
+async function pvNuevaCrearCliente() {
+  if (pvNuevaCreando) return;
+  const err = document.getElementById('pv-nueva-err'), btn = document.getElementById('pv-nueva-crear');
+  const nombre = val('pv-nueva-nombre').trim().replace(/\s+/g, ' '), telefono = val('pv-nueva-tel').trim();
+  if (!nombre) { err.textContent = 'Escribe el nombre del cliente'; document.getElementById('pv-nueva-nombre').focus(); return; }
+  err.textContent = ''; pvNuevaCreando = true; btn.disabled = true; btn.innerHTML = 'Creando... <i class="fas fa-spinner fa-spin"></i>';
+  try {
+    const { data, error } = await sb.rpc('crear_lead_manual', { p_nombre: nombre, p_telefono: telefono || null });
+    if (error || !data?.ok) { err.textContent = 'No se pudo crear el cliente: ' + (data?.error || error?.message || 'intenta de nuevo'); return; }
+    if (!document.getElementById('pv-nueva-sheet')?.classList.contains('open')) return;
+    await efAbrirDeLead(data.lead_id);
+  } finally {
+    pvNuevaCreando = false; btn.disabled = false; btn.innerHTML = '<i class="fas fa-check"></i> Continuar';
+  }
 }
 async function pvNuevaBuscar() {
   const box = document.getElementById('pv-nueva-res'), f = leadBusqueda(val('pv-nueva-q')), tk = ++pvNuevaTk;
@@ -4257,7 +4288,7 @@ async function pvNuevaBuscar() {
   const { data, error } = await q.order('id', { ascending: false }).limit(8);
   if (tk !== pvNuevaTk) return;
   if (error) { nota('No se pudo buscar. Intenta de nuevo.'); return; }
-  if (!data?.length) { nota('Ningún cliente sin reserva con ese dato.'); return; }
+  if (!data?.length) { box.innerHTML = `<div class="cb-picker-vacio">Ningún cliente sin reserva con ese dato. <button type="button" class="btn-sm" data-pv-nuevo style="width:auto;min-height:0;display:inline-flex;align-items:center;gap:6px;margin-top:8px;padding:6px 11px;border:1px solid var(--line2);background:var(--panel-solid);color:var(--txt)"><i class="fas fa-user-plus"></i> Crear cliente nuevo</button></div>`; return; }
   box.innerHTML = data.map(l => `<button type="button" data-pv-lead="${l.id}"><span><b>${esc(l.nombre || 'Sin nombre')}</b><small>${esc(l.telefono || 'Sin teléfono')} · ${esc(l.estado || '')}</small></span></button>`).join('');
 }
 function setupPostventa() {
@@ -4292,7 +4323,15 @@ function setupPostventa() {
   pvNueva?.addEventListener('click', pvNuevaAbrir);
   document.getElementById('pv-nueva-q')?.addEventListener('input', () => { clearTimeout(pvNuevaTimer); pvNuevaTimer = setTimeout(pvNuevaBuscar, 280); });
   document.getElementById('pv-nueva-cancelar')?.addEventListener('click', () => closeSheet('pv-nueva-sheet'));
-  document.getElementById('pv-nueva-res')?.addEventListener('click', e => { const b = e.target.closest('[data-pv-lead]'); if (b) efAbrirDeLead(Number(b.dataset.pvLead)); });
+  document.getElementById('pv-nueva-res')?.addEventListener('click', e => {
+    const b = e.target.closest('[data-pv-lead]');
+    if (b) return efAbrirDeLead(Number(b.dataset.pvLead));
+    if (e.target.closest('[data-pv-nuevo]')) pvNuevaNuevo();
+  });
+  document.getElementById('pv-nueva-nuevo-btn')?.addEventListener('click', pvNuevaNuevo);
+  document.getElementById('pv-nueva-volver')?.addEventListener('click', () => { pvNuevaModo(false); document.getElementById('pv-nueva-q').focus(); });
+  document.getElementById('pv-nueva-crear')?.addEventListener('click', pvNuevaCrearCliente);
+  ['pv-nueva-nombre', 'pv-nueva-tel'].forEach(id => document.getElementById(id)?.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); pvNuevaCrearCliente(); } }));
   document.getElementById('pv-search')?.addEventListener('input', () => {
     clearTimeout(PV_SEARCH_TIMER); PV_SEARCH_TIMER = setTimeout(loadPostventa, 280);
   });
@@ -51575,6 +51614,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-crear-reserva-cliente-nuevo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🆕', titulo: 'Crear reserva para un cliente que no está en el CRM', texto: 'En Reservas, al pulsar «Crear reserva» ahora también puedes atender a un cliente nuevo que todavía no está como lead: escribe su nombre y teléfono en «Cliente nuevo» (o toca ese botón cuando la búsqueda no arroje resultados), se crea su ficha y pasas directo al asistente de siempre para cargar los servicios, el pago y crear la reserva. Si la búsqueda no encuentra a nadie, el aviso te ofrece crear el cliente nuevo con un clic.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-18', id: '2026-12-18-calculadora-flotante-tasas', roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'], emoji: '🧮', titulo: 'Calculadora flotante en todo el CRM: normal y con las tasas del día', texto: 'Ahora hay un ícono fijo de calculadora, discreto, abajo a la derecha en todas las pantallas del CRM (en el celular, sobre el botón de Mensajes). Abre una calculadora normal con teclado y también la pestaña «Tasas del día»: muestra el dólar BCV, el euro BCV y Binance USDT de hoy, y convierte al instante cualquier monto entre dólares, euros, USDT y bolívares, con botón para copiar el resultado. Las tasas se consultan en vivo; si pasaron más de 5 minutos se renuevan solas o con «Actualizar». Se usa con el mouse o con el teclado (números, operadores, Enter y Supr).' },
   { fecha: '2026-12-18', id: '2026-12-18-cotizacion-rapida-sin-tarifa', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida: solo alojamientos con tarifa vigente para las fechas', texto: 'La cotización rápida ya no muestra alojamientos sin precio para las fechas del viaje (por ejemplo, una posada que todavía no tiene tarifa cargada para ese mes): si el cotizador sugiere uno que no tiene tarifa vigente, lo descarta y pide otra opción con precio. Las opciones del PDF salen todas con su precio y total.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-18', id: '2026-12-18-finanzas-plan-pagos-config', roles: ['admin'], emoji: '🎛️', titulo: 'Finanzas › Plan de pagos: configura «Reserva hoy, viaja después» con vista previa en vivo', texto: 'Nueva sección en Finanzas (solo admin) para ajustar todo el plan de pagos sin tocar código: activar o pausar el plan, días de la fecha límite antes del viaje, días del aviso de cuota, días de gracia, recordatorios por WhatsApp y los tramos de días hasta la fecha límite con su % inicial y % de recargo. Los tramos se ordenan solos y el «Hasta» se calcula con el tramo siguiente. Al lado hay una vista previa en vivo con un precio y un viaje de ejemplo: muestra la fecha límite, el tramo que aplica, total, inicial y cuotas con fechas mientras ajustas. Al guardar, los cambios rigen al instante en Cotizaciones, el link del calendario, la reserva, el checkout web y los avisos; los planes ya creados conservan sus montos congelados.', donde: { sec: 'plan-config', label: 'Ir a Plan de pagos' } },

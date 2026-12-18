@@ -16083,9 +16083,25 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   <div class="sheet-handle"></div>
   <div class="sheet-title"><i class="fas fa-plus"></i> Crear reserva</div>
   <div class="edit-box" style="margin-top:4px">
-    <label class="fl" for="pv-nueva-q">¿Para qué cliente es la reserva?</label>
-    <input id="pv-nueva-q" class="ei" type="search" placeholder="Nombre o teléfono" autocomplete="off">
-    <div id="pv-nueva-res" class="cb-picker-lista" style="position:static;max-height:50vh;margin-top:8px;border:0;box-shadow:none;background:transparent"></div>
+    <div id="pv-nueva-buscar">
+      <label class="fl" for="pv-nueva-q">¿Para qué cliente es la reserva?</label>
+      <input id="pv-nueva-q" class="ei" type="search" placeholder="Nombre o teléfono" autocomplete="off">
+      <div id="pv-nueva-res" class="cb-picker-lista" style="position:static;max-height:50vh;margin-top:8px;border:0;box-shadow:none;background:transparent"></div>
+      <button class="btn-sm" id="pv-nueva-nuevo-btn" type="button" style="margin-top:6px"><i class="fas fa-user-plus"></i> Cliente nuevo que no está en el CRM</button>
+    </div>
+    <div id="pv-nueva-nuevo" hidden>
+      <div class="eb-title" style="margin-top:0"><i class="fas fa-user-plus"></i> Cliente nuevo</div>
+      <p class="csub" style="margin:2px 0 8px">Se registra el cliente en el CRM y sigues a la reserva.</p>
+      <label class="fl" for="pv-nueva-nombre">Nombre y apellido</label>
+      <input id="pv-nueva-nombre" class="ei" type="text" placeholder="Nombre y apellido" autocomplete="off">
+      <label class="fl" for="pv-nueva-tel">Teléfono <span class="ef-opc">(opcional)</span></label>
+      <input id="pv-nueva-tel" class="ei" type="tel" inputmode="tel" autocomplete="off" placeholder="Ej. 0414 1234567">
+      <div class="edit-err" id="pv-nueva-err"></div>
+      <div style="display:flex;gap:10px;margin-top:10px">
+        <button class="dbtn" id="pv-nueva-volver" type="button" style="flex:1"><i class="fas fa-arrow-left"></i> Volver</button>
+        <button class="dbtn save" id="pv-nueva-crear" type="button" style="flex:1"><i class="fas fa-check"></i> Continuar</button>
+      </div>
+    </div>
   </div>
   <div class="sheet-acciones" style="display:flex;gap:10px;padding:14px 16px 4px">
     <button class="dbtn" id="pv-nueva-cancelar" type="button" style="flex:1">Cancelar</button>
