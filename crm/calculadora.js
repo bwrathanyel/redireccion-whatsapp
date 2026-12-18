@@ -105,10 +105,10 @@ body:not(.chat-on) .calc-panel{bottom:72px}
 
 const MON = ['USD', 'EUR', 'USDT'];
 const NOM = { USD: 'Dólar BCV', EUR: 'Euro BCV', USDT: 'Binance (USDT)', VES: 'Bolívares' };
-const CORTO = { USD: 'Dólar BCV', EUR: 'Euro BCV', USDT: 'Binance USDT' };
-const ETQ = { USD: 'En dólares ($)', EUR: 'En euros (€)', USDT: 'En USDT (Binance)', VES: 'En bolívares' };
-const TASA_NOM = { USD: 'tasa BCV dólar', EUR: 'tasa euro', USDT: 'tasa Binance' };
-const SIMB = { USD: '$', EUR: '€', USDT: 'USDT', VES: 'Bs' };
+const CORTO = { USD: 'Dólar BCV', EUR: 'Euro BCV', USDT: 'USDT' };
+const ETQ = { USD: 'En $ BCV', EUR: 'En € BCV', USDT: 'En USDT (efectivo/Zelle)', VES: 'En bolívares' };
+const TASA_NOM = { USD: 'tasa BCV dólar', EUR: 'tasa euro', USDT: 'tasa Binance P2P' };
+const SIMB = { USD: '$ BCV', EUR: '€', USDT: 'USDT', VES: 'Bs' };
 const COLOR = { USD: 'var(--blue)', EUR: 'var(--amber)', USDT: 'var(--green)' };
 const MES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
 
@@ -285,13 +285,13 @@ export function crearCalculadora({ sb, esc, ok, error: errToast, capa }) {
           <input id="calc-tasas-monto" inputmode="decimal" autocomplete="off" placeholder="Ej: 100" value="100">
         </label>
         <div class="calc-de" id="calc-tasas-de" role="group" aria-label="Moneda de origen">
-          <button type="button" data-calc-de="USD">$ USD</button>
-          <button type="button" data-calc-de="EUR">€ EUR</button>
+          <button type="button" data-calc-de="USD">$ BCV</button>
+          <button type="button" data-calc-de="EUR">€ BCV</button>
           <button type="button" data-calc-de="USDT">USDT</button>
           <button type="button" data-calc-de="VES">Bs</button>
         </div>
         <div class="calc-res" id="calc-tasas-res" aria-live="polite"></div>
-        <p class="calc-nota">Dólar y euro oficiales del BCV, y Binance P2P (USDT). Se consultan al abrir la calculadora; si pasaron más de 5 minutos se renuevan solas o al tocar «Actualizar».</p>
+        <p class="calc-nota">Dólar y euro oficiales del BCV; USDT según Binance P2P, tomado como dólar en efectivo o Zelle. Las tasas se consultan al abrir la calculadora; si pasaron más de 5 minutos se renuevan solas o al tocar «Actualizar».</p>
       </section>
     </div>`;
   document.body.append(fab, fondo, panel);
