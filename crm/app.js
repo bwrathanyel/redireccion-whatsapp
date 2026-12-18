@@ -15,6 +15,7 @@ import { crearMetodosPago } from './metodos-pago.js';
 import { crearIaPublicaciones } from './ia-publicaciones.js';
 import { crearRecreo } from './recreo.js';
 import { crearTasas } from './tasas.js';
+import { crearCalculadora } from './calculadora.js';
 import { crearPlanConfig } from './plan-config.js';
 import { crearFinanzasBanco } from './finanzas-banco.js';
 import { crearFinanzasPorPagar, logoSrc, logoOscuro } from './finanzas-por-pagar.js';
@@ -3832,7 +3833,7 @@ async function startApp() {
     setupTarifarioTabs, setupLightbox, setupMensajes, setupWhatsapp, setupDms, setupConvLead, setupCorreo, setupRedes,
     setupPostventa, setupTutorial, setupTutoriales, registrarServiceWorkerConAviso, iniciarCentroNovedades, setupInstalacionPwa, sincronizarSuscripcionPush,
     setupDocumentosRevisiones, setupHoy, setupColaInbox, setupPausaAsesor, setupConsultorIA, setupAsistente, setupLyra, setupBoleteriaSeccion, setupMisNotas, setupContactosDirectos, setupRepartir, setupExportes, setupKpisPlegables,
-    setupTareasV2, setupLlamadasWa, setupLlamadasApp, setupTecladoMovil, setupCapasMoviles, setupEstadoBody, setupBarraInf, setupSolicitudesDisp, setupPrefetchMovil,
+    setupTareasV2, setupLlamadasWa, setupLlamadasApp, setupTecladoMovil, setupCapasMoviles, setupEstadoBody, setupBarraInf, setupSolicitudesDisp, setupPrefetchMovil, setupCalculadora,
   );
   window.__rum?.mark('arranque:setups1-fin');
   if (ROL === 'marketing') {
@@ -4517,6 +4518,11 @@ let RECREO = null;
 const recreo = () => RECREO ||= crearRecreo({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('recreo-root') });
 let TASAS_CALC = null;
 const tasasCalc = () => TASAS_CALC ||= crearTasas({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('tasas-root') });
+let CALCULADORA = null;
+function setupCalculadora() {
+  if (!CALCULADORA) CALCULADORA = crearCalculadora({ sb, esc, ok: okToast, error: errToast,
+    capa: cerrar => { const e = navPush({ type: 'capa', cerrar }); return () => navConsume(e); } });
+}
 let PLAN_CONFIG = null;
 const planConfig = () => PLAN_CONFIG ||= crearPlanConfig({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('plan-config-root') });
 // Libro de tarifas (2026-12-09): lee lo mismo que el Tarifario y lo arma con sus mismas funciones.
@@ -51485,6 +51491,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-calculadora-flotante-tasas', roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'], emoji: '🧮', titulo: 'Calculadora flotante en todo el CRM: normal y con las tasas del día', texto: 'Ahora hay un botón fijo «Calculadora» abajo a la derecha en todas las pantallas del CRM (en el celular, un botón redondo sobre el de Mensajes). Abre una calculadora normal con teclado y también la pestaña «Tasas del día»: muestra el dólar BCV, el euro BCV y Binance USDT de hoy, y convierte al instante cualquier monto entre dólares, euros, USDT y bolívares, con botón para copiar el resultado. Las tasas se consultan en vivo; si pasaron más de 5 minutos se renuevan solas o con «Actualizar». Se usa con el mouse o con el teclado (números, operadores, Enter y Supr).' },
   { fecha: '2026-12-18', id: '2026-12-18-cotizacion-rapida-sin-tarifa', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida: solo alojamientos con tarifa vigente para las fechas', texto: 'La cotización rápida ya no muestra alojamientos sin precio para las fechas del viaje (por ejemplo, una posada que todavía no tiene tarifa cargada para ese mes): si el cotizador sugiere uno que no tiene tarifa vigente, lo descarta y pide otra opción con precio. Las opciones del PDF salen todas con su precio y total.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-18', id: '2026-12-18-finanzas-plan-pagos-config', roles: ['admin'], emoji: '🎛️', titulo: 'Finanzas › Plan de pagos: configura «Reserva hoy, viaja después» con vista previa en vivo', texto: 'Nueva sección en Finanzas (solo admin) para ajustar todo el plan de pagos sin tocar código: activar o pausar el plan, días de la fecha límite antes del viaje, días del aviso de cuota, días de gracia, recordatorios por WhatsApp y los tramos de días hasta la fecha límite con su % inicial y % de recargo. Los tramos se ordenan solos y el «Hasta» se calcula con el tramo siguiente. Al lado hay una vista previa en vivo con un precio y un viaje de ejemplo: muestra la fecha límite, el tramo que aplica, total, inicial y cuotas con fechas mientras ajustas. Al guardar, los cambios rigen al instante en Cotizaciones, el link del calendario, la reserva, el checkout web y los avisos; los planes ya creados conservan sus montos congelados.', donde: { sec: 'plan-config', label: 'Ir a Plan de pagos' } },
   { fecha: '2026-12-18', id: '2026-12-18-reserva-botones-neto-anular', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: '«Neto y proveedor» y «Anular servicio» como botones directos en cada servicio', texto: 'En la ficha de una reserva, cada tarjeta de servicio ahora muestra «Neto y proveedor» y «Anular servicio» como botones a la vista, junto a Editar y Voucher, sin tener que abrir el menú ⋯. Solo para admin y administrativo.' },
