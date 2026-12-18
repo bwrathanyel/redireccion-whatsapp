@@ -10806,7 +10806,6 @@ async function guardarHorarioSheet() {
       document.querySelectorAll('#horario-dias [data-dia]').forEach(row => {
         const dia = row.dataset.dia;
         const on = row.querySelector('[data-hd-on]').checked;
-        const todo = row.querySelector('[data-hd-todo]').checked;
         if (!on) { horario[dia] = null; return; }
         const tramos = [...row.querySelectorAll('.rep-horario-tramo')].map(tr => {
           const todo = tr.querySelector('[data-hd-todo]').checked;
@@ -42706,8 +42705,9 @@ function cbDetalle(it) {
   return d.join('\n');
 }
 // Detalle para el PDF del cliente (modo ventas): mismo dato que cbDetalle, sin mayúsculas sostenidas.
-function cbDetalleCliente(it) {
+function cbDetalleCliente(it, factor = 1) {
   const tipo = CB_TIPOS[it.tipo] ? it.tipo : 'boleto', d = [], add = (et, v) => { if (v) d.push(et ? `${et}: ${v}` : v); };
+  const mp = v => cbMonto(Math.round((Number(v) || 0) * factor * 100) / 100);
   const f = cbFechaCorta, con = (...p) => p.filter(Boolean).join(' '), n = +cbNoches(it.ida, it.vuelta);
   if (tipo === 'boleto') { if (it.viaje === 'ow') add('', 'Solo ida'); add('Aerolínea', it.aerolinea); add('Ida', con(f(it.ida), it.ida_hora)); add('Vuelta', con(f(it.vuelta), it.vuelta_hora)); }
   else if (tipo === 'hotel' || tipo === 'paquete') {
@@ -42721,7 +42721,7 @@ function cbDetalleCliente(it) {
     add('Vehículo', +it.vehiculos ? cbFerryVehTexto(it) : 'Sin vehículo');
   }
   else add('Fecha', f(it.ida));
-  const ninosTxt = (q, v, e) => e ? cbNinosEscalaTxt(e) : v === null ? `${q} ${q === 1 ? 'niño' : 'niños'} · precio por confirmar` : v === 0 ? `${q} ${q === 1 ? 'niño' : 'niños'} gratis` : `${q} ${q === 1 ? 'niño' : 'niños'} × $${cbMonto(v)} por noche`;
+  const ninosTxt = (q, v, e) => e ? cbNinosEscalaTxt(e) : v === null ? `${q} ${q === 1 ? 'niño' : 'niños'} · precio por confirmar` : v === 0 ? `${q} ${q === 1 ? 'niño' : 'niños'} gratis` : `${q} ${q === 1 ? 'niño' : 'niños'} × $${mp(v)} por noche`;
   const adultosTxt = q => `${q} ${q === 1 ? 'adulto' : 'adultos'}`;
   if (it.tipo === 'hotel' && cbHabitaciones(it) > 1 && !cbEsCombo(it)) add('Distribución', cbRepartoTexto(it));
   if (cbPorHabitacion(it)) {
@@ -42729,35 +42729,35 @@ function cbDetalleCliente(it) {
     if (!cbEsCombo(it) && !apto) add('Habitaciones', cbHabitacionesTexto(it)); if (!apto && it.tarifa_variante && !it.tramos?.some(t => t.grupos?.length)) add('Variante de tarifa', cbTarVarianteNombre(it.tarifa_variante)); add('Pasajeros', cbPaxTexto(it));
     const ninos = +it.ninos || 0, nino = t => cbTarNum(t ? cbTarNinoTramo(it, t) : it.tarifa_nino);
     if (it.tramos?.length) it.tramos.forEach(t => {
-      add('', `${f(t.desde)} al ${f(t.hasta)} · ${t.grupos?.length ? t.grupos.map(g => g.hab ? `${g.habs} × ${cbBonito(g.hab)} (${adultosTxt(g.adultos)}) × $${cbMonto(g.tarifa)}` : `${g.habs} hab. de ${adultosTxt(g.adultos)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por noche' : `$${cbMonto(t.tarifa)} por ${apto ? 'apartamento' : 'habitación'} por noche × ${cbHabitacionesTexto(it)}`} × ${cbNochesTexto(t.noches)}`);
-      if (+t.pax_adic) add('', `${t.pax_adic} adulto${+t.pax_adic === 1 ? '' : 's'} adicional${+t.pax_adic === 1 ? '' : 'es'} × $${cbMonto(t.tarifa_pax_adic)} por noche`);
-      if (+t.sencilla) add('', `Ocupación sencilla: ${t.sencilla} hab. × $${cbMonto(t.recargo_sencilla)} por noche`);
+      add('', `${f(t.desde)} al ${f(t.hasta)} · ${t.grupos?.length ? t.grupos.map(g => g.hab ? `${g.habs} × ${cbBonito(g.hab)} (${adultosTxt(g.adultos)}) × $${mp(g.tarifa)}` : `${g.habs} hab. de ${adultosTxt(g.adultos)} × $${mp(g.tarifa)}`).join(' + ') + ' por noche' : `$${mp(t.tarifa)} por ${apto ? 'apartamento' : 'habitación'} por noche × ${cbHabitacionesTexto(it)}`} × ${cbNochesTexto(t.noches)}`);
+      if (+t.pax_adic) add('', `${t.pax_adic} adulto${+t.pax_adic === 1 ? '' : 's'} adicional${+t.pax_adic === 1 ? '' : 'es'} × $${mp(t.tarifa_pax_adic)} por noche`);
+      if (+t.sencilla) add('', `Ocupación sencilla: ${t.sencilla} hab. × $${mp(t.recargo_sencilla)} por noche`);
       if (ninos && nino(t) !== null) add('', ninosTxt(ninos, nino(t), cbNinosEscala(it, t)));
     });
     else {
-      add('Tarifa', `$${cbMonto(it.tarifa)} por ${apto ? 'apartamento' : 'habitación'} por noche × ${cbHabitacionesTexto(it)} × ${cbNochesTexto(cbNochesCobro(it))}`);
-      if (ninos && nino()) add('', `${ninos} ${ninos === 1 ? 'niño' : 'niños'} × $${cbMonto(nino())} por noche`);
+      add('Tarifa', `$${mp(it.tarifa)} por ${apto ? 'apartamento' : 'habitación'} por noche × ${cbHabitacionesTexto(it)} × ${cbNochesTexto(cbNochesCobro(it))}`);
+      if (ninos && nino()) add('', `${ninos} ${ninos === 1 ? 'niño' : 'niños'} × $${mp(nino())} por noche`);
     }
   } else if (it.tipo === 'hotel' && it.tramos?.length) {
     // Una línea por tramo con adultos y niños juntos: así se ve cómo cuadra una estadía que cruza dos tarifas.
     it.tramos.forEach(t => add('', `${f(t.desde)} al ${f(t.hasta)} · ${cbNochesTexto(t.noches)} · ${[
-      t.tarifa_habitacion != null ? `${adultosTxt(+it.adultos)}, habitación $${cbMonto(t.tarifa_habitacion)} por noche`
-        : t.grupos?.length ? t.grupos.map(g => g.hab ? `${cbBonito(g.hab)}: ${adultosTxt(g.adultos * g.habs)} × $${cbMonto(g.tarifa)}` : `${adultosTxt(g.adultos * g.habs)} × $${cbMonto(g.tarifa)}`).join(' + ') + ' por persona por noche'
-        : `${adultosTxt(+it.adultos)} × $${cbMonto(t.tarifa)} ${t.paquete ? 'por persona, paquete completo' : 'por persona por noche'}`,
+      t.tarifa_habitacion != null ? `${adultosTxt(+it.adultos)}, habitación $${mp(t.tarifa_habitacion)} por noche`
+        : t.grupos?.length ? t.grupos.map(g => g.hab ? `${cbBonito(g.hab)}: ${adultosTxt(g.adultos * g.habs)} × $${mp(g.tarifa)}` : `${adultosTxt(g.adultos * g.habs)} × $${mp(g.tarifa)}`).join(' + ') + ' por persona por noche'
+        : `${adultosTxt(+it.adultos)} × $${mp(t.tarifa)} ${t.paquete ? 'por persona, paquete completo' : 'por persona por noche'}`,
       +it.ninos ? ninosTxt(+it.ninos, cbTarNinoTramo(it, t), cbNinosEscala(it, t)) : ''].filter(Boolean).join(' + ')}`));
     if (+it.infantes) add('', `${it.infantes} infantes · alojamiento gratis`);
   } else if (it.tipo === 'ferry') {
     const p = cbPax(it), tr = it.viaje === 'rt' ? ' por tramo × 2 (ida y vuelta)' : '';
-    [[p.a, 'adulto', 'adultos', it.tarifa], [p.n, 'niño', 'niños', it.tarifa_nino], [p.r, 'adulto mayor o con discapacidad', 'adultos mayores o con discapacidad', it.tarifa_reducida]].forEach(([n, s, pl, t]) => { if (n) add('', `${n} ${n === 1 ? s : pl} × $${cbMonto(t)}${tr}`); });
+    [[p.a, 'adulto', 'adultos', it.tarifa], [p.n, 'niño', 'niños', it.tarifa_nino], [p.r, 'adulto mayor o con discapacidad', 'adultos mayores o con discapacidad', it.tarifa_reducida]].forEach(([n, s, pl, t]) => { if (n) add('', `${n} ${n === 1 ? s : pl} × $${mp(t)}${tr}`); });
     if (p.i) add('', `${p.i} ${p.i === 1 ? 'bebé' : 'bebés'} (menores de 3 años) gratis`);
-    if (+it.vehiculos) add('', `Vehículo × $${cbMonto(it.tarifa_vehiculo)}${tr}`);
+    if (+it.vehiculos) add('', `Vehículo × $${mp(it.tarifa_vehiculo)}${tr}`);
     add('Requisitos de embarque', CB_FERRY_REQ.join(' '));
   } else if (cbEsPax(it)) {
     const p = cbPax(it), xNoche = cbPorNoche(it) ? ` por noche × ${cbNochesTexto(cbNochesCobro(it))}` : '';
-    [[p.a, 'adulto', 'adultos', it.tarifa], [p.n, 'niño', 'niños', it.tarifa_nino], [p.i, 'infante', 'infantes', it.tarifa_infante]].forEach(([n, s, pl, t]) => { if (n) add('', `${n} ${n === 1 ? s : pl} × $${cbMonto(t)}${xNoche}`); });
+    [[p.a, 'adulto', 'adultos', it.tarifa], [p.n, 'niño', 'niños', it.tarifa_nino], [p.i, 'infante', 'infantes', it.tarifa_infante]].forEach(([n, s, pl, t]) => { if (n) add('', `${n} ${n === 1 ? s : pl} × $${mp(t)}${xNoche}`); });
   }
-  else add('', `${it.cant} × $${cbMonto(it.tarifa)}`);
-  cbHotelExtras(it).forEach(x => add(x.nombre, `${x.texto} · $${cbMonto(x.monto)}`));
+  else add('', `${it.cant} × $${mp(it.tarifa)}`);
+  cbHotelExtras(it).forEach(x => add(x.nombre, `${x.texto} · $${mp(x.monto)}`));
   if (it.tipo === 'hotel' && Array.isArray(it.incluye_tarifa)) it.incluye_tarifa.forEach(x => add('Incluye', x));
   if (it.extra) add('', it.extra);
   return d.join('\n');
@@ -42781,10 +42781,46 @@ function cbDatosPdf(c) {
   const principal = items.find(it => it.tipo === 'hotel' || it.tipo === 'paquete') || items[0];
   const conPersonas = items.filter(it => ['boleto', 'hotel', 'paquete'].includes(it.tipo || 'boleto')).sort((x, y) => cbTotalPax(y) - cbTotalPax(x))[0];
   const tasas = c.moneda_pago === 'VES' ? (c.tasas_usadas || cbTasasDe(items, cbTasas)) : null;
+  const ppCot = c.plan_pago;
+  let planPago = ppCot && ppCot.ok === true && ppCot.disponible === true && Number(ppCot.total_usd) > 0 ? ppCot : null;
+  if (planPago && planPago.version !== 2) {
+    // Compatibilidad con cotizaciones guardadas con centavos: se muestran con el redondeo entero actual.
+    const base = Number(planPago.precio_base_usd) || 0, pctRec = Number(planPago.recargo_pct) || 0, pctIni = Number(planPago.pct_inicial) || 0;
+    const antes = Array.isArray(planPago.cuotas) ? planPago.cuotas : [];
+    const totalN = Math.round(base * (1 + pctRec / 100));
+    const inicialN = Math.round(totalN * pctIni / 100);
+    const nC = antes.length, restoN = Math.round((totalN - inicialN) * 100) / 100, cuotaBaseN = nC ? Math.round(restoN / nC) : 0;
+    if (base > 0 && nC && cuotaBaseN > 0) {
+      let acumN = inicialN;
+      const cuotasN = antes.map((q, i) => { const monto = i === nC - 1 ? Math.round((totalN - acumN) * 100) / 100 : cuotaBaseN; acumN += monto; return { ...q, monto_usd: monto }; });
+      if (cuotasN.every(q => q.monto_usd > 0)) planPago = { ...planPago, version: 2, recargo_usd: Math.round((totalN - base) * 100) / 100, total_usd: totalN, inicial_usd: inicialN, cuotas_total: nC + 1, cuotas: cuotasN };
+    }
+  }
+  // Con plan de pagos, el precio del hotel/servicios y sus unidades (por persona/noche, por habitación/noche, etc.)
+  // se muestran ya con el recargo del plan para que no haya dos precios distintos en la misma cotización.
+  const factor = planPago ? (Number(planPago.total_usd) / (Number(planPago.precio_base_usd) || 1)) : 1;
+  const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
   const din = (usd, bs) => tasas ? cbMontoBs(bs) : '$' + cbMonto(usd);
-  const fila = it => [`${cbTipo(it).nombre}: ${cbTitulo(it)}`, cbDetalleCliente(it), din(cbImporte(it), cbBsBase([it], tasas))];
+  const filasDe = lista => {
+    const baseUsd = lista.map(it => Number(cbImporte(it)) || 0);
+    const usds = baseUsd.map(n => planPago ? r2(n * factor) : n);
+    if (planPago && usds.length) {
+      const objetivo = r2(baseUsd.reduce((s, n) => s + n, 0) * factor);
+      usds[usds.length - 1] = r2(usds[usds.length - 1] + r2(objetivo - usds.reduce((s, n) => s + n, 0)));
+    }
+    const baseBs = tasas ? lista.map(it => Number(cbBsBase([it], tasas)) || 0) : [];
+    const bss = baseBs.map(n => planPago ? r2(n * factor) : n);
+    if (tasas && planPago && bss.length) {
+      const objetivo = r2(baseBs.reduce((s, n) => s + n, 0) * factor);
+      bss[bss.length - 1] = r2(bss[bss.length - 1] + r2(objetivo - bss.reduce((s, n) => s + n, 0)));
+    }
+    return lista.map((it, i) => [`${cbTipo(it).nombre}: ${cbTitulo(it)}`, cbDetalleCliente(it, factor), din(usds[i], tasas ? bss[i] : undefined)]);
+  };
   const ops = cbConOpciones(items) ? cbOpciones(items) : [];
-  const totalTxt = tasas ? cbMontoBs(c.total_bs ?? cbTotalBsBase(items, tasas)) : '$' + cbMonto(c.total);
+  const totalBaseBs = c.total_bs ?? cbTotalBsBase(items, tasas);
+  const totalTxt = planPago
+    ? (tasas ? cbMontoBs(r2(totalBaseBs * factor)) : '$' + cbMonto(Number(planPago.total_usd)))
+    : (tasas ? cbMontoBs(totalBaseBs) : '$' + cbMonto(c.total));
   const notaBs = tasas ? `Montos en bolívares a tasa BCV del ${cbTextoTasas(tasas)}, cada servicio a la de su tarifa${items.some(it => it.iva_en_bs) ? '; el hospedaje incluye 16% de IVA donde la tarifa no lo trae' : ''}. Pagando en divisas aplica el precio en $.` : '';
   const garantias = [...new Set(items.filter(it => it.garantia).map(it => `${cbTitulo(it)} pide ${cbGarantiaMonto(it.garantia) || 'una garantía'} al llegar. ${it.garantia}`))];
   return {
@@ -42794,8 +42830,12 @@ function cbDatosPdf(c) {
     fechas: fechas.length ? (fechas[0] === fechas.at(-1) ? cbFechaLarga(fechas[0]) : `${cbFechaLarga(fechas[0])} al ${cbFechaLarga(fechas.at(-1))}`) : '',
     personas: conPersonas ? cbPaxTexto(conPersonas) : '',
     opciones: ops.length > 1
-      ? ops.map((o, k) => ({ titulo: o.titulo || `Opción ${k + 1}`, precio_texto: `Total de esta opción: ${din(o.total, cbBsBase(o.items, tasas))}`, lineas: [], tabla: { filas: o.items.map(fila), totales: [[`Total opción ${k + 1}`, din(o.total, cbBsBase(o.items, tasas))]] } }))
-      : [{ titulo: 'Servicios cotizados', lineas: [], tabla: { filas: items.map(fila), totales: [['Total', totalTxt]] } }],
+      ? ops.map((o, k) => {
+          const totalOp = planPago ? r2(o.total * factor) : o.total;
+          const bsOp = tasas ? (planPago ? r2(cbBsBase(o.items, tasas) * factor) : cbBsBase(o.items, tasas)) : undefined;
+          return { titulo: o.titulo || `Opción ${k + 1}`, precio_texto: `Total de esta opción: ${din(totalOp, bsOp)}`, lineas: [], tabla: { filas: filasDe(o.items), totales: [[`Total opción ${k + 1}`, din(totalOp, bsOp)]] } };
+        })
+      : [{ titulo: 'Servicios cotizados', lineas: [], tabla: { filas: filasDe(items), totales: [['Total', totalTxt]] } }],
     notas: [ops.length > 1 ? 'Cada opción tiene su propio precio; los totales no se suman. Elija la que prefiera.' : '', notaBs, c.notas, c.terminos].filter(Boolean).flatMap(t => String(t).split('\n')).map(l => l.trim()).filter(Boolean),
     planPago: c.plan_pago || null,
     // Sin fecha de vigencia: las tarifas (sobre todo aéreas) no se pueden garantizar (pedido del dueño 2026-11-18).
@@ -44500,11 +44540,26 @@ function cbFechaPlan(items) {
   return (items || []).flatMap(it => [it?.ida, it?.vuelta]).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d || ''))).sort()[0] || '';
 }
 function cbPlanSnap(r) {
-  return { ok: true, disponible: true, precio_base_usd: r.precio_base_usd, recargo_pct: r.recargo_pct, recargo_usd: r.recargo_usd,
+  return { version: 2, ok: true, disponible: true, precio_base_usd: r.precio_base_usd, recargo_pct: r.recargo_pct, recargo_usd: r.recargo_usd,
     total_usd: r.total_usd, pct_inicial: r.pct_inicial, inicial_usd: r.inicial_usd, fecha_limite: r.fecha_limite,
     dias_limite: r.dias_limite, pauta: r.pauta, pauta_dia: r.pauta_dia, cuotas_total: r.cuotas_total, cuotas: r.cuotas || [] };
 }
 const cbPlanValido = r => !!r && r.ok === true && r.disponible === true;
+// Los planes guardados antes del redondeo entero se muestran con el cálculo nuevo (mismos tramos, fechas, base y %).
+function cbPlanMostrar(pp) {
+  if (!cbPlanValido(pp)) return null;
+  if (pp.version === 2) return pp;
+  const base = Number(pp.precio_base_usd) || 0, pctRec = Number(pp.recargo_pct) || 0, pctIni = Number(pp.pct_inicial) || 0;
+  const antes = Array.isArray(pp.cuotas) ? pp.cuotas : [];
+  const total = Math.round(base * (1 + pctRec / 100));
+  const inicial = Math.round(total * pctIni / 100);
+  const n = antes.length, resto = Math.round((total - inicial) * 100) / 100, cuotaBase = n ? Math.round(resto / n) : 0;
+  if (!(base > 0) || !n || cuotaBase <= 0) return pp;
+  let acum = inicial;
+  const cuotas = antes.map((q, i) => { const monto = i === n - 1 ? Math.round((total - acum) * 100) / 100 : cuotaBase; acum += monto; return { ...q, monto_usd: monto }; });
+  if (cuotas.some(q => q.monto_usd <= 0)) return pp;
+  return { ...pp, version: 2, recargo_usd: Math.round((total - base) * 100) / 100, total_usd: total, inicial_usd: inicial, cuotas_total: n + 1, cuotas };
+}
 function cbPlanMsg(r) {
   if (!r || r.ok !== true) return 'No se pudo calcular el plan de pagos.';
   if (r.disponible === true) return '';
@@ -44542,8 +44597,10 @@ async function cbPlanPagoPintar() {
   const r = await cbPlanSnapshot(total, viaje, pauta, dia);
   if (tk !== cbPlanTk || !cbPlanPagoOn()) return;
   if (!cbPlanValido(r)) { msg.textContent = cbPlanMsg(r); msg.style.color = 'var(--danger)'; return; }
-  const cuotas = Math.max(0, Number(r.cuotas_total || 1) - 1);
-  msg.textContent = `Contado $${cbMonto(r.precio_base_usd)} + recargo ${r.recargo_pct} % ($${cbMonto(r.recargo_usd)}) = $${cbMonto(r.total_usd)} · Inicial ${r.pct_inicial} %: $${cbMonto(r.inicial_usd)} · ${cuotas} cuota${cuotas === 1 ? '' : 's'} hasta el ${cbFechaLarga(r.fecha_limite)}.`;
+  const cs = Array.isArray(r.cuotas) ? r.cuotas : [];
+  const iguales = cs.length && cs.every(q => Number(q.monto_usd) === Number(cs[0].monto_usd));
+  const cuotaTxt = cs.length ? ` · ${cs.length} cuota${cs.length === 1 ? '' : 's'}${iguales ? ` de $${cbMonto(cs[0].monto_usd)}` : ` de $${cbMonto(cs[0].monto_usd)} (última $${cbMonto(cs[cs.length - 1].monto_usd)})`}` : '';
+  msg.textContent = `Contado $${cbMonto(r.precio_base_usd)} + recargo ${r.recargo_pct} % ($${cbMonto(r.recargo_usd)}) = $${cbMonto(r.total_usd)} · Inicial ${r.pct_inicial} %: $${cbMonto(r.inicial_usd)}${cuotaTxt} · antes del ${cbFechaLarga(r.fecha_limite)}.`;
 }
 window.cbPlanPagoCambiar = () => { cbPlanPagoRefrescar(); cbProgramarBorrador(); cbMiniProgramar(); };
 window.cbPlanPagoPauta = () => { cbPlanPagoRefrescar(); cbProgramarBorrador(); cbMiniProgramar(); };
@@ -45461,13 +45518,14 @@ function cbTextoWhatsapp(cot) {
   const ops = cbConOpciones(items) ? cbOpciones(items) : [];
   const horarios = items.flatMap(it => cbHotelExtras(it).map(x => `${x.nombre} en ${cbTitulo(it) || 'el hotel'} ($${cbMonto(x.monto)})`));
   const incluye = horarios.length ? `\nIncluye ${horarios.join(' y ')}.\n` : ' ';
-  const pp = cot.plan_pago;
-  const planTxt = cbPlanValido(pp)
-    ? ` Incluye plan de pagos «Reserva hoy, viaja después»: inicial $${cbMonto(pp.inicial_usd)} (${pp.pct_inicial} %) y ${Math.max(0, Number(pp.cuotas_total || 1) - 1)} cuota(s); total $${cbMonto(pp.total_usd)} (recargo ${pp.recargo_pct} %), antes del ${cbFechaLarga(pp.fecha_limite)}.`
+  const pp = cbPlanMostrar(cot.plan_pago);
+  const totalPlan = pp ? Number(pp.total_usd) : total;
+  const planTxt = pp
+    ? ` Incluye plan de pagos «Reserva hoy, viaja después»: inicial $${cbMonto(pp.inicial_usd)} (${pp.pct_inicial} %) y ${Math.max(0, Number(pp.cuotas_total || 1) - 1)} cuota(s); antes del ${cbFechaLarga(pp.fecha_limite)}.`
     : '';
-  if (cliente && ops.length > 1) return `Hola ${cliente}, te comparto ${ops.length} opciones para que elijas la que más te guste (${ops.map(o => o.titulo).filter(Boolean).join(' / ')}), desde $${cbMonto(total)}.${planTxt}${incluye}Cualquier duda me avisas. — ${MI_NOMBRE}`;
+  if (cliente && ops.length > 1) return `Hola ${cliente}, te comparto ${ops.length} opciones para que elijas la que más te guste (${ops.map(o => o.titulo).filter(Boolean).join(' / ')}), desde $${cbMonto(totalPlan)}.${planTxt}${incluye}Cualquier duda me avisas. — ${MI_NOMBRE}`;
   return cliente
-    ? `Hola ${cliente}, te comparto la cotización${titulos.length ? ` de ${titulos.slice(0, 3).join(' + ')}${extra}` : ''}${total ? ` por un total de $${cbMonto(total)}` : ''}.${planTxt}${incluye}Cualquier duda me avisas. — ${MI_NOMBRE}`
+    ? `Hola ${cliente}, te comparto la cotización${titulos.length ? ` de ${titulos.slice(0, 3).join(' + ')}${extra}` : ''}${totalPlan ? ` por un total de $${cbMonto(totalPlan)}` : ''}.${planTxt}${incluye}Cualquier duda me avisas. — ${MI_NOMBRE}`
     : '';
 }
 // El PDF va como archivo, no como link firmado de Supabase (pedido del dueño 2026-11-12: el link
@@ -50958,6 +51016,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-plan-numeros-cerrados-cotizacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '💵', titulo: 'Plan de pagos con números cerrados y precio del hotel adaptado al plan en la cotización', texto: 'El total del plan, la inicial y las cuotas ahora salen en dólares enteros (la última cuota absorbe la diferencia de redondeo, máximo $1): por ejemplo, un plan de $458 con inicial del 40 % queda en $183 y cuotas de $69, $69, $69 y $68. Al marcar «Incluir plan de pagos en el PDF», el precio del hotel/servicios de la cotización y su detalle («por persona por noche», «por habitación por noche», tramos, extras, etc.) se muestran ya con el recargo del plan, igual que el total, para que no haya dos precios distintos en el mismo documento; el mensaje de WhatsApp también usa el total del plan.' },
   { fecha: '2026-12-18', id: '2026-12-18-cotizacion-plan-pagos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧾', titulo: 'Cotizaciones: incluir el plan de pagos «Reserva hoy, viaja después» en el PDF', texto: 'En Cotizaciones (ventas) hay una opción nueva «Incluir plan de pagos en el PDF»: al marcarla se elige el día de cobro (quincenal o mensual) y se muestra el cálculo sobre el total de la cotización (contado, recargo del tramo, total del plan, inicial y cuotas con fechas). El PDF sale con la sección «Reserva hoy, viaja después» y el mensaje de WhatsApp resume inicial, cuotas y total; el plan queda guardado con la cotización para que el historial muestre exactamente lo mismo. Si el viaje está muy cerca o falta la fecha de ida, avisa antes de generar y se puede desmarcar.' },
   { fecha: '2026-12-17', id: '2026-12-17-crear-plan-desde-crm', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧮', titulo: 'Crear «Reserva hoy, viaja después» desde la ficha de la reserva', texto: 'En la ficha de una reserva sin plan y sin abonos registrados, el asesor dueño o la oficina ahora puede crearlo con «Crear plan de pagos»: se calcula sobre el total actual (servicios + cargo web) con los mismos tramos, recargo (3–8 %), inicial y fechas de cobro (quincenal o mensual) del checkout web. Se elige la pauta, se ve el desglose de cuotas antes de confirmar y el recargo queda como línea «Recargo plan de pagos». El cliente sigue pagando por los abonos de la reserva (cualquier monto o día) y la comisión y su fondo se calculan sobre la base sin recargo.' },
   { fecha: '2026-12-16', id: '2026-12-16-reserva-hoy-recargo-fondo-comision', roles: ['admin', 'administrativo', 'asesor'], emoji: '📈', titulo: 'Reserva hoy, viaja después: recargo por tramo y fondo de comisión por abono', texto: 'El plan de pagos ahora suma un recargo sobre el precio de contado según los días hasta la fecha límite: 8 % desde 90 días (inicial 30 %), 6 % de 60 a 89 (40 %), 5 % de 30 a 59 (50 %) y 3 % de 15 a 29 (70 %). El precio se muestra desglosado y el recargo queda fijado al reservar. La comisión del asesor se calcula solo sobre la base sin recargo: por cada abono verificado se guarda una línea en el historial con el monto, la tasa de ese día, la base, el % y el fondo en USD y en Bs equivalentes; el asesor cobra cuando el plan queda saldado y, si se cancela o pasa a crédito antes de completarse, los devengos se revierten. En la ficha de la reserva se ve el fondo de comisión y todo su historial.' },
