@@ -51706,7 +51706,7 @@ async function contarNovTarifario(forzar) {
   if (!error) { NOV_TAR_N = count || 0; pintarCampana(); }
 }
 async function cargarNovTarifario() {
-  const { data, error } = await sb.from('novedades_tarifario').select('id,creado_en,tipo,producto_id,nombre,destino,producto_tipo,antes_usd,despues_usd,carga_id').order('creado_en', { ascending: false }).limit(300);
+  const { data, error } = await sb.from('novedades_tarifario').select('id,creado_en,tipo,producto_id,nombre,destino,producto_tipo,antes_usd,despues_usd,carga_id,origen,origen_archivo').order('creado_en', { ascending: false }).limit(300);
   NOV_TAR = error ? [] : (data || []); NOV_TAR_CARGADO = !error;
 }
 async function marcarNovTarVisto() {
@@ -51717,6 +51717,22 @@ async function marcarNovTarVisto() {
   NOV_TAR_N = 0; pintarCampana();
   const { error } = await sb.rpc('actualizar_mi_perfil', { p_preferencias: MI_PREFERENCIAS });
   if (error) { MI_PREFERENCIAS = { ...MI_PREFERENCIAS, nov_tar_visto: previo }; contarNovTarifario(true); }
+}
+const NOV_ORIGEN_LOGO = 'img/proveedores/bt-travel.png';
+function novOrigenDe(evs) {
+  const conCarga = evs.find(e => e.origen === 'bt_travel' || (!e.origen && e.carga_id));
+  if (!conCarga) return { bt: false, archivo: null };
+  return { bt: true, archivo: evs.map(e => e.origen_archivo).find(Boolean) || null };
+}
+function novOrigenHTML(evs) {
+  const o = novOrigenDe(evs);
+  if (o.bt) return `<div class="nov-origen"><span>Origen: <b>BT Travel</b> · Tarifario Nacional${o.archivo ? ` · <span class="nov-origen-arch">${esc(o.archivo)}</span>` : ''}</span></div>`;
+  return '<div class="nov-origen"><i class="fas fa-pen" aria-hidden="true"></i><span>Origen: <b>carga manual</b> en el CRM</span></div>';
+}
+function novTarIcono(evs, emoji) {
+  return novOrigenDe(evs).bt
+    ? `<div class="act-emoji act-emoji-logo" title="BT Travel"><img src="${NOV_ORIGEN_LOGO}" alt="BT Travel" loading="lazy" decoding="async"></div>`
+    : `<div class="act-emoji">${emoji}</div>`;
 }
 function novTarLinea(ev) {
   const a = Number(ev.antes_usd), d = Number(ev.despues_usd), u = ev.producto_tipo === 'hotel' ? ' por persona por noche' : '';
@@ -51734,13 +51750,13 @@ function novTarTarjeta(evs, nuevo) {
   if (evs.length === 1) {
     const ev = evs[0], [emoji, tit] = NOV_TIPO[ev.tipo] || ['🏨', 'Tarifario'], d = Number(ev.despues_usd);
     const ej = ev.producto_tipo === 'hotel' && d > 0 && (ev.tipo === 'alojamiento_nuevo' || ev.tipo === 'precio_bajo') ? `<div class="act-ej">Ejemplo: ${money(d)} × 2 personas × 3 noches = ${money(d * 6)}</div>` : '';
-    return `<div class="act-item"><div class="act-emoji">${emoji}</div><div class="act-body"><div class="act-head"><span class="act-titulo">${esc(tit)}: ${esc(ev.nombre || '')}${nueva}</span><span class="act-fecha">${fecha}</span></div><div class="act-texto">${esc([ev.destino, novTarLinea(ev)].filter(Boolean).join(' · '))}</div>${ej}${ir}</div></div>`;
+    return `<div class="act-item">${novTarIcono(evs, emoji)}<div class="act-body"><div class="act-head"><span class="act-titulo">${esc(tit)}: ${esc(ev.nombre || '')}${nueva}</span><span class="act-fecha">${fecha}</span></div>${novOrigenHTML(evs)}<div class="act-texto">${esc([ev.destino, novTarLinea(ev)].filter(Boolean).join(' · '))}</div>${ej}${ir}</div></div>`;
   }
   const c = {}; evs.forEach(e => { c[e.tipo] = (c[e.tipo] || 0) + 1; });
   const nn = (c.alojamiento_nuevo || 0) + (c.ya_disponible || 0);
   const partes = [nn && `${nn} ${nn === 1 ? 'alojamiento nuevo' : 'alojamientos nuevos'}`, c.precio_bajo && `${c.precio_bajo} bajaron de precio`, c.precio_subio && `${c.precio_subio} subieron de precio`, c.tarifas_nuevas && `${c.tarifas_nuevas} con tarifas nuevas`].filter(Boolean);
   const filas = evs.map(e => `<li><b>${esc(e.nombre || '')}</b> · ${esc((NOV_TIPO[e.tipo] || ['', ''])[1])}: ${esc(novTarLinea(e))}</li>`).join('');
-  return `<div class="act-item"><div class="act-emoji">🏨</div><div class="act-body"><div class="act-head"><span class="act-titulo">Tarifario actualizado${nueva}</span><span class="act-fecha">${fecha}</span></div><div class="act-texto">${esc(partes.join(', '))}.</div><details class="nov-det"><summary>Ver el detalle (${evs.length})</summary><ul>${filas}</ul></details>${ir}</div></div>`;
+  return `<div class="act-item">${novTarIcono(evs, '🏨')}<div class="act-body"><div class="act-head"><span class="act-titulo">Tarifario actualizado${nueva}</span><span class="act-fecha">${fecha}</span></div>${novOrigenHTML(evs)}<div class="act-texto">${esc(partes.join(', '))}.</div><details class="nov-det"><summary>Ver el detalle (${evs.length})</summary><ul>${filas}</ul></details>${ir}</div></div>`;
 }
 function novTarTarjetas() {
   const g = new Map();
