@@ -5309,6 +5309,10 @@ const PV_PLAN_ERR = {
   montos_invalidos: 'Los montos deben ser mayores que cero', montos_no_cuadran: 'Los montos no suman el saldo pendiente',
   plan_no_en_mora: 'El plan ya no está en mora', mora_ya_no_aplica: 'El cliente ya no está en mora: pagó o le extendieron la cuota', pago_en_verificacion: 'Hay un pago por verificar: resuélvelo primero',
   motivo_requerido: 'Hace falta el motivo', sin_abonos: 'No hay abonos para convertir en crédito',
+  plan_ya_existe: 'Esta reserva ya tiene un plan de pagos', reserva_con_abonos: 'La reserva ya tiene abonos registrados: para crear un plan debe estar sin pagos',
+  reserva_sin_servicios: 'La reserva no tiene servicios cargados', plan_viaje_cercano: 'El viaje está muy cerca para pagar en cuotas (mínimo 35 días)',
+  plan_sin_fechas: 'Con esa pauta no cae ninguna cuota antes de la fecha límite', total_inconsistente: 'El total de la reserva no cuadró al agregar el recargo; intenta de nuevo',
+  datos_invalidos: 'Revisa los datos del plan',
 };
 const pvPlanUsd = n => '$' + nf('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0);
 async function pvPlanPintar(c) {
@@ -5319,7 +5323,17 @@ async function pvPlanPintar(c) {
   ]);
   if (box !== document.getElementById('pv-e-plan')) return;
   const p = data?.plan;
-  if (error || !p?.ok) { box.innerHTML = ''; return; }
+  if (error || !data?.ok) { box.innerHTML = ''; return; }
+  if (p === null) {
+    const puedeCrear = ['admin', 'administrativo', 'asesor'].includes(ROL) && c.activo !== false && Number(c.monto_pagado || 0) <= 0;
+    if (!puedeCrear) { box.innerHTML = ''; return; }
+    box.innerHTML = `<div class="rs-sec">Reserva hoy, viaja después <span>Sin plan</span></div>
+      <div class="csub" style="margin:4px 0">Crea el plan de pagos del cliente sobre el total actual de la reserva (servicios + cargo web), con el recargo y las fechas de cobro del tramo que corresponda.</div>
+      <div class="rs-quick"><button class="rs-q" type="button" data-pv-plan="crear">Crear plan de pagos</button></div>`;
+    box.onclick = e => { const b = e.target.closest('[data-pv-plan]'); if (b) pvPlanCrear(c); };
+    return;
+  }
+  if (!p?.ok) { box.innerHTML = ''; return; }
   const abierto = ['al_dia', 'por_vencer', 'atrasado', 'en_mora'].includes(p.estado);
   const puedeCal = abierto && (esOficina() || ROL === 'asesor');
   const numFmt = (n, min = 2, max = 2) => nf('es-VE', { minimumFractionDigits: min, maximumFractionDigits: max }).format(Number(n) || 0);
@@ -5389,6 +5403,88 @@ async function pvPlanAccion(c, p, btn) {
     await pvPlanPintar(c);
     if (accion !== 'extender') { await Promise.all([loadPostventa(), loadStats()]); renderAll(); }
   } finally { btn.disabled = false; }
+}
+// Crear el plan desde la ficha de la reserva (asesor dueño u oficina): calcula con la misma tabla de
+// tramos/recargo del checkout web y agrega el recargo como servicio no comisionable.
+async function pvPlanCrear(c) {
+  const base = Number(c.monto_total || 0);
+  const viaje = c.fecha_viaje_inicio || '';
+  if (!(base > 0)) { errToast('La reserva no tiene monto total'); return; }
+  if (!viaje) { errToast('La reserva no tiene fecha de viaje'); return; }
+  let estado = { clave: '', r: null };
+  const claveDe = (pauta, dia) => `${pauta}:${pauta === 'mensual' ? dia : ''}`;
+  const msgNoDisp = r => {
+    if (!r || r.ok !== true) return 'No se pudo calcular el plan.';
+    if (r.disponible === true) return '';
+    if (r.motivo === 'viaje_cercano') return `No disponible: el viaje debe ser a ${r.min_dias_viaje} días o más (faltan ${Math.max(0, Number(r.dias_limite) || 0)} días de margen hasta la fecha límite).`;
+    if (r.motivo === 'sin_fechas') return 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o quincenal.';
+    if (r.motivo === 'sin_fecha') return 'La reserva no tiene fecha de viaje.';
+    return 'No se pudo calcular el plan.';
+  };
+  const r = await confirmarSheet({
+    titulo: 'Crear plan «Reserva hoy, viaja después»',
+    detalle: `Se calcula sobre el total actual de la reserva (${pvPlanUsd(base)}). El recargo se suma como línea «Recargo plan de pagos» y queda fijado al crear el plan.`,
+    textoOk: 'Crear plan',
+    campos: [{
+      id: 'cal', tipo: 'custom', requerido: true,
+      montar(el) {
+        el.innerHTML = `<label class="fl" for="pv-pc-pauta">Día(s) de cobro</label>
+          <select class="ei" id="pv-pc-pauta" style="margin-bottom:8px">
+            <option value="quincenal">Quincenal (día 15 y último del mes)</option>
+            <option value="mensual">Mensual (un día del 1 al 31)</option>
+          </select>
+          <div id="pv-pc-dia-wrap" hidden style="margin-bottom:8px">
+            <label class="fl" for="pv-pc-dia">Día del mes</label>
+            <select class="ei" id="pv-pc-dia">${Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('')}</select>
+          </div>
+          <div id="pv-pc-preview" class="csub" style="white-space:pre-line;line-height:1.55">Calculando plan…</div>`;
+        const selP = el.querySelector('#pv-pc-pauta'), selD = el.querySelector('#pv-pc-dia');
+        const wrap = el.querySelector('#pv-pc-dia-wrap'), prev = el.querySelector('#pv-pc-preview');
+        const pintar = async () => {
+          const pauta = selP.value, dia = Number(selD.value) || 1;
+          const clave = claveDe(pauta, dia);
+          prev.textContent = 'Calculando plan…';
+          const { data, error } = await sb.rpc('plan_cotizar', { p_total: base, p_fecha_viaje: viaje, p_pauta: pauta, p_dia_cobro: pauta === 'mensual' ? dia : null });
+          if (claveDe(selP.value, Number(selD.value) || 1) !== clave) return;
+          const rr = error ? null : data;
+          estado = { clave, r: rr };
+          if (!rr || rr.ok !== true || rr.disponible !== true) { prev.textContent = msgNoDisp(rr); return; }
+          const lineas = [
+            `Contado: ${pvPlanUsd(rr.precio_base_usd)} · Recargo ${rr.recargo_pct} %: ${pvPlanUsd(rr.recargo_usd)}`,
+            `Total del plan: ${pvPlanUsd(rr.total_usd)}`,
+            `Inicial (${rr.pct_inicial} %): ${pvPlanUsd(rr.inicial_usd)}`,
+            ...(rr.cuotas || []).map(q => `Cuota ${q.n}: ${fmtFechaSolo(q.fecha)} · ${pvPlanUsd(q.monto_usd)}`),
+            `Completar antes del ${fmtFechaSolo(rr.fecha_limite)} (${rr.cuotas_total} cuotas en total).`,
+          ];
+          prev.textContent = lineas.join('\n');
+        };
+        selP.onchange = () => { wrap.hidden = selP.value !== 'mensual'; pintar(); };
+        selD.onchange = () => { if (selP.value === 'mensual') pintar(); };
+        pintar();
+      },
+      leer(el) {
+        return { pauta: el.querySelector('#pv-pc-pauta').value, dia: Number(el.querySelector('#pv-pc-dia').value) || 1 };
+      },
+      validar(v) {
+        const clave = claveDe(v.pauta, v.dia);
+        if (!estado.r || estado.clave !== clave) return 'Espera a que se calcule el plan.';
+        if (estado.r.ok !== true) return 'No se pudo calcular el plan.';
+        if (estado.r.disponible !== true) return msgNoDisp(estado.r);
+        return null;
+      },
+    }],
+  });
+  if (!r || !r.cal) return;
+  const pauta = r.cal.pauta === 'mensual' ? 'mensual' : 'quincenal';
+  const { data, error } = await sb.rpc('plan_crear_reserva', { p_reserva_id: c.id, p_pauta: pauta, p_dia_cobro: pauta === 'mensual' ? Number(r.cal.dia) : null });
+  if (error || !data?.ok) {
+    console.error('plan_crear_reserva', error || data);
+    errToast(error?.code === '42501' ? 'No tienes acceso a esta reserva' : (PV_PLAN_ERR[data?.error] || 'No se pudo crear el plan'));
+    return;
+  }
+  okToast(`Plan creado · total ${pvPlanUsd(data.total_usd)}`);
+  await pvPlanPintar(c);
+  try { await Promise.all([loadPostventa(), loadStats()]); renderAll(); } catch (_) {}
 }
 // Calendario manual del plan (pauta y fecha límite acordadas con el cliente): solo cuotas pendientes,
 // la inicial verificada no se toca. El servidor revalida montos, orden, tope y rol (plan_reprogramar).
@@ -50748,6 +50844,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-17', id: '2026-12-17-crear-plan-desde-crm', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧮', titulo: 'Crear «Reserva hoy, viaja después» desde la ficha de la reserva', texto: 'En la ficha de una reserva sin plan y sin abonos registrados, el asesor dueño o la oficina ahora puede crearlo con «Crear plan de pagos»: se calcula sobre el total actual (servicios + cargo web) con los mismos tramos, recargo (3–8 %), inicial y fechas de cobro (quincenal o mensual) del checkout web. Se elige la pauta, se ve el desglose de cuotas antes de confirmar y el recargo queda como línea «Recargo plan de pagos». El cliente sigue pagando por los abonos de la reserva (cualquier monto o día) y la comisión y su fondo se calculan sobre la base sin recargo.' },
   { fecha: '2026-12-16', id: '2026-12-16-reserva-hoy-recargo-fondo-comision', roles: ['admin', 'administrativo', 'asesor'], emoji: '📈', titulo: 'Reserva hoy, viaja después: recargo por tramo y fondo de comisión por abono', texto: 'El plan de pagos ahora suma un recargo sobre el precio de contado según los días hasta la fecha límite: 8 % desde 90 días (inicial 30 %), 6 % de 60 a 89 (40 %), 5 % de 30 a 59 (50 %) y 3 % de 15 a 29 (70 %). El precio se muestra desglosado y el recargo queda fijado al reservar. La comisión del asesor se calcula solo sobre la base sin recargo: por cada abono verificado se guarda una línea en el historial con el monto, la tasa de ese día, la base, el % y el fondo en USD y en Bs equivalentes; el asesor cobra cuando el plan queda saldado y, si se cancela o pasa a crédito antes de completarse, los devengos se revierten. En la ficha de la reserva se ve el fondo de comisión y todo su historial.' },
   { fecha: '2026-12-16', id: '2026-12-16-paikla-cotizaciones-por-apartamento', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏡', titulo: 'Paikla en Cotizaciones: elige el apartamento con foto y precio por noche', texto: 'En Cotizaciones, Paikla Ciudad Flamingo ya no pide plan ni habitación: muestra sus 4 casas como mini fichas con foto, capacidad y precio por apartamento y noche (temporada baja/media o alta según las fechas), y se elige con un clic. El total se calcula por apartamento y noche solo hospedaje; los niños van incluidos en la capacidad del apartamento.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-16', id: '2026-12-16-reserva-hoy-viaja-despues', roles: ['admin', 'administrativo', 'asesor'], emoji: '🗓️', titulo: '«Reserva hoy, viaja después»: plan de pagos flexible en la reserva', texto: 'El plan de pagos de la web ahora se llama «Reserva hoy, viaja después»: la inicial depende de los días hasta la fecha límite (30 % desde 90 días, 40 % de 60 a 89, 50 % de 30 a 59, 70 % de 15 a 29; con menos de 15 solo pago total) y el saldo se reparte en cuotas quincenales (día 15 y último del mes) o mensuales, según elija el cliente. El cliente puede abonar cualquier día o monto antes de la fecha límite. En la ficha de la reserva, la sección muestra la fecha límite y «Editar calendario» (oficina y asesor dueño) permite fijar fechas, montos y fecha límite como se acordó con el cliente.' },
