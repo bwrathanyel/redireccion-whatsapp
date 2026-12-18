@@ -41549,6 +41549,13 @@ function tarUnidad(t) {
   return { unidad: dbl >= sgl ? 'habitacion_noche' : 'persona_noche', origen: 'deducida' };
 }
 const TAR_UNIDAD_TEXTO = { persona_noche: 'por persona por noche', habitacion_noche: 'por habitación por noche', persona: 'por persona, paquete completo' };
+// Casa Vacacional Playa del Sur (producto 1064): el precio es por noche según la ocupación
+// (Habitación Doble/Triple $40 para 2 adultos + $20 por persona adicional; Estudio y Apartamento
+// $20 por persona/noche). No es solo «por habitación» ni «por persona»: se muestra una etiqueta
+// fija sin opción de cambiarla, y por dentro sigue siendo habitacion_noche, que es como el motor
+// cotiza variantes de ocupación y personas adicionales.
+const TAR_UNIDAD_FIJA = { 1064: { unidad: 'habitacion_noche', texto: 'por noche según ocupación' } };
+const cbUnidadFija = it => it?.tipo === 'hotel' && it.producto_id ? TAR_UNIDAD_FIJA[Number(it.producto_id)] || null : null;
 const cbTarBase = t => { if (t._unidad) return t._unidad; const u = tarUnidad(t).unidad; return TAR_UNIDAD_TEXTO[u] ? u : ''; };
 // Cotización (2026-10-29): 388 tarifas vigentes no declaran unidad y tarUnidad no decide (SGL = DBL o
 // sin SGL); el asesor tenía que elegirla a mano y el precio no salía solo. Solo para esos huecos:
@@ -41694,6 +41701,11 @@ const cbRepartoTexto = it => {
   return cbHabitaciones(it) > 1 ? cbReparto(it).map((r, i) => `Hab. ${i + 1}: ${r.adultos} adulto${r.adultos === 1 ? '' : 's'}${r.ninos ? ` + ${r.ninos} niño${r.ninos === 1 ? '' : 's'}` : ''}`).join(' · ') : '';
 };
 function cbHotelUnidad(it, filas) {
+  const fija = cbUnidadFija(it);
+  if (fija) {
+    if (it.unidad !== fija.unidad) { it.tarifa = ''; it.tramos = []; it.tarifa_manual = false; delete it.tarifa_variante; }
+    it.unidad = fija.unidad; it.unidad_manual = false; it._unidadEditar = false; it._unidadPendiente = false;
+  }
   const combo = cbComboLista(it), habsCombo = combo ? [...new Set(combo.map(r => cbTarNorm(r.hab)).filter(Boolean))] : null;
   const candidatas = cbTarDelPlan(filas, it.plan).filter(t => combo ? habsCombo.includes(cbTarNorm(t.habitacion)) : (!it.hab || cbTarNorm(t.habitacion) === cbTarNorm(it.hab)));
   const noches = cbTarNoches(it.ida, it.vuelta);
@@ -42914,9 +42926,10 @@ function cbItemHtml(it, i) {
   // La unidad (por persona o por habitación) sale del tarifario sin preguntar; el selector solo
   // aparece si el hotel no está en el catálogo, si nada la declara o si el asesor pide cambiarla.
   const paqueteFijo = hotel && !!it.producto_id && !it._cargando && cbSalidasHotel(it).length > 0;
-  const unidadDetectada = hotel && it.producto_id && !it._cargando && (apto ? true : (!it._unidadPendiente && (paqueteFijo || (!it.unidad_manual && !it._unidadEditar)) && TAR_UNIDAD_TEXTO[paqueteFijo ? 'persona' : it.unidad]));
-  const chipUnidad = unidadDetectada ? `<div class="field cb-dos cb-unidad-field"><span class="fl">${cbEmo('💵')}Tarifa</span><span class="ei cb-unidad-chip">${apto ? '🏡' : paqueteFijo || !porHab ? '🧑' : '🚪'} ${apto ? cbUnidadTexto(it) : TAR_UNIDAD_TEXTO[paqueteFijo ? 'persona' : it.unidad]}${paqueteFijo || apto ? '' : '<button type="button" class="cb-link" data-cb-unidad-cambiar aria-label="Cambiar la unidad de la tarifa">cambiar</button>'}</span></div>` : '';
-  const selUnidad = hotel && !unidadDetectada && !apto ? `<div class="field cb-dos"><label class="fl" for="cb-unidad-${i}">${cbEmo('💵')}Tarifa por</label><select id="cb-unidad-${i}" class="ei" data-k="unidad">${it._unidadPendiente ? '<option value="" selected disabled>Elige la unidad</option>' : ''}${[['persona_noche', 'Persona por noche'], ['habitacion_noche', 'Habitación por noche'], ['persona', 'Persona (estadía completa)']].map(([k, t]) => `<option value="${k}"${!it._unidadPendiente && (it.unidad || 'persona') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
+  const uFija = cbUnidadFija(it);
+  const unidadDetectada = hotel && it.producto_id && !it._cargando && (apto ? true : (!!uFija || (!it._unidadPendiente && (paqueteFijo || (!it.unidad_manual && !it._unidadEditar)) && TAR_UNIDAD_TEXTO[paqueteFijo ? 'persona' : it.unidad])));
+  const chipUnidad = unidadDetectada ? `<div class="field cb-dos cb-unidad-field"><span class="fl">${cbEmo('💵')}Tarifa</span><span class="ei cb-unidad-chip">${apto ? '🏡' : uFija ? '🛏️' : paqueteFijo || !porHab ? '🧑' : '🚪'} ${apto ? cbUnidadTexto(it) : uFija ? uFija.texto : TAR_UNIDAD_TEXTO[paqueteFijo ? 'persona' : it.unidad]}${paqueteFijo || apto || uFija ? '' : '<button type="button" class="cb-link" data-cb-unidad-cambiar aria-label="Cambiar la unidad de la tarifa">cambiar</button>'}</span></div>` : '';
+  const selUnidad = hotel && !unidadDetectada && !apto && !uFija ? `<div class="field cb-dos"><label class="fl" for="cb-unidad-${i}">${cbEmo('💵')}Tarifa por</label><select id="cb-unidad-${i}" class="ei" data-k="unidad">${it._unidadPendiente ? '<option value="" selected disabled>Elige la unidad</option>' : ''}${[['persona_noche', 'Persona por noche'], ['habitacion_noche', 'Habitación por noche'], ['persona', 'Persona (estadía completa)']].map(([k, t]) => `<option value="${k}"${!it._unidadPendiente && (it.unidad || 'persona') === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>` : '';
   const boleto = tipo === 'boleto', campos = CB_TIPOS[tipo].campos.filter(c => !(boleto && c[0] === 'ruta'));
   const combo = hotel && cbEsCombo(it);
   const pax = CB_TIPOS[tipo].pax && tipo !== 'ferry' ? cbPaxHtml(it, i, tipo) : null;
@@ -42924,9 +42937,9 @@ function cbItemHtml(it, i) {
   const cuerpo = tipo === 'ferry' ? cbFerryHtml(it, i, f) : hotel
     ? cbHotelHtml(it, i) + (apto ? '' : cbHotelSelectorHtml(it, i, 'plan', 'Plan', true)) + (apto ? cbAptoSelectorHtml(it, i) : combo ? cbComboHabitacionesHtml(it, i) : cbHotelSelectorHtml(it, i, 'hab', 'Habitación', true)) + cbPlanesAvisoHtml(it) + cbFechasHtml(it, i, f)
       + pax.cuentas + (puedeCombinar ? `<div class="cb-full"><button type="button" class="cb-link" onclick="cbOtraHabitacion(${i})" title="Agrega otra habitación dentro de este mismo hospedaje, con su propio tipo y adultos"><i class="fas fa-plus" aria-hidden="true"></i> ${cbMovil.matches ? 'Combinar con otra habitación' : 'Combinar con otra habitación (ej. 1 doble + 1 triple)'}</button></div>` : '') + cbTrasladosHotelHtml(it) + CB_SEP + chipUnidad + selUnidad
-      + (porHab ? (combo || apto ? '' : cbHotelVariantesHtml(it, i)) + (it.tramos?.length > 1 || combo ? '' : f('tarifa', apto ? 'Apartamento por noche (USD)' : 'Habitación por noche (USD)', `type="number" inputmode="decimal" min="0" step="0.01" placeholder="${cbPlaceholderTarifa(it)}"`, ' cb-dos')) : '')
+      + (porHab ? (combo || apto ? '' : cbHotelVariantesHtml(it, i)) + (it.tramos?.length > 1 || combo ? '' : f('tarifa', uFija ? 'Precio por noche (USD)' : apto ? 'Apartamento por noche (USD)' : 'Habitación por noche (USD)', `type="number" inputmode="decimal" min="0" step="0.01" placeholder="${cbPlaceholderTarifa(it)}"`, ' cb-dos')) : '')
       + pax.precios + cbHotelPrecioHtml(it, i) + cbSuplementosHtml(it) + cbAptoLimpiarHtml(it) + cbDesgloseHtml(it) + cbSugeridoHtml(it, i)
-      + (porHab ? `<small class="cb-full cb-condicion">${apto ? 'Precio por apartamento por noche (solo hospedaje).' : 'Precio por habitación: niños y adultos adicionales se suman aparte según el tarifario.'}</small>` : '')
+      + (porHab ? `<small class="cb-full cb-condicion">${apto ? 'Precio por apartamento por noche (solo hospedaje).' : uFija ? 'Precio por noche según la ocupación y la variante de tarifa.' : 'Precio por habitación: niños y adultos adicionales se suman aparte según el tarifario.'}</small>` : '')
     : (boleto ? cbRutaHtml(it) + (it.ruta_libre ? f('ruta', 'Ruta anterior (se reemplaza al elegir origen y destino)', 'placeholder="CCS-PTY-MIA"', ' cb-full') : '') : '')
       + campos.map((c, j) => j === 0 && cbEsExc({ tipo }) ? cbExcPickerHtml(it, i) : j === 0 && CB_CON_PRODUCTO.includes(tipo) ? f(c[0], c[1], c[2] + ` list="cb-productos-${i}" autocomplete="off"`) + `<datalist id="cb-productos-${i}">${cbOpcionesProducto(it)}</datalist>` : boleto ? f(...c, { vuelta: ' cb-vuelta cb-col2', vuelta_hora: ' cb-vuelta' }[c[0]] || '') : f(...c)).join('')
       + (pax ? pax.cuentas + CB_SEP + cbExcHtml(it, i) + pax.precios + cbDesgloseHtml(it) : '')
@@ -46315,7 +46328,7 @@ async function cbCargarSeccion() {
       }
       const btPdf = e.target.closest('[data-cb-bt-pdf]'); if (btPdf) { abrirPdfBtTravel(btPdf, Number(it.producto_id), cbHoteles.get(Number(it.producto_id))?.nombre || it.nombre); return; }
       if (e.target.closest('[data-cb-plegar]')) { it._plegado = !it._plegado; cbRenderItems(); document.querySelector(`#cb-items .cb-item[data-i="${card.dataset.i}"] [data-cb-plegar]`).focus({ preventScroll: true }); return; }
-      if (e.target.closest('[data-cb-unidad-cambiar]')) { it._unidadEditar = true; cbRenderItems(); document.getElementById(`cb-unidad-${card.dataset.i}`)?.focus(); return; }
+      if (e.target.closest('[data-cb-unidad-cambiar]')) { if (cbUnidadFija(it)) return; it._unidadEditar = true; cbRenderItems(); document.getElementById(`cb-unidad-${card.dataset.i}`)?.focus(); return; }
       if (e.target.closest('[data-cb-usar]')) { cbHotelRecalcular(it, true); cbRenderItems(); cbProgramarBorrador(); return; }
       if (e.target.closest('[data-cb-manual]')) {
         it.tramos = []; it.tarifas_contexto = cbTarContexto(it); it._desactualizado = false;
@@ -46371,6 +46384,8 @@ async function cbCargarSeccion() {
         if (e.target.dataset.busca === 'exc') cbExcBuscar(e.target);
       }
       if (it.tipo === 'hotel' && k === 'unidad') {
+        const fija = cbUnidadFija(it);
+        if (fija) { Object.assign(it, { unidad: fija.unidad, unidad_manual: false, _unidadEditar: false, _unidadPendiente: false }); return; }
         if (cbSalidasHotel(it).length) { it.unidad = 'persona'; it.unidad_manual = false; return; }
         it.unidad_manual = true; it._unidadPendiente = false; it.tarifa_manual = false;
         it.tarifa = ''; it.tarifa_nino = ''; it.tarifa_nino_auto = true; it.tarifa_nino_tramos = false; it.tramos = []; it.tarifas_contexto = ''; it.tarifa_variante = '';
@@ -46458,6 +46473,7 @@ async function cbCargarSeccion() {
         return;
       }
       if (k === 'hab') it.habitacion_manual = true;
+      if (k === 'unidad' && cbUnidadFija(it)) { const fija = cbUnidadFija(it); Object.assign(it, { unidad: fija.unidad, unidad_manual: false, _unidadEditar: false, _unidadPendiente: false }); return; }
       if (k === 'unidad' && cbSalidasHotel(it).length) { it.unidad = 'persona'; it.unidad_manual = false; }
       else if (k === 'unidad' && !it.unidad_manual) { it.unidad = e.target.value; it.unidad_manual = true; it._unidadPendiente = false; it.tarifa_manual = false; it.tarifa = ''; it.tramos = []; it.tarifas_contexto = ''; }
       if (['nombre', 'ida', 'vuelta', 'adultos', 'plan', 'hab', 'unidad', 'tarifa', 'tarifa_variante', 'habitaciones'].includes(k)) {
@@ -51437,6 +51453,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-playa-sur-tarifa-noche-ocupacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Playa del Sur: tarifa fija «por noche según ocupación» en la cotización', texto: 'En Cotizaciones, al elegir Casa Vacacional Playa del Sur, el campo «Tarifa» ahora muestra una sola etiqueta fija, «por noche según ocupación», sin selector ni opción de cambiarla: el precio se calcula por noche según las personas y la variante de tarifa (por ejemplo, Habitación Doble/Triple o Estudio), y ya no se puede marcar por error como «por persona por noche». El campo de precio pasa a llamarse «Precio por noche (USD)».', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-18', id: '2026-12-18-reserva-botones-neto-anular', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: '«Neto y proveedor» y «Anular servicio» como botones directos en cada servicio', texto: 'En la ficha de una reserva, cada tarjeta de servicio ahora muestra «Neto y proveedor» y «Anular servicio» como botones a la vista, junto a Editar y Voucher, sin tener que abrir el menú ⋯. Solo para admin y administrativo.' },
   { fecha: '2026-12-18', id: '2026-12-18-calendario-pagos-sin-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔗', titulo: 'Enviar el link de «Tu calendario de pagos» desde la cotización, sin crear la reserva', texto: 'En Cotizaciones (ventas), al activar el plan de pagos aparece el botón «Enviar link del calendario»: crea un link público personalizado para ese cliente con su nombre, destino, total, inicial, cuotas y fecha límite, y permite abrirlo, copiarlo o mandarlo por WhatsApp. El cliente entra, ve su calendario y lo confirma con su nombre; al confirmar le llega un aviso por Telegram al asesor y el calendario queda como «Confirmado» en Reservas › Planes por vencer, donde también se puede reenviar, copiar o confirmar en persona. Todo sin montar la reserva; los links enviados y su estado quedan listados en esa sección.' },
   { fecha: '2026-12-18', id: '2026-12-18-plan-numeros-cerrados-cotizacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '💵', titulo: 'Plan de pagos con números cerrados y precio del hotel adaptado al plan en la cotización', texto: 'El total del plan, la inicial y las cuotas ahora salen en dólares enteros (la última cuota absorbe la diferencia de redondeo, máximo $1): por ejemplo, un plan de $458 con inicial del 40 % queda en $183 y cuotas de $69, $69, $69 y $68. Al marcar «Incluir plan de pagos en el PDF», el precio del hotel/servicios de la cotización y su detalle («por persona por noche», «por habitación por noche», tramos, extras, etc.) se muestran ya con el recargo del plan, igual que el total, para que no haya dos precios distintos en el mismo documento; el mensaje de WhatsApp también usa el total del plan.' },
