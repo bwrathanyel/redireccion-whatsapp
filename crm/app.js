@@ -5668,7 +5668,78 @@ function renderPlanAvisos() {
     </article>`;
   }).join('');
 }
+let PLAN_CALS = [];
+function renderPlanCals() {
+  const grid = document.getElementById('pa-cal-grid'); if (!grid) return;
+  if (!PLAN_CALS.length) {
+    grid.innerHTML = '<div class="pv-empty" style="padding:26px 20px"><i class="fas fa-link"></i>Sin calendarios enviados<br><span class="csub">Cuando actives el plan en una cotización y crees el link, aparece aquí hasta que se cree la reserva.</span></div>';
+    return;
+  }
+  grid.innerHTML = PLAN_CALS.map(c => {
+    const url = `https://destinoyeventoslotus360.com/calendario/${c.token}`;
+    const conf = c.confirmado === true;
+    const fechaConf = conf && c.confirmado_en ? fmtFechaSolo(String(c.confirmado_en).slice(0, 10)) : '';
+    const canal = c.confirmado_canal === 'persona' ? ' (en persona)' : c.confirmado_canal === 'link' ? ' (link)' : '';
+    const tel = String(c.telefono || '').replace(/\D/g, '');
+    const saludo = String(c.cliente || '').trim().split(/\s+/)[0] || '';
+    const texto = `Hola ${saludo}, este es tu calendario de pagos: ${url}\n\nEntra, revísalo y confírmalo para que puedas hacer el primer pago. Cualquier duda me escribes.`;
+    const sub = [c.destino || 'Plan de pagos', c.viaje_inicio ? `viaja ${fmtFechaSolo(c.viaje_inicio)}` : '', ROL === 'asesor' ? '' : (c.asesor || 'Sin asesor')].filter(Boolean).map(esc).join(' · ');
+    return `<article class="pv-card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+        <div><b>${esc(c.cliente || 'Cliente')}</b><div class="csub">${sub}</div></div>
+        <span class="seg" style="color:${conf ? 'var(--green)' : 'var(--amber)'};border-color:${conf ? 'var(--green)' : 'var(--amber)'};font-size:11.5px;display:inline-flex;gap:5px;align-items:center;white-space:nowrap"><i class="fas ${conf ? 'fa-circle-check' : 'fa-clock'}" aria-hidden="true"></i>${conf ? 'Confirmado' : 'Por confirmar'}</span>
+      </div>
+      <div class="csub">Total ${pvPlanUsd(c.total_usd)} · inicial ${pvPlanUsd(c.inicial_usd)}${c.fecha_limite ? ` · antes del ${fmtFechaSolo(c.fecha_limite)}` : ''}${conf ? ` · confirmado por ${esc(c.confirmado_nombre || 'el cliente')}${fechaConf ? ` el ${fechaConf}` : ''}${canal}` : ''}</div>
+      <div class="rs-quick" style="margin-top:2px">
+        <a class="rs-q" href="${esc(url)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Abrir link</a>
+        <button class="rs-q" type="button" data-pa-cal="copiar" data-url="${esc(url)}">Copiar link</button>
+        ${tel.length >= 7 ? `<button class="rs-q" type="button" data-pa-cal="wa" data-tel="${tel}" data-texto="${esc(texto)}"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp</button>` : ''}
+        ${!conf ? `<button class="rs-q" type="button" data-pa-cal="persona" data-id="${Number(c.id)}">Confirmar en persona</button>` : ''}
+      </div>
+    </article>`;
+  }).join('');
+}
+async function loadPlanCalendarios() {
+  const grid = document.getElementById('pa-cal-grid'); if (!grid) return;
+  grid.onclick = e => { const b = e.target.closest('[data-pa-cal]'); if (b) planCalAccion(b); };
+  const { data, error } = await sb.rpc('plan_calendarios_listar');
+  if (!grid.isConnected) return;
+  if (error || !data?.ok) {
+    console.error('plan_calendarios_listar', error || data);
+    grid.innerHTML = '<div class="pv-empty" style="padding:26px 20px"><i class="fas fa-triangle-exclamation"></i>No se pudieron cargar los calendarios</div>';
+    return;
+  }
+  PLAN_CALS = data.calendarios || [];
+  renderPlanCals();
+}
+async function planCalAccion(b) {
+  const acc = b.dataset.paCal;
+  if (acc === 'copiar') {
+    try { await navigator.clipboard.writeText(b.dataset.url); okToast('Link del calendario copiado'); } catch { errToast('El navegador no dejó copiar'); }
+    return;
+  }
+  if (acc === 'wa') {
+    window.open(`https://wa.me/${b.dataset.tel}?text=${encodeURIComponent(b.dataset.texto || '')}`, '_blank', 'noopener');
+    return;
+  }
+  if (acc === 'persona') {
+    const nombre = await pedirTexto({ titulo: 'Confirmar calendario en persona', detalle: 'Escribe el nombre completo del cliente que confirma su calendario de pagos. Queda registrado con fecha y hora.', label: 'Nombre completo', requerido: true, textoOk: 'Confirmar calendario' });
+    if (!nombre || !String(nombre).trim()) return;
+    b.disabled = true;
+    try {
+      const { data, error } = await sb.rpc('plan_calendario_confirmar_persona', { p_id: Number(b.dataset.id), p_nombre: String(nombre).trim() });
+      if (error || !data?.ok) {
+        console.error('plan_calendario_confirmar_persona', error || data);
+        errToast(error?.code === '42501' ? 'No tienes acceso a este calendario' : (data?.error === 'nombre_invalido' ? 'Escribe el nombre completo' : 'No se pudo confirmar el calendario'));
+        return;
+      }
+      okToast('Calendario confirmado');
+      await loadPlanCalendarios();
+    } finally { b.disabled = false; }
+  }
+}
 async function loadPlanAvisos() {
+  loadPlanCalendarios();
   const grid = document.getElementById('pa-grid'); if (!grid) return;
   grid.innerHTML = '<div class="pv-empty"><i class="fas fa-circle-notch fa-spin"></i>Cargando avisos...</div>';
   const { data, error } = await sb.rpc('plan_avisos_listar');
@@ -44751,10 +44822,11 @@ function cbPlanPagoRefrescar() {
   cbPlanTimer = setTimeout(cbPlanPagoPintar, 350);
 }
 async function cbPlanPagoPintar() {
-  const chk = document.getElementById('cb-plan-pago'), msg = document.getElementById('cb-plan-pago-msg'), wrap = document.getElementById('cb-plan-pago-opc'), selD = document.getElementById('cb-plan-dia');
+  const chk = document.getElementById('cb-plan-pago'), msg = document.getElementById('cb-plan-pago-msg'), wrap = document.getElementById('cb-plan-pago-opc'), selD = document.getElementById('cb-plan-dia'), calBox = document.getElementById('cb-plan-cal');
   if (!chk || !msg) return;
   cbPlanAsegurarDia();
   const on = chk.checked;
+  if (calBox && !on) calBox.hidden = true;
   const tit = document.getElementById('cb-plan-pago-tit'), sub = document.getElementById('cb-plan-pago-sub'), pill = document.getElementById('cb-plan-pago-pill');
   if (tit) tit.textContent = on ? 'Plan de pagos incluido' : 'Incluir plan de pagos';
   if (sub) sub.textContent = on ? 'Se muestra en el PDF y en WhatsApp' : 'Muéstralo en el PDF y en WhatsApp';
@@ -44769,14 +44841,74 @@ async function cbPlanPagoPintar() {
   const tk = ++cbPlanTk;
   const r = await cbPlanSnapshot(total, viaje, pauta, dia);
   if (tk !== cbPlanTk || !cbPlanPagoOn()) return;
-  if (!cbPlanValido(r)) { msg.textContent = cbPlanMsg(r); msg.style.color = 'var(--danger)'; return; }
+  if (!cbPlanValido(r)) { msg.textContent = cbPlanMsg(r); msg.style.color = 'var(--danger)'; if (calBox) calBox.hidden = true; return; }
   const cs = Array.isArray(r.cuotas) ? r.cuotas : [];
   const iguales = cs.length && cs.every(q => Number(q.monto_usd) === Number(cs[0].monto_usd));
   const cuotaTxt = cs.length ? ` · ${cs.length} cuota${cs.length === 1 ? '' : 's'}${iguales ? ` de $${cbMonto(cs[0].monto_usd)}` : ` de $${cbMonto(cs[0].monto_usd)} (última $${cbMonto(cs[cs.length - 1].monto_usd)})`}` : '';
   msg.textContent = `Contado $${cbMonto(r.precio_base_usd)} + recargo ${r.recargo_pct} % ($${cbMonto(r.recargo_usd)}) = $${cbMonto(r.total_usd)} · Inicial ${r.pct_inicial} %: $${cbMonto(r.inicial_usd)}${cuotaTxt} · antes del ${cbFechaLarga(r.fecha_limite)}.`;
+  if (calBox) calBox.hidden = cbModo !== 'ventas';
 }
 window.cbPlanPagoCambiar = () => { cbPlanPagoRefrescar(); cbProgramarBorrador(); cbMiniProgramar(); };
 window.cbPlanPagoPauta = () => { cbPlanPagoRefrescar(); cbProgramarBorrador(); cbMiniProgramar(); };
+// Link público «Tu calendario de pagos» sin reserva: el cliente lo abre, lo confirma y luego paga.
+let cbPlanCalUrl = '';
+function cbPlanCalPintarResultado(r) {
+  cbPlanCalUrl = r?.url || '';
+  const res = document.getElementById('cb-plan-cal-res'), msg = document.getElementById('cb-plan-cal-msg');
+  if (!res || !msg) return;
+  if (!r || r.ok !== true) { res.hidden = true; res.innerHTML = ''; msg.textContent = r?.errorTexto || ''; return; }
+  const tel = String(cbLead?.telefono || '').replace(/\D/g, '');
+  const nombre = String(r.cliente || '').trim().split(/\s+/)[0] || '';
+  res.hidden = false;
+  res.innerHTML = `
+    <a href="${esc(r.url)}" target="_blank" rel="noopener"><i class="fas fa-up-right-from-square" aria-hidden="true"></i> Abrir</a>
+    <button type="button" data-cb-cal="copiar" data-url="${esc(r.url)}"><i class="fas fa-copy" aria-hidden="true"></i> Copiar link</button>
+    ${tel.length >= 7 ? `<button type="button" data-cb-cal="wa" data-url="${esc(r.url)}" data-tel="${esc(tel)}" data-nombre="${esc(nombre)}" style="border-color:var(--accent);color:var(--accent)"><i class="fab fa-whatsapp" aria-hidden="true"></i> Enviar por WhatsApp</button>` : ''}`;
+  msg.style.color = '';
+  msg.textContent = `Link listo para ${r.cliente}: total $${cbMonto(r.total_usd)} · inicial $${cbMonto(r.inicial_usd)}. El cliente lo confirma antes de pagar.`;
+  res.onclick = async e => {
+    const b = e.target.closest('[data-cb-cal]'); if (!b) return;
+    const url = b.dataset.url || cbPlanCalUrl;
+    if (b.dataset.cbCal === 'copiar') {
+      try { await navigator.clipboard.writeText(url); okToast('Link del calendario copiado'); } catch { errToast('El navegador no dejó copiar'); }
+    } else if (b.dataset.cbCal === 'wa') {
+      const txt = `Hola ${b.dataset.nombre || ''}, este es tu calendario de pagos: ${url}\n\nEntra, revísalo y confírmalo para que puedas hacer el primer pago. Cualquier duda me escribes.`;
+      window.open(`https://wa.me/${b.dataset.tel}?text=${encodeURIComponent(txt)}`, '_blank', 'noopener');
+    }
+  };
+}
+async function cbPlanCalCrear() {
+  const msg = document.getElementById('cb-plan-cal-msg'), btn = document.getElementById('cb-plan-cal-btn');
+  if (!msg) return;
+  const cliente = (val('cb-cliente').trim() || String(cbLead?.nombre || '').trim());
+  if (cliente.length < 2) { msg.style.color = 'var(--danger)'; msg.textContent = 'Escribe el nombre del cliente antes de crear el link.'; return; }
+  const items = cbItems.map(cbLimpiarItem).filter(d => cbTitulo(d) || d.tarifa);
+  const total = cbTotalCot(items), viaje = cbFechaPlan(items), { pauta, dia } = cbPlanPauta();
+  const r = await cbPlanSnapshot(total, viaje, pauta, dia);
+  if (!cbPlanValido(r)) { msg.style.color = 'var(--danger)'; msg.textContent = cbPlanMsg(r); return; }
+  const principal = items.find(it => it.tipo === 'hotel' || it.tipo === 'paquete') || items[0];
+  const destino = principal ? [cbTitulo(principal), cbProductoDe(principal)?.destino].filter(Boolean).filter((x, i, a) => a.indexOf(x) === i).join(' · ') : '';
+  if (btn) btn.disabled = true;
+  msg.style.color = ''; msg.textContent = 'Creando link del calendario…';
+  try {
+    const { data, error } = await sb.rpc('plan_calendario_crear', {
+      p_cliente: cliente, p_total: total, p_fecha_viaje: viaje || null, p_pauta: pauta,
+      p_dia_cobro: pauta === 'mensual' ? dia : null, p_telefono: String(cbLead?.telefono || '').trim() || null,
+      p_lead_id: cbLead?.id || null, p_destino: destino || null,
+    });
+    if (error || !data?.ok) {
+      console.error('plan_calendario_crear', error || data);
+      const err = data?.error;
+      msg.style.color = 'var(--danger)';
+      msg.textContent = err === 'plan_viaje_cercano' ? (`No disponible: el viaje debe ser a ${data?.min_dias_viaje || 35} días o más.`)
+        : err === 'plan_sin_fechas' ? 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o quincenal.'
+        : err === 'cliente_invalido' ? 'Escribe el nombre del cliente.' : 'No se pudo crear el link del calendario.';
+      return;
+    }
+    cbPlanCalPintarResultado(data);
+  } finally { if (btn) btn.disabled = false; }
+}
+window.cbPlanCalCrear = cbPlanCalCrear;
 // Miniatura en vivo de la página 1 (pedido del dueño 2026-11-12). Medido: jsPDF con Poppins ~60-120 ms y
 // pdf.js ~100-200 ms, así que se regenera el PDF real. Una generación a la vez: lo que llega mientras tanto
 // se junta en la siguiente; el canvas nuevo se dibuja fuera de pantalla y reemplaza al viejo al terminar.
@@ -48118,6 +48250,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'gestion-personal') loadGestionPersonal();
   if (sec === 'postventa') loadPostventa();
   if (sec === 'planes-avisos') loadPlanAvisos();
+  // (planes-avisos carga también los calendarios de pago sin reserva en loadPlanAvisos)
   if (sec === 'historicos') loadHistoricos();
   if (sec === 'informe-diario') loadInformeDiario();
   if (sec === 'hoy') renderHoy();
@@ -51191,6 +51324,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-calendario-pagos-sin-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔗', titulo: 'Enviar el link de «Tu calendario de pagos» desde la cotización, sin crear la reserva', texto: 'En Cotizaciones (ventas), al activar el plan de pagos aparece el botón «Enviar link del calendario»: crea un link público personalizado para ese cliente con su nombre, destino, total, inicial, cuotas y fecha límite, y permite abrirlo, copiarlo o mandarlo por WhatsApp. El cliente entra, ve su calendario y lo confirma con su nombre; al confirmar le llega un aviso por Telegram al asesor y el calendario queda como «Confirmado» en Reservas › Planes por vencer, donde también se puede reenviar, copiar o confirmar en persona. Todo sin montar la reserva; los links enviados y su estado quedan listados en esa sección.' },
   { fecha: '2026-12-18', id: '2026-12-18-plan-numeros-cerrados-cotizacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '💵', titulo: 'Plan de pagos con números cerrados y precio del hotel adaptado al plan en la cotización', texto: 'El total del plan, la inicial y las cuotas ahora salen en dólares enteros (la última cuota absorbe la diferencia de redondeo, máximo $1): por ejemplo, un plan de $458 con inicial del 40 % queda en $183 y cuotas de $69, $69, $69 y $68. Al marcar «Incluir plan de pagos en el PDF», el precio del hotel/servicios de la cotización y su detalle («por persona por noche», «por habitación por noche», tramos, extras, etc.) se muestran ya con el recargo del plan, igual que el total, para que no haya dos precios distintos en el mismo documento; el mensaje de WhatsApp también usa el total del plan.' },
   { fecha: '2026-12-18', id: '2026-12-18-cotizacion-plan-pagos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧾', titulo: 'Cotizaciones: incluir el plan de pagos «Reserva hoy, viaja después» en el PDF', texto: 'En Cotizaciones (ventas) hay una opción nueva «Incluir plan de pagos en el PDF»: al marcarla se elige el día de cobro (quincenal o mensual) y se muestra el cálculo sobre el total de la cotización (contado, recargo del tramo, total del plan, inicial y cuotas con fechas). El PDF sale con la sección «Reserva hoy, viaja después» y el mensaje de WhatsApp resume inicial, cuotas y total; el plan queda guardado con la cotización para que el historial muestre exactamente lo mismo. Si el viaje está muy cerca o falta la fecha de ida, avisa antes de generar y se puede desmarcar.' },
   { fecha: '2026-12-17', id: '2026-12-17-crear-plan-desde-crm', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧮', titulo: 'Crear «Reserva hoy, viaja después» desde la ficha de la reserva', texto: 'En la ficha de una reserva sin plan y sin abonos registrados, el asesor dueño o la oficina ahora puede crearlo con «Crear plan de pagos»: se calcula sobre el total actual (servicios + cargo web) con los mismos tramos, recargo (3–8 %), inicial y fechas de cobro (quincenal o mensual) del checkout web. Se elige la pauta, se ve el desglose de cuotas antes de confirmar y el recargo queda como línea «Recargo plan de pagos». El cliente sigue pagando por los abonos de la reserva (cualquier monto o día) y la comisión y su fondo se calculan sobre la base sin recargo.' },

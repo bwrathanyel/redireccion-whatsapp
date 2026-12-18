@@ -5116,6 +5116,13 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 #cb-plan-pago-opc:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}
 #cb-plan-pago-opc select.ei{width:auto;min-height:36px;padding:0 10px;font-size:12px}
 .cb-plan-pago-msg{display:block;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.cb-plan-cal{display:flex;flex-direction:column;gap:6px;margin-top:4px}
+.cb-plan-cal[hidden]{display:none}
+.cb-plan-cal-btn{width:100%;min-height:40px;display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:12.5px;padding:8px 10px;border-radius:10px}
+.cb-plan-cal-res{display:flex;flex-wrap:wrap;gap:6px}
+.cb-plan-cal-res[hidden]{display:none}
+.cb-plan-cal-res a,.cb-plan-cal-res button{flex:1;min-width:100px;min-height:36px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--txt);font:inherit;font-size:12px;font-weight:600;cursor:pointer;text-decoration:none;padding:6px 8px}
+.cb-plan-cal-note{font-size:11px;line-height:1.4;color:var(--muted)}
 @media(max-width:900px){#sec-cotizacion-boletos .cb-resumen-col .cb-plan-cta{grid-column:1/-1;margin:0}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-toggle{min-height:44px;padding:6px 10px}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-toggle-txt small{display:none}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-toggle-ico{width:30px;height:30px;font-size:14px}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-pago-msg{display:none}}
 .cb-mini{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin:12px 0 0;padding:0;background:none;border:0;cursor:zoom-in;color:var(--muted);font:inherit}
 .cb-mini-hoja{display:flex;align-items:center;justify-content:center;height:min(320px,32vh);aspect-ratio:612/792;max-width:100%;background:#fff;border:1px solid var(--line2);border-radius:6px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.12);color:#8a8f98;font-size:22px;transition:border-color .15s,box-shadow .15s}
@@ -12323,9 +12330,12 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
     <!-- PLANES POR VENCER: avisos de cuotas de planes creados en el CRM (asesor dueño; oficina ve todos) -->
     <section class="section" id="sec-planes-avisos">
       <div class="pv-toolbar">
-        <div class="ria-sub" style="flex:1;min-width:200px"><i class="fas fa-bell"></i> Cuotas de planes de pagos que están por vencer, en días de gracia o en mora. El aviso le llega al asesor dueño de la reserva y también queda aquí.</div>
+        <div class="ria-sub" style="flex:1;min-width:200px"><i class="fas fa-bell"></i> Links de calendarios de pagos enviados sin reserva y avisos de cuotas por vencer, en días de gracia o en mora. Al asesor dueño le llega el aviso por Telegram y también queda aquí.</div>
         <button class="pv-refresh" id="pa-refresh" type="button" title="Actualizar" aria-label="Actualizar avisos de planes"><i class="fas fa-rotate"></i></button>
       </div>
+      <div class="csub" style="margin:0 0 8px;font-weight:600">Calendarios de pagos enviados <span style="font-weight:400">· sin reserva: el cliente confirma antes de pagar</span></div>
+      <div class="pv-grid" id="pa-cal-grid" style="margin-bottom:18px"><div class="pv-empty" style="padding:26px 20px"><i class="fas fa-circle-notch fa-spin"></i>Cargando calendarios...</div></div>
+      <div class="csub" style="margin:0 0 8px;font-weight:600">Avisos de cuotas por vencer</div>
       <div class="pv-grid" id="pa-grid"><div class="pv-empty"><i class="fas fa-circle-notch fa-spin"></i>Cargando avisos...</div></div>
     </section>
 
@@ -14501,6 +14511,12 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
             <select id="cb-plan-dia" class="ei" aria-label="Día del mes" hidden onchange="cbPlanPagoPauta()"></select>
           </div>
           <small id="cb-plan-pago-msg" class="cb-plan-pago-msg" aria-live="polite"></small>
+          <div id="cb-plan-cal" class="cb-plan-cal" hidden>
+            <button type="button" id="cb-plan-cal-btn" class="dbtn cb-plan-cal-btn" onclick="cbPlanCalCrear()"><i class="fas fa-link" aria-hidden="true"></i> Enviar link del calendario</button>
+            <small class="cb-plan-cal-note">Crea un link para este cliente sin montar la reserva: lo abre, confirma su calendario y luego paga.</small>
+            <div id="cb-plan-cal-res" class="cb-plan-cal-res" hidden></div>
+            <small id="cb-plan-cal-msg" class="cb-plan-pago-msg" aria-live="polite"></small>
+          </div>
         </div>
         <div class="lt-orden cb-moneda" role="group" aria-label="Moneda de la cotización"><button class="lt-orden-op" type="button" data-cb-moneda="USD" aria-pressed="true" onclick="cbCambiarMoneda('USD').then(cbProgramarBorrador)">Divisas ($)</button><button class="lt-orden-op" type="button" data-cb-moneda="VES" aria-pressed="false" onclick="cbCambiarMoneda('VES').then(cbProgramarBorrador)">Bolívares</button></div>
         <div class="cb-total"><span>Total USD</span> <b id="cb-total">$0.00</b></div>
