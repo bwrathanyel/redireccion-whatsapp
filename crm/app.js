@@ -7669,35 +7669,9 @@ const RV_APTO_ERR = {
   solapa: 'ya está ocupado en esas fechas', servicio_invalido: 'el servicio ya no es un hospedaje activo',
   fechas_invalidas: 'faltan la llegada y la salida', apartamento_invalido: 'ese apartamento ya no está disponible',
 };
-// Primero el complejo y después el apartamento de ese complejo, los dos con miniatura (pedido del dueño 13-nov).
-// RV_FORM.aptoComp = proveedor_id del complejo; RV_FORM.aptoUni = id del apartamento ('' = sin asignar).
-// El input oculto #rv-s-apto-sel es lo que lee el guardado: si no está en pantalla, no se toca lo asignado.
-async function rvAptoCampo() {
-  const box = document.getElementById('rv-s-apto'); if (!box) return;
-  const titulo = '<label class="fl">Apartamento</label>';
-  if (!rvPuedeEditar() || val('rv-s-tipo') !== 'hospedaje' || RV_FORM?.hosp !== 'apto') { RV_APTO_REQ++; box.innerHTML = ''; RV_APTO_UNI = []; return; }
-  const propio = RV_FORM.id || null;
-  const ini = val('rv-s-inicio'), fin = val('rv-s-fin');
-  if (!ini || !fin || fin <= ini) { RV_APTO_REQ++; RV_APTO_UNI = []; box.innerHTML = titulo + '<div class="csub">Elige llegada y salida para ver qué apartamentos están libres.</div>'; return; }
-  const req = ++RV_APTO_REQ;
-  box.innerHTML = titulo + '<div class="csub"><i class="fas fa-spinner fa-spin"></i> Buscando apartamentos libres...</div>';
-  const [{ data, error }] = await Promise.all([sb.rpc('apto_disponibilidad', { p_desde: ini, p_hasta: fin }), rvAptoProvsCargar()]);
-  if (req !== RV_APTO_REQ || !document.getElementById('rv-s-apto') || RV_FORM?.hosp !== 'apto') return;
-  if (error || !data?.ok) {
-    console.error('apto_disponibilidad', error || data); RV_APTO_UNI = [];
-    box.innerHTML = titulo + `<div class="csub">${data?.error === 'ventana_invalida' ? 'El rango de fechas es demasiado largo para buscar apartamentos.' : 'No se pudo consultar la disponibilidad.'}</div>`;
-    return;
-  }
-  RV_APTO_UNI = (data.unidades || []).map(u => ({ ...u, libre: !u.bloqueos.some(b => b.servicio_id !== propio) }));
-  // El complejo elegido manda; sin complejo, sale del apartamento ya asignado. Un apartamento que ya no está activo queda sin asignar.
-  const elegida = RV_APTO_UNI.find(u => String(u.id) === RV_FORM.aptoUni);
-  if (!elegida) RV_FORM.aptoUni = '';
-  else if (RV_FORM.aptoComp == null) RV_FORM.aptoComp = elegida.proveedor_id;
-  else if (elegida.proveedor_id !== RV_FORM.aptoComp) RV_FORM.aptoUni = '';
-  rvAptoPintar();
-}
-// Complejo ↔ producto del tarifario: apto_proveedor_cfg.producto_id (listar_apto_proveedores). Si la RPC falla, el buscador
-// de hoteles se queda como antes y el complejo se muestra con el nombre del proveedor.
+// Reservas › hospedaje: un solo buscador de alojamiento. Los productos ligados a Apartamentos
+// (Paikla, Playa del Sur, …) cambian solos al selector de apartamentos con foto; los demás siguen
+// con plan/habitación del tarifario. RV_FORM.aptoComp = proveedor_id del complejo; RV_FORM.aptoUni = id del apartamento.
 let RV_APTO_PROVS = null, RV_APTO_PROVS_P = null;
 function rvAptoProvsCargar() {
   return RV_APTO_PROVS_P ??= sb.rpc('listar_apto_proveedores').then(({ data, error }) => {
@@ -7705,78 +7679,115 @@ function rvAptoProvsCargar() {
     return RV_APTO_PROVS = Array.isArray(data) ? data : [];
   }).catch(e => { console.warn('listar_apto_proveedores', e?.message || e); RV_APTO_PROVS_P = null; return RV_APTO_PROVS ??= []; });
 }
-const rvAptoProv = pid => (RV_APTO_PROVS || []).find(p => p.id === pid) || null;
+const rvAptoProv = pid => (RV_APTO_PROVS || []).find(p => Number(p.id) === Number(pid)) || null;
 const rvAptoCompDeProducto = id => id == null || id === '' ? null : (RV_APTO_PROVS || []).find(p => p.producto_id != null && Number(p.producto_id) === Number(id)) || null;
-const rvAptoCompNombre = pid => pid == null ? '' : rvAptoProv(pid)?.producto_nombre || rvAptoProv(pid)?.nombre || RV_APTO_UNI.find(u => u.proveedor_id === pid)?.proveedor || '';
-// Miniatura del complejo: la foto del hotel en el tarifario; sin producto ligado, la del primer apartamento con foto.
-function rvAptoCompFoto(pid) {
-  const prod = cbHoteles.get(Number(rvAptoProv(pid)?.producto_id));
-  return ordenarFotos(prod?.producto_fotos || [])[0]?.storage_path || RV_APTO_UNI.find(u => u.proveedor_id === pid && u.foto_principal)?.foto_principal || '';
+const rvAptoCompNombre = pid => pid == null ? '' : rvAptoProv(pid)?.producto_nombre || rvAptoProv(pid)?.nombre || RV_APTO_UNI.find(u => Number(u.proveedor_id) === Number(pid))?.proveedor || '';
+const rvAptoUnidades = comp => (CB_APTO_UNIS?.get(Number(comp)) || []).slice();
+const rvHotelEsComplejo = st => !!st && ((!!st.producto_id && !!rvAptoCompDeProducto(st.producto_id)) || (RV_FORM?.hosp === 'apto' && RV_FORM?.aptoComp != null));
+function rvAptoCompDe(st) {
+  if (!st) return null;
+  const prod = st.producto_id ? rvAptoCompDeProducto(st.producto_id) : null;
+  if (prod) return prod;
+  return RV_FORM?.aptoComp != null ? rvAptoProv(RV_FORM.aptoComp) : null;
 }
-const rvAptoMini = ruta => ruta ? `<img src="${esc(fotoMini(ruta, 256))}" alt="" width="44" height="44" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><small hidden>Sin foto</small>` : '<small class="cb-hab-sin-foto">Sin foto</small>';
-const rvAptoPickerHtml = (k, label, mini, texto, opciones) => `<div class="field cb-picker rv-apto-pick"><label class="fl" id="rv-apto-${k}-l" for="rv-apto-${k}">${label}</label>
-  <button type="button" id="rv-apto-${k}" class="ei cb-hab-elegida" role="combobox" data-rv-apto-abrir aria-haspopup="listbox" aria-labelledby="rv-apto-${k}-l rv-apto-${k}-t" aria-expanded="false" aria-controls="rv-apto-${k}-lista">${mini}<span id="rv-apto-${k}-t">${esc(texto)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
-  <div id="rv-apto-${k}-lista" class="cb-picker-lista" role="listbox" aria-label="${label}" hidden>${opciones}</div></div>`;
-function rvAptoPintar() {
-  const box = document.getElementById('rv-s-apto'); if (!box || RV_FORM?.hosp !== 'apto') return;
-  const comps = [...new Set(RV_APTO_UNI.map(u => u.proveedor_id))];
-  if (!comps.length) { box.innerHTML = '<label class="fl">Apartamento</label><div class="csub">No hay apartamentos propios cargados en Apartamentos.</div>'; return; }
-  if (RV_FORM.aptoComp == null && comps.length === 1) RV_FORM.aptoComp = comps[0];
-  const pid = RV_FORM.aptoComp, unis = RV_APTO_UNI.filter(u => u.proveedor_id === pid), u = unis.find(x => String(x.id) === RV_FORM.aptoUni);
-  const suyo = RV_FORM.id && RV_APTOS[RV_FORM.id] ? String(RV_APTOS[RV_FORM.id].apartamento_id) : '';
-  const compInfo = id => {
-    const de = RV_APTO_UNI.filter(x => x.proveedor_id === id), libres = de.filter(x => x.libre).length;
-    return [rvAptoProv(id)?.ubicacion, libres ? `${libres} de ${de.length} libres en esas fechas` : 'Todo ocupado en esas fechas'].filter(Boolean).join(' · ');
-  };
-  const capacidad = x => x.capacidad_max ? `${x.capacidad_max} personas` : '';
-  const opcion = (attr, id, sel, bloqueada, mini, nombre, info) => `<button type="button" tabindex="-1" role="option" aria-selected="${sel}"${bloqueada ? ' aria-disabled="true"' : ''} ${attr}="${id}">${mini}<span><b>${esc(nombre)}</b>${info ? `<small>${esc(info)}</small>` : ''}</span></button>`;
-  const comp = rvAptoPickerHtml('comp', 'Complejo', pid == null ? '' : rvAptoMini(rvAptoCompFoto(pid)), pid == null ? 'Elige el complejo' : rvAptoCompNombre(pid),
-    comps.map(id => opcion('data-rv-apto-comp', id, id === pid, false, rvAptoMini(rvAptoCompFoto(id)), rvAptoCompNombre(id), compInfo(id))).join(''));
-  const uni = pid == null ? '' : !unis.length ? '<div class="csub">Ese complejo no tiene apartamentos cargados en Apartamentos.</div>'
-    : rvAptoPickerHtml('uni', 'Apartamento', u ? rvAptoMini(u.foto_principal) : '', u ? [u.nombre, capacidad(u)].filter(Boolean).join(' · ') : 'Sin asignar todavía',
-      opcion('data-rv-apto-uni', '', !u, false, '', 'Sin asignar todavía', 'Se puede asignar después')
-      + unis.map(x => opcion('data-rv-apto-uni', x.id, x === u, !x.libre && String(x.id) !== suyo, rvAptoMini(x.foto_principal), x.nombre, [capacidad(x), x.libre ? 'Libre' : 'Ocupado en esas fechas'].filter(Boolean).join(' · '))).join(''));
-  box.innerHTML = `<div class="rv-apto-picks">${comp}${uni}</div><input type="hidden" id="rv-s-apto-sel" value="${u ? u.id : ''}">`
-    + (unis.length && !unis.some(x => x.libre) ? '<div class="csub">No queda ningún apartamento libre de este complejo en esas fechas.</div>' : '') + '<div class="csub" id="rv-s-apto-aviso"></div>';
-  rvAptoAviso();
-}
-function rvAptoCerrar(btn) {
-  btn.nextElementSibling.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.removeAttribute('aria-activedescendant');
-}
-const rvAptoDesc = () => rvDescAuto(rvAptoNombre() || rvAptoCompNombre(RV_FORM?.aptoComp) || 'Apartamento propio');
-function rvAptoElegirComp(op) {
-  const pid = Number(op.dataset.rvAptoComp);
-  if (pid !== RV_FORM.aptoComp) {
-    RV_FORM.aptoComp = pid;
-    if (RV_APTO_UNI.find(u => String(u.id) === RV_FORM.aptoUni)?.proveedor_id !== pid) RV_FORM.aptoUni = '';
-    rvDestinoAuto(cbHoteles.get(Number(rvAptoProv(pid)?.producto_id)));
+function rvAptoReservaPintar(st = RV_FORM?.hotel, avisoExtra = '') {
+  const box = document.getElementById('rv-s-apto'); if (!box) return;
+  if (val('rv-s-tipo') !== 'hospedaje' || !RV_FORM || !st || !rvHotelEsComplejo(st)) { box.hidden = true; box.innerHTML = ''; return; }
+  const comp = rvAptoCompDe(st), compId = Number(comp?.id ?? RV_FORM.aptoComp);
+  const base = rvAptoUnidades(compId), dispMap = new Map(RV_APTO_UNI.map(u => [String(u.id), u]));
+  const lista = base.length ? base.map(u => ({ ...u, disp: dispMap.get(String(u.id)) || null }))
+    : RV_APTO_UNI.filter(u => Number(u.proveedor_id) === compId).map(u => ({ ...u, disp: u }));
+  box.hidden = false;
+  if (!lista.length) {
+    box.innerHTML = '<div class="field cb-full cb-apto-field"><span class="fl">🏡 Apartamento</span><div class="csub">No hay apartamentos cargados para este alojamiento.</div><input type="hidden" id="rv-s-apto-sel" value=""></div>';
+    return;
   }
-  rvAptoPintar(); rvAptoDesc();
-  document.getElementById('rv-apto-uni')?.focus();
+  const ini = val('rv-s-inicio'), fin = val('rv-s-fin'), hayFechas = !!(ini && fin && fin > ini);
+  const conDisp = hayFechas && RV_APTO_UNI.length > 0;
+  const suyo = RV_FORM.id && RV_APTOS[RV_FORM.id] ? String(RV_APTOS[RV_FORM.id].apartamento_id) : '';
+  const sel = lista.find(u => String(u.id) === String(RV_FORM.aptoUni || '')) || lista.find(u => cbTarNorm(u.nombre) === cbTarNorm(st.hab));
+  const editable = rvPuedeEditar(), pax = Number(val('rv-s-adultos') || 0) + Number(val('rv-s-ninos') || 0);
+  const temp = cbEsHotelApto(st) ? cbTemporadaApto(st) : '';
+  const cards = lista.map(u => {
+    const on = !!sel && String(sel.id) === String(u.id);
+    const estado = u.disp || dispMap.get(String(u.id));
+    const ocupada = conDisp && estado && estado.libre === false;
+    const bloqueada = !editable || (ocupada && String(u.id) !== suyo);
+    const img = u.foto_principal || CB_APTO_FALLBACK?.get(compId) || '';
+    const cap = u.capacidad_max ? `Hasta ${u.capacidad_max} personas` : '', amen = (u.amenidades || []).filter(Boolean).slice(0, 2).join(' · ');
+    const meta = [cap, amen].filter(Boolean).join(' · ');
+    const precio = cbEsHotelApto(st) && u.precios ? Number(temp === 'alta' ? (u.precios.alta || u.precios.baja_media) : (u.precios.baja_media || u.precios.alta)) || 0 : 0;
+    const estTxt = conDisp ? (ocupada ? (String(u.id) === suyo ? 'Asignado a este servicio' : 'Ocupado en esas fechas') : 'Libre en esas fechas')
+      : (hayFechas ? 'Consultando disponibilidad…' : 'Elige llegada y salida para ver disponibilidad');
+    const estCol = conDisp ? (ocupada ? 'var(--danger)' : 'var(--green)') : 'var(--muted)';
+    return `<button type="button" class="cb-apto-card${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-rv-apto-res="${u.id}"${bloqueada ? ' disabled' : ''}>
+      <span class="cb-apto-foto">${img ? `<img src="${esc(fotoMini(img, 384))}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fas fa-house" hidden></i>` : '<i class="fas fa-house"></i>'}</span>
+      ${on ? '<span class="cb-apto-check"><i class="fas fa-check" aria-hidden="true"></i></span>' : ''}
+      <span class="cb-apto-txt"><b>${esc(u.nombre)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}
+        <small style="color:${estCol};font-weight:700">${esc(estTxt)}</small>${precio > 0 ? `<em>$${cbMonto(precio)} <span>/ noche</span></em>` : ''}</span>
+    </button>`;
+  }).join('');
+  const avisos = [];
+  if (avisoExtra) avisos.push(avisoExtra);
+  if (!editable) avisos.push('Solo lectura: no puedes cambiar el apartamento.');
+  if (sel) {
+    const dsel = sel.disp || dispMap.get(String(sel.id));
+    if (conDisp && dsel && dsel.libre === false && String(sel.id) !== suyo) avisos.push('Ese apartamento está ocupado en estas fechas: elige otro.');
+    if (sel.capacidad_max && pax > sel.capacidad_max) avisos.push(`Ojo: son ${pax} personas y este apartamento admite ${sel.capacidad_max}. Se puede guardar igual.`);
+  }
+  if (conDisp && !lista.some(u => { const d = u.disp || dispMap.get(String(u.id)); return !d || d.libre !== false || String(u.id) === suyo; })) avisos.push('No queda ningún apartamento libre de este complejo en esas fechas.');
+  const valorSel = sel ? String(sel.id) : '';
+  if (sel) { RV_FORM.aptoUni = valorSel; st.hab = sel.nombre; } else if (RV_FORM.aptoUni) RV_FORM.aptoUni = '';
+  box.innerHTML = `<div class="field cb-full cb-apto-field"><span class="fl" id="rv-apto-l">🏡 Apartamento <small class="cb-nota">Elige la unidad</small></span><div class="cb-apto-grid" role="radiogroup" aria-labelledby="rv-apto-l">${cards}</div><input type="hidden" id="rv-s-apto-sel" value="${esc(valorSel)}">${avisos.length ? `<div class="csub" id="rv-s-apto-aviso" style="color:var(--amber)">${esc(avisos.join(' '))}</div>` : '<div class="csub" id="rv-s-apto-aviso"></div>'}</div>`;
 }
-function rvAptoElegirUni(op) {
-  if (op.getAttribute('aria-disabled') === 'true') return;
-  RV_FORM.aptoUni = op.dataset.rvAptoUni;
-  rvAptoPintar(); rvAptoDesc();
-  document.getElementById('rv-apto-uni')?.focus();
+async function rvAptoCampo() {
+  const box = document.getElementById('rv-s-apto'); if (!box) return;
+  const st = RV_FORM?.hotel;
+  if (val('rv-s-tipo') !== 'hospedaje' || !RV_FORM || !st || !rvHotelEsComplejo(st)) { RV_APTO_REQ++; RV_APTO_UNI = []; box.hidden = true; box.innerHTML = ''; return; }
+  box.hidden = false;
+  const ini = val('rv-s-inicio'), fin = val('rv-s-fin');
+  if (!ini || !fin || fin <= ini) { RV_APTO_REQ++; RV_APTO_UNI = []; rvAptoReservaPintar(st); return; }
+  const req = ++RV_APTO_REQ;
+  RV_APTO_UNI = []; rvAptoReservaPintar(st);
+  try { await Promise.all([rvAptoProvsCargar(), cbAptoDatos()]); } catch (_e) { /* sin catálogo se muestra el aviso */ }
+  if (req !== RV_APTO_REQ || !document.getElementById('rv-s-apto') || RV_FORM?.hotel !== st) return;
+  const [{ data, error }] = await Promise.all([sb.rpc('apto_disponibilidad', { p_desde: ini, p_hasta: fin }), cbAptoDatos()]);
+  if (req !== RV_APTO_REQ || !document.getElementById('rv-s-apto') || RV_FORM?.hotel !== st) return;
+  if (error || !data?.ok) {
+    console.error('apto_disponibilidad', error || data); RV_APTO_UNI = [];
+    rvAptoReservaPintar(st, data?.error === 'ventana_invalida' ? 'El rango de fechas es demasiado largo para buscar apartamentos.' : 'No se pudo consultar la disponibilidad.');
+    return;
+  }
+  const propio = RV_FORM.id || null;
+  RV_APTO_UNI = (data.unidades || []).map(u => ({ ...u, libre: !u.bloqueos.some(b => b.servicio_id !== propio) }));
+  // Al elegir fechas, si el apartamento sugerido automáticamente quedó ocupado, salta al primero libre.
+  if (RV_FORM.aptoUni && !RV_FORM._aptoManual) {
+    const cur = RV_APTO_UNI.find(u => String(u.id) === String(RV_FORM.aptoUni));
+    const suyo = RV_FORM.id && RV_APTOS[RV_FORM.id] ? String(RV_APTOS[RV_FORM.id].apartamento_id) : '';
+    if (cur && cur.libre === false && String(cur.id) !== suyo) {
+      const compId = Number(rvAptoCompDe(st)?.id ?? RV_FORM.aptoComp);
+      const libre = rvAptoUnidades(compId).map(u => RV_APTO_UNI.find(x => String(x.id) === String(u.id))).find(x => x && x.libre);
+      if (libre) { RV_FORM.aptoUni = String(libre.id); st.hab = libre.nombre; st.habitacion_manual = true; rvHotelSugerir(); }
+    }
+  }
+  rvAptoReservaPintar(st);
 }
-// Un complejo del tarifario (producto tipo 'hotel' ligado a Apartamentos) no se cotiza como hotel: pasa a «Apartamento propio».
-// elegido = lo tomaron del buscador (manda su complejo); si no, es un servicio guardado y manda el apartamento ya asignado.
-function rvHotelAComplejo(st, elegido) {
-  const comp = rvAptoCompDeProducto(st?.producto_id); if (!comp || RV_FORM?.hotel !== st) return false;
-  if (elegido || !RV_FORM.aptoUni) RV_FORM.aptoComp = comp.id;
-  Object.assign(st, { nombre: '', producto_id: null, carga: st.carga + 1, _cargando: false, _tarifaError: false, plan: '', hab: '', plan_libre: false, hab_libre: false, habitacion_manual: false, tramos: [], tarifa: '', _sugerencia: null });
-  rvHotelPintar(true);
-  if (RV_FORM.hosp !== 'apto') rvHospModo('apto');
-  else if (RV_APTO_UNI.length) { rvAptoPintar(); rvAptoDesc(); }
-  return true;
+function rvAptoElegirReserva(id) {
+  const st = RV_FORM?.hotel; if (!st || !rvPuedeEditar()) return;
+  const compId = Number(rvAptoCompDe(st)?.id ?? RV_FORM.aptoComp);
+  const u = rvAptoUnidades(compId).find(x => String(x.id) === String(id)) || RV_APTO_UNI.find(x => String(x.id) === String(id));
+  if (!u) return;
+  const suyo = RV_FORM.id && RV_APTOS[RV_FORM.id] ? String(RV_APTOS[RV_FORM.id].apartamento_id) : '';
+  const d = RV_APTO_UNI.find(x => String(x.id) === String(id));
+  if (d && d.libre === false && String(id) !== suyo) return;
+  RV_FORM.aptoUni = String(id); RV_FORM.aptoComp = compId; RV_FORM._aptoManual = true;
+  Object.assign(st, { hab: u.nombre, habGuardada: '', habitacion_manual: true, hab_libre: false, plan_libre: false, unidadEditada: true, cantidadFijada: 1, habitaciones: 1, habitaciones_fijas: true, habitaciones_auto: false });
+  rvDescAuto(st.nombre || u.proveedor || '');
+  rvHotelSugerir(); rvHotelPintar();
+  document.querySelector(`#rv-s-apto [data-rv-apto-res="${CSS.escape(String(id))}"]`)?.focus({ preventScroll: true });
 }
 function rvAptoAviso() {
-  const el = document.getElementById('rv-s-apto-aviso'), sel = document.getElementById('rv-s-apto-sel'); if (!el || !sel) return;
-  const u = RV_APTO_UNI.find(x => String(x.id) === sel.value), pax = Number(val('rv-s-adultos') || 0) + Number(val('rv-s-ninos') || 0);
-  const choca = u && !u.libre;
-  el.textContent = choca ? 'Ese apartamento está ocupado en estas fechas: al guardar se rechaza. Elige otras fechas u otro apartamento.'
-    : u && u.capacidad_max && pax > u.capacidad_max ? `Ojo: son ${pax} personas y este apartamento admite ${u.capacidad_max}. Se puede guardar igual.` : '';
+  const st = RV_FORM?.hotel; if (st && rvHotelEsComplejo(st)) rvAptoReservaPintar(st);
 }
 // La tasa solo aplica a monedas distintas de USD; vacía = la del día (tasa_por_usd en la base).
 // En un boleto la hora de salida vive en los tramos: el campo suelto sobra.
@@ -8102,9 +8113,9 @@ function rvTarCards() {
 function rvHotelCards() {
   const box = document.getElementById('rv-s-hotel-cards'), st = RV_FORM?.hotel; if (!box) return;
   const dTxt = rvDestinoTxt(), dest = bolNorm(dTxt);
-  if (!st || st.producto_id || RV_FORM.hosp === 'apto' || !dest || String(st.nombre || '').trim()) { box.innerHTML = ''; return; }
+  if (!st || st.producto_id || !dest || String(st.nombre || '').trim()) { box.innerHTML = ''; return; }
   const lista = [...cbHoteles.values()].filter(p => p.tipo === 'hotel' && bolNorm(p.destino || '') === dest).sort((a, b) => a.nombre.localeCompare(b.nombre, 'es'));
-  box.innerHTML = lista.length ? `<div class="rv-cards"><div class="rv-cards-tit">Hoteles en ${esc(dTxt)} · toca uno para elegirlo${lista.length > 8 ? ` (${lista.length - 8} más en el buscador)` : ''}</div>
+  box.innerHTML = lista.length ? `<div class="rv-cards"><div class="rv-cards-tit">Alojamientos en ${esc(dTxt)} · toca uno para elegirlo${lista.length > 8 ? ` (${lista.length - 8} más en el buscador)` : ''}</div>
     ${lista.slice(0, 8).map(p => `<button type="button" class="rv-card" data-rv-hotel-card="${p.id}">${rvCardFoto(p, 'hotel')}${rvCardCuerpo(p)}</button>`).join('')}</div>` : '';
 }
 function rvTarSelPintar(p) {
@@ -8195,14 +8206,13 @@ function rvLeerDetalle() {
     if (t === 'bool') { if (x.checked) d[k] = true; }
     else if (x.value.trim() !== '') d[k] = t === 'num' ? Number(x.value) : x.value.trim();
   });
-  // Hospedaje: hotel, habitación y plan salen del estado de los selectores (RV_FORM.hotel) o del apartamento elegido.
-  if (val('rv-s-tipo') === 'hospedaje' && RV_FORM) {
-    if (RV_FORM.hosp === 'apto') d.hotel = rvAptoNombre() || (RV_APTOS[RV_FORM.id] && RV_FORM.hospPrevio) || rvAptoCompNombre(RV_FORM.aptoComp) || 'Apartamento propio';
-    else if (RV_FORM.hotel) for (const [k, v] of [['hotel', RV_FORM.hotel.nombre], ['habitacion', rvHotelDetalle(RV_FORM.hotel)], ['plan', RV_FORM.hotel.plan]]) if (String(v || '').trim()) d[k] = String(v).trim();
+  // Hospedaje: alojamiento, habitación/apartamento y plan salen del estado de los selectores (RV_FORM.hotel).
+  if (val('rv-s-tipo') === 'hospedaje' && RV_FORM?.hotel) {
+    const st = RV_FORM.hotel, plan = rvHotelEsComplejo(st) && cbEsHotelApto(st) ? '' : st.plan;
+    for (const [k, v] of [['hotel', st.nombre], ['habitacion', rvHotelDetalle(st)], ['plan', plan]]) if (String(v || '').trim()) d[k] = String(v).trim();
   }
   return d;
 }
-const rvAptoNombre = () => { const u = RV_APTO_UNI.find(x => String(x.id) === val('rv-s-apto-sel')); return u ? [rvAptoCompNombre(u.proveedor_id), u.nombre].filter(Boolean).join(' · ') : ''; };
 // El formulario reemplaza todo el detalle: lo que no tiene campo propio (las noches) se reenvía para no perderlo,
 // y el producto del tarifario sale del buscador de hotel (RV_FORM.hotel.producto_id: elegido, conservado del guardado o soltado al escribir a mano).
 function rvDetalleOculto(id) {
@@ -8216,11 +8226,11 @@ function rvDetalleOculto(id) {
   }
   if (tipo !== 'hospedaje') return imp;
   const o = { ...imp }, pd = previo?.tipo === tipo ? previo.detalle || {} : {};
-  // En «Apartamento propio» va el producto del complejo, si tiene: con él el servidor resuelve el destino.
+  // Producto del alojamiento (buscador del tarifario o complejo de Apartamentos): con él el servidor resuelve el destino.
   const hotel = RV_FORM?.hotel;
-  const prod = RV_FORM?.hosp === 'apto' ? rvAptoProv(RV_FORM.aptoComp)?.producto_id
-    : hotel && (!hotel.productoInferido || hotel.unidadEditada) ? hotel.producto_id : null;
-  if (prod) o.producto_id = Number(prod);
+  const prod = hotel && (!hotel.productoInferido || hotel.unidadEditada) ? hotel.producto_id : null;
+  const prodComp = RV_FORM?.aptoComp != null ? rvAptoProv(RV_FORM.aptoComp)?.producto_id : null;
+  if (prod || prodComp) o.producto_id = Number(prod || prodComp);
   if (pd.noches != null) o.noches = pd.noches;
   return o;
 }
@@ -8348,11 +8358,10 @@ function rvDetalleCombos(tipo) {
     if (inp('aseguradora') && lista('aseguradora')) rvAseguradoraCombo(inp('aseguradora'), lista('aseguradora'));
   }
 }
-// Hospedaje (pedido del dueño 13-nov): «Hotel o posada» se elige del tarifario con los selectores de Cotizaciones
-// (buscador con foto, plan y habitación con foto, precio con cbHotelRecalcular); «Crear reserva» usa este mismo editor en borrador;
-// «Apartamento propio» usa apto_disponibilidad. No se mezclan: el selector de apartamento ya no sale con un hotel.
-// En el tarifario no hay campo que separe hotel de posada (todo es tipo 'hotel'): por eso van juntos (OK del dueño).
-// RV_FORM.hotel hace de `it` de Cotizaciones; RV_FORM.hosp = 'tar' | 'apto'.
+// Hospedaje en Reservas (2026-12-18): un solo buscador «Alojamiento» con el tarifario y las fichas de Cotizaciones.
+// El modo se elige solo según el alojamiento: los productos ligados a Apartamentos (Paikla, Playa del Sur, …) muestran
+// las mini fichas de apartamentos con foto, disponibilidad y asignación (apto_disponibilidad); hoteles, posadas y
+// cabañas siguen con plan/habitación y el precio de cbHotelRecalcular/cbImporte. RV_FORM.hosp = 'tar' | 'apto'.
 const rvEsCabana = nombre => /\b(?:cabanas?|chalets?|townhouses?)\b/.test(cbTarNorm(nombre || ''));
 function rvAlojamientoEtiqueta(hospedaje, opciones, elegido = '') {
   if (opciones.length) {
@@ -8392,6 +8401,7 @@ function rvHotelDetalle(st) {
 function rvHotelOcupacion(st) {
   const box = document.getElementById('rv-s-hosp-ocupacion');
   if (!box) return;
+  if (rvHotelEsComplejo(st)) { box.hidden = true; return; }
   box.hidden = !st.hab;
   const campo = document.getElementById('rv-s-unidades'), aviso = document.getElementById('rv-s-capacidad');
   const cantidad = st.cantidadFijada ?? cbHabitaciones(st);
@@ -8407,12 +8417,12 @@ function rvHotelOcupacion(st) {
   aviso.classList.toggle('rv-capacidad-aviso', !!excede);
 }
 function rvHotelHtml() {
-  const apto = RV_FORM?.hosp === 'apto';
-  return `<div class="seg-group seg-group-sm rv-hosp-modo" id="rv-s-hosp-modo" role="group" aria-label="Tipo de hospedaje">${[['tar', 'Hotel, posada o cabaña'], ['apto', 'Apartamento propio']].map(([k, t]) => `<button class="seg${(k === 'apto') === apto ? ' on' : ''}" type="button" data-rv-hosp="${k}" aria-pressed="${(k === 'apto') === apto}">${t}</button>`).join('')}</div>
-    <div id="rv-s-hosp-tar" ${apto ? 'hidden' : ''}><div class="rv-hotel-campo"></div><div id="rv-s-hotel-cards"></div><div class="rv-hotel-ph"></div>
+  return `<div class="rv-hotel-campo"></div><div id="rv-s-hotel-cards"></div>
+    <div id="rv-s-hosp-tar"><div class="rv-hotel-ph"></div>
       <div id="rv-s-hosp-ocupacion" class="rv-hosp-ocupacion" hidden><div><label class="fl" for="rv-s-unidades" id="rv-s-unidades-label">Cantidad</label><input class="ei" id="rv-s-unidades" type="number" min="1" max="99" step="1" inputmode="numeric" aria-describedby="rv-s-capacidad"></div><div id="rv-s-capacidad" aria-live="polite"></div></div>
-      <div class="rv-hotel-sug" id="rv-s-hotel-auto" aria-live="polite"></div></div>
-    <div id="rv-s-apto"></div>`;
+    </div>
+    <div id="rv-s-apto" hidden></div>
+    <div class="rv-hotel-sug" id="rv-s-hotel-auto" aria-live="polite"></div>`;
 }
 // Solo coincidencia exacta de nombre: si no hay, el destino lo resuelve el servidor al guardar.
 const rvDestinoPorNombre = txt => bolNorm(txt) ? (RV_DESTINOS || []).find(d => bolNorm(d.nombre) === bolNorm(txt)) || null : null;
@@ -8435,64 +8445,109 @@ async function rvDestinoAuto(p, { soloVacio = false } = {}) {
 }
 function rvHotelInit(det) {
   if (!RV_FORM) return;
-  RV_FORM.hosp ??= RV_FORM.id && RV_APTOS[RV_FORM.id] ? 'apto' : 'tar';
-  RV_FORM.hospPrevio ??= String(det.hotel || '');
-  RV_FORM.aptoUni ??= RV_FORM.id && RV_APTOS[RV_FORM.id] ? String(RV_APTOS[RV_FORM.id].apartamento_id) : '';
+  RV_FORM.hosp = RV_FORM.hosp || (RV_FORM.id && RV_APTOS[RV_FORM.id] ? 'apto' : 'tar');
+  RV_FORM.hospPrevio = String(det.hotel || '');
+  RV_FORM.aptoUni = RV_FORM.aptoUni || (RV_FORM.id && RV_APTOS[RV_FORM.id] ? String(RV_APTOS[RV_FORM.id].apartamento_id) : '');
+  RV_FORM.aptoComp ??= null;
+  RV_FORM._aptoManual ??= false;
   RV_APTO_UNI = [];
   const top = document.getElementById('rv-s-top'); top.innerHTML = rvHotelHtml();
   // Lo guardado manda: la habitación no se recalcula sola (habitacion_manual) aunque haya otra con precio.
   const nuevo = !RV_FORM.hotel;
   const alojamiento = rvAlojamientoGuardado(det.habitacion);
-  const st = RV_FORM.hotel ??= { tipo: 'hotel', i: 'rv', nombre: RV_FORM.hosp === 'apto' ? '' : String(det.hotel || ''), producto_id: det.producto_id != null ? Number(det.producto_id) : null,
+  const st = RV_FORM.hotel ??= { tipo: 'hotel', i: 'rv', nombre: String(det.hotel || ''), producto_id: det.producto_id != null ? Number(det.producto_id) : null,
     plan: String(det.plan || ''), hab: alojamiento.original, habGuardada: alojamiento.original, habitacion_manual: !!alojamiento.original, plan_libre: false, hab_libre: false,
     habitaciones: alojamiento.cantidad, cantidadFijada: alojamiento.original ? alojamiento.cantidad : null, habitaciones_fijas: !!alojamiento.original,
     infantes: 0, unidad: '', _cargando: false, _tarifaError: false, carga: 0 };
   rvHotelEventos(top);
   rvHotelPintar(true);
-  // La foto del hotel llega con el catálogo de Cotizaciones: se repinta solo el buscador, sin cerrar los selectores.
-  cbCargarProductos().then(() => {
+  // El catálogo, el vínculo con Apartamentos y los precios deciden solos el modo: complejo de apartamentos o hotel/posada/cabaña.
+  Promise.all([cbCargarProductos().catch(() => {}), rvAptoProvsCargar(), cbAptoDatos().catch(() => {})]).then(() => {
+    if (RV_FORM?.hotel !== st) return;
+    let comp = st.producto_id ? rvAptoCompDeProducto(st.producto_id) : null;
+    if (!comp && RV_FORM.aptoUni) {
+      const u = [...(CB_APTO_UNIS || new Map()).values()].flat().find(x => String(x.id) === String(RV_FORM.aptoUni));
+      if (u) comp = rvAptoProv(Number(u.proveedor_id)) || null;
+    }
+    if (comp) {
+      RV_FORM.hosp = 'apto'; RV_FORM.aptoComp = Number(comp.id);
+      if (!st.producto_id && comp.producto_id != null) st.producto_id = Number(comp.producto_id);
+      st.nombre = (st.producto_id && cbHoteles.get(Number(st.producto_id))?.nombre) || comp.producto_nombre || comp.nombre || st.nombre || '';
+      if (RV_FORM.id && RV_APTOS[RV_FORM.id] && !st.habGuardada) {
+        const u = [...(CB_APTO_UNIS || new Map()).values()].flat().find(x => String(x.id) === String(RV_FORM.aptoUni));
+        if (u) st.habGuardada = u.nombre;
+      }
+    } else { RV_FORM.hosp = 'tar'; RV_FORM.aptoComp = null; }
     const campo = document.querySelector('#rv-s-top .rv-hotel-campo');
     if (campo && RV_FORM?.hotel === st && st.producto_id && document.activeElement?.id !== 'cb-hotel-rv') campo.innerHTML = cbHotelHtml(st, st.i, true);
-    rvHotelCards();
-    if (RV_FORM?.hotel === st && st.producto_id && !RV_FORM.id) rvDestinoAuto(cbHoteles.get(st.producto_id), { soloVacio: true });
-    if (RV_FORM?.hotel === st && RV_FORM.hosp === 'apto' && RV_APTO_UNI.length && !document.querySelector('#rv-s-apto .cb-picker-lista:not([hidden])')) rvAptoPintar();
+    rvHotelPintar(true); rvHotelCards();
+    if (RV_FORM?.hotel !== st) return;
+    if (st.producto_id && !RV_FORM.id) rvDestinoAuto(cbHoteles.get(Number(st.producto_id)), { soloVacio: true });
+    if (comp && st.producto_id) return rvHotelCargar(st, false);
+    if (nuevo && st.producto_id) return rvHotelCargar(st, false);
+    if (comp) { rvHotelSugerir(); rvAptoCampo(); return; }
+    if (nuevo && RV_FORM.id && st.nombre) {
+      const nombre = st.nombre;
+      pvHotelProducto(det).then(id => {
+        if (!id || RV_FORM?.hotel !== st || val('rv-s-tipo') !== 'hospedaje' || RV_FORM.hosp !== 'tar' || st.nombre !== nombre || st.producto_id) return;
+        st.producto_id = id;
+        st.productoInferido = true;
+        rvHotelCargar(st, false);
+      }).catch(() => {});
+    } else rvHotelSugerir();
   });
-  // Servicio guardado con un complejo de apartamentos como hotel: abre en «Apartamento propio» (si el vínculo aún no cargó, al llegar).
-  if (!RV_APTO_PROVS) rvAptoProvsCargar().then(() => { if (RV_FORM?.hotel === st) rvHotelAComplejo(st, false); });
-  else if (rvHotelAComplejo(st, false)) return;
-  if (nuevo && st.producto_id) rvHotelCargar(st, false);
-  else if (nuevo && RV_FORM.id && RV_FORM.hosp === 'tar' && st.nombre) {
-    const nombre = st.nombre;
-    pvHotelProducto(det).then(id => {
-      if (!id || RV_FORM?.hotel !== st || val('rv-s-tipo') !== 'hospedaje' || RV_FORM.hosp !== 'tar' || st.nombre !== nombre || st.producto_id) return;
-      st.producto_id = id;
-      st.productoInferido = true;
-      rvHotelCargar(st, false);
-    }).catch(() => {});
-  } else rvHotelSugerir();
 }
 function rvHotelPintar(conHotel) {
   const st = RV_FORM?.hotel, campo = document.querySelector('#rv-s-top .rv-hotel-campo'), ph = document.querySelector('#rv-s-top .rv-hotel-ph');
   if (!st || !campo || !ph) return;
   if (conHotel) campo.innerHTML = cbHotelHtml(st, st.i, true);
-  const opciones = st.producto_id ? rvHotelOpciones(st) : [];
+  const complejo = rvHotelEsComplejo(st), opciones = st.producto_id && !complejo ? rvHotelOpciones(st) : [];
   const unidad = rvAlojamientoEtiqueta(st.nombre, opciones, st.hab);
-  ph.innerHTML = st.producto_id
+  ph.innerHTML = st.producto_id && !complejo
     ? cbHabitacionHtml(st, st.i, opciones, unidad, true) + cbHotelSelectorHtml(st, st.i, 'plan', 'Plan')
       + (st._tarifaError ? '<button type="button" class="btn-sm" data-rv-hotel-reintentar>Reintentar tarifas</button>' : '')
-    : `<div class="field"><label class="fl" for="cb-hab-rv">${unidad}</label><input class="ei" id="cb-hab-rv" data-k="hab" maxlength="200" autocomplete="off" value="${esc(st.hab)}"></div>
+    : complejo ? '' : `<div class="field"><label class="fl" for="cb-hab-rv">${unidad}</label><input class="ei" id="cb-hab-rv" data-k="hab" maxlength="200" autocomplete="off" value="${esc(st.hab)}"></div>
       <div class="field"><label class="fl" for="cb-plan-rv">Plan</label><input class="ei" id="cb-plan-rv" data-k="plan" maxlength="200" autocomplete="off" placeholder="Ej.: desayuno" value="${esc(st.plan)}"></div>`;
+  const tarBox = document.getElementById('rv-s-hosp-tar'); if (tarBox) tarBox.hidden = complejo;
   rvHotelOcupacion(st);
   rvHotelCards();
+  rvAptoReservaPintar(st);
 }
 async function rvHotelCargar(st, elegir) {
   const carga = ++st.carga;
   Object.assign(st, { _cargando: true, _tarifaError: false });
   rvHotelPintar(); rvHotelSugerir();
   try {
-    await Promise.all([cbTraerTarifas(st.producto_id), cbTraerHabitaciones(st.producto_id)]);
-    if (st.carga !== carga) return;
-    if (elegir) {
+    await Promise.all([cbTraerTarifas(st.producto_id), cbTraerHabitaciones(st.producto_id), rvAptoProvsCargar(), cbAptoDatos()]);
+    if (st.carga !== carga || !RV_FORM) return;
+    const comp = rvAptoCompDeProducto(st.producto_id);
+    if (RV_FORM?.hotel === st) {
+      RV_FORM.hosp = comp ? 'apto' : 'tar';
+      RV_FORM.aptoComp = comp ? Number(comp.id) : null;
+      if (!comp) RV_FORM.aptoUni = '';
+    }
+    if (comp) {
+      st.nombre = cbHoteles.get(Number(st.producto_id))?.nombre || comp.producto_nombre || comp.nombre || st.nombre || '';
+      if (!elegir) st.plan = cbTarOpciones(cbHotelFilas(st), 'plan')[0] || '';
+      const compId = Number(comp.id), opciones = rvHotelOpciones(st);
+      if (elegir) {
+        st.plan = cbTarOpciones(cbHotelFilas(st), 'plan')[0] || '';
+        st.hab = opciones[0] || '';
+        st.habitacion_manual = true;
+      } else {
+        const asignada = rvAptoUnidades(compId).find(u => String(u.id) === String(RV_FORM?.aptoUni || ''));
+        const guardada = rvAlojamientoGuardado(st.habGuardada);
+        const coincide = opciones.find(o => cbTarNorm(o) === cbTarNorm(guardada.nombre));
+        if (asignada) st.hab = asignada.nombre;
+        else if (!st.hab || !opciones.some(o => cbTarNorm(o) === cbTarNorm(st.hab))) st.hab = coincide || opciones[0] || guardada.nombre || '';
+        st.plan = cbTarOpciones(cbHotelFilas(st), 'plan')[0] || st.plan || '';
+        st.habitacion_manual = true;
+      }
+      Object.assign(st, { habitaciones: 1, cantidadFijada: 1, habitaciones_fijas: true, habitaciones_auto: false });
+      const u = rvAptoUnidades(compId).find(x => cbTarNorm(x.nombre) === cbTarNorm(st.hab));
+      if (u) RV_FORM.aptoUni = String(u.id);
+      st.unidadEditada = true;
+    } else if (elegir) {
       st.plan = cbTarOpciones(cbHotelFilas(st), 'plan')[0] || '';
       st.hab = rvHotelOpciones(st)[0] || '';
     } else if (st.habGuardada && !st.unidadEditada) {
@@ -8507,20 +8562,25 @@ async function rvHotelCargar(st, elegir) {
       st._cargando = false;
       if (RV_FORM?.hotel === st && val('rv-s-tipo') === 'hospedaje') {
         rvHotelSugerir(); rvHotelPintar();
-        if (!RV_FORM.id && RV_FORM.hosp === 'tar') rvDestinoAuto(cbHoteles.get(Number(st.producto_id)), { soloVacio: true });
+        if (RV_FORM.hosp === 'apto') rvAptoCampo();
+        if (!RV_FORM.id && st.producto_id) rvDestinoAuto(cbHoteles.get(Number(st.producto_id)), { soloVacio: true });
       }
     }
   }
 }
-function rvHotelElegir(id) {
+async function rvHotelElegir(id) {
   const st = RV_FORM?.hotel, p = cbHoteles.get(Number(id)); if (!st || !p) return;
   Object.assign(st, { nombre: p.nombre, producto_id: Number(p.id), plan: '', hab: '', plan_libre: false, hab_libre: false, habitacion_manual: false, tarifa_variante: '', variante_auto: false,
     habGuardada: '', productoInferido: false, unidadEditada: true, cantidadFijada: null, habitaciones_fijas: false,
     habitaciones: 1, habitaciones_auto: false, unidad: '', unidad_manual: false, tramos: [], tarifa: '', _sugerencia: null });
+  RV_FORM.aptoUni = ''; RV_FORM._aptoManual = false;
   rvDestinoAuto(p);
   const abierto = document.querySelector('#rv-s-top .cb-picker-full [data-busca]'); if (abierto) { cbPickerFull(abierto, false); abierto.blur(); }
-  if (rvHotelAComplejo(st, true)) { document.querySelector('#rv-s-hosp-modo [data-rv-hosp="apto"]')?.focus(); return; }
   rvDescAuto(p.nombre);
+  await Promise.all([rvAptoProvsCargar().catch(() => {}), cbAptoDatos().catch(() => {})]);
+  if (RV_FORM?.hotel !== st) return;
+  const comp = rvAptoCompDeProducto(p.id);
+  RV_FORM.hosp = comp ? 'apto' : 'tar'; RV_FORM.aptoComp = comp ? Number(comp.id) : null;
   rvHotelPintar(true);
   rvHotelCargar(st, true);
 }
@@ -8534,7 +8594,7 @@ function rvHabElegir(op) {
 // Servicio nuevo: se escribe solo en «Monto» hasta que la persona lo cambie. Servicio guardado: solo el botón «Usar».
 function rvHotelSugerir() {
   const st = RV_FORM?.hotel, el = document.getElementById('rv-s-hotel-auto');
-  if (!st || !el || RV_FORM.hosp === 'apto' || val('rv-s-tipo') !== 'hospedaje') return;
+  if (!st || !el || val('rv-s-tipo') !== 'hospedaje') return;
   const pinta = (ok, html) => {
     el.classList.toggle('ok', ok);
     el.innerHTML = html;
@@ -8548,7 +8608,7 @@ function rvHotelSugerir() {
   };
   if (!st.producto_id) return pinta(false, st.nombre.trim() ? 'Fuera del tarifario. Escribe el precio acordado.' : '');
   if (st._cargando) return pinta(false, 'Cargando tarifas…');
-  if (st._tarifaError) return pinta(false, 'No se pudieron cargar las tarifas: reintenta o escribe el plan, la habitación y el precio.');
+  if (st._tarifaError) return pinta(false, 'No se pudieron cargar las tarifas: reintenta o escribe el precio a mano.');
   if (st.plan_libre || st.hab_libre) return pinta(false, 'Escribe el precio confirmado para este plan o alojamiento.');
   Object.assign(st, { ida: val('rv-s-inicio'), vuelta: val('rv-s-fin'), adultos: Number(val('rv-s-adultos')) || 0, ninos: Number(val('rv-s-ninos')) || 0 });
   if (!st.ida || !st.vuelta) return pinta(false, 'Pon la entrada y la salida para sacar el precio del tarifario.');
@@ -8575,14 +8635,6 @@ function rvHotelUsarPrecio() {
   precio.dispatchEvent(new Event('input', { bubbles: true }));
   rvHotelSugerir();
 }
-function rvHospModo(m) {
-  if (!RV_FORM || RV_FORM.hosp === m) return;
-  RV_FORM.hosp = m;
-  document.querySelectorAll('#rv-s-hosp-modo [data-rv-hosp]').forEach(b => { const on = b.dataset.rvHosp === m; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); });
-  document.getElementById('rv-s-hosp-tar').hidden = m === 'apto';
-  rvAptoCampo();
-  if (m === 'tar') { rvDescAuto(RV_FORM.hotel?.nombre || ''); rvHotelSugerir(); } else rvAptoDesc();
-}
 const rvEsComplejo = p => !!rvAptoCompDeProducto(p.id);
 // Manejadores del buscador de hotel sobre #rv-s-top; una sola vez por formulario pintado.
 function rvHotelEventos(top) {
@@ -8593,7 +8645,6 @@ function rvHotelEventos(top) {
   top.addEventListener('focusin', e => { if (e.target.dataset.busca === 'hotel') { cbHotelBuscar(e.target, rvEsComplejo); if (cbMovil.matches) cbPickerFull(e.target, true); } });
   top.addEventListener('input', e => { const pk = e.target.closest('.cb-picker-full'); if (pk) pk.dataset.tocado = '1'; }, true);
   top.addEventListener('focusout', e => {
-    if (e.target.matches?.('[data-rv-apto-abrir]') && !e.target.parentElement.contains(e.relatedTarget)) { rvAptoCerrar(e.target); return; }
     if (e.target.dataset.busca !== 'hotel') return;
     e.target.parentElement.querySelector('.cb-picker-lista').hidden = true; e.target.setAttribute('aria-expanded', 'false');
     if (e.target.closest('.cb-picker')?.contains(e.relatedTarget)) return;
@@ -8602,7 +8653,7 @@ function rvHotelEventos(top) {
     if (st && !st.producto_id) cbHotelAutoAlSalir(e.target, p => { if (estado() === st && !st.producto_id) rvHotelElegir(p.id); });
   });
   top.addEventListener('pointerdown', e => {
-    if (e.target.closest('[data-cb-hab],[data-rv-apto-comp],[data-rv-apto-uni]')) { e.preventDefault(); return; }
+    if (e.target.closest('[data-cb-hab]')) { e.preventDefault(); return; }
     const pk = e.target.closest('[data-cb-pk-atras],[data-cb-pk-limpiar],[data-cb-pk-destino]');
     if (pk) {
       e.preventDefault(); const inp = pk.closest('.cb-picker').querySelector('[data-busca]');
@@ -8616,12 +8667,6 @@ function rvHotelEventos(top) {
   });
   top.addEventListener('keydown', e => {
     const t = e.target;
-    if (t.matches('[data-rv-apto-abrir]')) {
-      const op = t.nextElementSibling;
-      if (e.key === 'Tab') { rvAptoCerrar(t); return; }
-      if ((e.key === 'Enter' || e.key === ' ') && op.hidden) { e.preventDefault(); op.hidden = false; t.setAttribute('aria-expanded', 'true'); return; }
-      cbPickerTeclas(e, op, o => o.dataset.rvAptoComp != null ? rvAptoElegirComp(o) : rvAptoElegirUni(o)); return;
-    }
     if (t.matches('[data-cb-hab-abrir]')) {
       const box = t.closest('.cb-picker'), op = box.querySelector('.cb-picker-lista');
       if (e.key === 'Tab' || e.key === 'Escape') { cbHabCerrar(box); return; }
@@ -8631,12 +8676,8 @@ function rvHotelEventos(top) {
     if (t.dataset.busca === 'hotel') cbPickerTeclas(e, t.parentElement.querySelector('.cb-picker-lista'), op => rvHotelElegir(op.dataset.cbHotel));
   });
   top.addEventListener('click', e => {
-    const t = e.target, modo = t.closest('[data-rv-hosp]');
-    if (modo) { rvHospModo(modo.dataset.rvHosp); return; }
-    const aptoAbrir = t.closest('[data-rv-apto-abrir]');
-    if (aptoAbrir) { const op = aptoAbrir.nextElementSibling; op.hidden = !op.hidden; aptoAbrir.setAttribute('aria-expanded', String(!op.hidden)); return; }
-    const comp = t.closest('[data-rv-apto-comp]'); if (comp) { rvAptoElegirComp(comp); return; }
-    const uni = t.closest('[data-rv-apto-uni]'); if (uni) { rvAptoElegirUni(uni); return; }
+    const t = e.target, cardApto = t.closest('[data-rv-apto-res]');
+    if (cardApto) { rvAptoElegirReserva(cardApto.dataset.rvAptoRes); return; }
     const st = estado(); if (!st) return;
     const hab = t.closest('[data-cb-hab]'); if (hab) { rvHabElegir(hab); return; }
     const abrir = t.closest('[data-cb-hab-abrir]');
@@ -8671,9 +8712,11 @@ function rvHotelEventos(top) {
     if (k === 'hab') st.unidadEditada = true;
     if (k === 'nombre') {
       rvHotelCards();
-      if (st.producto_id) {
+      if (st.producto_id || rvHotelEsComplejo(st)) {
         top.querySelector('.cb-hotel-foto')?.remove();
         Object.assign(st, { habGuardada: '', productoInferido: false, unidadEditada: true, cantidadFijada: null, habitaciones_fijas: false, habitaciones: 1, producto_id: null, carga: st.carga + 1, _cargando: false, _tarifaError: false, plan: '', hab: '', plan_libre: false, hab_libre: false, habitacion_manual: false, tramos: [], _sugerencia: null });
+        if (RV_FORM) { RV_FORM.aptoComp = null; RV_FORM.aptoUni = ''; RV_FORM.hosp = 'tar'; RV_FORM._aptoManual = false; }
+        RV_APTO_UNI = [];
         rvHotelPintar();
       }
       cbHotelBuscar(t, rvEsComplejo); rvDescAuto(t.value.trim());
@@ -8896,13 +8939,18 @@ async function rvGuardarServicio(btn) {
     if (tl && tl.value !== rvDtLocal(previo?.time_limit)) datos.time_limit = tl.value ? new Date(tl.value).toISOString() : '';
   }
   if (RV_BORRADOR) return efBorradorGuardar(id, datos);
-  // Apartamento: solo si el selector está en pantalla (si no cargó, no se toca lo asignado).
+  // Apartamento: el input oculto existe solo en alojamientos de complejo con selector de apartamento.
   const hosp = rvVista() !== 'boleteria' && datos.tipo === 'hospedaje';
   const selApto = hosp ? document.getElementById('rv-s-apto-sel') : null;
-  // Pasado a «Hotel o posada»: el apartamento que tuviera se libera (un hotel no ocupa un apartamento propio).
-  const aHotel = hosp && RV_FORM?.hosp === 'tar';
-  const tenia = id ? RV_APTOS[id] : null, quiere = aHotel ? '' : selApto?.value || '';
-  const cambia = !!(tenia && (selApto || aHotel) && quiere !== String(tenia.apartamento_id));
+  const tenia = id ? RV_APTOS[id] : null, quiere = selApto ? (selApto.value || '') : '';
+  const cambia = !!(tenia && quiere !== String(tenia.apartamento_id));
+  if (hosp && RV_FORM?.hotel && rvHotelEsComplejo(RV_FORM.hotel)) {
+    const compId = Number(rvAptoCompDe(RV_FORM.hotel)?.id ?? RV_FORM.aptoComp);
+    const dispSel = quiere ? RV_APTO_UNI.find(u => String(u.id) === String(quiere)) : null;
+    const suyo = tenia ? String(tenia.apartamento_id) : '';
+    if (!quiere && (rvAptoUnidades(compId).length || RV_APTO_UNI.length)) { err.textContent = 'Elige el apartamento.'; return; }
+    if (dispSel && dispSel.libre === false && String(quiere) !== suyo) { err.textContent = 'Ese apartamento está ocupado en estas fechas: elige otro.'; return; }
+  }
   // Si cambia o quita el apartamento, se libera antes: así el trigger no rechaza las fechas nuevas por chocar en el apartamento viejo.
   if (cambia) {
     const l = await sb.rpc('liberar_apartamento', { p_servicio_id: id });
@@ -8917,7 +8965,7 @@ async function rvGuardarServicio(btn) {
   }
   const sid = id || res?.servicio?.id;
   let aviso = '', falla = '';
-  if (selApto && sid && quiere && (!tenia || cambia)) {
+  if (selApto && sid && quiere && datos.fecha_inicio && datos.fecha_fin && datos.fecha_fin > datos.fecha_inicio && (!tenia || cambia)) {
     const a = await sb.rpc('asignar_apartamento', { p_servicio_id: sid, p_apartamento_id: Number(quiere) });
     if (a.error || !a.data?.ok) falla = a.data?.error === 'solapa' && a.data.conflicto
       ? `ya está ocupado del ${fmtDiaCorto(a.data.conflicto.fecha_desde)} al ${fmtDiaCorto(a.data.conflicto.fecha_hasta)}`
@@ -16851,13 +16899,13 @@ function efBorradorForm(s) {
 // Guardar en el borrador = las mismas validaciones del formulario, sin llamar al servidor.
 function efBorradorGuardar(id, datos) {
   const err = document.getElementById('rv-f-err');
-  if (datos.tipo === 'hospedaje' && !String(datos.detalle?.hotel || '').trim()) { err.textContent = 'Elige el hotel o posada.'; return; }
+  if (datos.tipo === 'hospedaje' && !String(datos.detalle?.hotel || '').trim()) { err.textContent = 'Elige el alojamiento.'; return; }
   if (!datos.fecha_inicio) { err.textContent = 'Falta la fecha.'; return; }
   if (datos.fecha_inicio < cbHoy()) { err.textContent = 'La fecha ya pasó.'; return; }
   const previo = RV_BORRADOR.servicios.find(x => x.id === id);
   const s = { ...datos, ...(previo?._importacion ? { _importacion: previo._importacion } : {}), id: id || -(++RV_BORRADOR.seq), origen: previo?.origen || 'manual', anulado_en: null,
     precio_centavos: Math.round(Number(datos.precio || 0) * 100),
-    apto: datos.tipo === 'hospedaje' && RV_FORM?.hosp === 'apto' ? val('rv-s-apto-sel') : '' };
+    apto: datos.tipo === 'hospedaje' ? (val('rv-s-apto-sel') || '') : '' };
   if (s.tipo === 'boleto_aereo') s.hora = s.hora_ida || s.hora;
   if (s.tipo === 'hospedaje' && s.fecha_inicio && s.fecha_fin > s.fecha_inicio) s.detalle.noches = Math.round((Date.parse(s.fecha_fin) - Date.parse(s.fecha_inicio)) / 864e5);
   const i = RV_BORRADOR.servicios.findIndex(x => x.id === id);
@@ -45005,7 +45053,7 @@ function cbFichaEnganchar() {
 function cbHotelHtml(it, i, reserva = false) {
   cbFichaEnganchar();
   const p = cbHoteles.get(Number(it.producto_id)), foto = ordenarFotos(p?.producto_fotos || [])[0];
-  return `<div class="field cb-dos cb-picker cb-hotel-field"><label class="fl" for="cb-hotel-${i}">${cbEmo('🏨')}Alojamiento</label>${p ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar hotel, posada o cabañas' : '🔎 Busca el alojamiento o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="Alojamientos" hidden></div></div>`;
+  return `<div class="field cb-dos cb-picker cb-hotel-field"><label class="fl" for="cb-hotel-${i}">${cbEmo('🏨')}Alojamiento</label>${p ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar alojamiento o escribir el nombre' : '🔎 Busca el alojamiento o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="Alojamientos" hidden></div></div>`;
 }
 const cbHotelDestinoOrden = p => {
   const destino = cbTarNorm(p.destino);
@@ -45043,9 +45091,9 @@ function cbHotelBuscar(inp, esApto) {
   const box = inp.parentElement.querySelector('.cb-picker-lista'), todos = cbHotelRank(inp).map(x => x.p), tope = 40, lista = todos.slice(0, tope);
   box.innerHTML = lista.length ? lista.map(p => {
     const f = ordenarFotos(p.producto_fotos || [])[0], apto = esApto?.(p);
-    return `<button type="button" role="option" data-cb-hotel="${p.id}">${f ? `<img src="${esc(fotoMini(f.storage_path, 256))}" width="44" height="44" alt="" loading="lazy" onerror="this.hidden=true">` : `<i class="fas ${apto ? 'fa-door-open' : 'fa-hotel'}" aria-hidden="true"></i>`}<span><b>${esc(p.nombre)}</b><small>${esc(apto ? ['Apartamento propio', p.destino].filter(Boolean).join(' · ') : p.destino || 'Alojamiento')}</small></span></button>`;
+    return `<button type="button" role="option" data-cb-hotel="${p.id}">${f ? `<img src="${esc(fotoMini(f.storage_path, 256))}" width="44" height="44" alt="" loading="lazy" onerror="this.hidden=true">` : `<i class="fas ${apto ? 'fa-door-open' : 'fa-hotel'}" aria-hidden="true"></i>`}<span><b>${esc(p.nombre)}</b><small>${esc(apto ? ['Apartamentos', p.destino].filter(Boolean).join(' · ') : p.destino || 'Alojamiento')}</small></span></button>`;
   }).join('') + (todos.length > lista.length ? `<div class="cb-picker-vacio">Mostrando ${lista.length} de ${todos.length}. Escribe para afinar la búsqueda.</div>` : '')
-    : '<div class="cb-picker-vacio">Sin coincidencias. Puedes escribir el hotel manualmente.</div>';
+    : '<div class="cb-picker-vacio">Sin coincidencias. Puedes escribir el alojamiento manualmente.</div>';
   box.hidden = false; inp.setAttribute('aria-expanded', 'true');
 }
 async function cbTraerTarifas(id) {
