@@ -818,6 +818,7 @@ async function entrarSegunRol() {
   // estaría en la URL para cuando se leyera acá).
   manejarDeepLinkLeadAccion();
   manejarDeepLinkSeccion();
+  manejarDeepLinkAbrirReserva();
   // Antes de Conversacion: esa lee la query, espera la bandeja y la reescribe con lo que leyó.
   manejarDeepLinkAbrirLead();
   manejarDeepLinkConversacion();
@@ -2096,7 +2097,7 @@ function manejarDeepLinkAsistencia() {
 // Proyecto Constructor: pertenece a plataforma-crm y jamás se comparte desde
 // Lotus. `ir` se conserva por compatibilidad con los shortcuts ya instalados.
 const IR_SECCIONES = [
-  'hoy', 'dashboard', 'mis-ventas', 'leads', 'clientes-asignados', 'mis-notas', 'pipeline', 'postventa', 'historicos',
+  'hoy', 'dashboard', 'mis-ventas', 'leads', 'clientes-asignados', 'mis-notas', 'pipeline', 'postventa', 'planes-avisos', 'historicos',
   'web-reasignados', 'contactos-directos', 'repartir', 'prospeccion', 'llamadas', 'tarifario', 'libro-tarifas', 'galeria', 'stop-sales',
   'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'documentos-generador', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa',
   'mensajes', 'whatsapp', 'wa-bandeja', 'app-chat', 'dms', 'correo', 'clientes-eventos', 'tareas', 'gestion-personal', 'informe-diario',
@@ -2162,6 +2163,18 @@ async function manejarDeepLinkLeadAccion() {
 // Deep-link desde el push de seguimiento (?ir=leads&abrir_lead=<id>, ver
 // seguimiento-lead): abre la ficha en la pestaña Ficha. Param propio para no
 // cambiar lo que hace el toque en los pushes de lead nuevo (?lead=<id>).
+// Botones "Abrir reserva" / "Registrar pago" de los avisos de cuota por Telegram:
+// ?abrir_reserva=<codigo> (&abonos=1 abre directo la pestaña Pagos de la reserva).
+async function manejarDeepLinkAbrirReserva() {
+  const params = new URLSearchParams(location.search);
+  const codigo = (params.get('abrir_reserva') || '').trim();
+  if (!codigo) return;
+  const abonos = params.get('abonos') === '1';
+  params.delete('abrir_reserva'); params.delete('abonos');
+  history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
+  if (!['admin', 'administrativo', 'asesor'].includes(ROL)) return;
+  await paAbrirReserva(codigo, abonos ? 'abonos' : null);
+}
 async function manejarDeepLinkAbrirLead() {
   const params = new URLSearchParams(location.search);
   const leadId = Number(params.get('abrir_lead'));
@@ -3890,7 +3903,7 @@ async function startApp() {
   // del mismo query en paralelo sin orden garantizado de resolución.
   arrancar(
     setupMetricas, setupRanking, setupMisVentas, setupReasignaciones, setupAsesoresPeriodo,
-    setupBalance, setupFacturacion, setupPagos, setupGestionPersonal, setupLeadsTabs, setupImportarVouchers,
+    setupBalance, setupFacturacion, setupPagos, setupPlanAvisos, setupGestionPersonal, setupLeadsTabs, setupImportarVouchers,
     setupBuscadorIATarifario, setupIaAtencion, setupCerrarSheets, setupVozIA, setupRendimientoIA, setupWebReasignados, setupStopSales,
     setupRankingCatalogo, setupClientesEventos, setupInduccion, setupProveedores, setupEmpresas, setupReservasEmpresas, setupBtTravel, setupApartamentos,
     setupDestPeriodo, loadDestPeriodo,
@@ -5312,7 +5325,7 @@ const PV_PLAN_ERR = {
   plan_ya_existe: 'Esta reserva ya tiene un plan de pagos', reserva_con_abonos: 'La reserva ya tiene abonos registrados: para crear un plan debe estar sin pagos',
   reserva_sin_servicios: 'La reserva no tiene servicios cargados', plan_viaje_cercano: 'El viaje está muy cerca para pagar en cuotas (mínimo 35 días)',
   plan_sin_fechas: 'Con esa pauta no cae ninguna cuota antes de la fecha límite', total_inconsistente: 'El total de la reserva no cuadró al agregar el recargo; intenta de nuevo',
-  datos_invalidos: 'Revisa los datos del plan',
+  datos_invalidos: 'Revisa los datos del plan', nombre_invalido: 'Escribe el nombre completo de quien confirma el calendario',
 };
 const pvPlanUsd = n => '$' + nf('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(Number(n) || 0);
 async function pvPlanPintar(c) {
@@ -5336,6 +5349,21 @@ async function pvPlanPintar(c) {
   if (!p?.ok) { box.innerHTML = ''; return; }
   const abierto = ['al_dia', 'por_vencer', 'atrasado', 'en_mora'].includes(p.estado);
   const puedeCal = abierto && (esOficina() || ROL === 'asesor');
+  const calUrl = p.calendario_token ? `https://destinoyeventoslotus360.com/calendario/${p.calendario_token}` : '';
+  const calConf = p.calendario_confirmado === true;
+  const calCanal = { web: 'en la web', link: 'por link', persona: 'en persona' }[p.calendario_confirmado_canal] || '';
+  const calFecha = p.calendario_confirmado_en ? fmtFechaSolo(String(p.calendario_confirmado_en).slice(0, 10)) : '';
+  const calPor = p.calendario_confirmado_nombre ? ` por ${esc(p.calendario_confirmado_nombre)}` : '';
+  const calTel = String(c.telefono || '').replace(/\D/g, '');
+  const bloqueCal = calConf
+    ? `<div class="rv-check" style="background:rgba(34,197,94,.08);border-color:rgba(34,197,94,.18)"><i class="fas fa-circle-check" aria-hidden="true"></i><span>Calendario confirmado${calPor}${calFecha ? ` el ${calFecha}` : ''}${calCanal ? ` (${calCanal})` : ''}.</span></div>`
+    : (abierto && calUrl ? `<div class="rv-check"><i class="fas fa-file-signature" aria-hidden="true"></i><span><b>Tu calendario de pagos</b> está <b>por confirmar</b>: el cliente debe confirmarlo antes de registrar el primer pago.</span></div>
+      <div class="rs-quick">
+        ${calTel ? '<button class="rs-q" type="button" data-pv-plan="cal-wa"><i class="fab fa-whatsapp" aria-hidden="true"></i> Enviar link por WhatsApp</button>' : ''}
+        <button class="rs-q" type="button" data-pv-plan="cal-copiar">Copiar link</button>
+        <a class="rs-q" href="${esc(calUrl)}" target="_blank" rel="noopener" style="display:inline-flex;align-items:center;text-decoration:none">Abrir calendario</a>
+        <button class="rs-q" type="button" data-pv-plan="cal-persona">Confirmar en persona</button>
+      </div>` : '');
   const numFmt = (n, min = 2, max = 2) => nf('es-VE', { minimumFractionDigits: min, maximumFractionDigits: max }).format(Number(n) || 0);
   const fila = q => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line2);font-size:13px">
       <b style="min-width:62px">${q.n === 1 ? 'Inicial' : `Cuota ${q.n}`}</b><span style="flex:1;min-width:120px">${fmtFechaSolo(q.vence_el)}${q.extendida ? ' · extendida' : ''} · ${pvPlanUsd(q.monto_usd)}</span>
@@ -5359,6 +5387,7 @@ async function pvPlanPintar(c) {
     ${(com.movimientos || []).length ? `<div>${com.movimientos.map(filaMov).join('')}</div>` : '<div class="csub">Sin abonos verificados todavía.</div>'}` : '';
   box.innerHTML = `<div class="rs-sec">Reserva hoy, viaja después <span>${PV_PLAN_ESTADO[p.estado] || esc(p.estado)} · pagado ${pvPlanUsd(p.pagado_usd)} de ${pvPlanUsd(p.total_usd)}${p.fecha_limite ? ` · antes del ${fmtFechaSolo(p.fecha_limite)}` : ''}</span></div>
     ${p.recargo_pct > 0 ? `<div class="csub" style="margin:4px 0">Total ${pvPlanUsd(p.total_usd)} = contado ${pvPlanUsd(p.precio_base_usd)} + recargo ${p.recargo_pct} % (${pvPlanUsd(p.recargo_usd)})</div>` : ''}
+    ${bloqueCal}
     ${p.estado === 'en_mora' ? '<div class="rv-check"><i class="fas fa-triangle-exclamation"></i> Pasó la gracia sin pagar. Nada se canceló todavía: extiende la cuota, edita el calendario o confirma la cancelación.</div>' : ''}
     ${(p.cuotas || []).map(fila).join('')}
     ${puedeCal ? `<div class="rs-quick"><button class="rs-q" type="button" data-pv-plan="calendario">Editar calendario</button></div>` : ''}
@@ -5381,6 +5410,32 @@ async function pvPlanAccion(c, p, btn) {
     if (data?.plan?.ok) p = data.plan;
   }
   if (accion === 'calendario') { await pvPlanEditar(c, p); return; }
+  if (accion === 'cal-wa' || accion === 'cal-copiar') {
+    const url = p.calendario_token ? `https://destinoyeventoslotus360.com/calendario/${p.calendario_token}` : '';
+    if (!url) { errToast('El plan no tiene link de calendario'); return; }
+    if (accion === 'cal-copiar') {
+      try { await navigator.clipboard.writeText(url); okToast('Link del calendario copiado'); } catch { errToast('El navegador no dejó copiar'); }
+      return;
+    }
+    const tel = String(c.telefono || '').replace(/\D/g, '');
+    if (tel.length < 7) { errToast('La reserva no tiene teléfono para WhatsApp'); return; }
+    const saludo = String(c.nombre || '').trim().split(/\s+/)[0] || '';
+    const texto = `${saludo ? `Hola ${saludo}, ` : 'Hola, '}este es tu calendario de pagos de la reserva ${c.codigo || ''}: ${url}\n\nEntra, revísalo y confírmalo para que puedas hacer el primer pago. Cualquier duda me escribes.`;
+    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+    return;
+  }
+  if (accion === 'cal-persona') {
+    const nombre = await pedirTexto({ titulo: 'Confirmar calendario en persona', detalle: 'Escribe el nombre completo del cliente que confirma su calendario de pagos. Queda registrado con fecha y hora.', label: 'Nombre completo', requerido: true, textoOk: 'Confirmar calendario' });
+    if (!nombre || !String(nombre).trim()) return;
+    btn.disabled = true;
+    try {
+      const { data, error } = await sb.rpc('plan_confirmar_calendario', { p_plan_id: p.plan_id, p_nombre: String(nombre).trim() });
+      if (error || !data?.ok) { console.error('plan_confirmar_calendario', error || data); errToast(error?.code === '42501' ? 'No tienes acceso a esta reserva' : (PV_PLAN_ERR[data?.error] || 'No se pudo confirmar el calendario')); return; }
+      okToast('Calendario confirmado');
+      await pvPlanPintar(c);
+    } finally { btn.disabled = false; }
+    return;
+  }
   if (accion === 'extender') {
     const tope = p.fecha_limite || (p.viaje_inicio ? new Date(new Date(p.viaje_inicio + 'T12:00:00').getTime() - 20 * 86400000).toISOString().slice(0, 10) : null);
     const fecha = await pedirTexto({ titulo: `Extender la cuota ${btn.dataset.n}`, detalle: `Hoy vence el ${fmtFechaSolo(btn.dataset.vence)}.${tope ? ` Fecha límite del plan: ${fmtFechaSolo(tope)}.` : ''} El cliente vuelve a recibir los recordatorios con la fecha nueva.`, label: 'Nueva fecha', tipo: 'date', valor: btn.dataset.vence, requerido: true, textoOk: 'Extender' });
@@ -5482,7 +5537,7 @@ async function pvPlanCrear(c) {
     errToast(error?.code === '42501' ? 'No tienes acceso a esta reserva' : (PV_PLAN_ERR[data?.error] || 'No se pudo crear el plan'));
     return;
   }
-  okToast(`Plan creado · total ${pvPlanUsd(data.total_usd)}`);
+  okToast(`Plan creado · total ${pvPlanUsd(data.total_usd)} · falta confirmar el calendario`);
   await pvPlanPintar(c);
   try { await Promise.all([loadPostventa(), loadStats()]); renderAll(); } catch (_) {}
 }
@@ -5556,6 +5611,120 @@ async function pvPlanEditar(c, p) {
   if (error || !data?.ok) { console.error('plan_reprogramar', error || data); errToast(PV_PLAN_ERR[data?.error] || 'No se pudo guardar el calendario'); return; }
   okToast('Calendario actualizado');
   await pvPlanPintar(c);
+}
+
+/* ---------- Avisos de cuota al asesor (planes creados en el CRM) ---------- */
+const PLAN_AVISO_ETAPA = {
+  'd-3': ['Por vencer', 'fa-clock', 'var(--amber)'],
+  d0: ['Vence hoy', 'fa-bell', 'var(--blue)'],
+  'd+1': ['En gracia', 'fa-hourglass-half', 'var(--amber)'],
+  'd+4': ['Último día de gracia', 'fa-triangle-exclamation', 'var(--danger)'],
+  mora: ['En mora', 'fa-circle-exclamation', 'var(--danger)'],
+};
+let PLAN_AVISOS = [];
+const PLAN_AVISOS_ROLES = ['admin', 'administrativo', 'asesor'];
+function pintarBadgePlanAvisos(n) {
+  const badge = document.getElementById('nav-plan-avisos-count');
+  if (badge) { badge.textContent = n; badge.style.display = n > 0 ? '' : 'none'; }
+}
+async function contarPlanAvisos() {
+  if (!PLAN_AVISOS_ROLES.includes(ROL)) return;
+  const { data, error } = await sb.rpc('plan_avisos_listar');
+  if (!error && data?.ok) pintarBadgePlanAvisos(Number(data.total || 0));
+}
+function setupPlanAvisos() {
+  if (!PLAN_AVISOS_ROLES.includes(ROL)) return;
+  contarPlanAvisos();
+  document.getElementById('pa-refresh')?.addEventListener('click', () => loadPlanAvisos());
+  setInterval(() => {
+    if (document.visibilityState !== 'visible') return;
+    if (currentSec === 'planes-avisos') loadPlanAvisos(); else contarPlanAvisos();
+  }, 120000);
+}
+function renderPlanAvisos() {
+  const grid = document.getElementById('pa-grid'); if (!grid) return;
+  if (!PLAN_AVISOS.length) {
+    grid.innerHTML = '<div class="pv-empty"><i class="fas fa-circle-check"></i>Sin avisos pendientes<br><span class="csub">Acá aparecen las cuotas de planes de pagos que están por vencer, en días de gracia o en mora.</span></div>';
+    return;
+  }
+  grid.innerHTML = PLAN_AVISOS.map(a => {
+    const [etq, ico, col] = PLAN_AVISO_ETAPA[a.etapa] || ['Aviso', 'fa-bell', 'var(--muted)'];
+    const diasN = a.dias == null ? null : Number(a.dias);
+    const dias = diasN == null ? '' : (diasN > 0 ? ` · faltan ${diasN} día${diasN === 1 ? '' : 's'}` : diasN === 0 ? ' · hoy' : ` · vencida hace ${Math.abs(diasN)} día${Math.abs(diasN) === 1 ? '' : 's'}`);
+    const sub = `${ROL === 'asesor' ? '' : `${esc(a.asesor || 'Sin asesor')} · `}Reserva ${esc(a.codigo || '')}`;
+    const tel = String(a.telefono || '').replace(/\D/g, '');
+    return `<article class="pv-card" style="padding:14px;display:flex;flex-direction:column;gap:8px">
+      <div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start">
+        <div><b>${esc(a.cliente || 'Cliente')}</b><div class="csub">${sub}</div></div>
+        <span class="seg" style="color:${col};border-color:${col};font-size:11.5px;display:inline-flex;gap:5px;align-items:center;white-space:nowrap"><i class="fas ${ico}" aria-hidden="true"></i>${etq}</span>
+      </div>
+      <div class="csub">Cuota ${Number(a.cuota_n)} · ${pvPlanUsd(a.monto_usd)} · vence ${fmtFechaSolo(a.vence_el)}${dias}</div>
+      <div class="rs-quick" style="margin-top:2px">
+        <button class="rs-q" type="button" data-pa-accion="abrir" data-id="${Number(a.id)}">Abrir reserva</button>
+        <button class="rs-q" type="button" data-pa-accion="pago" data-id="${Number(a.id)}">Registrar pago</button>
+        ${tel.length >= 7 ? `<button class="rs-q" type="button" data-pa-accion="wa" data-id="${Number(a.id)}"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp</button>` : ''}
+        <button class="rs-q" type="button" data-pa-accion="visto" data-id="${Number(a.id)}">Marcar visto</button>
+      </div>
+    </article>`;
+  }).join('');
+}
+async function loadPlanAvisos() {
+  const grid = document.getElementById('pa-grid'); if (!grid) return;
+  grid.innerHTML = '<div class="pv-empty"><i class="fas fa-circle-notch fa-spin"></i>Cargando avisos...</div>';
+  const { data, error } = await sb.rpc('plan_avisos_listar');
+  if (!grid.isConnected) return;
+  grid.onclick = e => {
+    const b = e.target.closest('[data-pa-accion]'); if (!b) return;
+    const a = PLAN_AVISOS.find(x => Number(x.id) === Number(b.dataset.id)); if (a) planAvisoAccion(a, b);
+  };
+  if (error || !data?.ok) {
+    console.error('plan_avisos_listar', error || data);
+    grid.innerHTML = '<div class="pv-empty"><i class="fas fa-triangle-exclamation"></i>No se pudieron cargar los avisos</div>';
+    return;
+  }
+  PLAN_AVISOS = data.avisos || [];
+  renderPlanAvisos();
+  pintarBadgePlanAvisos(Number(data.total || 0));
+}
+async function paAbrirReserva(codigo, accion = null) {
+  const { data, error } = await sb.rpc('postventa_bandeja', { p_etapa: null, p_busqueda: codigo });
+  const c = (data || []).find(x => String(x.codigo) === String(codigo)) || (data || [])[0];
+  if (error || !c) { errToast('No se pudo abrir la reserva'); return; }
+  abrirPostventa(c, accion);
+}
+async function planAvisoAccion(a, btn) {
+  const accion = btn.dataset.paAccion;
+  if (accion === 'wa') {
+    const tel = String(a.telefono || '').replace(/\D/g, '');
+    if (tel.length < 7) { errToast('La reserva no tiene teléfono para WhatsApp'); return; }
+    const saludo = String(a.cliente || '').trim().split(/\s+/)[0] || '';
+    const fecha = fmtFechaSolo(a.vence_el), monto = pvPlanUsd(a.monto_usd), cod = a.codigo || '';
+    let texto;
+    if (a.etapa === 'd-3') texto = `Hola ${saludo}, te recuerdo que la cuota ${a.cuota_n} de tu reserva ${cod} es de ${monto} y vence el ${fecha}. Puedes pagarla antes o ese día; escribime si necesitas ayuda.`;
+    else if (a.etapa === 'd0') texto = `Hola ${saludo}, hoy vence la cuota ${a.cuota_n} de tu reserva ${cod} por ${monto}. Escribime para ayudarte con el pago.`;
+    else if (a.etapa === 'd+1') texto = `Hola ${saludo}, la cuota ${a.cuota_n} de tu reserva ${cod} por ${monto} ya venció. Tienes días de gracia para pagarla y evitar que se libere tu cupo; escribime si necesitas ayuda.`;
+    else if (a.etapa === 'd+4') texto = `Hola ${saludo}, la cuota ${a.cuota_n} de tu reserva ${cod} por ${monto} está por terminar su plazo de gracia. Escribime para ayudarte a completar el pago.`;
+    else texto = `Hola ${saludo}, necesitamos revisar el pago de la cuota ${a.cuota_n} de tu reserva ${cod} por ${monto}. Escribime para ayudarte.`;
+    window.open(`https://wa.me/${tel}?text=${encodeURIComponent(texto)}`, '_blank', 'noopener');
+    return;
+  }
+  btn.disabled = true;
+  try {
+    const { data, error } = await sb.rpc('plan_aviso_leer', { p_id: Number(a.id) });
+    if (accion === 'visto') {
+      if (error || !data?.ok) { errToast('No se pudo marcar como visto'); return; }
+      okToast('Aviso marcado como visto');
+      await loadPlanAvisos();
+      return;
+    }
+    if (!error && data?.ok) {
+      PLAN_AVISOS = PLAN_AVISOS.filter(x => Number(x.id) !== Number(a.id));
+      renderPlanAvisos();
+      pintarBadgePlanAvisos(PLAN_AVISOS.length);
+    }
+    await paAbrirReserva(a.codigo, accion === 'pago' ? 'abonos' : null);
+    contarPlanAvisos();
+  } finally { btn.disabled = false; }
 }
 
 const pvPuedeAbonar = () => ['admin', 'asesor', 'administrativo'].includes(ROL);
@@ -47293,6 +47462,7 @@ const NAV_ITEMS = [
   { sec: 'stop-sales', icon: 'fas fa-ban', label: 'Stop Sales', padreAdmin: 'grp-tarifario', padreAsesor: 'grp-tarifario', roles: 'nav-marketing-ok nav-boleteria-ok', sub: 'Disponibilidad de hoteles (BT Travel)' },
   { sec: 'apartamentos', icon: 'fas fa-house-chimney', label: 'Apartamentos', padre: 'grp-tarifario', roles: '', sub: 'Casas y posadas con apartamentos: disponibilidad, unidades y fotos' },
   { sec: 'postventa', icon: 'fas fa-handshake-angle', label: 'Clientes', padre: 'grp-reservas', roles: '', sub: 'Servicios, pasajeros, documentos y cobros' },
+  { sec: 'planes-avisos', icon: 'fas fa-bell', label: 'Planes por vencer', padre: 'grp-reservas', roles: '', sub: 'Avisos de cuotas por vencer, en gracia o en mora de reservas con plan de pagos', badge: 'nav-plan-avisos-count', badgeDefault: '0' },
   { sec: 'historicos', icon: 'fas fa-box-archive', label: 'Históricos', padre: 'grp-reservas', roles: '', sub: 'Reservas con viaje hasta el 30/09/2026' },
   { sec: 'reservas-empresas', icon: 'fas fa-building', label: 'Empresas', padre: 'grp-reservas', roles: 'nav-admin-only', sub: 'Reservas y cotizaciones de clientes empresariales, por empresa' },
   { sec: 'campanas-wa', icon: 'fa-brands fa-whatsapp', label: 'Campañas WhatsApp', padre: 'grp-reservas', roles: 'nav-admin-only nav-administrativo-no', sub: 'Plantillas a clientes con venta: campañas, audiencia y envíos' },
@@ -47947,6 +48117,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'comisiones') loadComisiones();
   if (sec === 'gestion-personal') loadGestionPersonal();
   if (sec === 'postventa') loadPostventa();
+  if (sec === 'planes-avisos') loadPlanAvisos();
   if (sec === 'historicos') loadHistoricos();
   if (sec === 'informe-diario') loadInformeDiario();
   if (sec === 'hoy') renderHoy();

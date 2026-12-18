@@ -12320,6 +12320,15 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       <div class="pv-grid" id="pv-grid"><div class="pv-empty"><i class="fas fa-circle-notch fa-spin"></i>Cargando postventa...</div></div>
     </section>
 
+    <!-- PLANES POR VENCER: avisos de cuotas de planes creados en el CRM (asesor dueño; oficina ve todos) -->
+    <section class="section" id="sec-planes-avisos">
+      <div class="pv-toolbar">
+        <div class="ria-sub" style="flex:1;min-width:200px"><i class="fas fa-bell"></i> Cuotas de planes de pagos que están por vencer, en días de gracia o en mora. El aviso le llega al asesor dueño de la reserva y también queda aquí.</div>
+        <button class="pv-refresh" id="pa-refresh" type="button" title="Actualizar" aria-label="Actualizar avisos de planes"><i class="fas fa-rotate"></i></button>
+      </div>
+      <div class="pv-grid" id="pa-grid"><div class="pv-empty"><i class="fas fa-circle-notch fa-spin"></i>Cargando avisos...</div></div>
+    </section>
+
     <!-- HISTÓRICOS: reservas con viaje hasta el 30/09/2026 (reserva_historica en SQL); fuera de Clientes y del margen por proveedor -->
     <section class="section" id="sec-historicos">
       <div class="pv-toolbar">
