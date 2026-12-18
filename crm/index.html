@@ -5097,6 +5097,26 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 .cb-hotel-selector .cb-manual-input{margin-top:4px}.cb-hotel-selector>select+label{display:block;margin-top:8px}.cb-hotel-selector select.ei{text-overflow:ellipsis}.cb-action-short{display:none}
 .cb-lateral{position:sticky;top:82px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .cb-resumen-col{min-width:0;margin:0;padding:18px}.cb-resumen-col h3{font-size:16px;margin:0 0 14px}
+/* Cotización: botón llamativo del plan de pagos en el panel «Tu cotización» */
+.cb-plan-cta{display:flex;flex-direction:column;gap:8px;margin:12px 0 4px}
+.cb-plan-check{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.cb-plan-toggle{display:flex;align-items:center;gap:10px;width:100%;min-height:56px;padding:10px 12px;border-radius:14px;border:1.5px solid color-mix(in srgb,var(--accent) 55%,transparent);background:linear-gradient(135deg,color-mix(in srgb,var(--accent) 18%,transparent),color-mix(in srgb,var(--accent) 5%,transparent));color:var(--txt);font:inherit;cursor:pointer;text-align:left;transition:transform .15s,box-shadow .15s,background .15s,border-color .15s}
+.cb-plan-toggle:hover{transform:translateY(-1px);border-color:var(--accent);box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 22%,transparent)}
+.cb-plan-toggle:active{transform:none}
+.cb-plan-toggle-ico{display:grid;place-items:center;width:36px;height:36px;flex:none;border-radius:11px;background:var(--accent);color:var(--on-accent,#fff);font-size:16px;box-shadow:0 4px 12px color-mix(in srgb,var(--accent) 35%,transparent)}
+.cb-plan-toggle-txt{display:flex;flex-direction:column;gap:1px;flex:1;min-width:0}
+.cb-plan-toggle-txt b{font-size:13.5px;line-height:1.2;letter-spacing:.01em}
+.cb-plan-toggle-txt small{font-size:11px;line-height:1.3;color:var(--muted)}
+.cb-plan-toggle-pill{flex:none;padding:5px 10px;border-radius:999px;background:var(--accent);color:var(--on-accent,#fff);font-size:11px;font-weight:800;letter-spacing:.03em;text-transform:uppercase}
+.cb-plan-check:checked+.cb-plan-toggle{border-color:var(--accent);background:linear-gradient(135deg,var(--accent),color-mix(in srgb,var(--accent) 72%,#083b32));color:var(--on-accent,#fff);box-shadow:0 8px 22px color-mix(in srgb,var(--accent) 30%,transparent)}
+.cb-plan-check:checked+.cb-plan-toggle .cb-plan-toggle-ico{background:rgba(255,255,255,.2);color:#fff;box-shadow:none}
+.cb-plan-check:checked+.cb-plan-toggle .cb-plan-toggle-txt small{color:rgba(255,255,255,.82)}
+.cb-plan-check:checked+.cb-plan-toggle .cb-plan-toggle-pill{background:rgba(255,255,255,.18);color:#fff}
+.cb-plan-check:focus-visible+.cb-plan-toggle{outline:2px solid var(--accent);outline-offset:3px}
+#cb-plan-pago-opc:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}
+#cb-plan-pago-opc select.ei{width:auto;min-height:36px;padding:0 10px;font-size:12px}
+.cb-plan-pago-msg{display:block;font-size:11.5px;line-height:1.45;color:var(--muted)}
+@media(max-width:900px){#sec-cotizacion-boletos .cb-resumen-col .cb-plan-cta{grid-column:1/-1;margin:0}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-toggle{min-height:44px;padding:6px 10px}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-toggle-txt small{display:none}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-toggle-ico{width:30px;height:30px;font-size:14px}#sec-cotizacion-boletos .cb-resumen-col .cb-plan-pago-msg{display:none}}
 .cb-mini{display:flex;flex-direction:column;align-items:center;gap:6px;width:100%;margin:12px 0 0;padding:0;background:none;border:0;cursor:zoom-in;color:var(--muted);font:inherit}
 .cb-mini-hoja{display:flex;align-items:center;justify-content:center;height:min(320px,32vh);aspect-ratio:612/792;max-width:100%;background:#fff;border:1px solid var(--line2);border-radius:6px;overflow:hidden;box-shadow:0 2px 10px rgba(0,0,0,.12);color:#8a8f98;font-size:22px;transition:border-color .15s,box-shadow .15s}
 .cb-mini-hoja canvas{width:100%;height:100%;display:block}
@@ -14444,17 +14464,6 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <div id="cb-items" class="cb-items"></div>
         <div class="cb-add-barra"><div class="cb-add-btns"><button class="dbtn cb-add" type="button" onclick="cbAgregarItem()"><i class="fas fa-plus"></i> Agregar servicio</button><button id="cb-traslado-apto" class="dbtn cb-add" type="button" hidden onclick="cbAgregarTrasladoAeropuerto()" title="Traslado común ida y vuelta: $20 por adulto, $12 por niño"><i class="fas fa-van-shuttle"></i> Traslado aeropuerto</button><button class="dbtn cb-add" type="button" onclick="cbAgregarFerry()" title="Ferry Gran Cacique: Puerto La Cruz o Cumaná ⇄ Margarita"><i class="fas fa-ship"></i> Ferry Margarita</button><button id="cb-buscar-posadas-bt" class="dbtn cb-add" type="button" hidden onclick="cbBuscarPosadasBt()"><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button id="cb-pedir-disp" class="dbtn cb-add" type="button" onclick="cbPedirDisponibilidad()" title="Manda los hoteles de esta cotización a un admin para que confirme disponibilidad y precio"><i class="fas fa-hotel"></i> Pedir disponibilidad</button></div><label class="cb-opc-switch" title="Cada hotel o paquete es una opción con su propio total y no se suman. Lo marcado «En todas» (vuelo, traslado) entra en cada opción."><input type="checkbox" role="switch" id="cb-opciones" onchange="cbAlternarOpciones(this.checked)"> Opciones para elegir</label></div>
         <div id="cb-opc-elegir" class="cb-opc-elegir" hidden></div>
-        <div class="cb-modo-opc cb-solo-ventas" style="flex-direction:column;align-items:flex-start;gap:6px;margin-top:12px">
-          <label class="cb-opc-switch" title="Agrega al PDF el plan «Reserva hoy, viaja después» con la inicial, el recargo y las fechas de cobro calculadas sobre el total de la cotización."><input type="checkbox" id="cb-plan-pago" onchange="cbPlanPagoCambiar()"> Incluir plan de pagos en el PDF</label>
-          <div id="cb-plan-pago-opc" hidden style="margin-top:2px">
-            <select id="cb-plan-pauta" class="ei" style="width:auto;margin-right:8px" aria-label="Día de cobro del plan" onchange="cbPlanPagoPauta()">
-              <option value="quincenal">Quincenal (día 15 y último del mes)</option>
-              <option value="mensual">Mensual (un día del mes)</option>
-            </select>
-            <select id="cb-plan-dia" class="ei" style="width:auto" aria-label="Día del mes" hidden onchange="cbPlanPagoPauta()"></select>
-          </div>
-          <small id="cb-plan-pago-msg" class="csub" style="line-height:1.45" aria-live="polite"></small>
-        </div>
         <details class="cb-textos">
           <summary>Notas y términos del PDF</summary>
           <div class="field"><label class="fl">Notas</label><textarea id="cb-notas" class="ei" rows="2"></textarea></div>
@@ -14465,6 +14474,25 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       <section id="cb-lead-ficha" class="cb-lead-ficha cb-solo-ventas" aria-label="Cliente vinculado" hidden></section>
       <aside class="card cb-resumen-col" aria-label="Resumen de cotización"><h3>Tu cotización</h3><div id="cb-resumen"></div>
         <button type="button" class="cb-mini" onclick="cbMiniAbrir()" aria-label="Abrir la vista previa del PDF" title="Abrir el PDF"><span id="cb-mini" class="cb-mini-hoja"><i class="fas fa-file-pdf"></i></span><small>Vista previa del PDF</small></button>
+        <div class="cb-plan-cta cb-solo-ventas">
+          <input type="checkbox" id="cb-plan-pago" class="cb-plan-check" role="switch" aria-label="Incluir plan de pagos en la cotización" onchange="cbPlanPagoCambiar()">
+          <label for="cb-plan-pago" class="cb-plan-toggle" id="cb-plan-pago-btn" title="Agrega al PDF y al mensaje de WhatsApp el plan «Reserva hoy, viaja después» con la inicial, el recargo y las fechas de cobro calculadas sobre el total de la cotización.">
+            <span class="cb-plan-toggle-ico" aria-hidden="true"><i class="fas fa-calendar-check"></i></span>
+            <span class="cb-plan-toggle-txt">
+              <b id="cb-plan-pago-tit">Incluir plan de pagos</b>
+              <small id="cb-plan-pago-sub">Muéstralo en el PDF y en WhatsApp</small>
+            </span>
+            <span class="cb-plan-toggle-pill" id="cb-plan-pago-pill">Activar</span>
+          </label>
+          <div id="cb-plan-pago-opc" hidden>
+            <select id="cb-plan-pauta" class="ei" aria-label="Día de cobro del plan" onchange="cbPlanPagoPauta()">
+              <option value="quincenal">Quincenal (día 15 y último del mes)</option>
+              <option value="mensual">Mensual (un día del mes)</option>
+            </select>
+            <select id="cb-plan-dia" class="ei" aria-label="Día del mes" hidden onchange="cbPlanPagoPauta()"></select>
+          </div>
+          <small id="cb-plan-pago-msg" class="cb-plan-pago-msg" aria-live="polite"></small>
+        </div>
         <div class="lt-orden cb-moneda" role="group" aria-label="Moneda de la cotización"><button class="lt-orden-op" type="button" data-cb-moneda="USD" aria-pressed="true" onclick="cbCambiarMoneda('USD').then(cbProgramarBorrador)">Divisas ($)</button><button class="lt-orden-op" type="button" data-cb-moneda="VES" aria-pressed="false" onclick="cbCambiarMoneda('VES').then(cbProgramarBorrador)">Bolívares</button></div>
         <div class="cb-total"><span>Total USD</span> <b id="cb-total">$0.00</b></div>
         <small id="cb-tasa-nota" class="cb-tasa-nota" hidden></small>

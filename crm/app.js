@@ -44586,6 +44586,10 @@ async function cbPlanPagoPintar() {
   if (!chk || !msg) return;
   cbPlanAsegurarDia();
   const on = chk.checked;
+  const tit = document.getElementById('cb-plan-pago-tit'), sub = document.getElementById('cb-plan-pago-sub'), pill = document.getElementById('cb-plan-pago-pill');
+  if (tit) tit.textContent = on ? 'Plan de pagos incluido' : 'Incluir plan de pagos';
+  if (sub) sub.textContent = on ? 'Se muestra en el PDF y en WhatsApp' : 'Muéstralo en el PDF y en WhatsApp';
+  if (pill) pill.textContent = on ? 'Quitar' : 'Activar';
   if (wrap) wrap.hidden = !on;
   if (selD) selD.hidden = cbPlanPauta().pauta !== 'mensual';
   if (!on) { msg.textContent = ''; msg.style.color = ''; return; }
