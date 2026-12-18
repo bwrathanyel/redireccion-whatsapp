@@ -2,17 +2,16 @@
 // calculadora normal y conversor de tasas del día (RPC tasas_del_dia). DOM y CSS propios
 // a nivel body para quedar fuera del contexto aislado de .app.
 const CSS = `
-.calc-fab{position:fixed;right:22px;bottom:90px;z-index:58;display:inline-flex;align-items:center;gap:8px;height:44px;padding:0 16px;border-radius:999px;border:1px solid color-mix(in srgb,var(--accent) 38%,var(--line2));background:var(--panel-solid);color:var(--txt);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;box-shadow:0 12px 28px -14px rgba(0,0,0,.55);transition:transform var(--dur-rapida) var(--ease-salida),border-color var(--dur-rapida),opacity .2s,background var(--dur-rapida),color var(--dur-rapida)}
-.calc-fab:hover{border-color:var(--accent);transform:translateY(-1px)}
-.calc-fab i{font-size:15px;color:var(--accent-ink)}
-.calc-fab[aria-expanded="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
-.calc-fab[aria-expanded="true"] i{color:var(--on-accent)}
-body:not(.chat-on) .calc-fab{bottom:22px}
+.calc-fab{position:fixed;right:30px;bottom:86px;z-index:58;width:40px;height:40px;padding:0;border-radius:50%;border:1px solid var(--line2);background:color-mix(in srgb,var(--panel-solid) 78%,transparent);color:var(--muted);font:inherit;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;box-shadow:0 6px 16px -10px rgba(0,0,0,.5);opacity:.72;transition:transform var(--dur-rapida) var(--ease-salida),border-color var(--dur-rapida),opacity var(--dur-rapida),background var(--dur-rapida),color var(--dur-rapida)}
+.calc-fab:hover,.calc-fab:focus-visible{opacity:1;color:var(--accent-ink);border-color:var(--accent);background:var(--panel-solid);transform:translateY(-1px)}
+.calc-fab i{font-size:14px}
+.calc-fab[aria-expanded="true"]{opacity:1;color:var(--accent-ink);border-color:color-mix(in srgb,var(--accent) 55%,var(--line2));background:var(--accent-soft)}
+body:not(.chat-on) .calc-fab{right:22px;bottom:22px}
 body.chat-abierto .calc-fab,body.lyra-abierta .calc-fab,body.en-whatsapp .calc-fab,body.ver-chat-on .calc-fab,body.teclado .calc-fab{opacity:0;pointer-events:none;transform:translateY(18px) scale(.85)}
 .calc-fondo{display:none}
-.calc-panel{position:fixed;right:22px;bottom:146px;z-index:59;width:368px;max-width:calc(100vw - 32px);max-height:min(640px,calc(100dvh / var(--zoom,1) - 165px));display:flex;flex-direction:column;overflow:hidden;background:var(--bg2);color:var(--txt);border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line2));border-radius:20px;box-shadow:0 26px 70px -18px rgba(0,0,0,.65),0 0 40px -24px color-mix(in srgb,var(--accent) 55%,transparent);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(12px) scale(.98);transform-origin:right bottom;transition:opacity .2s,transform .26s var(--ease-salida),visibility 0s .26s}
+.calc-panel{position:fixed;right:22px;bottom:136px;z-index:59;width:368px;max-width:calc(100vw - 32px);max-height:min(640px,calc(100dvh / var(--zoom,1) - 165px));display:flex;flex-direction:column;overflow:hidden;background:var(--bg2);color:var(--txt);border:1px solid color-mix(in srgb,var(--accent) 26%,var(--line2));border-radius:20px;box-shadow:0 26px 70px -18px rgba(0,0,0,.65),0 0 40px -24px color-mix(in srgb,var(--accent) 55%,transparent);opacity:0;visibility:hidden;pointer-events:none;transform:translateY(12px) scale(.98);transform-origin:right bottom;transition:opacity .2s,transform .26s var(--ease-salida),visibility 0s .26s}
 .calc-panel.abierto{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity .2s,transform .26s var(--ease-salida),visibility 0s}
-body:not(.chat-on) .calc-panel{bottom:78px}
+body:not(.chat-on) .calc-panel{bottom:72px}
 .calc-panel:focus{outline:none}
 .calc-panel :focus-visible,.calc-fab:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .calc-asa{display:none}
@@ -79,8 +78,8 @@ body:not(.chat-on) .calc-panel{bottom:78px}
 .calc-vacio i{margin-right:6px}
 .calc-nota{margin-top:10px;font-size:10.5px;line-height:1.45;color:var(--muted2)}
 @media(max-width:760px){
-  .calc-fab{right:16px;bottom:calc(18px + var(--safe-b) + var(--bi-h,0px));z-index:54;width:48px;height:48px;padding:0;gap:0;justify-content:center;font-size:0}
-  .calc-fab i{font-size:18px}
+  .calc-fab{right:23px;bottom:calc(18px + var(--safe-b) + var(--bi-h,0px));z-index:54;width:42px;height:42px;opacity:.82}
+  .calc-fab i{font-size:15px}
   body:not(.chat-on) .calc-fab{bottom:calc(18px + var(--safe-b) + var(--bi-h,0px))}
   body.chat-on .calc-fab{bottom:calc(82px + var(--safe-b) + var(--bi-h,0px))}
   body.con-mfab .calc-fab{bottom:calc(86px + var(--safe-b) + var(--bi-h,0px))}
@@ -231,7 +230,7 @@ export function crearCalculadora({ sb, esc, ok, error: errToast, capa }) {
   fab.type = 'button'; fab.id = 'calc-fab'; fab.className = 'calc-fab';
   fab.title = 'Calculadora normal y tasas del día';
   fab.setAttribute('aria-label', 'Abrir calculadora'); fab.setAttribute('aria-expanded', 'false'); fab.setAttribute('aria-controls', 'calc-panel');
-  fab.innerHTML = '<i class="fas fa-calculator" aria-hidden="true"></i><span>Calculadora</span>';
+  fab.innerHTML = '<i class="fas fa-calculator" aria-hidden="true"></i>';
   const fondo = document.createElement('div');
   fondo.id = 'calc-fondo'; fondo.className = 'calc-fondo'; fondo.setAttribute('aria-hidden', 'true');
   const panel = document.createElement('aside');
