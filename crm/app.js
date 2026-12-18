@@ -44868,23 +44868,44 @@ function cbPlanPagoRefrescar() {
 async function cbPlanPagoPintar() {
   const chk = document.getElementById('cb-plan-pago'), msg = document.getElementById('cb-plan-pago-msg'), wrap = document.getElementById('cb-plan-pago-opc'), selD = document.getElementById('cb-plan-dia'), calBox = document.getElementById('cb-plan-cal');
   if (!chk || !msg) return;
-  cbPlanAsegurarDia();
-  const on = chk.checked;
-  if (calBox && !on) calBox.hidden = true;
+  const cta = chk.closest('.cb-plan-cta');
   const tit = document.getElementById('cb-plan-pago-tit'), sub = document.getElementById('cb-plan-pago-sub'), pill = document.getElementById('cb-plan-pago-pill');
-  if (tit) tit.textContent = on ? 'Plan de pagos incluido' : 'Incluir plan de pagos';
-  if (sub) sub.textContent = on ? 'Se muestra en el PDF y en WhatsApp' : 'Muéstralo en el PDF y en WhatsApp';
-  if (pill) pill.textContent = on ? 'Quitar' : 'Activar';
-  if (wrap) wrap.hidden = !on;
-  if (selD) selD.hidden = cbPlanPauta().pauta !== 'mensual';
-  if (!on) { msg.textContent = ''; msg.style.color = ''; return; }
+  cbPlanAsegurarDia();
+  const setTitulos = () => {
+    const activo = chk.checked;
+    if (tit) tit.textContent = activo ? 'Plan de pagos incluido' : 'Incluir plan de pagos';
+    if (sub) sub.textContent = activo ? 'Se muestra en el PDF y en WhatsApp' : 'Muéstralo en el PDF y en WhatsApp';
+    if (pill) pill.textContent = activo ? 'Quitar' : 'Activar';
+  };
+  setTitulos();
   const items = cbItems.map(cbLimpiarItem).filter(d => cbTitulo(d) || d.tarifa);
   const total = cbTotalCot(items), viaje = cbFechaPlan(items), { pauta, dia } = cbPlanPauta();
-  msg.style.color = '';
-  msg.textContent = 'Calculando plan de pagos…';
+  const puedeCalcular = total > 0 && !!viaje;
   const tk = ++cbPlanTk;
-  const r = await cbPlanSnapshot(total, viaje, pauta, dia);
-  if (tk !== cbPlanTk || !cbPlanPagoOn()) return;
+  let r = null;
+  if (puedeCalcular) {
+    if (chk.checked) { msg.style.color = ''; msg.textContent = 'Calculando plan de pagos…'; }
+    r = await cbPlanSnapshot(total, viaje, pauta, dia);
+    if (tk !== cbPlanTk) return;
+  }
+  // Si el viaje es muy cercano (o falta fecha/precio), no se ofrece el plan en vez de mostrar un error.
+  const noPorFecha = !puedeCalcular || (r && r.ok === true && r.disponible === false && (r.motivo === 'viaje_cercano' || r.motivo === 'sin_fecha'));
+  if (cta) cta.hidden = !!noPorFecha;
+  if (noPorFecha) {
+    if (chk.checked) chk.checked = false;
+    setTitulos();
+    if (wrap) wrap.hidden = true;
+    if (selD) selD.hidden = true;
+    if (calBox) calBox.hidden = true;
+    cbPlanCalPintarResultado(null);
+    msg.textContent = ''; msg.style.color = '';
+    return;
+  }
+  const on = chk.checked;
+  if (calBox && !on) calBox.hidden = true;
+  if (wrap) wrap.hidden = !on;
+  if (selD) selD.hidden = pauta !== 'mensual';
+  if (!on) { msg.textContent = ''; msg.style.color = ''; return; }
   if (!cbPlanValido(r)) { msg.textContent = cbPlanMsg(r); msg.style.color = 'var(--danger)'; if (calBox) calBox.hidden = true; return; }
   const cs = Array.isArray(r.cuotas) ? r.cuotas : [];
   const iguales = cs.length && cs.every(q => Number(q.monto_usd) === Number(cs[0].monto_usd));
