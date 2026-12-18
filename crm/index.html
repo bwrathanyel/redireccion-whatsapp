@@ -13881,10 +13881,14 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <label class="fl" for="apt-descripcion">Descripción <span class="ef-opc">(opcional)</span></label>
         <textarea id="apt-descripcion" class="ei" rows="2" maxlength="2000" placeholder="Distribución, literas, vista, reglas..."></textarea>
         <div id="apt-precios-wrap">
-          <div class="apt-sec apt-sec-sep"><i class="fas fa-tag"></i> Precio por noche <small>USD · solo hospedaje, unidad completa</small></div>
+          <div class="apt-sec apt-sec-sep"><i class="fas fa-tag"></i> Precio por noche y limpieza <small>USD · solo hospedaje, unidad completa</small></div>
           <div class="ef-fila">
-            <div style="flex:1"><label class="fl" for="apt-precio-baja">Temporada baja / media</label><input id="apt-precio-baja" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
-            <div style="flex:1"><label class="fl" for="apt-precio-alta">Temporada alta</label><input id="apt-precio-alta" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+            <div style="flex:1"><label class="fl" for="apt-precio-baja">Precio baja / media</label><input id="apt-precio-baja" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+            <div style="flex:1"><label class="fl" for="apt-precio-alta">Precio alta</label><input id="apt-precio-alta" class="ei" type="number" min="1" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+          </div>
+          <div class="ef-fila">
+            <div style="flex:1"><label class="fl-sub" for="apt-limpieza-venta-baja">Limpieza obligatoria · baja / media</label><input id="apt-limpieza-venta-baja" class="ei" type="number" min="0" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
+            <div style="flex:1"><label class="fl-sub" for="apt-limpieza-venta-alta">Limpieza obligatoria · alta</label><input id="apt-limpieza-venta-alta" class="ei" type="number" min="0" max="99999" step="1" inputmode="numeric" placeholder="USD"></div>
           </div>
         </div>
         <div id="apt-costos-wrap">
