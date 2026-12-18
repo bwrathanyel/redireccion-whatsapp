@@ -35070,6 +35070,75 @@ function tgPoliticasHtml(x) {
 // «Desde» (el DBL de la destacada, la que elige la base) y datos rápidos.
 // `TAR_TAB_LABEL` y la X (#dClose, fuera de #drawerContent) son los de siempre:
 // el CSS la sube sobre la foto con :has(.tg-mosaico).
+// Complejo de apartamentos (Paikla): producto ligado a Apartamentos sin plan/habitación en sus
+// tarifas (mismo criterio que Cotizaciones: CB_APTO_MODE). La ficha muestra las unidades reales
+// con sus precios por temporada y limpieza, en vez de las tarifas viejas del tarifario.
+const tgAptoMonto = v => '$' + Number(v || 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+function tgAptoProvDe(x) {
+  if (!x || x.tipo !== 'hotel' || x.id == null) return null;
+  const id = Number(x.id);
+  if (CB_APTO_MODE.get(id) !== true) return null;
+  const prov = CB_APTO_CFG.get(id);
+  return prov != null && (CB_APTO_UNIS.get(prov) || []).length ? prov : null;
+}
+function tgCabeceraAptoHtml(x, nombre, fotos, n, unis) {
+  const chip = (ic, txt) => `<span class="tg-dato"><i class="fas ${ic}"></i>${esc(txt)}</span>`;
+  const maxCap = Math.max(0, ...unis.map(u => Number(u.capacidad_max) || 0));
+  const datos = [
+    maxCap ? chip('fa-user-group', `Hasta ${maxCap} personas`) : '',
+    chip('fa-tag', 'Precio por apartamento y noche'),
+    ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : '',
+  ].filter(Boolean).join('');
+  const foto = (src, i, alt) => `<div class="tg-foto" style="--bg:url('${esc(src.replace(/'/g, '%27'))}')"><img src="${esc(src)}" alt="${esc(alt)}"${i ? ' loading="lazy"' : ''} data-drawer-foto="${i}"></div>`;
+  const sub = [tarLugar(x), 'Apartamentos', `${unis.length} unidad${unis.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
+  return `<div class="tg-cab">
+    ${fotos.length ? `<div class="tg-mosaico${fotos.length > 1 ? '' : ' tg-mosaico-1'}">
+      ${foto(fotos[0], 0, nombre)}
+      ${fotos[1] ? foto(fotos[1], 1, '') : ''}
+      ${n > 1 ? `<button type="button" class="tg-verfotos" data-drawer-foto="0"><i class="fas fa-images"></i> Ver ${n} fotos</button>` : ''}
+      <button type="button" class="tg-sharefotos" data-compartir-fotos><i class="fas fa-share-nodes"></i> ${n > 1 ? 'Compartir fotos' : 'Compartir foto'}</button>
+    </div>` : ''}
+    <div class="tg-titular">
+      ${fotos.length ? '' : `<div class="dava" style="background:${ADV_COLORS[0]}22;color:${ADV_COLORS[0]}"><i class="fas fa-book-open"></i></div>`}
+      <div class="tg-titular-txt"><h2 class="tg-nombre">${esc(nombre)}</h2><div class="tg-lugar"><i class="fas fa-location-dot"></i>${esc(sub)}</div></div>
+    </div>
+    ${tgUbicacionHtml(x)}
+    ${datos ? `<div class="tg-datos">${datos}</div>` : ''}
+  </div>`;
+}
+function tgAptoResumenHtml(unis) {
+  const vals = unis.flatMap(u => Object.values(u.precios || {}).map(Number).filter(v => v > 0));
+  const desde = vals.length ? Math.min(...vals) : 0;
+  const caps = unis.map(u => Number(u.capacidad_max) || 0).filter(Boolean);
+  const maxCap = caps.length ? Math.max(...caps) : 0;
+  const conLimpieza = unis.some(u => Object.values(u.limpiezas || {}).some(v => Number(v) > 0));
+  const n = unis.length;
+  return `<section class="tg-hoyb" aria-label="Apartamentos">
+    <span class="tg-k">Apartamentos · ${n} unidad${n === 1 ? '' : 'es'}</span>
+    <div class="tg-hoyb-precio"><span class="tg-hoyb-v">${desde > 0 ? `Desde ${tgAptoMonto(desde)}` : 'Precio por apartamento'}</span><span class="tg-hoyb-u">por noche según la temporada</span></div>
+    <dl><dt>Incluye</dt><dd>Solo hospedaje por apartamento${conLimpieza ? '; la limpieza se suma como suplemento obligatorio por estadía' : ''}.</dd>${maxCap ? `<dt>Capacidad</dt><dd>Hasta ${maxCap} personas por apartamento.</dd>` : ''}</dl>
+  </section>`;
+}
+function tgAptoUnidadesHtml(x, unis, prov) {
+  const fallback = (CB_APTO_FALLBACK?.get(prov) || '') || (fotosRotadas(x, 640)[0] || '');
+  const cards = unis.map(u => {
+    const pr = u.precios || {}, pb = Number(pr.baja_media) || 0, pa = Number(pr.alta) || 0;
+    const precios = pb || pa ? `<em>${pb ? `${tgAptoMonto(pb)} <span>baja/media</span>` : ''}${pb && pa ? ' · ' : ''}${pa ? `${tgAptoMonto(pa)} <span>alta</span>` : ''}</em>` : '';
+    const lms = u.limpiezas || {}, lb = Number(lms.baja_media) || 0, la = Number(lms.alta) || 0;
+    const limTxt = lb || la
+      ? `Limpieza obligatoria: ${lb && la && lb !== la ? `${tgAptoMonto(lb)} baja/media · ${tgAptoMonto(la)} alta` : tgAptoMonto(lb || la)}` : '';
+    const meta = [u.capacidad_max ? `Hasta ${u.capacidad_max} personas` : '', (u.amenidades || []).filter(Boolean).slice(0, 2).join(' · ')].filter(Boolean).join(' · ');
+    const img = u.foto_principal || fallback;
+    return `<div class="tg-apto-card">
+      <span class="tg-apto-foto">${img ? `<img src="${esc(fotoMini(img, 384))}" alt="${esc(u.nombre || 'Apartamento')}" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fas fa-house" hidden></i>` : '<i class="fas fa-house"></i>'}</span>
+      <span class="tg-apto-txt"><b>${esc(u.nombre || 'Apartamento')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${precios}${limTxt ? `<small class="tg-apto-limp">${esc(limTxt)}</small>` : ''}</span>
+    </div>`;
+  }).join('');
+  return `<section class="tg-aptos" aria-label="Apartamentos de ${esc(x.nombre || '')}">
+    <div class="tg-aptos-head"><h3>Apartamentos (${unis.length})</h3><small>Precio de venta por noche según temporada · solo hospedaje · limpieza obligatoria aparte</small></div>
+    <div class="tg-aptos-grid">${cards}</div>
+  </section>`;
+}
 function tgCabeceraHtml(x, nombre, fotos, n) {
   const tarifas = x.tarifas || [], vivas = tarifas.filter(tarVendibleHoy);
   const d = tgTarifaHoy(x);
@@ -35873,9 +35942,17 @@ function tarWireDescClamp() {
     b.onclick = () => { b.textContent = d.classList.toggle('abierto') ? 'Ver menos' : 'Ver más'; };
   });
 }
-function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
+async function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   if (solicitud !== null && !tarDrawerCargaActual(solicitud)) return;
   if (solicitud === null) tarDrawerSolicitud++;
+  const miSolicitud = tarDrawerSolicitud;
+  const esPromoPrevio = tipoForzado ? tipoForzado === 'promocion' : (tarTab === 'promo' || tarTab === 'hotsale');
+  // Los complejos de apartamentos (Paikla) necesitan el catálogo de Apartamentos antes de pintar
+  // su ficha (unidades, precios por temporada y limpieza). Si falla, sigue la ficha normal.
+  if (!esPromoPrevio && x?.tipo === 'hotel' && x?.id != null && ['admin', 'asesor', 'administrativo'].includes(ROL)) {
+    try { await cbAptoDatos(); } catch (_e) { /* sin catálogo se muestra la ficha de siempre */ }
+    if (solicitud !== null ? !tarDrawerCargaActual(solicitud) : miSolicitud !== tarDrawerSolicitud) return;
+  }
   const drawerAbierto = document.getElementById('drawer').classList.contains('open');
   TAR_DRAWER_ITEM = x;
   // Al reabrir la ficha la destacada vuelve a ir primera (y la tabla vuelve a
@@ -35891,6 +35968,8 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   // el tipo real viene explícito para no pintar una promo como producto.
   const esPromo = tipoForzado ? tipoForzado === 'promocion' : (tarTab === 'promo' || tarTab === 'hotsale');
   if (!esPromo) x.tarifas = (x.tarifas || []).filter(tarVendibleHoy);
+  const aptoProv = !esPromo ? tgAptoProvDe(x) : null;
+  const apto = aptoProv != null, aptoUnis = apto ? (CB_APTO_UNIS.get(aptoProv) || []) : [];
   const nombre = esPromo ? tarNombrePromo(x) : x.nombre;
   const tarifa = !esPromo ? mejorPrecio(x) : null;
   const precio = esPromo ? x.precio_texto : tarifa?.precio_texto;
@@ -35902,8 +35981,8 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   // una tarjeta por promoción. Si el producto no tiene ninguna tarifa embebida
   // (promos, boletería vieja, ficha suelta) `carpeta` queda vacía y el drawer
   // cae a los campos Precio/Vigencia/Adicional por niño de siempre.
-  const carpeta = !esPromo ? tarCarpetaHtml(x) : '';
-  const bloques = !esPromo ? tarBloquesHtml(x) : '';
+  const carpeta = !esPromo && !apto ? tarCarpetaHtml(x) : '';
+  const bloques = !esPromo && !apto ? tarBloquesHtml(x) : '';
   const fotos = fotosRotadas(x, 256);
   const fotosOrig = fotosRotadas(x);
   // Portada grande + tira de miniaturas: con 1 sola fila de 90px las fotos no
@@ -35912,16 +35991,17 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   const subtitulo = esPromo ? [TAR_TAB_LABEL[tarTab], x.productos?.destino].filter(Boolean).join(' · ') : (x.destino || TAR_TAB_LABEL[tarTab]);
   // Hotel con carpeta = dirección A: cabecera con mosaico, descripción suelta y
   // «Políticas del hotel» en caja. Promos y fichas sin tarifas quedan como antes.
-  const conTabla = !esPromo && !!carpeta;
+  const conTabla = !esPromo && !apto && !!carpeta;
+  const fotosCab = fotos.length ? [fotosRotadas(x, 1280)[0], fotosRotadas(x, 640)[1]].filter(Boolean) : [];
   document.getElementById('drawerContent').innerHTML = `
-    ${conTabla ? tgCabeceraHtml(x, nombre, fotos.length ? [fotosRotadas(x, 1280)[0], fotosRotadas(x, 640)[1]].filter(Boolean) : [], fotos.length) :`<div class="dhead dhead-tar">${portada ? '' : `<div class="dava" style="background:${ADV_COLORS[0]}22;color:${ADV_COLORS[0]}"><i class="fas fa-book-open"></i></div>`}<div><div class="dn">${esc(nombre)}</div>
+    ${apto ? tgCabeceraAptoHtml(x, nombre, fotosCab, fotos.length, aptoUnis) : conTabla ? tgCabeceraHtml(x, nombre, fotosCab, fotos.length) :`<div class="dhead dhead-tar">${portada ? '' : `<div class="dava" style="background:${ADV_COLORS[0]}22;color:${ADV_COLORS[0]}"><i class="fas fa-book-open"></i></div>`}<div><div class="dn">${esc(nombre)}</div>
       <div class="dm">${esc(subtitulo)}</div></div></div>`}
     ${portada && !conTabla ? `<div class="dgaleria">
       <img class="dportada" src="${esc(portada)}" alt="" data-drawer-foto="0">
       ${fotos.length > 1 ? `<div class="dgallery">${fotos.slice(1).map((f, i) => `<img src="${esc(f)}" alt="" loading="lazy" data-drawer-foto="${i + 1}">`).join('')}</div>` : ''}
     </div>
     <button type="button" class="dgal-share" data-compartir-fotos><i class="fas fa-share-nodes"></i> ${fotos.length > 1 ? `Compartir ${fotos.length} fotos` : 'Compartir foto'}</button>` : ''}
-    ${conTabla ? tgHoyHtml(x) : ''}
+    ${apto ? tgAptoResumenHtml(aptoUnis) : conTabla ? tgHoyHtml(x) : ''}
     ${(() => {
       // Promo con grilla `precios`: el DBL por persona en grande (igual que la
       // card), el resto de las ocupaciones en una fila chica. Sin grilla cae al
@@ -35942,12 +36022,12 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
     ${vigencia && !carpeta ? `<div class="dfield"><div class="dfi"><i class="fas fa-clock"></i></div><div class="dfbody"><div class="dfl">Vigencia</div>${esPromo ? `<div class="drico">${tarTextoRico(vigencia)}</div>` : `<div class="dfv dfv-rich">${formatearTexto(vigencia)}</div>`}</div></div>` : ''}
     ${infantil && !carpeta ? `<div class="dfield"><div class="dfi"><i class="fas fa-child"></i></div><div><div class="dfl">Adicional por niño</div><div class="dfv dfv-rich">${formatearTexto(infantil.precio_texto)}</div></div></div>` : ''}
     ${esPromo && x.resumen_ia ? `<div class="dfield"><div class="dfi"><i class="fas fa-circle-info"></i></div><div class="dfbody"><div class="dfl">Descripción</div>${tarDescClampHtml(esc(x.resumen_ia), 'dfv-lead')}</div></div>` : ''}
-    ${!esPromo && !conTabla && x.descripcion ? `<div class="dfield"><div class="dfi"><i class="fas fa-circle-info"></i></div><div class="dfbody"><div class="dfl">Descripción</div>${tarDescClampHtml(formatearTexto(x.descripcion))}</div></div>` : ''}
-    ${!esPromo && !conTabla && x.requisitos ? `<div class="dfield"><div class="dfi"><i class="fas fa-triangle-exclamation"></i></div><div><div class="dfl">Requisitos</div><div class="dfv dfv-rich">${formatearTexto(x.requisitos)}</div></div></div>` : ''}
-    ${conTabla && x.descripcion ? `<div class="tg-desc">${tarDescClampHtml(formatearTexto(x.descripcion))}</div>` : ''}
-    ${conTabla ? tgPoliticasHtml(x) : ''}
+    ${!esPromo && !conTabla && !apto && x.descripcion ? `<div class="dfield"><div class="dfi"><i class="fas fa-circle-info"></i></div><div class="dfbody"><div class="dfl">Descripción</div>${tarDescClampHtml(formatearTexto(x.descripcion))}</div></div>` : ''}
+    ${!esPromo && !conTabla && !apto && x.requisitos ? `<div class="dfield"><div class="dfi"><i class="fas fa-triangle-exclamation"></i></div><div><div class="dfl">Requisitos</div><div class="dfv dfv-rich">${formatearTexto(x.requisitos)}</div></div></div>` : ''}
+    ${(conTabla || apto) && x.descripcion ? `<div class="tg-desc">${tarDescClampHtml(formatearTexto(x.descripcion))}</div>` : ''}
+    ${conTabla || apto ? tgPoliticasHtml(x) : ''}
     ${conTabla ? '' : bloques}
-    ${carpeta}
+    ${apto ? tgAptoUnidadesHtml(x, aptoUnis, aptoProv) : carpeta}
     ${conTabla ? bloques : ''}
     ${creditosFotosHtml(x)}
     ${esPromo ? tarIncluyeHtml(x.incluye_tags) : ''}
@@ -35994,6 +36074,10 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   // solo existe si el contenedor #hab-rev se emitió, o sea para admin.
   if (!esPromo && carpeta) {
     if (x.habitaciones) tarPintarRevisionHabs(x); else tarCargarHabitaciones(x);
+  } else if (!esPromo && apto && esOficina()) {
+    // En la ficha de complejo el panel de admin sigue mostrando habitaciones y fotos del producto.
+    if (x.habitaciones) { tarPintarRevisionHabs(x); cargarFotosAdmin('producto_fotos', 'producto_id', x.id, 'hoteles', 'tar-fotos-admin', x.habitaciones); }
+    else tarCargarHabitaciones(x);
   }
   if (esOficina()) {
     document.getElementById('tar-notas-save').onclick = () => guardarNotasTarifario(esPromo ? 'promociones' : 'productos', x.id);
@@ -36002,7 +36086,7 @@ function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
     // de habitación listo; si no, tarCargarHabitaciones (arriba) la trae y pinta
     // el box ella misma -- dos cargarFotosAdmin en paralelo se pisarían el box.
     // Sin carpeta (hotel sin tarifas) no se piden habitaciones: se pinta acá.
-    else if (x.habitaciones || !carpeta) cargarFotosAdmin('producto_fotos', 'producto_id', x.id, 'hoteles', 'tar-fotos-admin', x.habitaciones || null);
+    else if (!apto && (x.habitaciones || !carpeta)) cargarFotosAdmin('producto_fotos', 'producto_id', x.id, 'hoteles', 'tar-fotos-admin', x.habitaciones || null);
     if (!esPromo) cargarVideoAdmin(x.id, x.video_url || null);
   }
 }
@@ -51491,7 +51575,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-18', id: '2026-12-18-calculadora-flotante-tasas', roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'], emoji: '🧮', titulo: 'Calculadora flotante en todo el CRM: normal y con las tasas del día', texto: 'Ahora hay un ícono fijo de calculadora, discreto, abajo a la derecha en todas las pantallas del CRM (en el celular, sobre el botón de Mensajes). Abre una calculadora normal con teclado y también la pestaña «Tasas del día»: muestra el dólar BCV, el euro BCV y Binance USDT de hoy, y convierte al instante cualquier monto entre dólares, euros, USDT y bolívares, con botón para copiar el resultado. Las tasas se consultan en vivo; si pasaron más de 5 minutos se renuevan solas o con «Actualizar». Se usa con el mouse o con el teclado (números, operadores, Enter y Supr).' },
+  { fecha: '2026-12-18', id: '2026-12-18-calculadora-flotante-tasas', roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'], emoji: '🧮', titulo: 'Calculadora flotante en todo el CRM: normal y con las tasas del día', texto: 'Ahora hay un botón fijo «Calculadora» abajo a la derecha en todas las pantallas del CRM (en el celular, un botón redondo sobre el de Mensajes). Abre una calculadora normal con teclado y también la pestaña «Tasas del día»: muestra el dólar BCV, el euro BCV y Binance USDT de hoy, y convierte al instante cualquier monto entre dólares, euros, USDT y bolívares, con botón para copiar el resultado. Las tasas se consultan en vivo; si pasaron más de 5 minutos se renuevan solas o con «Actualizar». Se usa con el mouse o con el teclado (números, operadores, Enter y Supr).' },
   { fecha: '2026-12-18', id: '2026-12-18-cotizacion-rapida-sin-tarifa', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida: solo alojamientos con tarifa vigente para las fechas', texto: 'La cotización rápida ya no muestra alojamientos sin precio para las fechas del viaje (por ejemplo, una posada que todavía no tiene tarifa cargada para ese mes): si el cotizador sugiere uno que no tiene tarifa vigente, lo descarta y pide otra opción con precio. Las opciones del PDF salen todas con su precio y total.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-18', id: '2026-12-18-finanzas-plan-pagos-config', roles: ['admin'], emoji: '🎛️', titulo: 'Finanzas › Plan de pagos: configura «Reserva hoy, viaja después» con vista previa en vivo', texto: 'Nueva sección en Finanzas (solo admin) para ajustar todo el plan de pagos sin tocar código: activar o pausar el plan, días de la fecha límite antes del viaje, días del aviso de cuota, días de gracia, recordatorios por WhatsApp y los tramos de días hasta la fecha límite con su % inicial y % de recargo. Los tramos se ordenan solos y el «Hasta» se calcula con el tramo siguiente. Al lado hay una vista previa en vivo con un precio y un viaje de ejemplo: muestra la fecha límite, el tramo que aplica, total, inicial y cuotas con fechas mientras ajustas. Al guardar, los cambios rigen al instante en Cotizaciones, el link del calendario, la reserva, el checkout web y los avisos; los planes ya creados conservan sus montos congelados.', donde: { sec: 'plan-config', label: 'Ir a Plan de pagos' } },
   { fecha: '2026-12-18', id: '2026-12-18-reserva-botones-neto-anular', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: '«Neto y proveedor» y «Anular servicio» como botones directos en cada servicio', texto: 'En la ficha de una reserva, cada tarjeta de servicio ahora muestra «Neto y proveedor» y «Anular servicio» como botones a la vista, junto a Editar y Voucher, sin tener que abrir el menú ⋯. Solo para admin y administrativo.' },
