@@ -14444,6 +14444,17 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         <div id="cb-items" class="cb-items"></div>
         <div class="cb-add-barra"><div class="cb-add-btns"><button class="dbtn cb-add" type="button" onclick="cbAgregarItem()"><i class="fas fa-plus"></i> Agregar servicio</button><button id="cb-traslado-apto" class="dbtn cb-add" type="button" hidden onclick="cbAgregarTrasladoAeropuerto()" title="Traslado común ida y vuelta: $20 por adulto, $12 por niño"><i class="fas fa-van-shuttle"></i> Traslado aeropuerto</button><button class="dbtn cb-add" type="button" onclick="cbAgregarFerry()" title="Ferry Gran Cacique: Puerto La Cruz o Cumaná ⇄ Margarita"><i class="fas fa-ship"></i> Ferry Margarita</button><button id="cb-buscar-posadas-bt" class="dbtn cb-add" type="button" hidden onclick="cbBuscarPosadasBt()"><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button id="cb-pedir-disp" class="dbtn cb-add" type="button" onclick="cbPedirDisponibilidad()" title="Manda los hoteles de esta cotización a un admin para que confirme disponibilidad y precio"><i class="fas fa-hotel"></i> Pedir disponibilidad</button></div><label class="cb-opc-switch" title="Cada hotel o paquete es una opción con su propio total y no se suman. Lo marcado «En todas» (vuelo, traslado) entra en cada opción."><input type="checkbox" role="switch" id="cb-opciones" onchange="cbAlternarOpciones(this.checked)"> Opciones para elegir</label></div>
         <div id="cb-opc-elegir" class="cb-opc-elegir" hidden></div>
+        <div class="cb-modo-opc cb-solo-ventas" style="flex-direction:column;align-items:flex-start;gap:6px;margin-top:12px">
+          <label class="cb-opc-switch" title="Agrega al PDF el plan «Reserva hoy, viaja después» con la inicial, el recargo y las fechas de cobro calculadas sobre el total de la cotización."><input type="checkbox" id="cb-plan-pago" onchange="cbPlanPagoCambiar()"> Incluir plan de pagos en el PDF</label>
+          <div id="cb-plan-pago-opc" hidden style="margin-top:2px">
+            <select id="cb-plan-pauta" class="ei" style="width:auto;margin-right:8px" aria-label="Día de cobro del plan" onchange="cbPlanPagoPauta()">
+              <option value="quincenal">Quincenal (día 15 y último del mes)</option>
+              <option value="mensual">Mensual (un día del mes)</option>
+            </select>
+            <select id="cb-plan-dia" class="ei" style="width:auto" aria-label="Día del mes" hidden onchange="cbPlanPagoPauta()"></select>
+          </div>
+          <small id="cb-plan-pago-msg" class="csub" style="line-height:1.45" aria-live="polite"></small>
+        </div>
         <details class="cb-textos">
           <summary>Notas y términos del PDF</summary>
           <div class="field"><label class="fl">Notas</label><textarea id="cb-notas" class="ei" rows="2"></textarea></div>
