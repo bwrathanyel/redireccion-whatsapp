@@ -7319,12 +7319,8 @@ function rvChipsServicio(s) {
   return c.join('');
 }
 const rvMi = (acc, txt, id, extra = '', cls = '') => `<button${cls ? ` class="${cls}"` : ''} type="button" role="menuitem" data-rv-accion="${acc}" data-id="${id}"${extra}>${txt}</button>`;
-function rvMenuItems(s, editable) {
-  const m = [];
-  if (rvVeCostos()) m.push(rvMi('costo', 'Neto y proveedor', s.id));
-  if (s.tipo === 'boleto_aereo') m.push(...rvBoletoMenu(s));
-  if (editable) m.push(rvMi('anular-servicio', 'Anular servicio', s.id, '', 'rv-danger'));
-  return m;
+function rvMenuItems(s) {
+  return s.tipo === 'boleto_aereo' ? rvBoletoMenu(s) : [];
 }
 function rvServicioHtml(s, vista) {
   const anulado = !!s.anulado_en, editable = !anulado && rvPuedeEditar(), t = RV_TIPOS[s.tipo] || [s.tipo, 'fa-circle-dot'];
@@ -7335,9 +7331,9 @@ function rvServicioHtml(s, vista) {
   // Boletería ve el precio de venta desde la migración 20261009110000; antes la RPC no lo mandaba.
   const precio = s.precio_centavos == null ? '' : `<div class="rv-svc-precio">${esc(rvPrecioCorto(s.precio_centavos, s.precio_moneda))}${s.precio_moneda !== 'USD' ? `<small>≈ ${esc(rvPrecioCorto(s.precio_usd_centavos, 'USD'))}</small>` : ''}</div>`;
   const costo = rvVeCostos() && !anulado ? rvCostoHtml(s) : '';
-  const menu = anulado ? [] : rvMenuItems(s, editable);
+  const menu = anulado ? [] : rvMenuItems(s);
   const btn = (acc, txt) => `<button class="btn-sm" type="button" data-rv-accion="${acc}" data-id="${s.id}">${txt}</button>`;
-  const acciones = anulado ? '' : `<div class="rv-svc-acc">${editable ? btn('editar-servicio', 'Editar') : ''}${vista === 'boleteria' ? btn('emitir', 'Localizador, estado y TL') + btn('subir-boleto', 'Subir boleto') : ''}${btn('voucher', 'Voucher')}${menu.length ? `<button class="btn-sm rv-svc-mas-btn" type="button" data-rv-accion="menu" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones: ${esc(titulo)}"><i class="fas fa-ellipsis"></i></button>` : ''}</div>${menu.length ? `<div class="rv-menu" role="menu" hidden>${menu.join('')}</div>` : ''}`;
+  const acciones = anulado ? '' : `<div class="rv-svc-acc">${editable ? btn('editar-servicio', 'Editar') : ''}${vista === 'boleteria' ? btn('emitir', 'Localizador, estado y TL') + btn('subir-boleto', 'Subir boleto') : ''}${btn('voucher', 'Voucher')}${rvVeCostos() ? btn('costo', 'Neto y proveedor') + btn('anular-servicio', 'Anular servicio') : ''}${menu.length ? `<button class="btn-sm rv-svc-mas-btn" type="button" data-rv-accion="menu" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones: ${esc(titulo)}"><i class="fas fa-ellipsis"></i></button>` : ''}</div>${menu.length ? `<div class="rv-menu" role="menu" hidden>${menu.join('')}</div>` : ''}`;
   const boleto = s.tipo === 'boleto_aereo' && !anulado && rvAgente() ? `<details class="rv-svc-mas"${vista === 'boleteria' ? ' open' : ''}><summary>Tramos, tickets e historial</summary>${rvBoletoHtml(s)}</details>` : '';
   const chips = anulado ? '' : rvChipsServicio(s);
   return `<article class="rv-svc${anulado ? ' rv-anulado' : ''}">
@@ -51372,6 +51368,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-reserva-botones-neto-anular', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: '«Neto y proveedor» y «Anular servicio» como botones directos en cada servicio', texto: 'En la ficha de una reserva, cada tarjeta de servicio ahora muestra «Neto y proveedor» y «Anular servicio» como botones a la vista, junto a Editar y Voucher, sin tener que abrir el menú ⋯. Solo para admin y administrativo.' },
   { fecha: '2026-12-18', id: '2026-12-18-calendario-pagos-sin-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔗', titulo: 'Enviar el link de «Tu calendario de pagos» desde la cotización, sin crear la reserva', texto: 'En Cotizaciones (ventas), al activar el plan de pagos aparece el botón «Enviar link del calendario»: crea un link público personalizado para ese cliente con su nombre, destino, total, inicial, cuotas y fecha límite, y permite abrirlo, copiarlo o mandarlo por WhatsApp. El cliente entra, ve su calendario y lo confirma con su nombre; al confirmar le llega un aviso por Telegram al asesor y el calendario queda como «Confirmado» en Reservas › Planes por vencer, donde también se puede reenviar, copiar o confirmar en persona. Todo sin montar la reserva; los links enviados y su estado quedan listados en esa sección.' },
   { fecha: '2026-12-18', id: '2026-12-18-plan-numeros-cerrados-cotizacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '💵', titulo: 'Plan de pagos con números cerrados y precio del hotel adaptado al plan en la cotización', texto: 'El total del plan, la inicial y las cuotas ahora salen en dólares enteros (la última cuota absorbe la diferencia de redondeo, máximo $1): por ejemplo, un plan de $458 con inicial del 40 % queda en $183 y cuotas de $69, $69, $69 y $68. Al marcar «Incluir plan de pagos en el PDF», el precio del hotel/servicios de la cotización y su detalle («por persona por noche», «por habitación por noche», tramos, extras, etc.) se muestran ya con el recargo del plan, igual que el total, para que no haya dos precios distintos en el mismo documento; el mensaje de WhatsApp también usa el total del plan.' },
   { fecha: '2026-12-18', id: '2026-12-18-cotizacion-plan-pagos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧾', titulo: 'Cotizaciones: incluir el plan de pagos «Reserva hoy, viaja después» en el PDF', texto: 'En Cotizaciones (ventas) hay una opción nueva «Incluir plan de pagos en el PDF»: al marcarla se elige el día de cobro (quincenal o mensual) y se muestra el cálculo sobre el total de la cotización (contado, recargo del tramo, total del plan, inicial y cuotas con fechas). El PDF sale con la sección «Reserva hoy, viaja después» y el mensaje de WhatsApp resume inicial, cuotas y total; el plan queda guardado con la cotización para que el historial muestre exactamente lo mismo. Si el viaje está muy cerca o falta la fecha de ida, avisa antes de generar y se puede desmarcar.' },
