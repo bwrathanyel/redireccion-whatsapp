@@ -15,6 +15,7 @@ import { crearMetodosPago } from './metodos-pago.js';
 import { crearIaPublicaciones } from './ia-publicaciones.js';
 import { crearRecreo } from './recreo.js';
 import { crearTasas } from './tasas.js';
+import { crearPlanConfig } from './plan-config.js';
 import { crearFinanzasBanco } from './finanzas-banco.js';
 import { crearFinanzasPorPagar, logoSrc, logoOscuro } from './finanzas-por-pagar.js';
 import { crearFinanzasVenta } from './finanzas-venta.js';
@@ -447,6 +448,7 @@ const TITLES = { hoy: ['Hoy', 'Tu resumen del día'], dashboard: ['Dashboard', '
   manual: ['Videotutoriales', 'Lyra te explica cada parte del CRM, paso a paso'],
   actualizaciones: ['Actualizaciones', 'Todo lo que se agregó y mejoró en el CRM, con fecha'],
   pagos: ['Pagos por verificar', 'Links de pago que un cliente declaró como pagados -- verifica el comprobante antes de aprobar'] };
+TITLES['plan-config'] = ['Plan de pagos', 'Configura «Reserva hoy, viaja después»: tramos, inicial, recargos, plazos y avisos'];
 // Sección sin entrada en TITLES: usa label/sub de NAV_ITEMS antes de caer en Dashboard.
 const tituloSeccion = sec => { if (TITLES[sec]) return TITLES[sec]; const n = NAV_ITEMS.find(it => it.sec === sec); return n ? [n.label, n.sub || ''] : TITLES.dashboard; };
 const initials =s => (s || '?').split(' ').filter(Boolean).slice(0, 2).map(w => [...w][0]).join('').toUpperCase();
@@ -2099,7 +2101,7 @@ function manejarDeepLinkAsistencia() {
 const IR_SECCIONES = [
   'hoy', 'dashboard', 'mis-ventas', 'leads', 'clientes-asignados', 'mis-notas', 'pipeline', 'postventa', 'planes-avisos', 'historicos',
   'web-reasignados', 'contactos-directos', 'repartir', 'prospeccion', 'llamadas', 'tarifario', 'libro-tarifas', 'galeria', 'stop-sales',
-  'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'documentos-generador', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa',
+  'facturacion', 'pagos', 'metodos-pago', 'tasas', 'disponibilidad', 'proveedores', 'empresas', 'bt-travel', 'documentos-empresa', 'documentos-generador', 'apartamentos', 'voucher', 'importar-vouchers', 'reservas-empresas', 'campanas-wa', 'comisiones', 'ranking', 'boleteria', 'bol-solicitudes', 'cotizacion-boletos', 'boletos-emitidos', 'facturas-empresa', 'plan-config',
   'mensajes', 'whatsapp', 'wa-bandeja', 'app-chat', 'dms', 'correo', 'clientes-eventos', 'tareas', 'gestion-personal', 'informe-diario',
   'rendimiento-ia', 'costos-digitales', 'ia-publicaciones', 'ia-atencion', 'propuestas', 'asistente', 'consultor-ia', 'voz-ia', 'redes', 'ads', 'contenido',
   'manual', 'actualizaciones'
@@ -4515,6 +4517,8 @@ let RECREO = null;
 const recreo = () => RECREO ||= crearRecreo({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('recreo-root') });
 let TASAS_CALC = null;
 const tasasCalc = () => TASAS_CALC ||= crearTasas({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('tasas-root') });
+let PLAN_CONFIG = null;
+const planConfig = () => PLAN_CONFIG ||= crearPlanConfig({ sb, esc, ok: okToast, error: errToast, raiz: document.getElementById('plan-config-root') });
 // Libro de tarifas (2026-12-09): lee lo mismo que el Tarifario y lo arma con sus mismas funciones.
 let LIBRO_TARIFAS = null;
 const libroTarifas = () => LIBRO_TARIFAS ||= crearLibroTarifas({
@@ -5471,6 +5475,7 @@ async function pvPlanCrear(c) {
   const msgNoDisp = r => {
     if (!r || r.ok !== true) return 'No se pudo calcular el plan.';
     if (r.disponible === true) return '';
+    if (r.motivo === 'plan_inactivo') return 'El plan «Reserva hoy, viaja después» está desactivado en Finanzas › Plan de pagos.';
     if (r.motivo === 'viaje_cercano') return `No disponible: el viaje debe ser a ${r.min_dias_viaje} días o más (faltan ${Math.max(0, Number(r.dias_limite) || 0)} días de margen hasta la fecha límite).`;
     if (r.motivo === 'sin_fechas') return 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o quincenal.';
     if (r.motivo === 'sin_fecha') return 'La reserva no tiene fecha de viaje.';
@@ -44901,6 +44906,7 @@ function cbPlanMostrar(pp) {
 function cbPlanMsg(r) {
   if (!r || r.ok !== true) return 'No se pudo calcular el plan de pagos.';
   if (r.disponible === true) return '';
+  if (r.motivo === 'plan_inactivo') return 'El plan «Reserva hoy, viaja después» está desactivado en Finanzas › Plan de pagos.';
   if (r.motivo === 'viaje_cercano') return `No disponible: el viaje debe ser a ${r.min_dias_viaje} días o más (faltan ${Math.max(0, Number(r.dias_limite) || 0)} días de margen hasta la fecha límite).`;
   if (r.motivo === 'sin_fechas') return 'Con ese día de pago no cae ninguna cuota antes de la fecha límite; elige otro día o quincenal.';
   if (r.motivo === 'sin_fecha') return 'Falta la fecha de inicio del viaje (ida) para calcular el plan.';
@@ -44943,7 +44949,7 @@ async function cbPlanPagoPintar() {
     if (tk !== cbPlanTk) return;
   }
   // Si el viaje es muy cercano (o falta fecha/precio), no se ofrece el plan en vez de mostrar un error.
-  const noPorFecha = !puedeCalcular || (r && r.ok === true && r.disponible === false && (r.motivo === 'viaje_cercano' || r.motivo === 'sin_fecha'));
+  const noPorFecha = !puedeCalcular || (r && r.ok === true && r.disponible === false && (r.motivo === 'viaje_cercano' || r.motivo === 'sin_fecha' || r.motivo === 'plan_inactivo'));
   if (cta) cta.hidden = !!noPorFecha;
   if (noPorFecha) {
     if (chk.checked) chk.checked = false;
@@ -45021,6 +45027,7 @@ async function cbPlanCalCrear() {
       msg.style.color = 'var(--danger)';
       msg.textContent = err === 'plan_viaje_cercano' ? (`No disponible: el viaje debe ser a ${data?.min_dias_viaje || 35} días o más.`)
         : err === 'plan_sin_fechas' ? 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o quincenal.'
+        : err === 'plan_no_disponible' ? 'El plan «Reserva hoy, viaja después» está desactivado en Finanzas › Plan de pagos o no está disponible.'
         : err === 'cliente_invalido' ? 'Escribe el nombre del cliente.' : 'No se pudo crear el link del calendario.';
       return;
     }
@@ -47739,6 +47746,7 @@ const NAV_ITEMS = [
   { sec: 'boletos-emitidos', icon: 'fas fa-ticket', label: 'Boletos emitidos', roles: 'nav-admin-only nav-administrativo-no nav-boleteria-ok nav-modo-boleteria-ok', sub: 'Recibo de itinerario con el logo de la aerolínea; se llena solo con el PDF del consolidador' },
   { sec: 'importar-vouchers', icon: 'fas fa-file-import', label: 'Importar vouchers', padre: 'grp-reservas', roles: '', sub: 'Carga vouchers PDF como venta' },
   { sec: 'balance', icon: 'fas fa-scale-balanced', label: 'Balance', padre: 'grp-cobros', roles: 'nav-admin-only nav-administrativo-no', sub: 'Ventas, costos, gastos y utilidad por periodo' },
+  { sec: 'plan-config', icon: 'fas fa-sliders', label: 'Plan de pagos', padre: 'grp-cobros', roles: 'nav-admin-only nav-administrativo-no', sub: 'Configura tramos, inicial, recargos, fecha límite, gracia y avisos de «Reserva hoy, viaja después»' },
   { sec: 'facturacion', icon: 'fas fa-file-invoice-dollar', label: 'Facturación', padre: 'grp-cobros', roles: 'nav-admin-only' },
   // Entrada propia desde 2026-10-22 (antes pestaña de Cobros): late en rojo con pagos por verificar (setupAvisoPagos).
   { sec: 'pagos', icon: 'fas fa-money-check-dollar', label: 'Pagos por verificar', padreAdmin: 'grp-cobros', padreAsesor: 'grp-cobros', roles: '', sub: 'Pagos de clientes pendientes de verificar', badge: 'nav-pagos-count', badgeDefault: '0' },
@@ -48410,6 +48418,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'metodos-pago') metodosPago().cargar();
   if (sec === 'ia-publicaciones') iaPublicaciones().cargar();
   if (sec === 'tasas') tasasCalc().cargar();
+  if (sec === 'plan-config') planConfig().cargar();
   if (sec === 'libro-tarifas') libroTarifas().cargar();
   if (sec === 'recreo') recreo().cargar();
   if (sec === 'disponibilidad') disponibilidad().cargar();
@@ -51453,7 +51462,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-18', id: '2026-12-18-playa-sur-tarifa-noche-ocupacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛏️', titulo: 'Playa del Sur: tarifa fija «por noche según ocupación» en la cotización', texto: 'En Cotizaciones, al elegir Casa Vacacional Playa del Sur, el campo «Tarifa» ahora muestra una sola etiqueta fija, «por noche según ocupación», sin selector ni opción de cambiarla: el precio se calcula por noche según las personas y la variante de tarifa (por ejemplo, Habitación Doble/Triple o Estudio), y ya no se puede marcar por error como «por persona por noche». El campo de precio pasa a llamarse «Precio por noche (USD)».', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
+  { fecha: '2026-12-18', id: '2026-12-18-finanzas-plan-pagos-config', roles: ['admin'], emoji: '🎛️', titulo: 'Finanzas › Plan de pagos: configura «Reserva hoy, viaja después» con vista previa en vivo', texto: 'Nueva sección en Finanzas (solo admin) para ajustar todo el plan de pagos sin tocar código: activar o pausar el plan, días de la fecha límite antes del viaje, días del aviso de cuota, días de gracia, recordatorios por WhatsApp y los tramos de días hasta la fecha límite con su % inicial y % de recargo. Los tramos se ordenan solos y el «Hasta» se calcula con el tramo siguiente. Al lado hay una vista previa en vivo con un precio y un viaje de ejemplo: muestra la fecha límite, el tramo que aplica, total, inicial y cuotas con fechas mientras ajustas. Al guardar, los cambios rigen al instante en Cotizaciones, el link del calendario, la reserva, el checkout web y los avisos; los planes ya creados conservan sus montos congelados.', donde: { sec: 'plan-config', label: 'Ir a Plan de pagos' } },
   { fecha: '2026-12-18', id: '2026-12-18-reserva-botones-neto-anular', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: '«Neto y proveedor» y «Anular servicio» como botones directos en cada servicio', texto: 'En la ficha de una reserva, cada tarjeta de servicio ahora muestra «Neto y proveedor» y «Anular servicio» como botones a la vista, junto a Editar y Voucher, sin tener que abrir el menú ⋯. Solo para admin y administrativo.' },
   { fecha: '2026-12-18', id: '2026-12-18-calendario-pagos-sin-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔗', titulo: 'Enviar el link de «Tu calendario de pagos» desde la cotización, sin crear la reserva', texto: 'En Cotizaciones (ventas), al activar el plan de pagos aparece el botón «Enviar link del calendario»: crea un link público personalizado para ese cliente con su nombre, destino, total, inicial, cuotas y fecha límite, y permite abrirlo, copiarlo o mandarlo por WhatsApp. El cliente entra, ve su calendario y lo confirma con su nombre; al confirmar le llega un aviso por Telegram al asesor y el calendario queda como «Confirmado» en Reservas › Planes por vencer, donde también se puede reenviar, copiar o confirmar en persona. Todo sin montar la reserva; los links enviados y su estado quedan listados en esa sección.' },
   { fecha: '2026-12-18', id: '2026-12-18-plan-numeros-cerrados-cotizacion', roles: ['admin', 'administrativo', 'asesor'], emoji: '💵', titulo: 'Plan de pagos con números cerrados y precio del hotel adaptado al plan en la cotización', texto: 'El total del plan, la inicial y las cuotas ahora salen en dólares enteros (la última cuota absorbe la diferencia de redondeo, máximo $1): por ejemplo, un plan de $458 con inicial del 40 % queda en $183 y cuotas de $69, $69, $69 y $68. Al marcar «Incluir plan de pagos en el PDF», el precio del hotel/servicios de la cotización y su detalle («por persona por noche», «por habitación por noche», tramos, extras, etc.) se muestran ya con el recargo del plan, igual que el total, para que no haya dos precios distintos en el mismo documento; el mensaje de WhatsApp también usa el total del plan.' },
