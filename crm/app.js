@@ -44188,7 +44188,7 @@ function cotRapidaRangoTexto(txt, hoy = cbHoy()) {
       if (vuelta && vuelta > ida) return { desde: ida, hasta: vuelta };
     }
   }
-  m = t.match(/(\d{1,2})\s+al\s+(\d{1,2})\s+de\s+([a-z]+)(?:\s+de\s+(\d{4}))?/);
+  m = t.match(/(\d{1,2})(?:\s+al\s+|\s*[-–—]\s*)(\d{1,2})\s+de\s+([a-z]+)(?:\s+de\s+(\d{4}))?/);
   if (m) {
     const ida = fecha(m[1], m[3], m[4]);
     if (ida) {
@@ -44324,6 +44324,24 @@ function cotRapidaStopNoches(info, stops) {
   if (!info.producto_id || !noches.length) return [];
   return noches.filter(n => stops.some(r => Number(r.producto_id) === Number(info.producto_id) && r.estado === 'stop_sale' && String(r.fecha_desde) <= n && n <= String(r.fecha_hasta)));
 }
+function cotRapidaOpcionesTexto(data) {
+  const sinPres = String(data?.respuesta || '').replace(/^[\s*]*PRESUPUESTO\b[\s\S]*$/m, '');
+  const base = lyraDatosPdf({ texto: sinPres, opciones: [], presupuesto: null, voucher_datos: {} });
+  return Array.isArray(base.opciones) ? base.opciones : [];
+}
+// Una opción sirve solo si trae precio o total real. Si el motor nombró un alojamiento sin
+// tarifa vigente para estas fechas (p. ej. una posada con la vigencia vencida), se descarta
+// igual que una en stop sale y se pide otro con precio.
+function cotRapidaTienePrecio(x, txtOps) {
+  if (lyraPrecioLimpio(x?.card?.precio_texto || '')) return true;
+  if ((x?.op?.subtotales || []).some(s => Number(s?.total) > 0 && lyraMontoFmt(s.total, s.moneda))) return true;
+  const txt = (txtOps || []).find(t => [x?.titulo, x?.card?.titulo, x?.op?.titulo].filter(Boolean).some(c => cotRapidaParecido(c, t.titulo)));
+  return !!(txt && lyraPrecioLimpio(txt.precio || ''));
+}
+function cotRapidaSinPrecio(info, data) {
+  const txtOps = cotRapidaOpcionesTexto(data);
+  return (info || []).filter(x => !cotRapidaTienePrecio(x, txtOps));
+}
 function cotRapidaQuitarOpcionesTexto(texto, titulos) {
   const out = [];
   let saltando = false;
@@ -44374,21 +44392,26 @@ async function cotRapidaGenerar(lead, pre = null) {
     data = nuevo;
     const info = await cotRapidaInfo(lead, data).catch(e => { console.error('cotRapidaInfo', e); return []; });
     infoUltima = info;
-    bloqueadas = info.filter(x => cotRapidaStopNoches(x, stops).length);
+    const conStop = info.filter(x => cotRapidaStopNoches(x, stops).length);
+    const sinPrecio = cotRapidaSinPrecio(info, data);
+    const descartadas = new Set([...conStop, ...sinPrecio]);
+    bloqueadas = info.filter(x => descartadas.has(x));
     const limpias = Math.max(0, info.length - bloqueadas.length);
     if (limpias >= objetivo) break;
     if (intento === 1) break;
-    const nombres = [...new Set(bloqueadas.map(x => x.titulo).filter(Boolean))];
+    const stopNombres = [...new Set(conStop.map(x => x.titulo).filter(Boolean))];
+    const precioNombres = [...new Set(sinPrecio.map(x => x.titulo).filter(Boolean))];
     const partes = [];
-    if (nombres.length) partes.push(`NO incluyas estos alojamientos porque están en STOP SALE para las fechas de esta cotización: ${nombres.join(', ')}.`);
+    if (stopNombres.length) partes.push(`NO incluyas estos alojamientos porque están en STOP SALE para las fechas de esta cotización: ${stopNombres.join(', ')}.`);
+    if (precioNombres.length) partes.push(`NO incluyas estos alojamientos porque no tienen tarifa vigente ni precio para estas fechas: ${precioNombres.join(', ')}; recomienda otro alojamiento del tarifario que sí tenga tarifa vigente para estas fechas.`);
     partes.push(`La respuesta anterior no trajo ${objetivo} opciones de alojamiento distintas disponibles.`);
     const pedido = objetivo === 1 ? '1 sola opción de alojamiento' : objetivo === 2 ? 'HASTA 2 opciones de alojamiento' : 'EXACTAMENTE 3 opciones de alojamiento';
-    partes.push(`Devuelve AHORA la cotización con ${pedido}, de ALOJAMIENTOS DIFERENTES entre sí (nunca habitaciones, planes o tarifas del mismo alojamiento), vigentes y DISPONIBLES (sin stop sale) para las mismas fechas y personas, cada una con su total y en el presupuesto estructurado (opciones_recomendadas y presupuesto). Usa otros alojamientos del tarifario que sí estén disponibles. No hagas preguntas.`);
+    partes.push(`Devuelve AHORA la cotización con ${pedido}, de ALOJAMIENTOS DIFERENTES entre sí (nunca habitaciones, planes o tarifas del mismo alojamiento), vigentes y DISPONIBLES (sin stop sale) para las mismas fechas y personas, cada una con su precio y total y en el presupuesto estructurado (opciones_recomendadas y presupuesto). Usa otros alojamientos del tarifario que sí estén disponibles. No hagas preguntas.`);
     messages.push({ role: 'assistant', content: String(data.respuesta || '') }, { role: 'user', content: partes.join(' ') });
   }
   if (bloqueadas.length) data = cotRapidaQuitarBloqueadas(data, bloqueadas);
   if (!cotRapidaTieneOpciones(data)) {
-    throw Object.assign(new Error(bloqueadas.length ? 'solo_stop_sale' : 'sin_opciones'), { aviso: bloqueadas.length ? 'Los alojamientos encontrados para esas fechas están en stop sale. Prueba otras fechas u otro destino, o cotiza a mano.' : 'No encontré opciones para esa solicitud. Completa destino, fechas y personas en la ficha o cotiza a mano.' });
+    throw Object.assign(new Error(bloqueadas.length ? 'solo_stop_sale' : 'sin_opciones'), { aviso: bloqueadas.length ? 'No encontré alojamientos disponibles con tarifa vigente para esas fechas (o están en stop sale). Prueba otras fechas u otro destino, o cotiza a mano.' : 'No encontré opciones para esa solicitud. Completa destino, fechas y personas en la ficha o cotiza a mano.' });
   }
   const infoFinal = bloqueadas.length ? await cotRapidaInfo(lead, data).catch(() => []) : infoUltima;
   Object.defineProperty(data, '__cotRapidaInfo', { value: infoFinal, enumerable: false, configurable: true });
@@ -51462,6 +51485,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-18', id: '2026-12-18-cotizacion-rapida-sin-tarifa', roles: ['admin', 'asesor'], emoji: '⚡', titulo: 'Cotización rápida: solo alojamientos con tarifa vigente para las fechas', texto: 'La cotización rápida ya no muestra alojamientos sin precio para las fechas del viaje (por ejemplo, una posada que todavía no tiene tarifa cargada para ese mes): si el cotizador sugiere uno que no tiene tarifa vigente, lo descarta y pide otra opción con precio. Las opciones del PDF salen todas con su precio y total.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-18', id: '2026-12-18-finanzas-plan-pagos-config', roles: ['admin'], emoji: '🎛️', titulo: 'Finanzas › Plan de pagos: configura «Reserva hoy, viaja después» con vista previa en vivo', texto: 'Nueva sección en Finanzas (solo admin) para ajustar todo el plan de pagos sin tocar código: activar o pausar el plan, días de la fecha límite antes del viaje, días del aviso de cuota, días de gracia, recordatorios por WhatsApp y los tramos de días hasta la fecha límite con su % inicial y % de recargo. Los tramos se ordenan solos y el «Hasta» se calcula con el tramo siguiente. Al lado hay una vista previa en vivo con un precio y un viaje de ejemplo: muestra la fecha límite, el tramo que aplica, total, inicial y cuotas con fechas mientras ajustas. Al guardar, los cambios rigen al instante en Cotizaciones, el link del calendario, la reserva, el checkout web y los avisos; los planes ya creados conservan sus montos congelados.', donde: { sec: 'plan-config', label: 'Ir a Plan de pagos' } },
   { fecha: '2026-12-18', id: '2026-12-18-reserva-botones-neto-anular', roles: ['admin', 'administrativo'], emoji: '🧾', titulo: '«Neto y proveedor» y «Anular servicio» como botones directos en cada servicio', texto: 'En la ficha de una reserva, cada tarjeta de servicio ahora muestra «Neto y proveedor» y «Anular servicio» como botones a la vista, junto a Editar y Voucher, sin tener que abrir el menú ⋯. Solo para admin y administrativo.' },
   { fecha: '2026-12-18', id: '2026-12-18-calendario-pagos-sin-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔗', titulo: 'Enviar el link de «Tu calendario de pagos» desde la cotización, sin crear la reserva', texto: 'En Cotizaciones (ventas), al activar el plan de pagos aparece el botón «Enviar link del calendario»: crea un link público personalizado para ese cliente con su nombre, destino, total, inicial, cuotas y fecha límite, y permite abrirlo, copiarlo o mandarlo por WhatsApp. El cliente entra, ve su calendario y lo confirma con su nombre; al confirmar le llega un aviso por Telegram al asesor y el calendario queda como «Confirmado» en Reservas › Planes por vencer, donde también se puede reenviar, copiar o confirmar en persona. Todo sin montar la reserva; los links enviados y su estado quedan listados en esa sección.' },
