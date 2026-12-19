@@ -10042,14 +10042,16 @@ function reingresosAhoraHtml(r) {
     </div>
   </details>`;
 }
-// Cada reingreso cuenta como un ciclo más del mismo asesor, con las mismas categorías.
+// Cada reingreso suma ciclos y atención del mismo asesor; sus vencidas se informan
+// aparte y no engrosan «Reasignados», que cuenta leads únicos por vencimiento.
 function sumarReingresos(datos, re) {
   if (datos?.version !== 2 || !Array.isArray(datos.asesores) || re?.version !== 1 || !Array.isArray(re.asesores)) return datos;
   const filas = datos.asesores.map(v => ({ ...v }));
+  const hayUnicos = datos.totales?.asignados_unicos != null;
   re.asesores.forEach(r => {
     let v = filas.find(x => x.asesor === r.asesor);
-    if (!v) filas.push(v = { asesor: r.asesor, recibidas: 0, atendidos: 0, pendientes: 0, perdidos: 0, manuales: 0, manuales_por_motivo: { manual_no_puedo: 0, admin_manual: 0 }, automaticos: 0, sin_evidencia: 0 });
-    ['recibidas', 'atendidos', 'pendientes', 'perdidos', 'sin_evidencia'].forEach(k => { v[k] = (Number(v[k]) || 0) + (Number(r[k]) || 0); });
+    if (!v) filas.push(v = { asesor: r.asesor, recibidas: 0, atendidos: 0, pendientes: 0, perdidos: 0, manuales: 0, manuales_por_motivo: { manual_no_puedo: 0, admin_manual: 0 }, automaticos: 0, sin_evidencia: 0, ...(hayUnicos ? { reasignados_unicos: 0, asignados_unicos: 0 } : {}) });
+    ['recibidas', 'atendidos', 'pendientes', 'sin_evidencia'].forEach(k => { v[k] = (Number(v[k]) || 0) + (Number(r[k]) || 0); });
     v.reingresos = { recibidas: Number(r.recibidas) || 0, atendidos: Number(r.atendidos) || 0, perdidos: Number(r.perdidos) || 0, reasignados: Number(r.reasignados) || 0 };
   });
   return { ...datos, asesores: filas, reingresos_desde: re.desde_corte || null };
@@ -10065,10 +10067,20 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
     return;
   }
   const entries = datos.asesores.filter(v => v.recibidas > 0);
-  const tasa = v => cantidad(v.atendidos) + cantidad(v.perdidos) ? Math.round(1000 * cantidad(v.perdidos) / (cantidad(v.atendidos) + cantidad(v.perdidos))) / 10 : null;
+  const tieneUnicos = v => v.asignados_unicos != null && v.reasignados_unicos != null;
+  const tasa = v => {
+    if (tieneUnicos(v)) return cantidad(v.asignados_unicos) ? Math.round(1000 * cantidad(v.reasignados_unicos) / cantidad(v.asignados_unicos)) / 10 : null;
+    return cantidad(v.atendidos) + cantidad(v.perdidos) ? Math.round(1000 * cantidad(v.perdidos) / (cantidad(v.atendidos) + cantidad(v.perdidos))) / 10 : null;
+  };
+  const reasig = v => tieneUnicos(v) ? cantidad(v.reasignados_unicos) : cantidad(v.perdidos);
   const pct = n => n === null ? '—' : n.toLocaleString('es', { maximumFractionDigits: 1 }) + '%';
   const suma = campo => entries.reduce((s, v) => s + cantidad(v[campo]), 0);
-  const total = { atendidos: suma('atendidos'), perdidos: suma('perdidos') }, porcentaje = tasa(total);
+  const total = { atendidos: suma('atendidos'), perdidos: suma('perdidos') };
+  const totales = datos.totales || {};
+  const hayTotalesUnicos = totales.asignados_unicos != null && totales.reasignados_unicos != null;
+  const totalReasig = hayTotalesUnicos ? cantidad(totales.reasignados_unicos) : total.perdidos;
+  const totalAsignados = hayTotalesUnicos ? cantidad(totales.asignados_unicos) : 0;
+  const porcentaje = hayTotalesUnicos ? (totalAsignados ? Math.round(1000 * totalReasig / totalAsignados) / 10 : null) : tasa(total);
   const cobertura = datos.cobertura || {};
   const aviso = `<p>${esc(cobertura.advertencia || 'Solo se cuentan asignaciones con inicio y evidencia documentados. Una atención registrada corresponde a una acción en el CRM.')}${cantidad(cobertura.leads_sin_inicio_documentado) ? ` Sin inicio documentado: ${fmtN(cobertura.leads_sin_inicio_documentado)} leads en todo el histórico, fuera del período.` : ''}</p>`;
   if (!entries.length) {
@@ -10095,6 +10107,8 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
       const consultas = repetidas === 1 ? 'consulta repetida' : 'consultas repetidas';
       valores.push(`Incluye ${fmtN(repetidas)} ${consultas}: ${fmtN(re.atendidos)} a tiempo, ${fmtN(re.perdidos)} fuera de plazo${cantidad(re.reasignados) ? `, ${fmtN(re.reasignados)} con reasignación` : ''}`);
     }
+    if (v.recibidas != null && cantidad(v.recibidas) < 5) valores.unshift(`Muestra chica: ${fmtN(v.recibidas)} ${cantidad(v.recibidas) === 1 ? 'ciclo' : 'ciclos'}; el porcentaje es orientativo.`);
+    if (tieneUnicos(v) && !cantidad(v.asignados_unicos) && repetidas) valores.unshift('Solo consultas repetidas: no se evalúa como reasignación.');
     return valores.join(' · ') || 'Sin otros resultados.';
   };
   const pendientes = suma('pendientes');
@@ -10102,8 +10116,8 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
   const resumenCiclos = `${fmtN(ciclos)} ${ciclos === 1 ? 'ciclo' : 'ciclos'}${pendientes ? ` · ${fmtN(pendientes)} ${pendientes === 1 ? 'pendiente' : 'pendientes'}` : ''}`;
   // Con más de 4 asesores la tabla se parte en dos columnas para que entre sin scroll (pedido del dueño 01-dic).
   const filas = entries.map(v => {
-        const p = tasa(v);
-        const color = p === null ? 'var(--muted)' : colorPctPerdido(p);
+        const p = tasa(v), r = reasig(v), muestraChica = p !== null && cantidad(v.recibidas) < 5;
+        const color = p === null || muestraChica ? 'var(--muted)' : colorPctPerdido(p);
         return `<details class="rend-asesor">
           <summary class="rend-row">
             <span class="rend-persona">
@@ -10111,11 +10125,11 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
               <span class="rend-nombre">${esc(v.asesor)}</span>
             </span>
             <span class="rend-conteo${cantidad(v.atendidos) ? ' ok' : ' cero'}"><span class="sr-only">Atención registrada: </span>${fmtN(v.atendidos)}</span>
-            <span class="rend-conteo${cantidad(v.perdidos) ? ' mal' : ' cero'}"><span class="sr-only">Reasignados: </span>${fmtN(v.perdidos)}</span>
+            <span class="rend-conteo${r ? ' mal' : ' cero'}"><span class="sr-only">Reasignados: </span>${fmtN(r)}</span>
             <span class="rend-total"><span class="sr-only">Ciclos de asignación </span>${fmtN(v.recibidas)}</span>
             <span class="rend-tasa">
-              ${p === null ? '' : `<span class="rend-bar" role="img" aria-label="${fmtN(v.atendidos)} con atención registrada; ${fmtN(v.perdidos)} en Reasignados" style="--rend-timeout:${p}%"></span>`}
-              <b class="rend-pct" style="--rend-tinta:${color}"><span class="sr-only">Porcentaje de reasignados: </span>${pct(p)}</b>
+              ${p === null || muestraChica ? '' : `<span class="rend-bar" role="img" aria-label="${fmtN(v.atendidos)} con atención registrada; ${fmtN(r)} en Reasignados" style="--rend-timeout:${p}%"></span>`}
+              <b class="rend-pct${muestraChica ? ' rend-muestra' : ''}" style="--rend-tinta:${color}"${muestraChica ? ` title="Muestra chica: ${fmtN(v.recibidas)} ${cantidad(v.recibidas) === 1 ? 'ciclo' : 'ciclos'}; porcentaje orientativo"` : ''}><span class="sr-only">${muestraChica ? 'Muestra chica. ' : ''}Porcentaje de reasignados: </span>${pct(p)}</b>
             </span>
             <i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i>
           </summary>
@@ -10125,18 +10139,22 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
   const cab = `<div class="rend-row rend-head" aria-hidden="true"><span>Asesor</span><span>Atención</span><span><span class="rend-head-completo">Reasignados</span><span class="rend-head-corto">Reasig.</span></span><span>Ciclos</span><span>% reasig.</span></div>`;
   const tabla = fs => `<div class="rend-tabla">${cab}${fs.join('')}</div>`;
   const doble = filas.length > 4, mitad = Math.ceil(filas.length / 2);
+  const consultasVencidas = cantidad(totalRe.perdidos);
+  const notaReasig = consultasVencidas
+    ? `<small>Leads únicos · ${fmtN(consultasVencidas)} ${consultasVencidas === 1 ? 'consulta repetida vencida' : 'consultas repetidas vencidas'} aparte</small>`
+    : '<small>Leads únicos por vencimiento</small>';
   box.innerHTML = `<div class="rend-res">
       ${kpiLeads(`<small>${resumenCiclos}</small>`)}
       <div class="rend-kpi ok"><b>${fmtN(total.atendidos)}</b><span>Atención registrada</span></div>
-      <div class="rend-kpi mal"><b>${fmtN(total.perdidos)}</b><span>Reasignados${totalRe.perdidos ? '<small>Incluye consultas vencidas</small>' : ''}</span></div>
-      <div class="rend-kpi"><b>${pct(porcentaje)}</b><span title="Entre los evaluables">Tasa de reasignación</span></div>
+      <div class="rend-kpi mal"><b>${fmtN(totalReasig)}</b><span title="Leads únicos con asignación vencida y reasignada a otro asesor">Reasignados${notaReasig}</span></div>
+      <div class="rend-kpi"><b>${pct(porcentaje)}</b><span title="${hayTotalesUnicos ? 'Leads únicos reasignados por vencimiento entre leads únicos asignados en el período' : 'Entre los evaluables'}">Tasa de reasignación${hayTotalesUnicos ? `<small>${fmtN(totalReasig)} de ${fmtN(totalAsignados)} leads</small>` : ''}</span></div>
     </div>
     <div class="rend-tablas${doble ? ' doble' : ''}">${doble ? tabla(filas.slice(0, mitad)) + tabla(filas.slice(mitad)) : tabla(filas)}</div>
     <details class="rend-info">
       <summary class="rend-disclosure"><span>Desglose y cálculo del período</span><i class="fas fa-chevron-down rend-chevron" aria-hidden="true"></i></summary>
       <p>${detalle({ manuales: suma('manuales'), automaticos: suma('automaticos'), sin_evidencia: suma('sin_evidencia'), reingresos: totalRe })}</p>
-      <p>Para este informe, «Reasignados» incluye las reasignaciones confirmadas por vencimiento y las consultas repetidas fuera de plazo, incluso si siguen con el mismo asesor. El porcentaje divide ese total entre la suma de Reasignados y Atención registrada.</p>
-      <p>Los leads nuevos se cuentan por fecha de creación. Cada reasignación o consulta repetida abre otro ciclo. Dentro del plazo, cuentan como atención las acciones Atender, cambiar de etapa, confirmar una cotización o registrar una llamada contestada.</p>
+      <p>Para este informe, «Reasignados» cuenta leads únicos con un ciclo cerrado por vencimiento (reasignación confirmada por falta de respuesta). Las consultas repetidas fuera de plazo se informan aparte y no suman a Reasignados. El porcentaje divide los leads únicos reasignados entre los leads únicos asignados en el período.</p>
+      <p>Los leads nuevos se cuentan por fecha de creación. Cada reasignación o consulta repetida abre otro ciclo; por eso «Ciclos» puede ser mayor que los leads únicos. Dentro del plazo, cuentan como atención las acciones Atender, cambiar de etapa, confirmar una cotización o registrar una llamada contestada. Los porcentajes con menos de 5 ciclos se marcan como muestra chica.</p>
       ${aviso}
     </details>`;
 }
@@ -51623,6 +51641,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-19', id: '2026-12-19-reasignados-leads-unicos', roles: ['admin', 'administrativo'], emoji: '📊', titulo: 'Asignaciones del período: «Reasignados» ahora cuenta leads únicos y separa las consultas repetidas vencidas', texto: 'En Gestión de Personal › Asesores, la tarjeta «Reasignados» ahora cuenta leads únicos cuya asignación venció y pasó a otro asesor (antes sumaba ciclos y podía contar el mismo lead varias veces). Las consultas repetidas fuera de plazo se muestran aparte y ya no engrosan esa cifra. La «Tasa de reasignación» divide los leads únicos reasignados entre los leads únicos asignados del período, y la tabla indica cuántos leads únicos corresponden a cada asesor; los porcentajes con menos de 5 ciclos se marcan como muestra chica.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-18', id: '2026-12-18-pasajero-cedula-extranjera', roles: ['admin', 'asesor', 'administrativo', 'boleteria'], emoji: '🪪', titulo: 'Pasajeros: cédula extranjera con selección «Extranjero» y prefijo E-', texto: 'Al leer una cédula de extranjero con «Leer cédula o pasaporte», o al elegir «Extranjero» en Documento, la selección queda en Extranjero y el número se escribe con E- (por ejemplo E-19.771.422) en vez de V-. Lo mismo aplica al formulario del voucher del titular y a la lista de Pasajeros; los pasajeros ya guardados con su cédula E- aparecen como Extranjero.' },
   { fecha: '2026-12-18', id: '2026-12-18-crear-reserva-cliente-nuevo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🆕', titulo: 'Crear reserva para un cliente que no está en el CRM', texto: 'En Reservas, al pulsar «Crear reserva» ahora también puedes atender a un cliente nuevo que todavía no está como lead: escribe su nombre y teléfono en «Cliente nuevo» (o toca ese botón cuando la búsqueda no arroje resultados), se crea su ficha y pasas directo al asistente de siempre para cargar los servicios, el pago y crear la reserva. Si la búsqueda no encuentra a nadie, el aviso te ofrece crear el cliente nuevo con un clic.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-18', id: '2026-12-18-calculadora-flotante-tasas', roles: ['admin', 'administrativo', 'asesor', 'marketing', 'boleteria'], emoji: '🧮', titulo: 'Calculadora flotante en todo el CRM: normal y con las tasas del día', texto: 'Ahora hay un ícono fijo de calculadora, discreto, abajo a la derecha en todas las pantallas del CRM (en el celular, sobre el botón de Mensajes). Abre una calculadora normal con teclado y también la pestaña «Tasas del día»: muestra el dólar BCV, el euro BCV y Binance USDT de hoy, y convierte al instante cualquier monto entre dólares, euros, USDT y bolívares, con botón para copiar el resultado. Las tasas se consultan en vivo; si pasaron más de 5 minutos se renuevan solas o con «Actualizar». Se usa con el mouse o con el teclado (números, operadores, Enter y Supr).' },
