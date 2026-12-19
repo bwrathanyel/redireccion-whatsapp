@@ -218,8 +218,8 @@ export function crearDocumentosGenerador({ raiz, esc, ok, error, librerias, fuen
     const v = esc(valores[c.k] || '');
     const req = c.req ? 'required' : '';
     const control = c.tipo === 'area'
-      ? `<textarea class="dg-in" data-campo="${esc(c.k)}" rows="${c.filas || 4}" placeholder="${esc(c.ph || '')}" ${req}>${v}</textarea>`
-      : `<input class="dg-in" type="text" data-campo="${esc(c.k)}" value="${v}" placeholder="${esc(c.ph || '')}" ${req}>`;
+      ? `<textarea class="dg-in" data-campo="${esc(c.k)}" rows="${c.filas || 4}" placeholder="${esc(c.ph || '')}" aria-label="${esc(c.t)}" ${req}>${v}</textarea>`
+      : `<input class="dg-in" type="text" data-campo="${esc(c.k)}" value="${v}" placeholder="${esc(c.ph || '')}" aria-label="${esc(c.t)}" ${req}>`;
     return `<label class="dg-campo${c.ancho ? ' ancho' : ''}"><span class="dg-lbl">${esc(c.t)}${c.req ? ' <b>*</b>' : ''}</span>${control}</label>`;
   }
 

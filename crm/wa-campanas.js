@@ -39,6 +39,7 @@ const CSS = `
 .wc-campo{display:flex;flex-direction:column;gap:4px;font-size:12.5px;color:var(--muted)}
 .wc-campo input,.wc-campo select{padding:9px 11px;border-radius:10px;border:1px solid var(--line2);background:var(--bg);color:var(--txt);font:inherit}
 .wc-campo input:focus,.wc-campo select:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.wc-caja button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .wc-fila{display:flex;gap:10px;flex-wrap:wrap}.wc-fila>*{flex:1;min-width:140px}
 .wc-chips{display:flex;gap:8px;flex-wrap:wrap}.wc-chips label{display:flex;gap:5px;align-items:center;font-size:13px;color:var(--txt)}
 .wc-chips small{color:var(--muted)}

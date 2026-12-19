@@ -392,7 +392,7 @@ export function crearTareas({ sb, esc, rol, miId, irA, abrirLead, abrirReserva, 
       if (p.detector === 'manual') acc = `<button class="tk-btn tk-btn-sm tk-btn-pri" data-net data-tk-listo="${abierta}" data-paso="${p.id}"><i class="fas fa-check"></i> Listo</button>`;
       else if (p.detector === 'evidencia') acc = `${conArchivo ? `<label class="tk-btn tk-btn-sm tk-btn-pri tk-foto"><i class="fas fa-camera"></i> ${p.params.tipo === 'foto' ? 'Tomar o subir foto' : 'Subir archivo'}
             <input type="file" accept="${p.params.tipo === 'foto' ? 'image/*' : 'image/*,application/pdf'}" data-tk-foto="${p.id}" hidden></label>` : ''}
-          <div class="tk-compose" style="margin-top:9px"><input class="tk-input" id="tk-evid" maxlength="2000" placeholder="${p.params?.tipo === 'nota' ? 'Escribe la nota' : conArchivo ? 'O pega un enlace / escribe una nota' : 'Pega el enlace o describe lo que hiciste'}">
+          <div class="tk-compose" style="margin-top:9px"><input class="tk-input" id="tk-evid" maxlength="2000" placeholder="${p.params?.tipo === 'nota' ? 'Escribe la nota' : conArchivo ? 'O pega un enlace / escribe una nota' : 'Pega el enlace o describe lo que hiciste'}" aria-label="${p.params?.tipo === 'nota' ? 'Escribe la nota' : conArchivo ? 'Pega un enlace o escribe una nota' : 'Pega el enlace o describe lo que hiciste'}">
           <button class="tk-btn${conArchivo ? '' : ' tk-btn-pri'}" data-net data-tk-evid="${p.id}">Enviar</button></div>`;
       else acc = `<button class="tk-btn tk-btn-sm tk-btn-pri" data-net data-tk-hacer="${abierta}" data-paso="${p.id}">Hacer ahora <i class="fas fa-arrow-right"></i></button>`;
     }
@@ -453,7 +453,7 @@ export function crearTareas({ sb, esc, rol, miId, irA, abrirLead, abrirReserva, 
           ${pasos.some(p => !['manual', 'evidencia'].includes(p.detector)) ? '<div class="tk-help"><i class="fas fa-wand-magic-sparkles"></i><span>Se marcan solos cuando lo haces en el CRM. Toca «Hacer ahora» y al volver ya está.</span></div>' : ''}
           <ol class="tk-steps">${pasos.map((p, i) => paso(p, i, actual?.id, pu)).join('')}</ol></section>
         <section class="tk-sec"><div class="tk-sec-h">Conversación</div>${coment || '<div class="tk-note">Sin mensajes. Escribe si necesitas algo de administración.</div>'}
-          <div class="tk-compose" style="margin-top:9px"><input class="tk-input" id="tk-coment" maxlength="2000" placeholder="Escribe un mensaje"><button class="tk-btn" data-net data-tk-comentar aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></div></section>
+          <div class="tk-compose" style="margin-top:9px"><input class="tk-input" id="tk-coment" maxlength="2000" placeholder="Escribe un mensaje" aria-label="Escribe un mensaje"><button class="tk-btn" data-net data-tk-comentar aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></div></section>
         <details class="tk-hist"><summary>Historial</summary><ul>${hist}</ul></details>
       </div>${pie}</aside>`;
     // Paso nuevo detectado mientras estaba abierto: check animado + aviso.

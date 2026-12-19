@@ -17,7 +17,7 @@
 .lb-btn-indice{display:none}
 .lb-buscar{flex:1 1 280px;display:flex;align-items:center;gap:9px;min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--muted);transition:border-color var(--dur-rapida),box-shadow var(--dur-rapida)}
 .lb-buscar:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.lb-buscar input{flex:1;min-width:0;border:0;background:transparent;color:var(--txt);font:inherit;font-size:14px;outline:none}
+.lb-buscar input{flex:1;min-width:0;border:0;background:transparent;color:var(--txt);font:inherit;font-size:14px;outline:none} /* unslop-anything-ignore focus-removed -- el anillo lo dibuja .lb-buscar:focus-within */
 .lb-chips{display:flex;gap:7px;flex-wrap:wrap}
 .lb-chip{min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line2);background:transparent;color:var(--muted);font:inherit;font-size:12px;font-weight:700;cursor:pointer;transition:all var(--dur-rapida)}
 .lb-chip.on{background:var(--accent-soft);border-color:var(--accent);color:var(--accent-ink)}
@@ -174,7 +174,7 @@ td.lb-fechas{margin:0}
 @media (prefers-reduced-motion:reduce){.lb-indice{transition:none}}
 
 /* Visor del PDF (abrirVisor): oscuro como el visor de documentos del chat, a pantalla completa. */
-.lbv{position:fixed;inset:0;z-index:92;display:flex;flex-direction:column;background:#0b0e15;color:#e9edef;outline:none}
+.lbv{position:fixed;inset:0;z-index:92;display:flex;flex-direction:column;background:#0b0e15;color:#e9edef;outline:none} /* unslop-anything-ignore focus-removed -- visor modal con foco programático (tabindex=-1) */
 .lbv-barra{display:flex;align-items:center;gap:8px;padding:calc(8px + env(safe-area-inset-top,0px)) calc(10px + env(safe-area-inset-right,0px)) 8px calc(10px + env(safe-area-inset-left,0px));background:rgba(17,20,28,.96);border-bottom:1px solid rgba(255,255,255,.08)}
 .lbv-tit{flex:1;min-width:0;font-size:13.5px;line-height:1.25;overflow:hidden}
 .lbv-tit b{display:block;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -187,14 +187,14 @@ td.lb-fechas{margin:0}
 .lbv-zoom{display:flex;gap:4px}
 .lbv-pct{min-width:58px;padding:0 6px;font-variant-numeric:tabular-nums}
 .lbv-ir{display:flex;align-items:center;gap:7px;min-height:40px;max-width:240px;padding:0 4px 0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);font-size:13px}
-.lbv-ir select{flex:1;min-width:0;height:38px;border:0;background:transparent;color:inherit;font:inherit;outline:none;cursor:pointer}
+.lbv-ir select{flex:1;min-width:0;height:38px;border:0;background:transparent;color:inherit;font:inherit;outline:none;cursor:pointer} /* unslop-anything-ignore focus-removed -- el anillo lo dibuja .lbv-ir:focus-within */
 .lbv-ir select option,.lbv-ir select optgroup{background:#1a1f2b;color:#e9edef}
 .lbv-cuerpo{flex:1;min-height:0;display:flex;position:relative}
 .lbv-panel{display:none;flex-direction:column;flex:none;width:300px;min-height:0;background:rgba(17,20,28,.98);border-right:1px solid rgba(255,255,255,.08)}
 .lbv-con-panel .lbv-panel{display:flex}
 .lbv-q{display:flex;align-items:center;gap:9px;margin:10px;min-height:44px;padding:0 12px;border-radius:10px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:rgba(233,237,239,.6)}
 .lbv-q:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.lbv-q input{flex:1;min-width:0;border:0;background:transparent;color:#e9edef;font:inherit;font-size:14px;outline:none}
+.lbv-q input{flex:1;min-width:0;border:0;background:transparent;color:#e9edef;font:inherit;font-size:14px;outline:none} /* unslop-anything-ignore focus-removed -- el anillo lo dibuja .lbv-q:focus-within */
 .lbv-res{flex:1;min-height:0;overflow:auto;padding:0 6px 12px;overscroll-behavior:contain}
 .lbv-r{display:flex;align-items:center;gap:9px;width:100%;min-height:44px;padding:6px 10px;border:0;border-radius:8px;background:transparent;color:inherit;font:inherit;font-size:13px;text-align:left;cursor:pointer}
 .lbv-r:hover,.lbv-r:focus-visible{background:rgba(255,255,255,.09)}

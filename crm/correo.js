@@ -373,11 +373,14 @@ export function crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, see
       <button type="button" class="correo-cuenta-op" onclick="editarFirmaCorreo()"><i class="fas fa-signature"></i> Firma de esta cuenta</button>` : '';
     const todas = CORREO_CUENTAS.length > 1 ? `<button type="button" class="correo-cuenta-item${esTodas() ? ' activa' : ''}" onclick="elegirCuentaCorreo('todas')"><span class="cc-email">Todas las cuentas</span></button>` : '';
     menu.innerHTML = (menu.classList.contains('sheet') ? '<div class="sheet-handle"></div>' : '') + todas + CORREO_CUENTAS.map(c => `
-      <button type="button" class="correo-cuenta-item${String(c.credencial_id) === String(CORREO_CUENTA_ACTIVA) ? ' activa' : ''}" onclick="elegirCuentaCorreo('${c.credencial_id}')">
-        <span class="cc-email">${esc(c.email_conectado)}</span>
-        ${c.no_leidos && !c.revocado ? `<span class="correo-unread-badge">${c.no_leidos}</span>` : ''}
-        ${c.revocado ? '<span class="cc-revocado">Reconectar</span>' : `<span class="correo-cuenta-desvincular" onclick="event.stopPropagation();desconectarCuentaCorreo('${c.credencial_id}','${esc(c.email_conectado).replace(/'/g, '')}')" title="Desconectar"><i class="fas fa-xmark"></i></span>`}
-      </button>`).join('') + ops + `<button type="button" class="correo-cuenta-agregar" onclick="conectarGmail()"><i class="fas fa-plus"></i> Conectar otra cuenta</button>`;
+      <div class="correo-cuenta-fila">
+        <button type="button" class="correo-cuenta-item${String(c.credencial_id) === String(CORREO_CUENTA_ACTIVA) ? ' activa' : ''}" onclick="elegirCuentaCorreo('${c.credencial_id}')">
+          <span class="cc-email">${esc(c.email_conectado)}</span>
+          ${c.no_leidos && !c.revocado ? `<span class="correo-unread-badge">${c.no_leidos}</span>` : ''}
+          ${c.revocado ? '<span class="cc-revocado">Reconectar</span>' : ''}
+        </button>
+        ${c.revocado ? '' : `<button type="button" class="correo-cuenta-desvincular" aria-label="Desconectar ${esc(c.email_conectado).replace(/"/g, '&quot;')}" title="Desconectar" onclick="desconectarCuentaCorreo('${c.credencial_id}','${esc(c.email_conectado).replace(/'/g, '')}')"><i class="fas fa-xmark"></i></button>`}
+      </div>`).join('') + ops + `<button type="button" class="correo-cuenta-agregar" onclick="conectarGmail()"><i class="fas fa-plus"></i> Conectar otra cuenta</button>`;
   }
   function toggleMenuCuentas() {
     const menu = document.getElementById('correo-cuenta-menu');
@@ -938,7 +941,7 @@ export function crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, see
         conAdjunto && '<span class="correo-chip"><i class="fas fa-paperclip"></i> Adjunto</span>',
         cuenta && `<span class="correo-chip cuenta" style="--c:${colorCuenta(cuenta.credencial_id)}" title="${esc(cuenta.email_conectado)}">${esc(cuenta.email_conectado.split('@')[0])}</span>`].filter(Boolean).join('');
       return `
-      <div class="correo-row${noLeidos ? ' no-leido' : ''}${id === CORREO_HILO_ABIERTO ? ' active' : ''}" data-thread="${id}" onclick="abrirHiloCorreo('${id}')">
+      <div class="correo-row${noLeidos ? ' no-leido' : ''}${id === CORREO_HILO_ABIERTO ? ' active' : ''}" data-thread="${id}" role="button" tabindex="0" onclick="abrirHiloCorreo('${id}')" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();this.click()}">
         ${avatarCorreo(saliente ? (ultimo.para || [])[0] : ultimo.de)}
         <div class="correo-row-body">
           <div class="correo-row-top"><b>${esc(remitente)}${msgs.length > 1 ? ` <span class="correo-row-n">${msgs.length}</span>` : ''}</b><time>${esc(fmtFechaCorreo(ultimo.enviado_en))}</time></div>
@@ -1091,7 +1094,7 @@ export function crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, see
     return `<div class="correo-franja" id="correo-franja" data-tipo="sin">
       <span class="correo-franja-ic"><i class="fas fa-link"></i></span>
       <div class="correo-franja-txt"><b>${esc(quien)}</b><small>Sin vincular · ${esc(extraerEmailDeCabecera(f.de) || '')}</small>${clase}</div>${sug}
-      <div class="correo-franja-acc"><div class="correo-lead-buscar"><input type="search" class="correo-lead-input" id="correo-lead-input" placeholder="Vincular a un lead: nombre, teléfono o #ID" autocomplete="off" oninput="buscarLeadParaCorreo(this.value, ${f.correoId})"><div class="correo-lead-sug" id="correo-lead-sug" hidden></div></div>${btn('crear_lead', 'fa-user-plus', 'Crear lead', ' pri')}</div></div>`;
+      <div class="correo-franja-acc"><div class="correo-lead-buscar"><input type="search" class="correo-lead-input" id="correo-lead-input" placeholder="Vincular a un lead: nombre, teléfono o #ID" aria-label="Vincular a un lead: nombre, teléfono o número de ID" autocomplete="off" oninput="buscarLeadParaCorreo(this.value, ${f.correoId})"><div class="correo-lead-sug" id="correo-lead-sug" hidden></div></div>${btn('crear_lead', 'fa-user-plus', 'Crear lead', ' pri')}</div></div>`;
   }
   async function completarFranja(f) {
     const pintar = (id, t) => { const el = FRANJA === f && document.getElementById(id); if (el) el.textContent = t; };
@@ -1138,7 +1141,7 @@ export function crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, see
   function renderMensajeHilo(c, abierto) {
     const para = [...(c.para || []), ...(c.cc || [])].map(nombreDeCabecera).join(', ');
     return `<article class="correo-msg${abierto ? ' abierto' : ''}" id="correo-msg-${c.id}">
-      <div class="correo-msg-head" onclick="toggleMensajeHilo(${c.id})">
+      <div class="correo-msg-head" role="button" tabindex="0" aria-expanded="${abierto ? 'true' : 'false'}" onclick="toggleMensajeHilo(${c.id})" onkeydown="if(event.target===this&&(event.key==='Enter'||event.key===' ')){event.preventDefault();this.click()}">
         ${avatarCorreo(c.de)}
         <div class="correo-msg-quien">
           <div><b>${esc(c.direccion === 'saliente' ? 'Yo' : nombreDeCabecera(c.de))}</b><span class="em">${esc(extraerEmailDeCabecera(c.de))}</span></div>

@@ -42,6 +42,7 @@ const CSS = `
 .pz-campo input,.pz-campo select,.pz-campo textarea{width:100%;box-sizing:border-box;min-height:40px;padding:8px 10px;border:1px solid var(--line2);border-radius:9px;background:var(--bg2);color:var(--txt);font:inherit;font-size:13px}
 .pz-campo textarea{min-height:64px;resize:vertical}
 .pz-campo input:focus,.pz-campo select:focus,.pz-campo textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.pz-form button:focus-visible,.pz-res a:focus-visible,.pz-plantillas button:focus-visible,.pz-barra button:focus-visible,.pz-sug button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .pz-tags{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-height:40px;padding:4px 7px;border:1px solid var(--line2);border-radius:9px;background:var(--bg2)}
 .pz-tags:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
 .pz-tags input{flex:1 1 90px;min-width:90px;border:0!important;box-shadow:none!important;background:transparent!important;min-height:30px!important;padding:2px!important}
@@ -209,7 +210,7 @@ export function crearProspeccion({ sb, esc, ok, error, confirmar, raiz }) {
       palabras: [...(c.palabras || [])], excluir: [...(c.excluir || [])], fuentes: [...(c.fuentes || ['web'])], cantidad: c.cantidad || 20, oferta: b?.oferta || '' };
   }
 
-  const tags = (k, ph) => `<div class="pz-tags" data-tags="${k}">${S.cfg[k].map((t, i) => `<span class="pz-tag">${esc(t)}<button type="button" data-quitar="${k}:${i}" aria-label="Quitar">×</button></span>`).join('')}<input placeholder="${esc(ph)}" data-tagin="${k}"></div>`;
+  const tags = (k, ph, etiqueta) => `<div class="pz-tags" data-tags="${k}">${S.cfg[k].map((t, i) => `<span class="pz-tag">${esc(t)}<button type="button" data-quitar="${k}:${i}" aria-label="Quitar">×</button></span>`).join('')}<input placeholder="${esc(ph)}" aria-label="${esc(etiqueta)}" data-tagin="${k}"></div>`;
 
   function vistaBuscar() {
     const c = S.cfg, b = S.d.busquedas;
@@ -223,17 +224,17 @@ export function crearProspeccion({ sb, esc, ok, error, confirmar, raiz }) {
       <div><form class="pz-form" id="pz-fbusq" onsubmit="return false">
         <div class="pz-campo ancho"><span>Qué busco</span><div class="pz-seg">${OBJETIVOS.map(([k, t]) => `<button type="button" data-obj="${k}" aria-pressed="${c.objetivo === k}">${t}</button>`).join('')}</div></div>
         <label class="pz-campo ancho"><span>Rubro</span><input data-cfg="rubro" value="${esc(c.rubro)}" placeholder="Ej.: wedding planners, farmacéuticas, colegios privados"></label>
-        <div class="pz-campo ancho"><span>Zonas</span>${tags('zonas', 'Escribe y Enter')}<div class="pz-sug">${ZONAS.filter(z => !c.zonas.includes(z)).slice(0, 8).map(z => `<button type="button" data-zona="${esc(z)}">+ ${esc(z)}</button>`).join('')}</div></div>
+        <div class="pz-campo ancho"><span>Zonas</span>${tags('zonas', 'Escribe y Enter', 'Zonas')}<div class="pz-sug">${ZONAS.filter(z => !c.zonas.includes(z)).slice(0, 8).map(z => `<button type="button" data-zona="${esc(z)}">+ ${esc(z)}</button>`).join('')}</div></div>
         <label class="pz-campo"><span>Tamaño</span><input data-cfg="tamano" value="${esc(c.tamano)}" placeholder="Ej.: 50+ empleados"></label>
         <label class="pz-campo"><span>Qué le ofrecemos</span><select data-cfg="oferta">${sel(S.d.ofertas.filter(o => o.objetivo === c.objetivo).map(o => [o.clave, o.nombre]), c.oferta, '—')}</select></label>
-        <div class="pz-campo"><span>Palabras clave</span>${tags('palabras', 'Enter para agregar')}</div>
-        <div class="pz-campo"><span>Excluir</span>${tags('excluir', 'Enter para agregar')}</div>
+        <div class="pz-campo"><span>Palabras clave</span>${tags('palabras', 'Enter para agregar', 'Palabras clave')}</div>
+        <div class="pz-campo"><span>Excluir</span>${tags('excluir', 'Enter para agregar', 'Excluir')}</div>
         <div class="pz-campo"><span>Fuentes</span><div class="pz-checks">
           <label class="pz-check"><input type="checkbox" data-fuente="web" ${c.fuentes.includes('web') ? 'checked' : ''}> Web (IA)</label>
           <label class="pz-check" title="${S.estado.maps ? '' : 'Falta conectar Google Maps (clave pendiente)'}"><input type="checkbox" data-fuente="maps" ${c.fuentes.includes('maps') ? 'checked' : ''} ${S.estado.maps ? '' : 'disabled'}> Google Maps${S.estado.maps ? '' : ' (pendiente)'}</label></div></div>
         <label class="pz-campo"><span>Cantidad</span><select data-cfg="cantidad">${sel([10, 20, 30, 40].map(n => [String(n), String(n)]), String(c.cantidad))}</select></label>
         <div class="pz-acc ancho"><button class="btn-acc" type="button" data-a="buscar"><i class="fas fa-magnifying-glass"></i> Buscar</button>
-          <input data-cfg="nombre" value="${esc(c.nombre)}" placeholder="Nombre para guardarla" style="min-height:36px;flex:1 1 160px;padding:6px 9px;border:1px solid var(--line2);border-radius:9px;background:var(--bg2);color:var(--txt);font:inherit;font-size:12px">
+          <input data-cfg="nombre" value="${esc(c.nombre)}" placeholder="Nombre para guardarla" aria-label="Nombre para guardar la búsqueda" style="min-height:36px;flex:1 1 160px;padding:6px 9px;border:1px solid var(--line2);border-radius:9px;background:var(--bg2);color:var(--txt);font:inherit;font-size:12px">
           <button class="btn-sec" type="button" data-a="busq-guardar"><i class="fas fa-floppy-disk"></i> Guardar búsqueda</button>
           ${S.busq && !S.d.busquedas.find(x => x.id === S.busq)?.es_plantilla ? '<button class="btn-sec" type="button" data-a="busq-borrar"><i class="fas fa-trash"></i></button>' : ''}</div>
       </form><div id="pz-res">${vistaResultados()}</div></div></div>`;
@@ -253,7 +254,7 @@ export function crearProspeccion({ sb, esc, ok, error, confirmar, raiz }) {
             ${x.web ? ` · <a href="${esc(webUrl(x.web))}" target="_blank" rel="noopener noreferrer">web</a>` : ''}${urlOk(x.fuente_url) ? ` · <a href="${esc(x.fuente_url)}" target="_blank" rel="noopener noreferrer">fuente</a>` : ''}</div>
           ${x.senales?.length ? `<ul>${x.senales.map(s => `<li>${esc(s.afirmacion)} <a href="${esc(urlOk(s.fuente_url))}" target="_blank" rel="noopener noreferrer">fuente</a></li>`).join('')}</ul>` : ''}</label>`;
       }).join('')}
-      <div class="pz-barra"><span>${n} elegido${n === 1 ? '' : 's'}</span><input data-campana placeholder="Campaña (opcional)" value="${esc(S.campana || '')}">
+      <div class="pz-barra"><span>${n} elegido${n === 1 ? '' : 's'}</span><input data-campana placeholder="Campaña (opcional)" aria-label="Campaña (opcional)" value="${esc(S.campana || '')}">
         <button class="btn-sec" type="button" data-a="sel-buenos">Elegir los de buen encaje</button>
         <button class="btn-acc" type="button" data-a="guardar-sel" ${n ? '' : 'disabled'}><i class="fas fa-floppy-disk"></i> Guardar elegidos</button></div></div>`;
   }
@@ -268,7 +269,7 @@ export function crearProspeccion({ sb, esc, ok, error, confirmar, raiz }) {
     const f = S.filtros, lista = filtrados();
     const campanas = [...new Set(S.d.prospectos.map(p => p.campana).filter(Boolean))].sort();
     return `<div class="pz-filtros">
-        <input data-f="q" value="${esc(f.q || '')}" placeholder="Buscar nombre, rubro o ciudad">
+        <input data-f="q" value="${esc(f.q || '')}" placeholder="Buscar nombre, rubro o ciudad" aria-label="Buscar nombre, rubro o ciudad">
         <select data-f="objetivo">${sel(OBJETIVOS, f.objetivo, 'Todo tipo')}</select>
         <select data-f="responsable">${sel([['sin', 'Sin responsable'], ...S.d.admins.map(a => [a.id, a.nombre])], f.responsable, 'Todo responsable')}</select>
         ${campanas.length ? `<select data-f="campana">${sel(campanas.map(c => [c, c]), f.campana, 'Toda campaña')}</select>` : ''}

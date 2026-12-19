@@ -594,7 +594,7 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
   function pintarVariables() {
     const p = plantillas?.[Number($('wb-pl-sel').value)];
     $('wb-pl-cuerpo').textContent = p ? p.cuerpo : '';
-    $('wb-pl-vars').innerHTML = p ? Array.from({ length: p.variables }, (_, i) => `<input type="text" data-wb-var="${i}" placeholder="Valor de {{${i + 1}}}" maxlength="200">`).join('') : '';
+    $('wb-pl-vars').innerHTML = p ? Array.from({ length: p.variables }, (_, i) => `<input type="text" data-wb-var="${i}" placeholder="Valor de {{${i + 1}}}" aria-label="Valor de la variable ${i + 1}" maxlength="200">`).join('') : '';
     $('wb-pl-enviar').disabled = !p;
   }
   async function enviarPlantilla() {

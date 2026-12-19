@@ -730,7 +730,7 @@ export function crearBoletosEmitidos(c) {
         </aside>
       </div></div>
       <div data-panel="historial" hidden><div class="card">
-        <div class="be-hist-barra"><input class="ei" id="be-buscar" type="search" placeholder="Buscar por pasajero, cédula, código de reserva o N° de boleto…" autocomplete="off">
+        <div class="be-hist-barra"><input class="ei" id="be-buscar" type="search" placeholder="Buscar por pasajero, cédula, código de reserva o N° de boleto…" aria-label="Buscar por pasajero, cédula, código de reserva o N° de boleto" autocomplete="off">
           <label><input type="checkbox" id="be-anulados"> Ver anulados</label></div>
         <div id="be-lista"></div></div></div>
       <datalist id="be-aeropuertos"></datalist><datalist id="be-equipajes"><option value="23K">1 maleta 23 kg</option><option value="1P">1 pieza</option><option value="2P">2 piezas</option><option value="46K">46 kg</option><option value="0P">Sin equipaje</option></datalist>

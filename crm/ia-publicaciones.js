@@ -44,7 +44,7 @@ export function crearIaPublicaciones({ sb, esc, ok, error, raiz }) {
       <div class="ipu-top">
         <div class="seg-group" id="ipu-red"><button class="seg on" data-v="todas">Todas</button><button class="seg" data-v="instagram"><i class="fa-brands fa-instagram"></i> Instagram</button><button class="seg" data-v="facebook"><i class="fa-brands fa-facebook"></i> Facebook</button></div>
         <div class="seg-group" id="ipu-filtro"><button class="seg on" data-v="todas">Todas</button><button class="seg" data-v="off">IA apagada</button></div>
-        <input type="search" id="ipu-q" placeholder="Buscar por texto del post">
+        <input type="search" id="ipu-q" placeholder="Buscar por texto del post" aria-label="Buscar por texto del post">
         <button class="btn-sm" id="ipu-recargar" title="Recargar"><i class="fas fa-rotate"></i></button>
       </div>
       <p class="ipu-resumen" id="ipu-resumen"></p>
