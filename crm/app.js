@@ -41583,7 +41583,7 @@ const CB_FEE_CENAS = 0.15;
 const cbSupFee = n => Math.ceil(Math.round(n * (1 + CB_FEE_CENAS) * 100) / 100);
 const cbSupIncluido = s => /incluid/i.test(s.texto || '') && !/\d\s*[$€]|[$€]\s*\d/.test(s.texto || '');
 function cbSupCenas(s) {
-  const x = String(s.texto || s.temporada || ''), pct = /(\d{1,3})\s*%\s*del\s+monto/i.exec(x);
+  const x = String(s.texto || s.temporada || ''), pct = /(\d{1,3})\s*%\s*del\s+monto/i.exec(x) || /\bni[ñn]os?\b[^.]{0,60}?\bpagan\b[^.]{0,20}?(\d{1,3})\s*%/i.exec(x);
   const pos = CB_SUP_EVENTOS.map(e => ({ e, i: x.search(e.re) })).filter(p => p.i >= 0).sort((a, b) => a.i - b.i);
   const dist = (m, l) => !l ? 1e9 : m.i >= l.f ? m.i - l.f : Math.max(0, l.i - m.f);
   return pos.map((p, k) => {
@@ -41601,6 +41601,20 @@ function cbSupCenas(s) {
     const netoChd = chd ? chd.v : adt && pct ? Math.round(adt.v * Number(pct[1])) / 100 : null;
     return { fecha: p.e.fecha, nombre: p.e.nombre, moneda: adt?.moneda || 'USD', neto_adt: adt ? adt.v : null, neto_chd: netoChd, edades: netoChd === null ? null : cbSupEdades(seg) };
   });
+}
+// Suplemento de cena obligatorio escrito en `otras` (Hesperia Morrocoy, dueño 2026-12-19): el PDF pone
+// «SUPLEMENTOS DE CENA (OBLIGATORIOS): NAVIDAD $120 POR ADULTO, FIN DE AÑO $140 POR ADULTO...» fuera de
+// `suplementos`. Se cobra como cena obligatoria; si la línea dice neto se le suma el margen del hotel
+// (+15 %, redondeado hacia arriba al dólar), si no dice neto queda igual.
+function cbSupOtrasCenas(b) {
+  const out = [];
+  for (const x of Array.isArray(b?.otras) ? b.otras : []) {
+    const t = String(x || ''), n = cbTarNorm(t);
+    if (!/suplementos? de cena\b/.test(n) || !/obligatori/.test(n) || /incluid|consultar/.test(n)) continue;
+    const neto = /\bnet[oa]s?\b/.test(n);
+    for (const c of cbSupCenas({ texto: t })) if (c.neto_adt !== null) out.push({ ...c, neto });
+  }
+  return out;
 }
 // «CHD 4-10 $50», «NIÑOS DE 05 -11 29,50$»: el rango de edad que paga la tarifa de niño, para mostrarlo junto al precio.
 // «NIÑOS DE 0-4 AÑOS NO PAGAN» es la franja gratis, no la que paga: no se muestra.
@@ -42311,6 +42325,13 @@ function cbTarSugerir(it, filas, hoy, ocupaciones) {
         cenas.push({ fecha: c.noche, nombre: c.nombre, adt: cbSupFee(c.neto_adt), chd: c.neto_chd === null ? null : cbSupFee(c.neto_chd), neto_adt: c.neto_adt, neto_chd: c.neto_chd, edades: c.edades });
         if (Number(it.ninos) > 0 && c.neto_chd === null) avisos.add(`${c.nombre}: el tarifario no trae precio de niño, se cobran solo los adultos. Confirma con el hotel.`);
       }
+    }
+    for (const c of cbSupOtrasCenas(b)) {
+      const noche = noches.find(n => n.slice(5, 10) === c.fecha);
+      if (!noche || cenas.some(x => x.fecha === noche)) continue;
+      const px = v => c.neto ? cbSupFee(v) : Math.round(v * 100) / 100;
+      cenas.push({ fecha: noche, nombre: c.nombre, adt: px(c.neto_adt), chd: c.neto_chd === null ? null : px(c.neto_chd), neto_adt: c.neto_adt, neto_chd: c.neto_chd, edades: c.edades });
+      if (Number(it.ninos) > 0 && c.neto_chd === null) avisos.add(`${c.nombre}: el tarifario no trae precio de niño, se cobran solo los adultos. Confirma con el hotel.`);
     }
     if (b.impuestos?.igtf_pct) avisos.add(`IGTF ${b.impuestos.igtf_pct}% pendiente según forma de pago.`);
   }
@@ -51641,6 +51662,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-19', id: '2026-12-19-hesperia-morrocoy-cena-fin-de-ano', roles: ['admin', 'administrativo', 'asesor'], emoji: '🎄', titulo: 'Hesperia Morrocoy: cena obligatoria de Navidad y Fin de Año en la cotización', texto: 'Al cotizar Hesperia Morrocoy para estadías que incluyan la noche del 24/12 o del 31/12, la cena obligatoria del hotel se suma sola como tarjeta «Suplemento del hotel» (obligatorio) y sale desglosada en el detalle y en el PDF. Como el tarifario la trae neta, se le aplica el margen del hotel del 15 % y se redondea hacia arriba al dólar: Navidad $138 por adulto y $69 por niño de 5 a 9 años; Fin de Año $161 por adulto y $81 por niño de 5 a 9 años.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-19', id: '2026-12-19-reasignados-leads-unicos', roles: ['admin', 'administrativo'], emoji: '📊', titulo: 'Asignaciones del período: «Reasignados» ahora cuenta leads únicos y separa las consultas repetidas vencidas', texto: 'En Gestión de Personal › Asesores, la tarjeta «Reasignados» ahora cuenta leads únicos cuya asignación venció y pasó a otro asesor (antes sumaba ciclos y podía contar el mismo lead varias veces). Las consultas repetidas fuera de plazo se muestran aparte y ya no engrosan esa cifra. La «Tasa de reasignación» divide los leads únicos reasignados entre los leads únicos asignados del período, y la tabla indica cuántos leads únicos corresponden a cada asesor; los porcentajes con menos de 5 ciclos se marcan como muestra chica.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-18', id: '2026-12-18-pasajero-cedula-extranjera', roles: ['admin', 'asesor', 'administrativo', 'boleteria'], emoji: '🪪', titulo: 'Pasajeros: cédula extranjera con selección «Extranjero» y prefijo E-', texto: 'Al leer una cédula de extranjero con «Leer cédula o pasaporte», o al elegir «Extranjero» en Documento, la selección queda en Extranjero y el número se escribe con E- (por ejemplo E-19.771.422) en vez de V-. Lo mismo aplica al formulario del voucher del titular y a la lista de Pasajeros; los pasajeros ya guardados con su cédula E- aparecen como Extranjero.' },
   { fecha: '2026-12-18', id: '2026-12-18-crear-reserva-cliente-nuevo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🆕', titulo: 'Crear reserva para un cliente que no está en el CRM', texto: 'En Reservas, al pulsar «Crear reserva» ahora también puedes atender a un cliente nuevo que todavía no está como lead: escribe su nombre y teléfono en «Cliente nuevo» (o toca ese botón cuando la búsqueda no arroje resultados), se crea su ficha y pasas directo al asistente de siempre para cargar los servicios, el pago y crear la reserva. Si la búsqueda no encuentra a nadie, el aviso te ofrece crear el cliente nuevo con un clic.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
