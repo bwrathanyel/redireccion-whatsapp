@@ -50912,7 +50912,7 @@ function closeSheet(id, fromNav) {
   if (id === 'enviar-facturacion-sheet' && EF_ENVIANDO) { errToast('Espera a que termine el envío antes de cerrar.'); return; }
   if (id === 'enviar-facturacion-sheet' && EF_CREADA && !window.confirm('La reserva ya está creada, pero quedan documentos sin confirmar. Si cierras perderás los archivos pendientes y tendrás que adjuntarlos desde la reserva. ¿Cerrar de todas formas?')) return;
   const movil = esMovil(), el = document.getElementById(id);
-  if (movil && !el?.classList.contains('open')) return;
+  if (movil && !el?.classList.contains('open') && sheetAbierta !== id) return;
   const entrada = movil ? navEntradaMovil('sheet', id) : null;
   if (id === 'pv-abono-sheet') PV_ABONO?.origen?.isConnected && PV_ABONO.origen.focus();
   // Cerrar el menú de capítulos por cualquier vía (X, tocar afuera, elegir
