@@ -4,8 +4,8 @@
 // La tabla reserva_abonos no tiene grants: todo pasa por las RPC.
 const ERRORES = {
   reserva_no_disponible: 'La reserva no está disponible.',
-  lead_fuera_de_ventas: 'El lead tiene que estar en Pago realizado o Venta completa para cobrar un abono.',
-  supera_saldo: 'El abono supera el saldo pendiente de la reserva.',
+  lead_fuera_de_ventas: 'El lead tiene que estar en Pago realizado o Venta completa para cobrar un pago.',
+  supera_saldo: 'El pago supera el saldo pendiente de la reserva.',
   monto_invalido: 'Escribe un monto mayor a cero, con dos decimales como máximo.',
   moneda_invalida: 'Elige la moneda del pago.',
   metodo_invalido: 'Elige el método de pago.',
@@ -13,22 +13,22 @@ const ERRORES = {
   captura_requerida: 'Sube la captura del comprobante del pago (o elige Efectivo si no hay comprobante).',
   referencia_invalida: 'La referencia es demasiado larga.',
   nota_demasiado_larga: 'La nota es demasiado larga.',
-  tasa_no_disponible: 'No hay tasa cargada para esa opción: elige otra tasa o registra el abono en dólares.',
+  tasa_no_disponible: 'No hay tasa cargada para esa opción: elige otra tasa o registra el pago en dólares.',
   tasa_tipo_invalida: 'Elige la tasa del cobro: BCV dólar, BCV euro o USDT.',
   comprobante_path_invalido: 'La captura no quedó guardada en tu carpeta. Vuelve a subirla.',
   solicitud_requerida: 'No se pudo identificar la operación. Cierra el formulario y reintenta.',
   solicitud_con_otros_datos: 'Esa operación ya se registró con otros datos. Recarga la reserva y verifica.',
-  abono_anulado: 'Ese abono está anulado: no se edita, se elimina.',
-  fecha_invalida: 'La fecha del abono no puede ser futura.',
+  abono_anulado: 'Ese pago está anulado: no se edita, se elimina.',
+  fecha_invalida: 'La fecha del pago no puede ser futura.',
   tasa_invalida: 'Escribe una tasa mayor a cero.',
   abono_respaldo_no_anulable: 'El saldo anterior es el acumulado que ya tenía la reserva: no se elimina, edítalo con los datos del pago.',
-  abono_no_encontrado: 'El abono no existe.',
+  abono_no_encontrado: 'El pago no existe.',
   motivo_requerido: 'Explica el motivo con al menos 4 caracteres.',
   motivo_demasiado_largo: 'El motivo es demasiado largo.',
   saldo_incompatible: 'Anular dejaría el acumulado en negativo.',
   conflicto_revision: 'Otro usuario guardó una revisión del voucher. Recarga la reserva y reintenta.',
-  documento_anulado: 'El voucher está anulado: no se le puede agregar el abono.',
-  sincronizar_solo_pago: 'El voucher cambió de total: esto es una corrección, no un abono. Revísalo desde Voucher.',
+  documento_anulado: 'El voucher está anulado: no se le puede agregar el pago.',
+  sincronizar_solo_pago: 'El voucher cambió de total: esto es una corrección, no un pago. Revísalo desde Voucher.',
   sincronizar_baja_pago: 'El voucher ya declara más cobrado que la reserva. Revísalo desde Voucher.',
   montos_invalidos: 'El voucher quedaría con más pagado que su total. Revísalo desde Voucher.',
   fechas_invalidas: 'El voucher tiene la salida antes de la entrada. Corrígelo desde Voucher.',
@@ -40,10 +40,10 @@ const ERRORES = {
   voucher_no_leido: 'No se pudo leer el voucher de la reserva. Toca «Reintentar documentos».',
   servicio_invalido: 'Ese servicio ya no está en la reserva. Recarga la reserva y elige otro.',
   posible_duplicado: 'Ya hay un pago con ese monto y esa referencia en las últimas 48 horas.',
-  orden_desactualizado: 'Los abonos cambiaron mientras los ordenabas: se recargó la lista, vuelve a ordenarlos.',
-  abono_no_pendiente: 'Ese abono ya no está por verificar: otra persona lo resolvió. Recarga.',
-  datos_invalidos: 'Faltan datos para verificar el abono.',
-  abono_verificado: 'Ese abono ya fue conciliado con el banco por administración: pídele a administración que corrija el monto, el método o la referencia.',
+  orden_desactualizado: 'Los pagos cambiaron mientras los ordenabas: se recargó la lista, vuelve a ordenarlos.',
+  abono_no_pendiente: 'Ese pago ya no está por verificar: otra persona lo resolvió. Recarga.',
+  datos_invalidos: 'Faltan datos para verificar el pago.',
+  abono_verificado: 'Ese pago ya fue conciliado con el banco por administración: pídele a administración que corrija el monto, el método o la referencia.',
   destino_invalido: 'Elige otra reserva para aplicar el saldo.',
   otro_cliente: 'Esa reserva es de otro cliente (otro teléfono): el saldo a favor solo pasa entre reservas del mismo cliente.',
   sin_saldo_a_favor: 'La reserva ya no tiene saldo a favor. Recarga.',
@@ -57,7 +57,7 @@ const ERRORES = {
 // Finanzas Fase 1: aprobar o rechazar un abono por verificar. También lo usa el tablero de Pagos (app.js).
 export async function verificarAbono(sb, id, aprobar, motivo = null) {
   const { data, error } = await sb.rpc('finanzas_abono_verificar', { p_abono_id: id, p_aprobar: aprobar, p_motivo: motivo });
-  if (error) throw new Error(error.code === '42501' ? 'Solo administración verifica abonos.' : error.message);
+  if (error) throw new Error(error.code === '42501' ? 'Solo administración verifica pagos.' : error.message);
   if (!data?.ok) throw new Error(ERRORES[data?.error] || data?.error || 'Sin respuesta del servidor');
   return data;
 }
@@ -260,7 +260,7 @@ export function crearAbonos(c) {
         <div class="ab-grid"><div><label class="fl" for="ab-tras-monto">Monto a aplicar (máx. ${usd(favor)})</label>
           <input class="ei" id="ab-tras-monto" type="number" min="0.01" step="0.01" inputmode="decimal" value="${esc(t.monto ?? '')}"></div></div>`;
     return `<div class="ab-form">
-      <p class="ab-fila-sub">Saldo a favor de esta reserva: <b>${usd(favor)}</b>. Pasa a la otra reserva como abono «Saldo a favor»; aquí queda como «Saldo trasladado». No toca cuentas ni banco, y se puede deshacer.</p>
+      <p class="ab-fila-sub">Saldo a favor de esta reserva: <b>${usd(favor)}</b>. Pasa a la otra reserva como «Saldo a favor»; aquí queda como «Saldo trasladado». No toca cuentas ni banco, y se puede deshacer.</p>
       ${cuerpo}
       <p class="ab-err" id="ab-tras-err"></p>
       <div class="ab-acciones">
@@ -378,7 +378,7 @@ export function crearAbonos(c) {
   function avisoCuadre(d) {
     const dif = Number(d.monto_pagado || 0) - Number(d.pagado_con_detalle || 0);
     if (Math.abs(dif) < 0.005) return '';
-    return `<p class="ab-aviso">Hay ${usd(dif)} cobrados sin detalle de pago${(d.abonos || []).length ? '' : '. El próximo abono los agrupa como «Saldo anterior»'}.</p>`;
+    return `<p class="ab-aviso">Hay ${usd(dif)} cobrados sin detalle de pago${(d.abonos || []).length ? '' : '. El próximo pago los agrupa como «Saldo anterior»'}.</p>`;
   }
   function formHtml(d) {
     const chips = METODOS.map(m => `<button class="ab-chip ${m === est.metodo ? 'on' : ''}" type="button" data-ab-accion="metodo" data-metodo="${esc(m)}">${esc(m)}</button>`).join('');
@@ -405,7 +405,7 @@ export function crearAbonos(c) {
       <label class="fl">Método de pago</label>
       <div class="ab-chips">${chips}</div>
       <div class="ab-tasa" id="ab-recargo-box" hidden>
-        <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="ab-recargo" checked> <span>El monto incluye el recargo <b id="ab-recargo-pct"></b></span></label>
+        <label style="display:flex;gap:8px;align-items:center;cursor:pointer"><input type="checkbox" id="ab-recargo"${!ed || Number(ed.recargo_usd) > 0 || Number(ed.recargo_pct) > 0 ? ' checked' : ''}> <span>El monto incluye el recargo <b id="ab-recargo-pct"></b></span></label>
         <div id="ab-recargo-det" style="margin-top:5px"></div></div>
       ${servicio}
       <label class="fl" for="ab-ref">Referencia</label><input class="ei" id="ab-ref" maxlength="120" placeholder="Número de operación" value="${ed ? esc(ed.referencia || '') : ''}">
@@ -431,7 +431,7 @@ export function crearAbonos(c) {
     const serv = servs.length > 1 && a.servicio_id ? servs.find(s => Number(s.id) === Number(a.servicio_id)) : null;
     const total = Number(est.datos?.monto_total || 0);
     const puesto = !pos ? '' : mover
-      ? `<button class="ab-asa" type="button" data-ab-asa aria-label="Abono ${pos}° en el voucher: arrastra o usa las flechas para moverlo" title="Arrastra para cambiar el orden"><b>${pos}°</b><i class="fas fa-grip-lines"></i></button>`
+      ? `<button class="ab-asa" type="button" data-ab-asa aria-label="Pago ${pos}° en el voucher: arrastra o usa las flechas para moverlo" title="Arrastra para cambiar el orden"><b>${pos}°</b><i class="fas fa-grip-lines"></i></button>`
       : `<span class="ab-pos" title="Puesto en el voucher">${pos}°</span>`;
     return `<li class="ab-fila${a.anulado_en ? ' ab-anulada' : a.estado === 'rechazado' ? ' ab-rechazada' : ''}${pos ? ' ab-mov' : ''}" data-id="${a.id}">${puesto}${pos ? '<div class="ab-cuerpo">' : ''}
       <div class="ab-fila-top"><b>${usd(a.monto_usd)}</b>
@@ -439,7 +439,7 @@ export function crearAbonos(c) {
         <span class="ab-tag${tras ? ' ab-tras-tag' : ''}"${rb ? ' title="Dinero devuelto al cliente: descuenta del saldo a favor"' : tras ? ' title="Saldo a favor movido entre reservas del mismo cliente: no es un cobro nuevo"' : ''}>${esc(a.metodo)}</span>
         ${serv ? `<span class="ab-tag" title="${esc(nombreServ(serv))}">${esc(TIPO_SERV[serv.tipo] || serv.tipo)}</span>` : ''}
         ${/^inicial/i.test(a.nota || '') ? '<span class="ab-tag">Inicial reserva</span>' : ''}
-        ${a.respaldo ? '<span class="ab-tag ab-respaldo" title="Lo cobrado antes de que existiera el registro de abonos: no tiene recibo propio">Cobrado antes</span>' : ''}
+        ${a.respaldo ? '<span class="ab-tag ab-respaldo" title="Lo cobrado antes de que existiera el registro de pagos: no tiene recibo propio">Cobrado antes</span>' : ''}
         ${a.anulado_en ? '<span class="ab-tag ab-anulada-tag">Anulado</span>' : a.estado === 'por_verificar' ? '<span class="ab-tag ab-pend-tag" title="Suma al pagado cuando administración lo verifique">Por verificar</span>' : a.estado === 'rechazado' ? '<span class="ab-tag ab-anulada-tag">Rechazado</span>' : ''}
       </div>
       <p class="ab-fila-sub">${esc(c.fecha(a.fecha))}${ref}${a.asesor ? ' · ' + esc(a.asesor) : ''}</p>
@@ -447,14 +447,14 @@ export function crearAbonos(c) {
       ${tras ? (a.anulado_en ? `<p class="ab-fila-sub">${rb ? 'Reembolso' : 'Traslado'} deshecho: ${esc(a.anulado_motivo || 'sin motivo')}</p>`
           : oficina() ? `<div class="ab-fila-acc"><button class="ab-anular" type="button" data-ab-accion="deshacer-${rb ? 'reembolso' : 'traslado'}" data-tr="${esc(a.traslado_id)}">Deshacer ${rb ? 'reembolso' : 'traslado'}</button></div>` : '')
         : a.anulado_en ? `<p class="ab-fila-sub">Anulado: ${esc(a.anulado_motivo || 'sin motivo')}</p>
-        <div class="ab-fila-acc"><button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar abono</button></div>`
+        <div class="ab-fila-acc"><button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar pago</button></div>`
         : a.estado === 'por_verificar' || a.estado === 'rechazado' ? `${a.estado === 'rechazado' ? `<p class="ab-fila-sub">Rechazado: ${esc(a.rechazado_motivo || 'sin motivo')}${oficina() ? '' : '. Corrígelo con «Editar» y vuelve a contar en el pagado.'}</p>` : ''}
         <div class="ab-fila-acc">
           ${btnComprobante(a)}
           ${a.estado === 'por_verificar' && oficina() ? `<button class="ab-mini" type="button" data-ab-accion="verificar" data-id="${a.id}"><i class="fas fa-check"></i>Verificar</button>
           <button class="ab-mini" type="button" data-ab-accion="rechazar" data-id="${a.id}"><i class="fas fa-xmark"></i>Rechazar</button>` : ''}
           <button class="ab-mini" type="button" data-ab-accion="editar" data-id="${a.id}"><i class="fas fa-pen"></i>Editar</button>
-          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar abono</button>
+          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar pago</button>
         </div>`
         : a.respaldo ? `<div class="ab-fila-acc"><button class="ab-mini" type="button" data-ab-accion="editar" data-id="${a.id}"><i class="fas fa-pen"></i>Editar</button>${btnComprobante(a)}</div>` : `<div class="ab-fila-acc">
           ${btnComprobante(a)}
@@ -462,7 +462,7 @@ export function crearAbonos(c) {
           ${a.documentos_estado && a.documentos_estado !== 'listo' ? `<span class="ab-docs${a.documentos_estado === 'fallido' ? ' fallo' : ''}" title="${esc(a.documentos_error || '')}">${a.documentos_estado === 'fallido' ? 'Documentos con error' : 'Documentos pendientes'}</span>
             <button class="ab-mini" type="button" data-ab-accion="reintentar" data-id="${a.id}"><i class="fas fa-rotate"></i>${a.documentos_estado === 'fallido' ? 'Reintentar documentos' : 'Generar documentos'}</button>` : ''}
           <button class="ab-mini" type="button" data-ab-accion="editar" data-id="${a.id}"><i class="fas fa-pen"></i>Editar</button>
-          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar abono</button>
+          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar pago</button>
         </div>`}
     ${pos ? '</div>' : ''}</li>`;
   }
@@ -551,12 +551,12 @@ export function crearAbonos(c) {
     if (est.datos !== d) return;
     if (btn.isConnected) btn.disabled = false;
     if (error || !data?.ok) {
-      c.error(error?.code === '42501' ? 'Tu usuario no puede ordenar los abonos de esta reserva.' : mensaje(error?.message || data?.error));
+      c.error(error?.code === '42501' ? 'Tu usuario no puede ordenar los pagos de esta reserva.' : mensaje(error?.message || data?.error));
       if (data?.error === 'orden_desactualizado') { est.ordenPrevio = null; cargar(est.reservaId); }
       return;
     }
     est.ordenPrevio = null; pintar();
-    c.ok('Orden guardado: así salen los abonos en el próximo voucher.');
+    c.ok('Orden guardado: así salen los pagos en el próximo voucher.');
   }
   const tasaActual = () => { const man = Number(document.getElementById('ab-tasa-manual')?.value || 0); return man > 0 ? man : tasaForm(est.tasaTipo); };
   // Monto que se registra, en la moneda del pago (en Bs sale del campo de bolívares, ya sincronizado).
@@ -677,7 +677,7 @@ export function crearAbonos(c) {
     const { data, error } = await sb.rpc('reserva_abonos_lista', { p_reserva_id: reservaId });
     if (token !== est.token || reservaId !== est.reservaId) return;
     if (error || !data?.ok) {
-      p.innerHTML = `<p class="ab-vacia">${esc(error?.code === '42501' ? 'Tu usuario no tiene acceso a los abonos de esta reserva.' : rpcErr(error, data))}</p>`;
+      p.innerHTML = `<p class="ab-vacia">${esc(error?.code === '42501' ? 'Tu usuario no tiene acceso a los pagos de esta reserva.' : rpcErr(error, data))}</p>`;
       return;
     }
     est.datos = data; pintar();
@@ -687,7 +687,7 @@ export function crearAbonos(c) {
     const ext = (archivo.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'jpg';
     const path = `${miUid()}/abonos/${crypto.randomUUID()}.${ext}`;
     const up = await sb.storage.from('vouchers-pdf').upload(path, archivo, { contentType: archivo.type || 'image/jpeg', upsert: false });
-    if (up.error) throw new Error('No se pudo subir la captura. Reintenta o registra el abono con referencia.');
+    if (up.error) throw new Error('No se pudo subir la captura. Reintenta o registra el pago con referencia.');
     return path;
   }
   async function guardar(btn) {
@@ -748,7 +748,7 @@ export function crearAbonos(c) {
     if (!error && data?.error === 'posible_duplicado') {
       const x = data.duplicado || {};
       const otro = await c.confirmar({ titulo: '¿Es el mismo pago?', textoOk: 'Es otro pago: registrar', textoCancelar: 'No registrar',
-        detalle: `Ya hay ${x.origen === 'pago' ? 'un pago declarado' : 'un abono'} de ${usd(x.monto_usd)} con la referencia ${x.referencia || '—'} del ${c.fecha(x.fecha)}${x.codigo ? ` en ${x.codigo}` : ''}.\nSi es el mismo pago, no lo cargues de nuevo.` });
+        detalle: `Ya hay un pago de ${usd(x.monto_usd)} con la referencia ${x.referencia || '—'} del ${c.fecha(x.fecha)}${x.codigo ? ` en ${x.codigo}` : ''}.\nSi es el mismo pago, no lo cargues de nuevo.` });
       if (!otro) { poner('No se registró: ese pago ya estaba cargado.'); return false; }
       ({ data, error } = await llamar(true));
     }
@@ -760,13 +760,13 @@ export function crearAbonos(c) {
       poner(`La tasa ${nombreTasa(data.tasa_tipo)} cambió a ${num(data.tasa, 4)}. Revisa el equivalente y registra de nuevo.`);
       return false;
     }
-    if (error) throw new Error(error.code === '42501' ? 'Tu usuario no puede registrar abonos en esta reserva.' : error.message);
+    if (error) throw new Error(error.code === '42501' ? 'Tu usuario no puede registrar pagos en esta reserva.' : error.message);
     if (!data?.ok) throw new Error(data?.error || 'Sin respuesta del servidor');
     est.archivo = null; est.solicitud = null;
     est.formAbierto = false;
     // Legado: un servidor viejo devolvía 'por_verificar' para el asesor. Hoy nace verificado y sigue a documentos.
     if (data.estado === 'por_verificar') {
-      c.ok(`Abono enviado a verificación · ${usd(data.monto_usd)}. Suma al pagado cuando administración lo confirme.`);
+      c.ok(`Pago enviado a verificación · ${usd(data.monto_usd)}. Suma al pagado cuando administración lo confirme.`);
       est.datos = null;
       await cargar(est.reservaId);
       c.pagosCambiaron?.();
@@ -798,12 +798,12 @@ export function crearAbonos(c) {
   // Pago cargado desde el formulario del servicio (recién guardado: se relee la reserva para que esté su
   // precio). `p.completo`: el monto es lo que le falta al servicio, sin pasar el saldo de la reserva.
   async function pagarServicio(reservaId, p, poner) {
-    if (est.guardando) { poner('Ya hay un abono registrándose: espera a que termine.'); return false; }
+    if (est.guardando) { poner('Ya hay un pago registrándose: espera a que termine.'); return false; }
     est.guardando = true;
     try {
       if (reservaId !== est.reservaId) throw new Error('reserva_no_disponible');
       est.datos = null; await cargar(reservaId);
-      if (!est.datos) throw new Error('No se pudieron leer los abonos de la reserva.');
+      if (!est.datos) throw new Error('No se pudieron leer los pagos de la reserva.');
       if (p.completo) {
         const s = (est.datos.servicios || []).find(x => Number(x.id) === p.servicio);
         if (!s) throw new Error('servicio_invalido');
@@ -849,12 +849,12 @@ export function crearAbonos(c) {
         p_tasa_tipo: moneda === 'VES' ? est.tasaTipo : null, p_tasa: moneda === 'VES' && Number(val('ab-tasa-manual') || 0) > 0 ? Number(val('ab-tasa-manual')) : null,
         p_fecha: val('ab-fecha') || null, p_con_recargo: !!document.getElementById('ab-recargo')?.checked && recargoPct(est.metodo, moneda) > 0,
       });
-      if (error) throw new Error(error.code === '42501' ? 'Tu usuario no puede editar este abono.' : error.message);
+      if (error) throw new Error(error.code === '42501' ? 'Tu usuario no puede editar este pago.' : error.message);
       if (!data?.ok) throw new Error(data?.error || 'Sin respuesta del servidor');
       est.formAbierto = false; est.editando = null; est.archivo = null;
       const adjunto = comprobante ? ' · comprobante guardado' : '';
       if (data.sin_cambios) {
-        c.ok(adjunto ? 'Abono sin cambios' + adjunto : 'El abono no tenía cambios.');
+        c.ok(adjunto ? 'Pago sin cambios' + adjunto : 'El pago no tenía cambios.');
         if (adjunto) { est.datos = null; await cargar(est.reservaId); } else pintar();
         return;
       }
@@ -883,12 +883,12 @@ export function crearAbonos(c) {
   async function eliminar(id) {
     const a = (est.datos?.abonos || []).find(x => Number(x.id) === id); if (!a) return;
     const motivo = await c.pedir({
-      titulo: 'Eliminar abono', detalle: `${usd(a.monto_usd)} · ${a.metodo}. ${a.anulado_en ? 'Ya estaba anulado: se borra de la lista.' : 'Se borra el abono y su recibo, y el acumulado de la reserva baja.'}`,
+      titulo: 'Eliminar pago', detalle: `${usd(a.monto_usd)} · ${a.metodo}. ${a.anulado_en ? 'Ya estaba anulado: se borra de la lista.' : 'Se borra el pago y su recibo, y el acumulado de la reserva baja.'}`,
       label: 'Motivo', tipo: 'textarea', requerido: true, textoOk: 'Eliminar', destructivo: true,
     });
     if (!motivo) return;
     const { data, error } = await sb.rpc('eliminar_abono_reserva', { p_abono_id: id, p_motivo: motivo });
-    if (error) return c.error(error.code === '42501' ? 'Tu usuario no puede eliminar este abono.' : error.message);
+    if (error) return c.error(error.code === '42501' ? 'Tu usuario no puede eliminar este pago.' : error.message);
     if (!data?.ok) return c.error(mensaje(data?.error));
     if (Number(est.editando?.id) === id) { est.formAbierto = false; est.editando = null; }
     est.datos = null;
@@ -904,7 +904,7 @@ export function crearAbonos(c) {
         if (v) aviso = ` · voucher ${v.numero} rev. ${v.revision}`;
       } catch (e) { aviso = `. El voucher no se actualizó (${mensaje(e)}): revísalo desde Voucher`; }
     }
-    c.ok(`Abono eliminado · ${textoSaldo(data.saldo_pendiente)}${aviso}`);
+    c.ok(`Pago eliminado · ${textoSaldo(data.saldo_pendiente)}${aviso}`);
     if (aviso.startsWith(' ·')) { est.datos = null; await cargar(est.reservaId); }
   }
   // ------------------------------------------------ documentos del abono (fase 3)
@@ -950,7 +950,7 @@ export function crearAbonos(c) {
     try {
       r = await rpcDoc('documento_guardar', {
         p_tipo: 'voucher', p_id: String(v.id), p_version: actual.revision || 1, p_datos: datos,
-        p_motivo: `${anulacion ? 'Anulación del abono' : 'Abono'} ${usd(abono.monto_usd)} del ${diaMesAnio(abono.fecha)}`, p_operacion: operacion,
+        p_motivo: `${anulacion ? 'Anulación del pago' : 'Pago'} ${usd(abono.monto_usd)} del ${diaMesAnio(abono.fecha)}`, p_operacion: operacion,
         p_huella: pre.huella, p_pdf_path: path,
         p_finanzas: { tipo: 'sincronizar_abono', abono_id: abono.id }, p_adjunto: adjunto,
       });
@@ -983,13 +983,13 @@ export function crearAbonos(c) {
   // Líneas de abonos del voucher reimpreso: los vigentes del servicio `S` + el nuevo (resaltado). Lo
   // cobrado sin fila de abono (p. ej. el pago que traía un voucher importado) va como «Pagos anteriores».
   function abonosDetalle(abono, pagado, S = null) {
-    const fila = (a, nuevo) => ({ fecha: diaMesAnio(a.fecha), metodo: /^(saldo anterior|sin especificar)$/i.test(a.metodo || '') ? 'Abono' : a.metodo, referencia: a.referencia, monto: Number(a.monto_usd || 0), nuevo });
+    const fila = (a, nuevo) => ({ fecha: diaMesAnio(a.fecha), metodo: /^(saldo anterior|sin especificar)$/i.test(a.metodo || '') ? 'Pago' : a.metodo, referencia: a.referencia, monto: Number(a.monto_usd || 0), nuevo });
     // En el orden elegido en la lista; el abono editado conserva su puesto y el nuevo va al final.
     const vivos = (est.datos?.abonos || []).filter(a => !a.anulado_en && (Number(a.id) === Number(abono?.id) || (cuenta(a) && delServicio(a, S))));
     const filas = vivos.map(a => Number(a.id) === Number(abono?.id) ? fila(abono, true) : fila(a, false));
     if (abono && !vivos.some(a => Number(a.id) === Number(abono.id))) filas.push(fila(abono, true));
     const sinDetalle = Math.round((Number(pagado || 0) - filas.reduce((s, f) => s + f.monto, 0)) * 100) / 100;
-    return sinDetalle > 0 ? [{ fecha: '—', metodo: 'Abono anterior', referencia: '', monto: sinDetalle }, ...filas] : filas;
+    return sinDetalle > 0 ? [{ fecha: '—', metodo: 'Pago anterior', referencia: '', monto: sinDetalle }, ...filas] : filas;
   }
 
   // Reserva sin voucher propio: se reimprime desde la reserva con el N° del voucher importado
@@ -1000,7 +1000,7 @@ export function crearAbonos(c) {
     const base = c.voucherReserva({ reservaId: est.reservaId, pagado, saldo, metodo: abono.metodo, referencia: abono.referencia });
     if (!base) return null;
     const numero = d.voucher_importado?.numero_voucher ? String(d.voucher_importado.numero_voucher).padStart(6, '0') : '';
-    const v = { ...base, numero_factura: numero, rotulo: `Voucher ${numero || d.codigo || ''} · abono del ${diaMesAnio(abono.fecha)}`, abonos_detalle: abonosDetalle(abono, pagado) };
+    const v = { ...base, numero_factura: numero, rotulo: `Voucher ${numero || d.codigo || ''} · pago del ${diaMesAnio(abono.fecha)}`, abonos_detalle: abonosDetalle(abono, pagado) };
     await c.librerias();
     const pdf = await c.pdfVoucher(v);
     const nombre = c.nombreArchivo ? c.nombreArchivo('voucher', { ...v, numero_factura: numero || d.codigo, fecha_entrada: null }) : `Voucher ${numero || d.codigo}.pdf`;
@@ -1053,7 +1053,7 @@ export function crearAbonos(c) {
     const monto = d.moneda === 'VES'
       ? `Bs ${num(d.monto_original)}${d.tasa ? ` · tasa ${d.tasa_tipo ? nombreTasa(d.tasa_tipo) + ' ' : ''}${num(d.tasa, 4)}` : ''}`
       : usd(d.monto_original);
-    const filas = [['Fecha del abono', d.fechaTexto], ['Cliente', d.cliente], ['Monto recibido', monto],
+    const filas = [['Fecha del pago', d.fechaTexto], ['Cliente', d.cliente], ['Monto recibido', monto],
       ...(d.moneda === 'USD' && Number(d.monto_original) - Number(d.monto_usd) > 0.015
         ? [['Recargo del medio de pago', usd(Number(d.monto_original) - Number(d.monto_usd))], ['Abonado a la reserva', usd(d.monto_usd)]]
         : [['Equivalente en dólares', usd(d.monto_usd)]]), ['Método de pago', d.metodo], ['Referencia', d.referencia]];
@@ -1109,7 +1109,7 @@ export function crearAbonos(c) {
           monto_usd: abono.monto_usd, metodo: abono.metodo, referencia: abono.referencia,
           total_pagado: alAbono?.pagado ?? pagado, saldo: alAbono?.saldo ?? saldo,
         });
-        recibo = { pdf: blob, nombre: c.nombreArchivo ? c.nombreArchivo('recibo', { cliente: actual?.cliente_nombre, codigo: d.codigo, fecha: abono.fecha }) : `Recibo abono ${diaMesAnio(abono.fecha)}.pdf` };
+        recibo = { pdf: blob, nombre: c.nombreArchivo ? c.nombreArchivo('recibo', { cliente: actual?.cliente_nombre, codigo: d.codigo, fecha: abono.fecha }) : `Recibo de pago ${diaMesAnio(abono.fecha)}.pdf` };
         reciboId = await adjuntarRecibo(blob, recibo.nombre);
       }
     } catch (e) { fallo = fallo || mensaje(e); }
@@ -1127,7 +1127,7 @@ export function crearAbonos(c) {
     if (btn) btn.disabled = true;
     const { data, error } = await sb.functions.invoke('reservas-documentos', { body: { accion: 'descargar', documento_id: Number(documentoId) } });
     if (error || !data?.ok) { if (btn) btn.disabled = false; return c.error('No se pudo abrir el recibo. Reintenta en unos segundos.'); }
-    try { await c.entregarUrl(data.url, data.nombre || 'Recibo de abono.pdf', data.mime || 'application/pdf'); }
+    try { await c.entregarUrl(data.url, data.nombre || 'Recibo de pago.pdf', data.mime || 'application/pdf'); }
     catch { c.error('No se pudo abrir el recibo. Reintenta en unos segundos.'); }
     finally { if (btn) btn.disabled = false; }
   }
@@ -1140,7 +1140,7 @@ export function crearAbonos(c) {
       const { data, error } = await sb.storage.from('vouchers-pdf').createSignedUrl(path, 300);
       if (error || !data?.signedUrl) throw error || new Error('sin_url');
       const ext = (path.split('.').pop() || 'jpg').toLowerCase();
-      await c.entregarUrl(data.signedUrl, `Comprobante abono.${ext}`, ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
+      await c.entregarUrl(data.signedUrl, `Comprobante de pago.${ext}`, ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg');
     } catch {
       c.error('No se pudo abrir el comprobante. Solo lo ven quien lo subió y administración.');
     } finally { if (btn) btn.disabled = false; }
@@ -1160,7 +1160,7 @@ export function crearAbonos(c) {
     const docs = await cadenaAbono({ id: a.id, monto_usd: a.monto_usd, monto_original: a.monto_original, moneda: a.moneda, tasa_usd_ves: a.tasa_usd_ves, tasa_tipo: a.tasa_tipo, metodo: a.metodo, referencia: a.referencia, servicio_id: a.servicio_id ?? null, fecha: a.fecha }, d.monto_pagado, d.saldo_pendiente, a.recibo_documento_id || null, alAbono);
     if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = previo; }
     if (docs.fallo) c.error(`No se pudieron generar los documentos: ${docs.fallo}`);
-    else c.ok('Documentos del abono generados.');
+    else c.ok('Documentos del pago generados.');
     est.datos = null; await cargar(est.reservaId);
     await ofrecerDocumento(docs, est.datos?.saldo_pendiente ?? a.saldo);
   }
@@ -1171,7 +1171,7 @@ export function crearAbonos(c) {
     if (!a || est.guardando) return;
     let motivo = null;
     if (!aprobar) {
-      motivo = await c.pedir({ titulo: 'Rechazar abono', detalle: `${usd(a.monto_usd)} · ${a.metodo}${a.referencia ? ' · ' + a.referencia : ''}. ${a.por_conciliar ? 'Sale del pagado (el voucher ya emitido queda viejo)' : 'No suma al pagado'}; el asesor ve el motivo y puede corregirlo.`,
+      motivo = await c.pedir({ titulo: 'Rechazar pago', detalle: `${usd(a.monto_usd)} · ${a.metodo}${a.referencia ? ' · ' + a.referencia : ''}. ${a.por_conciliar ? 'Sale del pagado (el voucher ya emitido queda viejo)' : 'No suma al pagado'}; el asesor ve el motivo y puede corregirlo.`,
         label: 'Motivo', tipo: 'textarea', requerido: true, textoOk: 'Rechazar', destructivo: true });
       if (!motivo) return;
     }
@@ -1180,14 +1180,14 @@ export function crearAbonos(c) {
       const data = await verificarAbono(sb, id, aprobar, motivo);
       c.pagosCambiaron?.();
       // Rechazo, o ya lo había resuelto otra persona (sus documentos los armó quien lo verificó).
-      if (!aprobar || data.reutilizado) { est.datos = null; await cargar(est.reservaId); return c.ok(!aprobar ? (data.conciliado ? 'Abono rechazado: salió del pagado. Actualiza el voucher desde Voucher.' : 'Abono rechazado.') : 'Ese abono ya estaba verificado.'); }
+      if (!aprobar || data.reutilizado) { est.datos = null; await cargar(est.reservaId); return c.ok(!aprobar ? (data.conciliado ? 'Pago rechazado: salió del pagado. Actualiza el voucher desde Voucher.' : 'Pago rechazado.') : 'Ese pago ya estaba verificado.'); }
       // Por conciliar: ya contaba y ya tiene sus documentos; solo queda conciliado.
-      if (data.conciliado) { est.datos = null; await cargar(est.reservaId); return c.ok('Abono conciliado con el banco.'); }
+      if (data.conciliado) { est.datos = null; await cargar(est.reservaId); return c.ok('Pago conciliado con el banco.'); }
       const docs = await cadenaAbono({ id, monto_usd: data.monto_usd, monto_original: data.monto_original, moneda: data.moneda,
         tasa_usd_ves: data.tasa_usd_ves, tasa_tipo: data.tasa_tipo, metodo: data.metodo, referencia: data.referencia,
         servicio_id: data.servicio_id ?? null, fecha: data.fecha }, data.monto_pagado, data.saldo_pendiente);
-      if (docs.fallo) c.ok(`Abono verificado · ${textoSaldo(data.saldo_pendiente)}. Los documentos quedaron pendientes (${docs.fallo}): usa «Reintentar documentos».`);
-      else c.ok(`Abono verificado · ${textoSaldo(data.saldo_pendiente)}${docs.reciboId ? ' · Recibo' : ''}`);
+      if (docs.fallo) c.ok(`Pago verificado · ${textoSaldo(data.saldo_pendiente)}. Los documentos quedaron pendientes (${docs.fallo}): usa «Reintentar documentos».`);
+      else c.ok(`Pago verificado · ${textoSaldo(data.saldo_pendiente)}${docs.reciboId ? ' · Recibo' : ''}`);
       est.datos = null; await cargar(est.reservaId);
       await ofrecerDocumento(docs, data.saldo_pendiente);
     } catch (e) { c.error(mensaje(e)); }

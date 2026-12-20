@@ -24066,6 +24066,7 @@ async function ssLeer(file) {
 function ssBadge(estado) {
   const [color, titulo, texto] = estado === 'stop_sale' ? ['var(--danger)', 'Proveedor: stop sale', 'Sin cupo']
     : estado === 'disponible' ? ['var(--green)', 'El proveedor confirmó cupo', 'Cupo confirmado']
+    : estado === 'viejo' ? ['var(--amber)', 'Confirmación de hace más de 72 horas: hay que reconfirmar con el proveedor', 'A reconfirmar']
     : ['var(--amber)', 'Proveedor: on request', 'A confirmar'];
   return `<span class="badge-st" style="color:${color};background:color-mix(in srgb,${color} 18%,transparent)" title="${titulo}">${texto}</span>`;
 }
@@ -24665,6 +24666,7 @@ function ssCalendarioHtml(mes) {
     <div class="ss-leyenda">
       <span><i style="background:rgba(239,68,68,.4)"></i> Sin cupo (más oscuro = más hoteles)</span>
       <span><i style="background:rgba(224,160,48,.2);border:1px dashed rgba(224,160,48,.55)"></i> On request (a confirmar con el proveedor)</span>
+      <span><i style="background:rgba(224,160,48,.45);border:1px solid rgba(224,160,48,.85)"></i> A reconfirmar (la confirmación tiene más de 3 días)</span>
       <span><i class="ss-ley-ok"></i> Cupo confirmado</span>
     </div>
     <div class="ss-cal-nota">${ssDestino === 'los roques'
@@ -24724,7 +24726,7 @@ function ssPintarDetalleDia() {
       botonDia(h.producto_id, h.nombre, 'disponible', h.estado === 'stop_sale' ? 'Quitar stop sale' : 'Editar cupo'))).join('')}
     ${oks.map((n) => {
       const vencida = ssConfirmacionVencida(n.confirmado_en);
-      return item(n.nombre, vencida ? 'on_request' : 'disponible', vencida ? 'Confirmación de hace más de 72 horas.' : '', ssLineaNoche(n),
+      return item(n.nombre, vencida ? 'viejo' : 'disponible', vencida ? 'Confirmación de hace más de 72 horas.' : '', ssLineaNoche(n),
         n.en_tarifario ? botonDia(n.producto_id, n.nombre, 'no_disponible', 'Marcar sin cupo') : '');
     }).join('')}
     <div class="ss-detalle-pie">Los hoteles que no aparecen no tienen bloqueo ni confirmación ese día${ssHotelSel ? ` (solo se muestra ${esc(ssHotelSel)})` : ''}.</div>
@@ -51662,6 +51664,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-20', id: '2026-12-20-calidad-pagos-reconfirmar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛠️', titulo: 'Pagos sin recargo y etiquetas más claras en Stop Sales', texto: 'En la ficha de una reserva, al editar un pago que se guardó sin recargo ya no se le vuelve a aplicar el recargo solo: la casilla «El monto incluye el recargo» arranca como se guardó el pago. Además, en la pantalla de pagos ahora todo dice «pago» (botones, avisos, recibo y archivo PDF) para que no se confunda con «abono», y en Stop Sales una confirmación con más de 3 días se muestra como «A reconfirmar» también en el calendario, con su leyenda, igual que en «¿Puedo vender?».' },
   { fecha: '2026-12-19', id: '2026-12-19-hesperia-morrocoy-cena-fin-de-ano', roles: ['admin', 'administrativo', 'asesor'], emoji: '🎄', titulo: 'Hesperia Morrocoy: cena obligatoria de Navidad y Fin de Año en la cotización', texto: 'Al cotizar Hesperia Morrocoy para estadías que incluyan la noche del 24/12 o del 31/12, la cena obligatoria del hotel se suma sola como tarjeta «Suplemento del hotel» (obligatorio) y sale desglosada en el detalle y en el PDF. Como el tarifario la trae neta, se le aplica el margen del hotel del 15 % y se redondea hacia arriba al dólar: Navidad $138 por adulto y $69 por niño de 5 a 9 años; Fin de Año $161 por adulto y $81 por niño de 5 a 9 años.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-19', id: '2026-12-19-reasignados-leads-unicos', roles: ['admin', 'administrativo'], emoji: '📊', titulo: 'Asignaciones del período: «Reasignados» ahora cuenta leads únicos y separa las consultas repetidas vencidas', texto: 'En Gestión de Personal › Asesores, la tarjeta «Reasignados» ahora cuenta leads únicos cuya asignación venció y pasó a otro asesor (antes sumaba ciclos y podía contar el mismo lead varias veces). Las consultas repetidas fuera de plazo se muestran aparte y ya no engrosan esa cifra. La «Tasa de reasignación» divide los leads únicos reasignados entre los leads únicos asignados del período, y la tabla indica cuántos leads únicos corresponden a cada asesor; los porcentajes con menos de 5 ciclos se marcan como muestra chica.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-18', id: '2026-12-18-pasajero-cedula-extranjera', roles: ['admin', 'asesor', 'administrativo', 'boleteria'], emoji: '🪪', titulo: 'Pasajeros: cédula extranjera con selección «Extranjero» y prefijo E-', texto: 'Al leer una cédula de extranjero con «Leer cédula o pasaporte», o al elegir «Extranjero» en Documento, la selección queda en Extranjero y el número se escribe con E- (por ejemplo E-19.771.422) en vez de V-. Lo mismo aplica al formulario del voucher del titular y a la lista de Pasajeros; los pasajeros ya guardados con su cédula E- aparecen como Extranjero.' },
