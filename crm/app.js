@@ -12038,7 +12038,7 @@ function estadoPlazoReingreso(r, ahora) {
   if (p.estado !== 'activo' || !Number.isFinite(p.restantes_min)) return { texto: 'Plazo no confirmado', urgente: false };
   const restante = Math.max(0, p.restantes_min - edad / 60000);
   if (restante <= 0) return { texto: 'Plazo vencido · cuenta fuera de tiempo', urgente: false };
-  return { texto: `${Math.ceil(restante)} min para atender a tiempo`, urgente: restante <= p.limite_min * .25, ambar: restante <= p.limite_min * .5, avance: Math.max(0, Math.min(100, (1 - restante / p.limite_min) * 100)) };
+  return { texto: `${Math.ceil(restante)} min para atender a tiempo`, urgente: restante <= p.limite_min * .25, critico: restante <= 5, ambar: restante <= p.limite_min * .5, avance: Math.max(0, Math.min(100, (1 - restante / p.limite_min) * 100)) };
 }
 const leadEnCaliente = esConsultaPorAtender;
 function fechaPrioridadInbox(l) {
@@ -12067,7 +12067,7 @@ function estadoPlazoInbox(l, ahora = Date.now()) {
   if (p.estado === 'pausado') return { texto: 'Plazo pausado · pendiente de horario de atención', urgente: false };
   if (p.estado !== 'activo' || !Number.isFinite(p.restantes_min) || !Number.isFinite(p.limite_min) || p.limite_min <= 0) return desconocido;
   const restante = Math.max(0, p.restantes_min - Math.max(0, ahora - cache.recibido) / 60000);
-  return { texto: restante > 0 ? `${Math.ceil(restante)} min para reasignación` : 'Plazo agotado · verificando asignación', urgente: restante > 0 && restante <= p.limite_min * .25, ambar: restante > 0 && restante <= p.limite_min * .5, avance: restante > 0 ? Math.max(0, Math.min(100, (1 - restante / p.limite_min) * 100)) : undefined };
+  return { texto: restante > 0 ? `${Math.ceil(restante)} min para reasignación` : 'Plazo agotado · verificando asignación', urgente: restante > 0 && restante <= p.limite_min * .25, critico: restante > 0 && restante <= 5, ambar: restante > 0 && restante <= p.limite_min * .5, avance: restante > 0 ? Math.max(0, Math.min(100, (1 - restante / p.limite_min) * 100)) : undefined };
 }
 async function actualizarPlazosInbox() {
   if (ROL !== 'asesor') return;
@@ -12086,7 +12086,7 @@ async function actualizarPlazosInbox() {
         if (estado?.ok && estado.mio === false) {
           const card = document.querySelector(`#inbox-grid .inbox-card[data-id="${l.id}"]`);
           card?.querySelectorAll('button').forEach(b => { b.disabled = true; });
-          if (card?.querySelector('.inbox-plazo')) card.querySelector('.inbox-plazo').textContent = 'Reasignado · actualizando bandeja';
+          if (card?.querySelector('.inbox-plazo span')) card.querySelector('.inbox-plazo span').textContent = 'Reasignado · actualizando bandeja';
           quitarDeInbox(l.id, 'fuera');
           if (currentLead?.id === l.id) pintarAvisoReasignacion(estado);
           continue;
@@ -12101,8 +12101,17 @@ async function actualizarPlazosInbox() {
     const vivos = new Set(INBOX_LEADS.map(l => String(l.id)));
     PLAZOS_INBOX.forEach((_, id) => { if (!vivos.has(id)) PLAZOS_INBOX.delete(id); });
     plazosCargando = false;
+    actualizarAvisoUrgenciaInbox();
     if (plazosRepetir) { plazosRepetir = false; actualizarPlazosInbox(); }
   }
+}
+// Aviso global arriba de la cola: cuántas consultas están en sus últimos 5 min.
+function actualizarAvisoUrgenciaInbox() {
+  const aviso = document.getElementById('inbox-urge'), txt = document.getElementById('inbox-urge-txt');
+  if (!aviso || !txt) return;
+  const criticos = INBOX_LEADS.filter(l => estadoPlazoInbox(l).critico).length;
+  aviso.hidden = criticos === 0;
+  if (criticos) txt.textContent = criticos === 1 ? '1 consulta se reasigna en menos de 5 min · atiéndela ya' : `${criticos} consultas se reasignan en menos de 5 min · atiéndelas ya`;
 }
 const prefiereMenosMovimiento = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
 function minutosEsperaInbox(l) {
@@ -12155,6 +12164,7 @@ function renderInbox(opts = {}) {
   });
   if (sub) sub.textContent = INBOX_LEADS.length ? `Empieza por la primera · esperando ${tiempoRelativo(fechaLlegadaLead(INBOX_LEADS[0]))}` : '';
   actualizarMascaraCola();
+  actualizarAvisoUrgenciaInbox();
   actualizarBadgeLeads(INBOX_LEADS.length);
 }
 // Solo texto/estilos: es lo único que se refresca cada minuto sin re-render.
@@ -12171,7 +12181,8 @@ function pintarTarjetaInbox(card, l, i, opts = {}) {
   const plazo = estadoPlazoInbox(l);
   card.classList.toggle('cola-ambar', !!plazo.ambar && !plazo.urgente);
   card.classList.toggle('cola-roja', !!plazo.urgente);
-  const textoPlazo = card.querySelector('.inbox-plazo');
+  card.classList.toggle('cola-critica', !!plazo.critico);
+  const textoPlazo = card.querySelector('.inbox-plazo span');
   if (textoPlazo) textoPlazo.textContent = plazo.texto;
   const atender = card.querySelector('.inbox-btn.atender');
   if (atender) atender.lastChild.textContent = plazo.urgente || card.classList.contains('inbox-caliente') ? ' Atender ahora' : esRecontactoLead(l) ? ' Atender recontacto' : ' Atender consulta';
@@ -12310,7 +12321,7 @@ function inboxCardHtml(l) {
       <span class="inbox-tiempo"><i class="fas fa-clock"></i> ${tiempoRelativo(fechaLlegadaLead(l))}</span>
       ${l.no_reasignar ? `<span title="Llegó directo por WhatsApp: no se reasigna"><i class="fas fa-lock"></i> directo</span>` : ''}
     </div>
-    <div class="inbox-plazo">${esc(estadoPlazoInbox(l).texto)}</div>
+    <div class="inbox-plazo"><i class="fas fa-hourglass-half" aria-hidden="true"></i><span>${esc(estadoPlazoInbox(l).texto)}</span></div>
     <div class="inbox-actions">
       <button type="button" class="inbox-btn atender"><i class="fas fa-check"></i> ${esRecontactoLead(l) ? 'Atender recontacto' : 'Atender consulta'}</button>
       ${l.no_reasignar || l._reingreso ? '' : `<button type="button" class="inbox-btn nopuedo"><i class="fas fa-xmark"></i> No puedo</button>`}
@@ -52056,6 +52067,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-urgencia-leads-avisos', roles: ['admin', 'administrativo', 'asesor'], emoji: '⏰', titulo: 'Leads por vencer: cuenta regresiva más visible y avisos a los 5 y 1 min', texto: 'En Leads › Consultas nuevas por atender, el tiempo que queda para que un lead se reasigne ahora se ve como una etiqueta grande con reloj: pasa a ámbar a la mitad del plazo y a rojo en el tramo final; en los últimos 5 minutos queda rellena en rojo, la barra se hace más gruesa, la tarjeta pulsa más fuerte y aparece un aviso arriba de la cola con cuántas consultas están por reasignarse. Además, el aviso de Telegram de «quedan 5 min» ahora llega como mensaje nuevo (antes editaba el original y no sonaba) y los avisos de 5 y 1 min también salen como notificación push del CRM, aunque el asesor no tenga Telegram vinculado.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-personal-horas-por-periodo', roles: ['admin', 'administrativo'], emoji: '⏱️', titulo: 'Personal: las tarjetas muestran las horas del período elegido', texto: 'En Gestión de Personal › Personal y Freelancers, al elegir el período de 7, 14 o 30 días las tarjetas ahora muestran el tiempo acumulado de esos días (antes siempre mostraban «Esta semana»). El selector pasa a llamarse «Periodo» y la ficha de cada persona mantiene el detalle día por día.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-21', id: '2026-12-21-limpieza-apartamento-sin-margen', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧹', titulo: 'Limpieza obligatoria del apartamento: sin margen ni pago al proveedor', texto: 'En la ficha de la reserva, el servicio de limpieza obligatoria del apartamento (por ejemplo Paikla) ya no lleva comisión ni margen: se muestra con su neto igual al precio de venta, sin proveedor y sin cuenta por pagar, porque es un cargo que cobra el apartamento. Tampoco aparece en los avisos de «sin proveedor» (tarjeta de Facturación, venta y Finanzas), porque no espera asignación de proveedor. Al crear la reserva desde una cotización, la limpieza que iba dentro del alojamiento pasa sola a un servicio aparte en «Otros» con ese mismo trato, y el hospedaje conserva su neto y margen solo sobre el alojamiento.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-tarjetas-botones', roles: ROLES_TODOS, emoji: '🃏', titulo: 'Chats de Instagram/Facebook: fotos tipo tarjeta con título y precio, y botón de WhatsApp', texto: 'En Meta DM y en el chat con la IA de la ficha del lead, los mensajes del bot con fotos ahora se ven como las tarjetas de Instagram/Messenger: foto, nombre de la opción y precio (o qué incluye) debajo, deslizables si hay dos fotos y clicables para ampliar. El botón de WhatsApp que acompaña al mensaje de traspaso se muestra como botón en vez del link largo (también en conversaciones ya guardadas que tenían el link wa.me al final). Los mensajes nuevos guardan la tarjeta y el botón en el historial para mostrarlos siempre igual.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },

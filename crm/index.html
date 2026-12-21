@@ -84,7 +84,7 @@ try {
   --txt:#eef1f8; --muted:#8b93ad; --muted2:#7981a8;
   --accent:#ff9100; --accent-rgb:255,145,0; --accent2:#ff5c8a; --on-accent:#1a1000; --accent-txt:#ffd8a8; --accent-soft:rgba(var(--accent-rgb),.14);
   --accent-ink:var(--accent); --ink-rgb:255,255,255; --accent-deep:#e0570a;
-  --blue:#4a9eff; --pph-hab:var(--blue); --green:#10b981; --purple:#a06bff; --amber:#f5b544; --pink:#ff5c8a; --danger:#ef4444; --wa:#25D366;
+  --blue:#4a9eff; --pph-hab:var(--blue); --green:#10b981; --purple:#a06bff; --amber:#f5b544; --pink:#ff5c8a; --danger:#ef4444; --on-danger:#fff; --wa:#25D366;
   /* Monto de la pastilla de precio sobre la foto del Tarifario: la pastilla es SIEMPRE oscura,
      y el --green del tema claro (#1f613c) ahí no se lee. No se redefine en el tema claro. */
   --precio-sobre-foto:#34d399;
@@ -3424,7 +3424,7 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
 .inbox-meta>span{display:inline-flex;align-items:center;gap:4px;min-width:0;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .inbox-card .inbox-meta i{width:auto;font-size:10px}
 .inbox-meta .inbox-aviso{color:var(--amber)}
-.inbox-paciencia{height:3px;border-radius:999px;background:rgba(var(--ink-rgb),.08);overflow:hidden;margin-top:9px}
+.inbox-paciencia{height:5px;border-radius:999px;background:rgba(var(--ink-rgb),.08);overflow:hidden;margin-top:9px}
 .inbox-paciencia i{display:block;height:100%;width:0;border-radius:999px;background:var(--green);transition:width .6s ease,background-color .3s}
 .inbox-card.cola-ambar .inbox-paciencia i{background:var(--amber)}
 .inbox-card.cola-roja .inbox-paciencia i{background:var(--danger)}
@@ -3437,13 +3437,15 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
 .rol-asesor .inbox-cola>.inbox-card.es-siguiente .ec-top{flex-wrap:wrap}
 .rol-asesor .inbox-cola>.inbox-card.es-siguiente .inbox-orden{order:-1;flex-basis:100%;margin:0 0 4px;padding:0;border-radius:0;background:transparent;color:var(--muted2);font-size:11px}
 .rol-asesor .inbox-cola>.inbox-card.cola-roja{border-color:var(--danger)}
-.inbox-plazo{font-size:12px;font-weight:700;color:var(--muted2);margin:8px 0}
+.inbox-plazo{display:inline-flex;align-items:center;gap:7px;align-self:flex-start;max-width:100%;font-size:12.5px;font-weight:800;line-height:1.25;font-variant-numeric:tabular-nums;color:var(--muted2);margin:8px 0;padding:5px 10px;border-radius:999px;background:rgba(var(--ink-rgb),.06);border:1px solid transparent}
+.inbox-plazo>i{flex:none;font-size:11px}
+.inbox-plazo>span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .inbox-reingreso{font-size:12px;font-weight:700;color:var(--blue)}
 .inbox-reingreso i{color:inherit}
 .inbox-antes{font-size:11.5px;color:var(--muted2)}
 .inbox-card.cola-roja{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 6%,var(--panel-solid))}
-.inbox-card.cola-roja .inbox-plazo{color:var(--danger)}
-.inbox-card.cola-ambar .inbox-plazo{color:var(--amber)}
+.inbox-card.cola-roja .inbox-plazo{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent);border-color:color-mix(in srgb,var(--danger) 34%,transparent)}
+.inbox-card.cola-ambar .inbox-plazo{color:var(--amber);background:color-mix(in srgb,var(--amber) 14%,transparent);border-color:color-mix(in srgb,var(--amber) 34%,transparent)}
 .leads-workspace-title{display:none}
 .rol-asesor .leads-workspace-title{display:block;margin:24px 0 12px}
 .leads-workspace-title h2{font-size:16px;margin:0 0 4px}
@@ -3460,6 +3462,18 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
 .inbox-card.inbox-caliente .inbox-prioridad{display:block;color:var(--danger);font-size:11px;font-weight:800;margin-bottom:8px}
 .inbox-card.inbox-caliente .inbox-orden{display:none}
 @keyframes inbox-prioridad-pulso{50%{box-shadow:inset 0 0 0 2px var(--danger);background:color-mix(in srgb,var(--danger) 16%,var(--panel-solid))}}
+/* Últimos 5 min para reasignar: cuenta regresiva llena en rojo, barra más gruesa y pulso más fuerte. */
+.inbox-card.cola-critica{border-color:var(--danger);background:color-mix(in srgb,var(--danger) 13%,var(--panel-solid))}
+.inbox-card.cola-critica .inbox-plazo{color:var(--on-danger);background:var(--danger);border-color:var(--danger);box-shadow:0 0 0 3px color-mix(in srgb,var(--danger) 25%,transparent)}
+.inbox-card.cola-critica .inbox-plazo>i{animation:inbox-plazo-latido 1s ease-in-out infinite}
+.inbox-card.cola-critica .inbox-paciencia{height:6px}
+.inbox-card.cola-critica .inbox-paciencia i{background:var(--danger);box-shadow:0 0 8px var(--danger)}
+.inbox-card.cola-critica,.inbox-card.inbox-caliente.cola-critica,.rol-asesor .inbox-cola>.inbox-card.es-siguiente.inbox-caliente.cola-critica{animation:inbox-critico-pulso .85s ease-in-out infinite}
+@keyframes inbox-critico-pulso{50%{box-shadow:inset 0 0 0 2px var(--danger),0 0 0 4px color-mix(in srgb,var(--danger) 28%,transparent);background:color-mix(in srgb,var(--danger) 20%,var(--panel-solid))}}
+@keyframes inbox-plazo-latido{50%{transform:scale(1.25)}}
+.inbox-urge{display:flex;align-items:center;gap:8px;margin:0 0 10px;padding:7px 12px;border:1px solid color-mix(in srgb,var(--danger) 45%,transparent);border-radius:10px;background:color-mix(in srgb,var(--danger) 12%,var(--panel-solid));color:var(--danger);font-size:12.5px;font-weight:800}
+.inbox-urge[hidden]{display:none}
+.inbox-urge>i{flex:none}
 @media(max-width:760px){
   .lih-nav{display:none}
   .lih-sub{font-size:11px}
@@ -3479,7 +3493,8 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
   .inbox-cola>.inbox-card .inbox-paciencia{margin-top:7px}
 }
 @media(prefers-reduced-motion:reduce){
-  .inbox-card.inbox-entra,.lih-count.late,.inbox-card.inbox-caliente,.rol-asesor .inbox-cola>.inbox-card.es-siguiente.inbox-caliente{animation:none}
+  .inbox-card.inbox-entra,.lih-count.late,.inbox-card.inbox-caliente,.rol-asesor .inbox-cola>.inbox-card.es-siguiente.inbox-caliente,.inbox-card.cola-critica,.inbox-card.inbox-caliente.cola-critica,.rol-asesor .inbox-cola>.inbox-card.es-siguiente.inbox-caliente.cola-critica{animation:none}
+  .inbox-card.cola-critica .inbox-plazo>i{animation:none}
   .inbox-paciencia i{transition:none}
 }
 /* Pagos por verificar: tablero de 3 etapas (loadPagos). --etapa la pone cada columna. */
@@ -11213,6 +11228,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   #leads-inbox .leads-inbox-head{margin-bottom:7px}
   #leads-inbox .leads-inbox-head h2{font-size:13px;gap:7px}
   #leads-inbox .leads-inbox-head h2>i,#leads-inbox .lih-sub{display:none}
+  #leads-inbox .inbox-urge{font-size:11.5px;padding:6px 9px;margin-bottom:7px;gap:6px}
   .rol-asesor #inbox-grid{gap:7px;padding-bottom:2px}
 
   #sec-leads.vista-compacta #inbox-grid>.inbox-card:is(.es-siguiente,.abierta){padding:11px}
@@ -11237,6 +11253,8 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   #sec-leads.vista-compacta #inbox-grid>.inbox-card:not(.es-siguiente,.abierta) .lc-consulta{grid-area:cons;margin:0;font-size:12px;line-height:1.35;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
   #sec-leads.vista-compacta #inbox-grid>.inbox-card.abierta{border-color:var(--accent)}
   #sec-leads.vista-compacta #inbox-grid>.inbox-card:not(.es-siguiente,.abierta) .inbox-plazo{grid-area:plazo;max-width:116px;margin:0;padding:3px 9px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:11px;line-height:1.3;text-align:center;display:-webkit-box;-webkit-line-clamp:2;line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  #sec-leads.vista-compacta #inbox-grid>.inbox-card:not(.es-siguiente,.abierta) .inbox-plazo>i{display:none}
+  #sec-leads.vista-compacta #inbox-grid>.inbox-card:not(.es-siguiente,.abierta).cola-critica .inbox-plazo{background:var(--danger);color:var(--on-danger)}
 
   .rol-asesor .leads-workspace-title{margin:18px 0 9px}
   .leads-workspace-title p,.rol-asesor [data-leads-panel="frios"] .csub{display:none}
@@ -11331,6 +11349,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-meta{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;color:var(--muted2)}
   #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .lf-viaje{order:1}
   #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-plazo{order:2;justify-self:start;max-width:100%;padding:0 8px;line-height:22px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card.cola-critica .inbox-plazo{padding:2px 9px;line-height:1.35;background:var(--danger);color:var(--on-danger);border-color:var(--danger);box-shadow:none;white-space:normal}
   #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-reingreso{order:3;font-size:11.5px}
   #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card :is(.inbox-reingreso,.lc-oferta) span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .lc-oferta{order:4;display:flex;font-size:11.5px}
@@ -12180,6 +12199,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
               <button type="button" class="lih-flecha" id="inbox-next" aria-label="Ver leads siguientes"><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
             </div>
           </div>
+          <div class="inbox-urge" id="inbox-urge" role="status" aria-live="polite" hidden><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span id="inbox-urge-txt"></span></div>
           <div class="tbl-state leads-carga" id="inbox-loading" role="status" aria-live="polite"><span class="leads-carga-insignia"><span class="leads-carga-aro" aria-hidden="true"></span>Actualizando</span></div>
           <div class="tbl-state" id="inbox-empty"><i class="fas fa-circle-check"></i><div class="es-t">Al día</div><div class="es-s">No tienes consultas nuevas pendientes de atención</div></div>
           <p class="leads-carga-error" id="inbox-error" role="status" hidden>No se pudieron actualizar las consultas. La información visible puede estar desactualizada; vuelve a intentar Actualizar.</p>
