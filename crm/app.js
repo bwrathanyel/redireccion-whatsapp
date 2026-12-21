@@ -14171,23 +14171,28 @@ const dmInicial = l => (String(l.nombre || '').trim()[0] || '?').toUpperCase();
 function dmTextoHtml(m) {
   const texto = String(m.texto || '');
   const adj = texto.match(/^\[el cliente envi[oó] ([^\]]*?)(?:\s*--[^\]]*)?\]\s*(?:\(ref:[^)]*\))?\s*/i);
-  if (!adj) return `${m.voz ? '<i class="fas fa-microphone dm-voz"></i> ' : ''}${esc(texto)}`;
+  if (!adj) return `${m.voz ? '<i class="fas fa-microphone dm-voz"></i> ' : ''}${textoConEnlaces(texto)}`;
   const que = adj[1].toLowerCase(), resto = texto.slice(adj[0].length);
   const icono = que.includes('video') ? 'fa-video' : (que.includes('audio') || que.includes('voz')) ? 'fa-microphone' : 'fa-image';
-  return `<span class="dm-adjunto"><i class="fas ${icono}"></i> Envió ${esc(adj[1])}</span>${resto ? `<br>${esc(resto)}` : ''}`;
+  return `<span class="dm-adjunto"><i class="fas ${icono}"></i> Envió ${esc(adj[1])}</span>${resto ? `<br>${textoConEnlaces(resto)}` : ''}`;
 }
 function dmBurbujasHtml(hist, l) {
-  return hist.map((m, i) => {
+  const piezas = [];
+  hist.forEach((m, i) => {
     const lado = m.rol === 'ia' ? 'yo' : 'el';
-    const ladoDe = j => hist[j] ? (hist[j].rol === 'ia' ? 'yo' : 'el') : null;
-    const pos = ladoDe(i - 1) === lado ? (ladoDe(i + 1) === lado ? 'medio' : 'fin') : (ladoDe(i + 1) === lado ? 'inicio' : 'solo');
     const fotos = (Array.isArray(m.fotos) ? m.fotos : []).filter(u => typeof u === 'string' && /^https:\/\//.test(u));
-    const fotosHtml = fotos.length ? `<div class="dm-fotos">${fotos.slice(0, 6).map((u, k) => `<a href="${esc(dmFotoGrande(u))}" target="_blank" rel="noopener" data-conv-foto="${i}:${k}" aria-label="Abrir foto ${k + 1}"><img loading="lazy" decoding="async" src="${esc(dmFotoMini(u))}" alt="Foto ${k + 1}"></a>`).join('')}</div>` : '';
-    const video = typeof m.video === 'string' && /^https:\/\//.test(m.video) ? `<div class="dm-fotos"><video class="dm-video" controls preload="metadata" playsinline src="${esc(m.video)}"></video></div>` : '';
-    const texto = String(m.texto || '').trim() ? `<div class="dm-burbuja">${dmTextoHtml(m)}</div>` : '';
-    const avatar = lado === 'el' ? `<div class="dm-mini-av">${pos === 'fin' || pos === 'solo' ? esc(dmInicial(l)) : ''}</div>` : '';
-    const autor = (pos === 'inicio' || pos === 'solo') ? `<div class="dm-autor">${m.rol === 'ia' ? 'Lotus IA' : 'Cliente'}</div>` : '';
-    return `<div class="dm-fila ${lado} ${pos}">${avatar}<div class="dm-col">${autor}${fotosHtml}${video}${texto}</div></div>`;
+    const video = typeof m.video === 'string' && /^https:\/\//.test(m.video) ? m.video : '';
+    if (fotos.length || video) {
+      const fotosHtml = fotos.length ? `<div class="dm-fotos">${fotos.slice(0, 6).map((u, k) => `<a href="${esc(dmFotoGrande(u))}" target="_blank" rel="noopener" data-conv-foto="${i}:${k}" aria-label="Abrir foto ${k + 1}"><img loading="lazy" decoding="async" src="${esc(dmFotoMini(u))}" alt="Foto ${k + 1}"></a>`).join('')}</div>` : '';
+      const videoHtml = video ? `<div class="dm-fotos"><video class="dm-video" controls preload="metadata" playsinline src="${esc(video)}"></video></div>` : '';
+      piezas.push({ lado, tipo: 'media', html: fotosHtml + videoHtml });
+    }
+    if (String(m.texto || '').trim()) piezas.push({ lado, tipo: 'texto', html: `<div class="dm-burbuja">${dmTextoHtml(m)}</div>` });
+  });
+  return piezas.map((p, k) => {
+    const antes = piezas[k - 1], despues = piezas[k + 1];
+    const pos = antes?.lado === p.lado ? (despues?.lado === p.lado ? 'medio' : 'fin') : (despues?.lado === p.lado ? 'inicio' : 'solo');
+    return `<div class="dm-fila ${p.lado} ${pos} ${p.tipo}">${p.html}</div>`;
   }).join('');
 }
 function pintarConvLead() {
@@ -51961,6 +51966,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-chat-ia-como-redes', roles: ROLES_TODOS, emoji: '💬', titulo: 'El chat con la IA de la ficha del lead se ve como Instagram, Facebook y WhatsApp', texto: 'Al abrir la conversación con la IA desde la ficha del lead, el chat ahora se ve como en la red del cliente: en Instagram con el degradado de la app y fondo liso, en Messenger con burbujas azules y fondo liso, y en WhatsApp con su fondo y burbujas verdes/gráficas de siempre. Las fotos salen como tarjeta aparte, redondeadas y clicables para ampliar; los enlaces se ven como enlaces; y se quitaron las etiquetas «Cliente» y «Lotus IA» de arriba de cada mensaje, como en las apps reales.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-ficha-movil-altura-unica', roles: ROLES_TODOS, emoji: '📱', titulo: 'Ficha del lead en el celular: altura estable y deslizar hacia abajo para cerrar', texto: 'En el celular, al tocar un lead la ficha ahora abre siempre a pantalla completa (con un margen arriba) y se queda de ese tamaño: ya no se encoge ni se agranda sola al hacer scroll o cambiar de pestaña. Para cerrarla, desliza hacia abajo desde la cabecera (la ficha acompaña el dedo y se cierra si la bajas lo suficiente) o usa la X o Atrás. Las pestañas, el estado y la barra de acciones siguen igual.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-meta-dm-como-apps', roles: ROLES_TODOS, emoji: '💬', titulo: 'Meta DM se ve como los chats reales de Instagram, Facebook y WhatsApp', texto: 'En Bandeja › Meta DM las conversaciones de Instagram y Facebook ahora se ven como en sus apps: fondo liso, burbujas redondeadas (degradado de Instagram y azul de Messenger) con la esquina chica en el último mensaje de cada tanda, y las fotos del bot salen como tarjeta aparte, sin meterse dentro de la burbuja de texto. Los enlaces del bot se ven como enlaces clicables y se quitó la etiqueta «Bot» de los mensajes de Instagram/Facebook (el pie ya indica que responde el bot). WhatsApp mantiene su estilo propio.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
   { fecha: '2026-12-20', id: '2026-12-20-calientes-rojo-fifo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔴', titulo: 'Consultas calientes: todas en rojo, pulso continuo y la más antigua primero', texto: 'En Leads › Consultas nuevas por atender, ahora TODAS las consultas calientes pendientes quedan marcadas en rojo con pulso continuo hasta que se atiendan (antes solo se resaltaba la primera). La cola se ordena por la que lleva más tiempo esperando, para atender primero a la más urgente. El contador «Por atender» de Hoy del asesor ya no incluye los recontactos fríos de lotes históricos: cuenta solo las consultas calientes nuevas. Además, cualquier lead asignado en lote (diario o manual) queda fuera de la cola caliente hasta que el cliente vuelva a escribir.', donde: { sec: 'leads', label: 'Ir a Leads' } },
