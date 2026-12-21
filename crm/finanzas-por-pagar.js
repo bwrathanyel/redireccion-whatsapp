@@ -246,7 +246,7 @@ const SALUD = [['salida_wf_sin_clasificar', 'Salidas WF sin clasificar (más de 
   ['ficha_distinta_servicios', 'Reservas con ficha distinta a sus servicios (aviso)', null]];
 const BANDEJAS = [['salidas', 'Salidas WF por clasificar', 'fa-building-columns'], ['servicios', 'Servicios sin proveedor', 'fa-circle-question'],
   ['sincomp', 'Pagos sin comprobante', 'fa-paperclip']];
-const FILTROS = [['deuda', 'Debo'], ['vencidas', 'Vencidas'], ['favor', 'A favor'], ['todos', 'Todos']];
+const FILTROS = [['deuda', 'Por pagar'], ['vencidas', 'Vencidas'], ['favor', 'A favor'], ['todos', 'Todos']];
 const CATEGORIAS = [['gasto', 'Gasto de la agencia'], ['nomina', 'Nómina'], ['comision', 'Comisión']];
 const ERRORES = {
   falta_idem: 'Reabrí el formulario y probá de nuevo.', proveedor_inexistente: 'Elegí un proveedor.',
@@ -546,7 +546,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const t = provs.reduce((a, x) => (a.p += Number(x.pendiente), a.v += Number(x.vencido), a.f += favor(x), a), { p: 0, v: 0, f: 0 });
     const mProv = vista?.t === 'prov' ? marcaDe(vista.id, nombreProv(vista.id)) : null;
     raiz.innerHTML = `<div class="pp-cab"><div><h2><i class="fas fa-hand-holding-dollar"></i> Pagos a proveedores</h2>
-        <div class="csub">Debo ${usd(t.p)}${t.v > 0 ? ` · <span class="pp-alerta">vencido ${usd(t.v)}</span>` : ''}${t.f > 0 ? ` · <span class="pp-verde">a favor ${usd(t.f)}</span>` : ''}</div></div>
+        <div class="csub">Por pagar ${usd(t.p)}${t.v > 0 ? ` · <span class="pp-alerta">vencido ${usd(t.v)}</span>` : ''}${t.f > 0 ? ` · <span class="pp-verde">a favor ${usd(t.f)}</span>` : ''}</div></div>
         <button class="btn-sm lt-primario" type="button" data-pp="pagar"><i class="fas fa-plus"></i> Registrar pago</button></div>
       <div class="pp-cuerpo" data-vista="${vista ? 'panel' : 'lista'}"><aside class="pp-lado">${lado()}</aside><section class="pp-panel"${mProv ? ` data-pp-marca="${vista.id}" style="${varsMarca(mProv)}"` : ''}>${panel()}</section></div>`;
     const nl = raiz.querySelector('.pp-lado-scroll'); if (nl) nl.scrollTop = scLado;
@@ -639,7 +639,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       <div class="pp-acc"><button class="btn-sm lt-primario" type="button" data-pp="pagar" data-id="${id}"><i class="fas fa-money-bill-transfer"></i> Registrar pago</button>
         <button class="inbox-btn" type="button" data-pp="reembolso" data-id="${id}"${fav > 0 ? '' : ' disabled title="Sin saldo a favor para reembolsar"'}><i class="fas fa-rotate-left"></i> Reembolso</button>
         ${admin ? `<button class="inbox-btn" type="button" data-pp="inicial" data-id="${id}" title="Saldo a favor que ya existía antes del sistema"><i class="fas fa-flag"></i> Saldo inicial</button>` : ''}</div></div>
-      <div class="pp-cifras"><div${x.pendiente > 0 ? ' data-c="accent"' : ''}><span><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>Debo</span><b>${usd(x.pendiente)}</b></div>
+      <div class="pp-cifras"><div${x.pendiente > 0 ? ' data-c="accent"' : ''}><span><i class="fas fa-file-invoice-dollar" aria-hidden="true"></i>Por pagar</span><b>${usd(x.pendiente)}</b></div>
         <div${x.vencido > 0 ? ' data-c="amber"' : ''}><span><i class="fas fa-clock" aria-hidden="true"></i>Vencido</span><b class="${x.vencido > 0 ? 'pp-alerta' : 'pp-muted'}">${x.vencido > 0 ? usd(x.vencido) : '—'}</b></div>
         <div${fav > 0 ? ' data-c="green"' : ''}><span><i class="fas fa-piggy-bank" aria-hidden="true"></i>A favor</span><b class="${fav > 0 ? 'pp-verde' : 'pp-muted'}">${usd(fav)}</b></div>
         <div${x.proximo_viaje ? ' data-c="blue"' : ''}><span><i class="fas fa-plane-departure" aria-hidden="true"></i>Próximo viaje</span><b${x.proximo_viaje ? '' : ' class="pp-muted"'}>${dia(x.proximo_viaje)}</b></div></div>`;
@@ -675,7 +675,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       <div class="pp-cxp-q">${verVenta && c.reserva_id ? `<button type="button" class="pp-venta" data-pp="venta" data-id="${c.reserva_id}" data-cod="${esc(c.codigo || '')}" title="Abrir la venta: cobro al cliente y pagos">${cod}</button>` : `<b>${cod}</b>`} ${esc(c.cliente || '')}<small>${esc(c.servicio || '')}${c.empresa ? ' · ' + esc(c.empresa) : ''}</small></div>
       <div class="pp-cxp-f${c.vencida ? ' pp-alerta' : ''}"><small>${c.vencida ? 'Viajó' : 'Viaja'}</small>${dia(c.fecha_inicio)}</div>
       <div class="pp-cxp-m">${pagada ? `<small>pagado ${usd(c.abonado)}</small><b class="pp-verde">Pagada</b>`
-        : `<small>${Number(c.abonado) > 0 ? `pagado ${usd(c.abonado)} de ${usd(c.monto)}` : 'debo'}</small><b>${usd(c.saldo)}</b>`}</div>
+        : `<small>${Number(c.abonado) > 0 ? `pagado ${usd(c.abonado)} de ${usd(c.monto)}` : 'por pagar'}</small><b>${usd(c.saldo)}</b>`}</div>
       <div class="pp-cxp-a">${c.sin_migrar ? '<span class="pp-estado alerta" title="Abono cargado con el botón viejo: falta pasarlo a pagos">Abono viejo</span>'
         : `${neto}${pagada ? '' : `${fav > 0 ? `<button type="button" class="inbox-btn" data-pp="usar" data-id="${c.cxp_id}" title="Cubrir con el saldo a favor">Usar saldo</button>` : ''}<button type="button" class="inbox-btn pp-pri" data-pp="pagar-cxp" data-id="${c.cxp_id}">Pagar</button>`}${ajustar}`}</div>${apl}</div>`;
   }
@@ -1027,22 +1027,22 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       const x = f.cxp.find(c => c.on) || f.cxp.find(c => c.cxp_id === f.pre[0]) || f.cxp[0];
       return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Se aplica a esta reserva</div>
         <div class="pp-dest-card"><div><b>${esc(x.codigo || '—')}</b>${x.servicio ? ` · ${esc(x.servicio)}` : ''}<small>${esc(x.cliente || 'Sin cliente')} · viaje ${dia(x.fecha_inicio)}</small></div>
-          <div class="pp-dest-m"><small>Debo</small><b>${usd(x.saldo)}</b></div></div>
+          <div class="pp-dest-m"><small>Por pagar</small><b>${usd(x.saldo)}</b></div></div>
         ${aviso}<div class="pp-tot" id="pp-f-tot"></div></div>`;
     }
     if (f.modo === 'varias') {
       const sel = f.cxp.filter(c => c.on);
       const filas = f.editandoRep
-        ? `<div class="pp-rep">${sel.map(x => `<div class="pp-rep-fila on" data-pp-fila="${x.cxp_id}"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · debo ${usd(x.saldo)}</small></div>
+        ? `<div class="pp-rep">${sel.map(x => `<div class="pp-rep-fila on" data-pp-fila="${x.cxp_id}"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · por pagar ${usd(x.saldo)}</small></div>
             <input class="ei" type="number" inputmode="decimal" min="0" step="0.01" max="${x.saldo}" data-pp-apl="${x.cxp_id}" value="${x.aplicar || ''}" placeholder="0" aria-label="Monto a aplicar a ${esc(x.codigo || '')}"></div>`).join('')}</div>`
-        : `<div class="pp-rep-fija">${sel.map(x => `<div class="pp-rep-res"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · debo ${usd(x.saldo)}</small></div>
+        : `<div class="pp-rep-fija">${sel.map(x => `<div class="pp-rep-res"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · por pagar ${usd(x.saldo)}</small></div>
             <div class="pp-rep-res-n"><b data-pp-aplv="${x.cxp_id}">${usd(x.aplicar || 0)}</b><small>a aplicar</small></div></div>`).join('')}</div>`;
       return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Se aplica a ${sel.length} reserva${sel.length === 1 ? '' : 's'}${f.editandoRep ? '<button type="button" class="pp-link" id="pp-f-auto">Repartir automático</button>' : ''}<button type="button" class="pp-link" id="pp-f-toggle">${f.editandoRep ? 'Listo' : 'Ajustar montos'}</button></div>
         ${filas}${aviso}<div class="pp-tot" id="pp-f-tot"></div></div>`;
     }
     if (f.editandoRep) {
       return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Aplicación del pago<button type="button" class="pp-link" id="pp-f-auto">Repartir automático</button><button type="button" class="pp-link" id="pp-f-toggle">Listo</button></div>
-        <div class="pp-rep">${f.cxp.map(x => `<div class="pp-rep-fila${x.sin_migrar ? ' off' : ''}${x.aplicar > 0 ? ' on' : ''}" data-pp-fila="${x.cxp_id}"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · debo ${usd(x.saldo)}${x.sin_migrar ? ' · abono viejo sin migrar' : ''}</small></div>
+        <div class="pp-rep">${f.cxp.map(x => `<div class="pp-rep-fila${x.sin_migrar ? ' off' : ''}${x.aplicar > 0 ? ' on' : ''}" data-pp-fila="${x.cxp_id}"><div><b>${esc(x.codigo || '—')}</b> · ${esc(x.servicio || '')}<small>${esc(x.cliente || '')} · viaje ${dia(x.fecha_inicio)} · por pagar ${usd(x.saldo)}${x.sin_migrar ? ' · abono viejo sin migrar' : ''}</small></div>
           <input class="ei" type="number" inputmode="decimal" min="0" step="0.01" max="${x.saldo}" data-pp-apl="${x.cxp_id}" value="${x.aplicar || ''}" placeholder="0" aria-label="Monto a aplicar a ${esc(x.codigo || '')}"${x.sin_migrar ? ' disabled' : ''}></div>`).join('')}</div>
         ${aviso}<div class="pp-tot" id="pp-f-tot"></div></div>`;
     }
