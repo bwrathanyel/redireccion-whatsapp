@@ -11400,7 +11400,8 @@ const consultaPosteriorAlLote = l => l.lote_asignado_at && Array.isArray(l.raw?.
 // Consultas de su asesor sin cambiar la etapa; el servidor (reingresos_pendientes) decide.
 const REINGRESOS = new Map();
 const esReingresoLead = l => REINGRESOS.has(String(l.id));
-const esRecontactoLead = l => !esReingresoLead(l) && l.lote_origen === 'diario' && FRIOS_ESTADOS.includes(l.estado) && !(l.estado === 'POR ATENDER' && consultaPosteriorAlLote(l));
+// Cualquier lead de lote (diario o manual, con lote_asignado_at) es recontacto frío hasta que el cliente escriba después del lote.
+const esRecontactoLead = l => !esReingresoLead(l) && (l.lote_origen === 'diario' || !!l.lote_asignado_at) && FRIOS_ESTADOS.includes(l.estado) && !(l.estado === 'POR ATENDER' && consultaPosteriorAlLote(l));
 const esConsultaPorAtender = l => (l.estado === 'POR ATENDER' || !!l._reingreso) && !esRecontactoLead(l) && !l.eliminado_at && !l.contacto_directo_enviado_at && l.servicio !== SERVICIO_POSADA_IA && !CANALES_VOUCHER.includes(l.canal);
 const sinReingresos = q => ROL === 'asesor' && REINGRESOS.size ? q.not('id', 'in', `(${[...REINGRESOS.keys()].join(',')})`) : q;
 const sinFriosLote = q => ROL === 'asesor' ? sinReingresos(q.or(`lote_origen.is.null,lote_origen.neq.diario,estado.not.in.(${FRIOS_ESTADOS_PG})`).neq('estado', 'POR ATENDER')) : q;
@@ -11952,7 +11953,7 @@ async function loadInboxLeads() {
   pintarAvisoReingreso(currentLead);
   document.getElementById('inbox-loading').classList.remove('show');
   if (error) { console.error('inbox', error); if (aviso) aviso.hidden = false; errToast('No se pudieron actualizar las consultas por atender'); return; }
-  // Las consultas entrantes más recientes encabezan la cola, también al recargar.
+  // La consulta que lleva más tiempo esperando encabeza la cola (FIFO), también al recargar.
   INBOX_LEADS = ordenarInbox([...new Map((data || []).filter(esConsultaPorAtender).map(l => [String(l.id), l])).values()]);
   renderInbox();
   actualizarPlazosInbox();
@@ -12025,7 +12026,7 @@ function fechaPrioridadInbox(l) {
 }
 const ordenarInbox = arr => arr.sort((a, b) =>
   Number(leadEnCaliente(b)) - Number(leadEnCaliente(a))
-  || fechaPrioridadInbox(b) - fechaPrioridadInbox(a)
+  || fechaPrioridadInbox(a) - fechaPrioridadInbox(b)
   || String(a.id).localeCompare(String(b.id), 'es', { numeric: true }));
 const PLAZOS_INBOX = new Map();
 let plazosCargando = false, plazosRepetir = false;
@@ -12135,7 +12136,7 @@ function renderInbox(opts = {}) {
 function pintarTarjetaInbox(card, l, i, opts = {}) {
   const min = minutosEsperaInbox(l);
   if (card.parentElement?.id === 'inbox-grid') card.setAttribute('role', 'listitem');
-  if (i >= 0) card.classList.toggle('inbox-caliente', i === 0 && leadEnCaliente(l));
+  card.classList.toggle('inbox-caliente', leadEnCaliente(l));
   if (opts.orden !== false) {
     card.classList.toggle('es-siguiente', i === 0);
     if (i === 0) card.classList.remove('abierta');
@@ -12490,9 +12491,9 @@ async function refrescarKpisHoyAsesor() {
       .is('eliminado_at', null).is('contacto_directo_enviado_at', null).or(`servicio.is.null,servicio.neq."${SERVICIO_POSADA_IA}"`);
     const base = () => sinFriosLote(todos());
     // Mismos filtros base que buildQuery: el KPI tiene que coincidir con la lista de Leads a la que lleva.
-    // Por atender cuenta también los fríos: están en la cola de arriba.
+    // Por atender = solo consultas calientes (sin recontactos fríos de lote); los reingresos se suman abajo.
     const [pa, mm, tot, seg] = await Promise.all([
-      todos().eq('estado', 'POR ATENDER'),
+      todos().eq('estado', 'POR ATENDER').or('lote_origen.is.null,lote_origen.neq.diario'),
       base().gte('fecha_creacion', mes + '-01').lt('fecha_creacion', sig + '-01'),
       base(),
       sb.from('leads').select('*', { count: 'exact' }).is('eliminado_at', null).is('contacto_directo_enviado_at', null)
@@ -47502,17 +47503,16 @@ function iniciarPollLeads() {
   leadsPollInterval = setInterval(() => { if (leadsVisible()) loadTable(true); }, 180000);
 }
 function detenerPollLeads() { clearInterval(leadsPollInterval); leadsPollInterval = null; }
-// Card nueva al tope del inbox en vivo + notificación local instantánea si la
+// Card nueva en su lugar del inbox en vivo (FIFO) + notificación local instantánea si la
 // pestaña no está en foco (no depende de la latencia del push del servidor).
 function recibirLeadNuevoInbox(lead) {
   if (!esConsultaPorAtender(lead) || lead.asesor !== MI_NOMBRE) return;
-  const primera = INBOX_LEADS[0]?.id;
   const existente = INBOX_LEADS.find(l => l.id === lead.id);
   if (existente) Object.assign(existente, lead); else INBOX_LEADS.push(lead);
   ordenarInbox(INBOX_LEADS);
   const grid = document.getElementById('inbox-grid');
   renderInbox({ entrada: existente ? null : lead.id });
-  if (currentSec === 'hoy' && (!existente || primera !== INBOX_LEADS[0]?.id)) renderHoyAsesor();
+  if (currentSec === 'hoy') renderHoyAsesor();
   actualizarPlazosInbox();
   if (existente) return;
   // Si el asesor está más adelante en el carrusel, avisa sin moverle el foco.
@@ -51664,6 +51664,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-20', id: '2026-12-20-calientes-rojo-fifo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔴', titulo: 'Consultas calientes: todas en rojo, pulso continuo y la más antigua primero', texto: 'En Leads › Consultas nuevas por atender, ahora TODAS las consultas calientes pendientes quedan marcadas en rojo con pulso continuo hasta que se atiendan (antes solo se resaltaba la primera). La cola se ordena por la que lleva más tiempo esperando, para atender primero a la más urgente. El contador «Por atender» de Hoy del asesor ya no incluye los recontactos fríos de lotes históricos: cuenta solo las consultas calientes nuevas. Además, cualquier lead asignado en lote (diario o manual) queda fuera de la cola caliente hasta que el cliente vuelva a escribir.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-20', id: '2026-12-20-calidad-pagos-reconfirmar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛠️', titulo: 'Pagos sin recargo y etiquetas más claras en Stop Sales', texto: 'En la ficha de una reserva, al editar un pago que se guardó sin recargo ya no se le vuelve a aplicar el recargo solo: la casilla «El monto incluye el recargo» arranca como se guardó el pago. Además, en la pantalla de pagos ahora todo dice «pago» (botones, avisos, recibo y archivo PDF) para que no se confunda con «abono», y en Stop Sales una confirmación con más de 3 días se muestra como «A reconfirmar» también en el calendario, con su leyenda, igual que en «¿Puedo vender?».' },
   { fecha: '2026-12-19', id: '2026-12-19-hesperia-morrocoy-cena-fin-de-ano', roles: ['admin', 'administrativo', 'asesor'], emoji: '🎄', titulo: 'Hesperia Morrocoy: cena obligatoria de Navidad y Fin de Año en la cotización', texto: 'Al cotizar Hesperia Morrocoy para estadías que incluyan la noche del 24/12 o del 31/12, la cena obligatoria del hotel se suma sola como tarjeta «Suplemento del hotel» (obligatorio) y sale desglosada en el detalle y en el PDF. Como el tarifario la trae neta, se le aplica el margen del hotel del 15 % y se redondea hacia arriba al dólar: Navidad $138 por adulto y $69 por niño de 5 a 9 años; Fin de Año $161 por adulto y $81 por niño de 5 a 9 años.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-19', id: '2026-12-19-reasignados-leads-unicos', roles: ['admin', 'administrativo'], emoji: '📊', titulo: 'Asignaciones del período: «Reasignados» ahora cuenta leads únicos y separa las consultas repetidas vencidas', texto: 'En Gestión de Personal › Asesores, la tarjeta «Reasignados» ahora cuenta leads únicos cuya asignación venció y pasó a otro asesor (antes sumaba ciclos y podía contar el mismo lead varias veces). Las consultas repetidas fuera de plazo se muestran aparte y ya no engrosan esa cifra. La «Tasa de reasignación» divide los leads únicos reasignados entre los leads únicos asignados del período, y la tabla indica cuántos leads únicos corresponden a cada asesor; los porcentajes con menos de 5 ciclos se marcan como muestra chica.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
