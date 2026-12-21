@@ -37418,14 +37418,24 @@ const dmTelLlamar = s => {
 // previos: cuántos mensajes ya estaban pintados; los siguientes entran animados.
 // Mensajes seguidos del mismo lado se agrupan como en WhatsApp (colita en el primero, «Bot» en el último).
 function dmPintarLog(inicio, previos = 0) {
-  const log = document.getElementById('dm-log'), h = dmHistorial(dmActual);
+  const log = document.getElementById('dm-log'), h = dmHistorial(dmActual), canal = dmCanalDe(dmActual);
   const pegado = inicio || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
-  log.innerHTML = h.length ? h.map((m, i) => {
-    const ia = m.rol === 'ia', antes = h[i - 1], despues = h[i + 1];
-    const agrupado = antes && (antes.rol === 'ia') === ia, cola = !despues || (despues.rol === 'ia') !== ia;
+  const piezas = [];
+  h.forEach((m, i) => {
+    const ia = m.rol === 'ia', lado = ia ? 'mine' : 'other';
     const fotos = ia && Array.isArray(m.fotos) ? m.fotos.filter(u => /^https:\/\//.test(u)) : [], video = ia && /^https:\/\//.test(m.video || '') ? m.video : '';
-    const media = fotos.map((u, k) => `<img class="msg-img dm-foto" src="${esc(dmFotoMini(u))}" data-dm-msg="${i}" data-dm-foto="${k}" loading="lazy" alt="Foto">`).join('') + (video ? `<video class="msg-img dm-foto" controls preload="metadata" src="${esc(video)}"></video>` : '');
-    return `<div class="chat-msg ${ia ? 'mine' : 'other'}${agrupado ? ' grouped' : ''}${cola ? ' tail' : ''}${media ? ' adjunto' : ''}${!inicio && i >= previos ? ' msg-new' : ''}">${!ia && m.voz ? '<div class="dm-voz"><i class="fas fa-microphone"></i> Nota de voz</div>' : ''}${media ? `<div class="dm-fotos">${media}</div>` : ''}${m.texto ? `<div>${esc(m.texto)}</div>` : ''}${ia && cola ? '<div class="msg-meta"><span>Bot</span></div>' : ''}</div>`;
+    if (fotos.length || video) {
+      const media = fotos.map((u, k) => `<img class="dm-foto" src="${esc(dmFotoMini(u))}" data-dm-msg="${i}" data-dm-foto="${k}" loading="lazy" alt="Foto">`).join('') + (video ? `<video class="dm-foto dm-video" controls preload="metadata" src="${esc(video)}"></video>` : '');
+      piezas.push({ i, lado, tipo: 'media', html: `<div class="dm-fotos">${media}</div>` });
+    }
+    const texto = String(m.texto || '');
+    if (texto.trim() || (!ia && m.voz)) piezas.push({ i, lado, tipo: 'texto', html: `${!ia && m.voz ? '<div class="dm-voz"><i class="fas fa-microphone"></i> Nota de voz</div>' : ''}${texto.trim() ? `<div>${textoConEnlaces(texto)}</div>` : ''}` });
+  });
+  log.innerHTML = piezas.length ? piezas.map((p, k) => {
+    const antes = piezas[k - 1], despues = piezas[k + 1];
+    const agrupado = antes && antes.lado === p.lado, cola = !despues || despues.lado !== p.lado;
+    const bot = p.tipo === 'texto' && p.lado === 'mine' && cola && canal === 'whatsapp' ? '<div class="msg-meta"><span>Bot</span></div>' : '';
+    return `<div class="chat-msg ${p.lado} ${p.tipo}${agrupado ? ' grouped' : ''}${cola ? ' tail' : ''}${!inicio && p.i >= previos ? ' msg-new' : ''}">${p.html}${bot}</div>`;
   }).join('') : '<div class="msg-empty">Sin mensajes todavía</div>';
   log.querySelectorAll('[data-dm-foto]').forEach(el => el.addEventListener('click', () => {
     const lista = (h[Number(el.dataset.dmMsg)]?.fotos || []).map(dmFotoGrande);
@@ -51956,6 +51966,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-meta-dm-como-apps', roles: ROLES_TODOS, emoji: '💬', titulo: 'Meta DM se ve como los chats reales de Instagram, Facebook y WhatsApp', texto: 'En Bandeja › Meta DM las conversaciones de Instagram y Facebook ahora se ven como en sus apps: fondo liso, burbujas redondeadas (degradado de Instagram y azul de Messenger) con la esquina chica en el último mensaje de cada tanda, y las fotos del bot salen como tarjeta aparte, sin meterse dentro de la burbuja de texto. Los enlaces del bot se ven como enlaces clicables y se quitó la etiqueta «Bot» de los mensajes de Instagram/Facebook (el pie ya indica que responde el bot). WhatsApp mantiene su estilo propio.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
   { fecha: '2026-12-20', id: '2026-12-20-calientes-rojo-fifo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔴', titulo: 'Consultas calientes: todas en rojo, pulso continuo y la más antigua primero', texto: 'En Leads › Consultas nuevas por atender, ahora TODAS las consultas calientes pendientes quedan marcadas en rojo con pulso continuo hasta que se atiendan (antes solo se resaltaba la primera). La cola se ordena por la que lleva más tiempo esperando, para atender primero a la más urgente. El contador «Por atender» de Hoy del asesor ya no incluye los recontactos fríos de lotes históricos: cuenta solo las consultas calientes nuevas. Además, cualquier lead asignado en lote (diario o manual) queda fuera de la cola caliente hasta que el cliente vuelva a escribir.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-20', id: '2026-12-20-calidad-pagos-reconfirmar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛠️', titulo: 'Pagos sin recargo y etiquetas más claras en Stop Sales', texto: 'En la ficha de una reserva, al editar un pago que se guardó sin recargo ya no se le vuelve a aplicar el recargo solo: la casilla «El monto incluye el recargo» arranca como se guardó el pago. Además, en la pantalla de pagos ahora todo dice «pago» (botones, avisos, recibo y archivo PDF) para que no se confunda con «abono», y en Stop Sales una confirmación con más de 3 días se muestra como «A reconfirmar» también en el calendario, con su leyenda, igual que en «¿Puedo vender?».' },
   { fecha: '2026-12-19', id: '2026-12-19-hesperia-morrocoy-cena-fin-de-ano', roles: ['admin', 'administrativo', 'asesor'], emoji: '🎄', titulo: 'Hesperia Morrocoy: cena obligatoria de Navidad y Fin de Año en la cotización', texto: 'Al cotizar Hesperia Morrocoy para estadías que incluyan la noche del 24/12 o del 31/12, la cena obligatoria del hotel se suma sola como tarjeta «Suplemento del hotel» (obligatorio) y sale desglosada en el detalle y en el PDF. Como el tarifario la trae neta, se le aplica el margen del hotel del 15 % y se redondea hacia arriba al dólar: Navidad $138 por adulto y $69 por niño de 5 a 9 años; Fin de Año $161 por adulto y $81 por niño de 5 a 9 años.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
