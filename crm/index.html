@@ -12158,10 +12158,13 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
           <p class="leads-carga-error" id="inbox-error" role="status" hidden>No se pudieron actualizar las consultas. La información visible puede estar desactualizada; vuelve a intentar Actualizar.</p>
           <div class="inbox-cola" id="inbox-grid" role="list" aria-label="Consultas pendientes, de la asignación más antigua a la más reciente"></div>
         </div>
-        <section class="ci-panel" id="ci-panel" aria-labelledby="ci-title" hidden>
-          <div class="ci-head">
-            <h2 id="ci-title"><i class="fas fa-bullseye"></i> Para cerrar hoy <span class="ci-count" id="ci-count">0</span></h2>
-          </div>
+        <details class="ci-panel" id="ci-panel" hidden>
+          <summary class="ci-summary" aria-controls="ci-cuerpo">
+            <span class="ci-sum-title" id="ci-title"><i class="fas fa-bullseye"></i> Para cerrar hoy <span class="ci-count" id="ci-count">0</span></span>
+            <span class="ci-sum-hint" id="ci-sum-hint">Ocultar</span>
+            <i class="fas fa-chevron-down ci-chev" aria-hidden="true"></i>
+          </summary>
+          <div id="ci-cuerpo">
           <p class="ci-sub">Tu cola priorizada: primero lo que está más cerca de cerrar. Un toque abre WhatsApp con el mensaje listo o toca la tarjeta para abrir la ficha.</p>
           <div class="seg-group ci-filters" id="ci-filtros" role="group" aria-label="Filtrar cierres">
             <button class="seg on" type="button" data-ci-filter="todos">Todos <span class="n" data-ci-n="todos">0</span></button>
@@ -12172,7 +12175,8 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
           <div class="ci-grid" id="ci-grid" role="list"></div>
           <div class="ci-empty" id="ci-empty" hidden><i class="fas fa-circle-check" aria-hidden="true"></i><span id="ci-empty-txt">No tienes cierres pendientes ahora mismo.</span></div>
           <div class="ci-foot" id="ci-foot" hidden><button class="ci-link" id="ci-ver-mas" type="button">Ver todos los cierres de hoy <i class="fas fa-arrow-right"></i></button></div>
-        </section>
+          </div>
+        </details>
         <div class="leads-workspace-title"><h2>Clientes Atendidos</h2><p>Consultas que ya estás gestionando. Estos filtros no ocultan las nuevas por atender.</p></div>
         <div class="tbar mfs" id="leads-tbar">
             <div class="lf-dd">
@@ -16462,8 +16466,15 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 #ci-panel[hidden],.ci-empty[hidden],.ci-foot[hidden],.ci-card[hidden],.ci-msg[hidden],.ci-dr-hint[hidden],.ci-dr-next[hidden]{display:none!important}
 .ci-panel{position:relative;margin:0 0 18px;padding:15px 16px 14px;border:1px solid rgba(var(--accent-rgb),.22);border-radius:18px;background:linear-gradient(160deg,rgba(var(--accent-rgb),.055),transparent 42%),var(--panel)}
 .ci-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:4px}
-.ci-head h2{font-size:14px;font-weight:700;margin:0;display:inline-flex;align-items:center;gap:8px}
-.ci-head h2 i{color:var(--accent-ink)}
+.ci-summary{display:flex;align-items:center;gap:8px;cursor:pointer;list-style:none;border-radius:10px}
+.ci-summary::-webkit-details-marker{display:none}
+.ci-sum-title{font-size:14px;font-weight:700;display:inline-flex;align-items:center;gap:8px}
+.ci-sum-title i{color:var(--accent-ink)}
+.ci-sum-hint{margin-left:auto;font-size:10px;font-weight:700;color:var(--muted2)}
+.ci-chev{color:var(--muted);font-size:11px;transition:transform .18s}
+.ci-panel[open] .ci-chev{transform:rotate(180deg)}
+.ci-panel[open] .ci-summary{margin-bottom:4px}
+.ci-panel:not([open]){padding-bottom:12px}
 .ci-count{background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:800;padding:1px 8px;border-radius:20px;line-height:1.5}
 .ci-sub{font-size:11.5px;color:var(--muted2);margin:0 0 10px}
 .ci-filters{margin-bottom:11px}
@@ -16519,7 +16530,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 .ci-dr-next .ci-actions .ci-btn.primary,.ci-dr-next .ci-actions .ci-btn.wa{flex:1 1 170px}
 @media(max-width:760px){
   .ci-panel{padding:12px 11px 11px;border-radius:16px;margin-bottom:14px}
-  .ci-head h2{font-size:13px}
+  .ci-sum-title{font-size:13px}
   .ci-sub{font-size:10.8px}
   .ci-filters{margin:0 -2px 9px;flex-wrap:nowrap;overflow-x:auto;max-width:calc(100% + 4px);scrollbar-width:none}
   .ci-filters::-webkit-scrollbar{display:none}

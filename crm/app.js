@@ -12862,6 +12862,20 @@ async function drEmpresaPintar(l) {
 
   const ciWire = () => {
     if (CI_WIRED) return; CI_WIRED = true;
+    const panel = $ci('ci-panel');
+    if (panel) {
+      const clave = `lotus_ci_abierto_${MI_USUARIO_ID || MI_NOMBRE || 'asesor'}`;
+      let abierto = true;
+      try { abierto = localStorage.getItem(clave) !== '0'; } catch (_) {}
+      panel.open = abierto;
+      const hint = $ci('ci-sum-hint');
+      const pintarHint = () => { if (hint) hint.textContent = panel.open ? 'Ocultar' : 'Mostrar'; };
+      pintarHint();
+      panel.addEventListener('toggle', () => {
+        pintarHint();
+        try { localStorage.setItem(clave, panel.open ? '1' : '0'); } catch (_) {}
+      });
+    }
     const grid = $ci('ci-grid'), filtros = $ci('ci-filtros'), ver = $ci('ci-ver-mas');
     grid?.addEventListener('click', e => {
       const acc = e.target.closest('[data-ci-acc]');
