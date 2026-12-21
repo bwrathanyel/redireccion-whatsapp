@@ -24,6 +24,7 @@ const MOTIVOS = {
   incidencia_abierta: 'Tienen una incidencia abierta',
   sin_fecha: 'Sin fecha de viaje ni de cierre',
   contactado_hace_poco: 'Su asesor los contactó hace menos de 14 días',
+  cliente_frio_reciente: 'Asignados como clientes en frío en los últimos 90 días',
   sin_destino: 'Sin destino (la plantilla lo usa)',
   sin_resultado: 'Sin respuesta de WhatsApp (no se reintenta)',
 };
@@ -413,7 +414,7 @@ export function crearCampanasWa({ sb, esc, ok, error, origen = 'leads', rol = 'a
         <div class="wc-campo">Etapa de la reserva${chips('data-wc-etapa', opciones.etapas, x => x.etapa, x => etapaTxt(x.etapa))}</div>
         <div class="wc-campo">Asesor responsable${chips('data-wc-asesor', opciones.asesores, x => x.nombre, x => x.nombre)}</div>
         <div class="wc-campo">Destino${chips('data-wc-destino', opciones.destinos, x => x.id, x => x.nombre)}</div>
-        <div class="wc-nota">Sin marcar nada en un filtro = todos. Misma regla que «Audiencia elegible»: solo clientes con venta cerrada y viaje terminado, sin incidencia abierta ni contacto de su asesor en 14 días. También se excluyen bajas, «no contactar», teléfonos inválidos y quien recibió una promoción en los últimos 14 días.</div>
+        <div class="wc-nota">Sin marcar nada en un filtro = todos. Misma regla que «Audiencia elegible»: solo clientes con venta cerrada y viaje terminado, sin incidencia abierta ni contacto de su asesor en 14 días. También se excluyen bajas, «no contactar», teléfonos inválidos, quien recibió una promoción en los últimos 14 días y los asignados como clientes en frío en los últimos 90 días.</div>
       </section>
       <section class="wc-paso" data-wc-paso="3" hidden><div id="wc-resultado"></div></section>
       <section class="wc-paso" data-wc-paso="4" hidden><div id="wc-resumen"></div></section>
