@@ -2745,6 +2745,12 @@ let personalCache = [], personalMeta = null, personalBaja = [];
 // La pestaña Freelancers reusa exactamente esta misma vista, filtrada: son la
 // misma entidad (una fila de usuarios), lo único que cambia es qué se resalta.
 let personalSoloFreelancers = false;
+function diasPersonalActual() {
+  return Number(document.getElementById((personalSoloFreelancers ? 'frl' : 'gp') + '-personal-dias')?.value) || 7;
+}
+function minutosPeriodoPersona(u) {
+  return (u.dias || []).reduce((s, d) => s + (d.minutos || 0), 0);
+}
 
 async function loadPersonalTiempo(soloFreelancers) {
   personalSoloFreelancers = !!soloFreelancers;
@@ -2944,6 +2950,7 @@ function cardPersonaHtml(u, i = 0) {
     : '';
   const desbloquear = (u.es_freelancer && u.bloqueado)
     ? '<button class="dbtn save pc-desbloq" type="button" data-desbloquear="' + u.usuario_id + '"><i class="fas fa-unlock"></i> Desbloquear</button>' : '';
+  const nDias = diasPersonalActual();
 
   return '<div class="pc pc-click pc-v2' + (u.bloqueado ? ' pc-bloq' : '') + '" style="animation-delay:' + Math.min(i, 12) * 30 + 'ms" data-ficha="' + u.usuario_id + '" role="button" tabindex="0" aria-label="Ver ficha de ' + esc(u.nombre || 'Sin nombre') + '">'
     + '<div class="pc-cuerpo">'
@@ -2962,7 +2969,7 @@ function cardPersonaHtml(u, i = 0) {
     + '</div>'
     + '<div class="pc-cifras" title="Tiempo con el CRM abierto y a la vista. No cuenta la pestaña en segundo plano ni la jornada que quedó sin cerrar.">'
       + '<div class="pc-cifra"><span class="pc-cifra-v">' + fmtMinutos(u.minutos_hoy) + '</span><span class="pc-cifra-t">Presente hoy</span></div>'
-      + '<div class="pc-cifra"><span class="pc-cifra-v">' + fmtMinutos(u.minutos_semana) + '</span><span class="pc-cifra-t">Esta semana</span></div>'
+      + '<div class="pc-cifra"><span class="pc-cifra-v">' + fmtMinutos(minutosPeriodoPersona(u)) + '</span><span class="pc-cifra-t">Últimos ' + nDias + ' días</span></div>'
       + '<i class="fas fa-chevron-right pc-ir" aria-hidden="true"></i>'
     + '</div>'
   + '</div>';
@@ -2988,8 +2995,8 @@ function abrirFichaPersona(usuarioId, sinPush) {
     ['fa-envelope', u.correo],
     ['fa-phone', u.whatsapp],
   ].filter(c => c[1]).map(([i, t]) => '<div class="gpf-dato"><i class="fas ' + i + '"></i><span>' + esc(t) + '</span></div>').join('');
-  const nDias = Number(document.getElementById((personalSoloFreelancers ? 'frl' : 'gp') + '-personal-dias')?.value) || 7;
-  const totalPeriodo = (u.dias || []).reduce((s, d) => s + (d.minutos || 0), 0);
+  const nDias = diasPersonalActual();
+  const totalPeriodo = minutosPeriodoPersona(u);
   const dias = (u.dias || []).map(diaPersonaHtml).join('');
   const acciones = (admin ? '<button class="dbtn save" type="button" id="gpf-editar"><i class="fas fa-pen"></i> Editar</button>' : '')
     + (u.rol === 'asesor' ? '<button class="dbtn gh" type="button" id="gpf-timeline"><i class="fas fa-timeline"></i> Ver el día</button>' : '')
@@ -52049,6 +52056,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-personal-horas-por-periodo', roles: ['admin', 'administrativo'], emoji: '⏱️', titulo: 'Personal: las tarjetas muestran las horas del período elegido', texto: 'En Gestión de Personal › Personal y Freelancers, al elegir el período de 7, 14 o 30 días las tarjetas ahora muestran el tiempo acumulado de esos días (antes siempre mostraban «Esta semana»). El selector pasa a llamarse «Periodo» y la ficha de cada persona mantiene el detalle día por día.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-21', id: '2026-12-21-limpieza-apartamento-sin-margen', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧹', titulo: 'Limpieza obligatoria del apartamento: sin margen ni pago al proveedor', texto: 'En la ficha de la reserva, el servicio de limpieza obligatoria del apartamento (por ejemplo Paikla) ya no lleva comisión ni margen: se muestra con su neto igual al precio de venta, sin proveedor y sin cuenta por pagar, porque es un cargo que cobra el apartamento. Tampoco aparece en los avisos de «sin proveedor» (tarjeta de Facturación, venta y Finanzas), porque no espera asignación de proveedor. Al crear la reserva desde una cotización, la limpieza que iba dentro del alojamiento pasa sola a un servicio aparte en «Otros» con ese mismo trato, y el hospedaje conserva su neto y margen solo sobre el alojamiento.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-tarjetas-botones', roles: ROLES_TODOS, emoji: '🃏', titulo: 'Chats de Instagram/Facebook: fotos tipo tarjeta con título y precio, y botón de WhatsApp', texto: 'En Meta DM y en el chat con la IA de la ficha del lead, los mensajes del bot con fotos ahora se ven como las tarjetas de Instagram/Messenger: foto, nombre de la opción y precio (o qué incluye) debajo, deslizables si hay dos fotos y clicables para ampliar. El botón de WhatsApp que acompaña al mensaje de traspaso se muestra como botón en vez del link largo (también en conversaciones ya guardadas que tenían el link wa.me al final). Los mensajes nuevos guardan la tarjeta y el botón en el historial para mostrarlos siempre igual.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-como-redes', roles: ROLES_TODOS, emoji: '💬', titulo: 'El chat con la IA de la ficha del lead se ve como Instagram, Facebook y WhatsApp', texto: 'Al abrir la conversación con la IA desde la ficha del lead, el chat ahora se ve como en la red del cliente: en Instagram con el degradado de la app y fondo liso, en Messenger con burbujas azules y fondo liso, y en WhatsApp con su fondo y burbujas verdes/gráficas de siempre. Las fotos salen como tarjeta aparte, redondeadas y clicables para ampliar; los enlaces se ven como enlaces; y se quitaron las etiquetas «Cliente» y «Lotus IA» de arriba de cada mensaje, como en las apps reales.', donde: { sec: 'leads', label: 'Ir a Leads' } },
