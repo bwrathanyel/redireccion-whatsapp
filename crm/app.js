@@ -7289,7 +7289,18 @@ async function rvVoucherDocAPasajero(p, { cliente, tipoDoc, documento, nacionali
   if (error || !data?.ok) { errToast('El voucher sale igual, pero la cédula no quedó en Pasajeros: ' + (RV_ERR[data?.error || error?.message] || rvErr(error, data))); return false; }
   return true;
 }
+// Cargo obligatorio del apartamento (limpieza): se cobra al cliente por el mismo monto que se
+// entrega al apartamento; no genera margen ni pago al proveedor (dueño 2026-12-21).
+function rvEsLimpiezaApto(s) {
+  if (!s || s.tipo !== 'otro') return false;
+  const d = String(s.descripcion || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/\s+/g, ' ');
+  return /(^| )LIMPIEZA( |$)/.test(d);
+}
 function rvCostoHtml(s) {
+  if (rvEsLimpiezaApto(s)) {
+    const neto = s.costo_centavos ?? s.precio_centavos, mon = s.costo_centavos != null ? s.costo_moneda : s.precio_moneda;
+    return `<div class="rv-costo"><i class="fas fa-lock"></i> Neto ${rvMonto(neto, mon)} (sin margen · cargo obligatorio del apartamento) · margen ${rvMonto(0, 'USD')} · no se paga al proveedor</div>`;
+  }
   if (s.costo_centavos == null) {
     return `<div class="rv-costo rv-falta"><i class="fas fa-lock"></i> Sin neto${s.proveedor ? ' · ' + esc(s.proveedor) : ' ni proveedor'}</div>`;
   }
@@ -7381,9 +7392,9 @@ function rvServicioHtml(s, vista) {
   // Boletería ve el precio de venta desde la migración 20261009110000; antes la RPC no lo mandaba.
   const precio = s.precio_centavos == null ? '' : `<div class="rv-svc-precio">${esc(rvPrecioCorto(s.precio_centavos, s.precio_moneda))}${s.precio_moneda !== 'USD' ? `<small>≈ ${esc(rvPrecioCorto(s.precio_usd_centavos, 'USD'))}</small>` : ''}</div>`;
   const costo = rvVeCostos() && !anulado ? rvCostoHtml(s) : '';
-  const menu = anulado ? [] : rvMenuItems(s);
+  const menu = anulado ? [] : rvMenuItems(s), pasa = rvEsLimpiezaApto(s);
   const btn = (acc, txt) => `<button class="btn-sm" type="button" data-rv-accion="${acc}" data-id="${s.id}">${txt}</button>`;
-  const acciones = anulado ? '' : `<div class="rv-svc-acc">${editable ? btn('editar-servicio', 'Editar') : ''}${vista === 'boleteria' ? btn('emitir', 'Localizador, estado y TL') + btn('subir-boleto', 'Subir boleto') : ''}${btn('voucher', 'Voucher')}${rvVeCostos() ? btn('costo', 'Neto y proveedor') + btn('anular-servicio', 'Anular servicio') : ''}${menu.length ? `<button class="btn-sm rv-svc-mas-btn" type="button" data-rv-accion="menu" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones: ${esc(titulo)}"><i class="fas fa-ellipsis"></i></button>` : ''}</div>${menu.length ? `<div class="rv-menu" role="menu" hidden>${menu.join('')}</div>` : ''}`;
+  const acciones = anulado ? '' : `<div class="rv-svc-acc">${editable ? btn('editar-servicio', 'Editar') : ''}${vista === 'boleteria' ? btn('emitir', 'Localizador, estado y TL') + btn('subir-boleto', 'Subir boleto') : ''}${btn('voucher', 'Voucher')}${rvVeCostos() ? (pasa ? '' : btn('costo', 'Neto y proveedor')) + btn('anular-servicio', 'Anular servicio') : ''}${menu.length ? `<button class="btn-sm rv-svc-mas-btn" type="button" data-rv-accion="menu" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones: ${esc(titulo)}"><i class="fas fa-ellipsis"></i></button>` : ''}</div>${menu.length ? `<div class="rv-menu" role="menu" hidden>${menu.join('')}</div>` : ''}`;
   const boleto = s.tipo === 'boleto_aereo' && !anulado && rvAgente() ? `<details class="rv-svc-mas"${vista === 'boleteria' ? ' open' : ''}><summary>Tramos, tickets e historial</summary>${rvBoletoHtml(s)}</details>` : '';
   const chips = anulado ? '' : rvChipsServicio(s);
   return `<article class="rv-svc${anulado ? ' rv-anulado' : ''}">
@@ -9035,6 +9046,12 @@ async function rvGuardarServicio(btn) {
 function rvFormCosto(p) {
   const s = (RV_DET.servicios || []).find(x => x.id === RV_FORM.id);
   if (!s) { RV_FORM = null; return rvRenderServicios(); }
+  if (rvEsLimpiezaApto(s)) {
+    p.innerHTML = `<div class="edit-box rv-form" data-rv-form><div class="eb-title"><i class="fas fa-lock"></i> Sin margen ni proveedor · ${esc(rvServicioNombre(s))}</div>
+      <div class="csub">Es el cargo obligatorio de limpieza del apartamento: se cobra al cliente por el mismo monto de venta y no se le paga al proveedor.</div>
+      <div class="rv-pie"><div class="edit-err"></div><div class="rv-pie-btns"><button class="dbtn gh" type="button" data-rv-accion="cancelar">Cerrar</button></div></div></div>`;
+    return;
+  }
   const todos = (RV_PROVEEDORES || []).filter(x => x.activo || x.id === s.proveedor_id);
   const delTipo = todos.filter(x => (x.tipos || []).includes(s.tipo) || x.id === s.proveedor_id);
   const provs = (delTipo.length ? delTipo : todos).map(x => `<option value="${x.id}" ${x.id === s.proveedor_id ? 'selected' : ''}>${esc(x.nombre)}</option>`).join('');
@@ -17426,11 +17443,17 @@ async function efServiciosDeCot(cot, op) {
   const hoy = cbHoy(), fecha = f => { const d = String(f || '').slice(0, 10); return d && d >= hoy ? d : null; };
   const hm = h => /^\d\d:\d\d/.test(String(h || '')) ? String(h).slice(0, 5) : '';
   const items = efCotItems(cot, op);
-  if (items.some(it => it.tipo === 'hotel')) await cbCargarProductos().catch(e => console.error('cbCargarProductos', e));
+  if (items.some(it => it.tipo === 'hotel')) await Promise.all([cbCargarProductos().catch(e => console.error('cbCargarProductos', e)), cbAptoDatos().catch(e => console.error('cbAptoDatos', e))]);
   const exc = items.some(it => it.tipo === 'fullday' || it.tipo === 'tour') ? await rvTarProductos().catch(() => []) : [];
   if (items.some(it => it.tipo === 'ferry')) await cbFerryPrecargar().catch(e => console.error('cbFerryPrecargar', e));
-  return items.map(it => {
-    const tipo = EF_DE_COT[it.tipo], precio = Math.round((Number(cbImporte(it)) || 0) * 100) / 100, ida = fecha(it.ida), rt = it.viaje !== 'ow', vuelta = rt ? fecha(it.vuelta) : null;
+  return items.flatMap(it => {
+    const tipo = EF_DE_COT[it.tipo], ida = fecha(it.ida), rt = it.viaje !== 'ow', vuelta = rt ? fecha(it.vuelta) : null;
+    // Limpieza obligatoria del apartamento: viene dentro del total del alojamiento y pasa a un servicio
+    // aparte, sin margen y sin proveedor (la cobra el apartamento, dueño 2026-12-21).
+    const limp = tipo === 'hospedaje' ? Math.round((Number(it.apto_limpieza) || 0) * 100) / 100 : 0;
+    const imp = Math.round((Number(cbImporte(it)) || 0) * 100) / 100;
+    const total = limp > 0 && !cbEsHotelApto(it) ? Math.round((imp + limp) * 100) / 100 : imp;
+    const precio = Math.max(0, Math.round((total - limp) * 100) / 100);
     const s = { id: -(++RV_BORRADOR.seq), origen: 'cot', tipo, estado: 'solicitado', descripcion: '', destino_id: null, fecha_inicio: ida, fecha_fin: null, hora: '',
       pax_adultos: Math.floor(Number(it.adultos) || 0), pax_ninos: Math.floor(Number(it.ninos) || 0), localizador: '', detalle: {},
       precio, precio_moneda: 'USD', precio_centavos: Math.round(precio * 100), anulado_en: null, apto: '' };
@@ -17479,7 +17502,10 @@ async function efServiciosDeCot(cot, op) {
       s.descripcion = [it.nombre, it.plan].filter(Boolean).join(' · ') || 'Servicio';
       if (it.tipo === 'paquete') s.fecha_fin = vuelta;
     }
-    return s;
+    if (limp > 0) return [s, { id: -(++RV_BORRADOR.seq), origen: 'cot', tipo: 'otro', estado: 'solicitado', descripcion: 'Servicio de limpieza', destino_id: null,
+      fecha_inicio: ida, fecha_fin: null, hora: '', pax_adultos: 0, pax_ninos: 0, localizador: '', detalle: {},
+      precio: limp, precio_moneda: 'USD', precio_centavos: Math.round(limp * 100), anulado_en: null, apto: '' }];
+    return [s];
   });
 }
 // Después de crear: lo que no entra en crear_reserva_con_servicios (apartamento propio, tramos del boleto) va por sus RPC,
@@ -52020,6 +52046,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-limpieza-apartamento-sin-margen', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧹', titulo: 'Limpieza obligatoria del apartamento: sin margen ni pago al proveedor', texto: 'En la ficha de la reserva, el servicio de limpieza obligatoria del apartamento (por ejemplo Paikla) ya no lleva comisión ni margen: se muestra con su neto igual al precio de venta, sin proveedor y sin cuenta por pagar, porque es un cargo que cobra el apartamento. Al crear la reserva desde una cotización, la limpieza que iba dentro del alojamiento pasa sola a un servicio aparte en «Otros» con ese mismo trato, y el hospedaje conserva su neto y margen solo sobre el alojamiento.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-tarjetas-botones', roles: ROLES_TODOS, emoji: '🃏', titulo: 'Chats de Instagram/Facebook: fotos tipo tarjeta con título y precio, y botón de WhatsApp', texto: 'En Meta DM y en el chat con la IA de la ficha del lead, los mensajes del bot con fotos ahora se ven como las tarjetas de Instagram/Messenger: foto, nombre de la opción y precio (o qué incluye) debajo, deslizables si hay dos fotos y clicables para ampliar. El botón de WhatsApp que acompaña al mensaje de traspaso se muestra como botón en vez del link largo (también en conversaciones ya guardadas que tenían el link wa.me al final). Los mensajes nuevos guardan la tarjeta y el botón en el historial para mostrarlos siempre igual.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-como-redes', roles: ROLES_TODOS, emoji: '💬', titulo: 'El chat con la IA de la ficha del lead se ve como Instagram, Facebook y WhatsApp', texto: 'Al abrir la conversación con la IA desde la ficha del lead, el chat ahora se ve como en la red del cliente: en Instagram con el degradado de la app y fondo liso, en Messenger con burbujas azules y fondo liso, y en WhatsApp con su fondo y burbujas verdes/gráficas de siempre. Las fotos salen como tarjeta aparte, redondeadas y clicables para ampliar; los enlaces se ven como enlaces; y se quitaron las etiquetas «Cliente» y «Lotus IA» de arriba de cada mensaje, como en las apps reales.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-ficha-movil-altura-unica', roles: ROLES_TODOS, emoji: '📱', titulo: 'Ficha del lead en el celular: altura estable y deslizar hacia abajo para cerrar', texto: 'En el celular, al tocar un lead la ficha ahora abre siempre a pantalla completa (con un margen arriba) y se queda de ese tamaño: ya no se encoge ni se agranda sola al hacer scroll o cambiar de pestaña. Para cerrarla, desliza hacia abajo desde la cabecera (la ficha acompaña el dedo y se cierra si la bajas lo suficiente) o usa la X o Atrás. Las pestañas, el estado y la barra de acciones siguen igual.', donde: { sec: 'leads', label: 'Ir a Leads' } },
