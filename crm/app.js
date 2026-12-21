@@ -13002,7 +13002,7 @@ function openDrawer(l, opciones = {}) {
   currentLead = l;
   camposSuciosLead = new Set(); conflictoLeadPendiente = false; CONFLICTO_IDS_LEAD = new Set();
   clearTimeout(autoguardadoTimer); clearTimeout(notasTimer);
-  CONV_CACHE = null; CONV_HIST = null; CONV_META = null; CONV_PINTADO = null; CONV_PROMESA = null; ACTIVIDAD_CACHE = null; CORREO_LEAD_CACHE = null; // se recargan por lead
+  CONV_CACHE = null; CONV_HIST = null; CONV_META = null; CONV_CARD = null; CONV_PINTADO = null; CONV_PROMESA = null; ACTIVIDAD_CACHE = null; CORREO_LEAD_CACHE = null; // se recargan por lead
   const wa = l.telefono ? l.telefono.replace(/\D/g, '') : '';
   const av = clientAvatar(l);
   const soloLectura = ROL === 'administrativo';
@@ -13759,7 +13759,7 @@ async function abrirTextoIA(l) {
    mobile-only -- ver .lead-tabs en el CSS). Carga perezosa: solo se pide al
    backend la primera vez que se toca cada pestaña (en desktop, sin tab bar
    visible, nunca se llega a llamar esto). ---------- */
-let CONV_CACHE = null, CONV_HIST = null, CONV_META = null, CONV_PINTADO = null, CONV_PROMESA = null, ACTIVIDAD_CACHE = null, CORREO_LEAD_CACHE = null;
+let CONV_CACHE = null, CONV_HIST = null, CONV_META = null, CONV_CARD = null, CONV_PINTADO = null, CONV_PROMESA = null, ACTIVIDAD_CACHE = null, CORREO_LEAD_CACHE = null;
 
 /* ---------- Viewer de correo completo (Fase 2 del cliente Gmail) ----------
    El cuerpo (texto/html) ya viaja en el select -- guardarlo en un Map en vez
@@ -14130,7 +14130,7 @@ async function cargarConversacionLead(l) {
   const bloque = document.getElementById('conv-bloque'), preview = document.getElementById('conv-preview');
   if (!CONV_HIST && CONV_PROMESA?.id === l.id) await CONV_PROMESA.promesa;
   if (!CONV_HIST) {
-    const promesa = sb.from('manychat_ia_sesiones').select('historial,created_at,updated_at').eq('lead_id', l.id).order('updated_at', { ascending: false }).limit(1);
+    const promesa = sb.from('manychat_ia_sesiones').select('historial,created_at,updated_at,ultima_card').eq('lead_id', l.id).order('updated_at', { ascending: false }).limit(1);
     CONV_PROMESA = { id: l.id, promesa };
     const { data, error } = await promesa;
     if (currentLead?.id !== l.id) return;
@@ -14142,6 +14142,7 @@ async function cargarConversacionLead(l) {
     }
     const sesion = data?.[0] || null;
     CONV_META = sesion ? { created_at: sesion.created_at, updated_at: sesion.updated_at } : null;
+    CONV_CARD = sesion?.ultima_card || null;
     CONV_HIST = (sesion?.historial || []).filter(convMsgVisible);
   }
   if (bloque) bloque.hidden = !CONV_HIST.length;
@@ -14168,8 +14169,41 @@ function dmRed(canal) {
   return { k, ...DM_REDES[k] };
 }
 const dmInicial = l => (String(l.nombre || '').trim()[0] || '?').toUpperCase();
-function dmTextoHtml(m) {
-  const texto = String(m.texto || '');
+// Botón que acompaña a un mensaje del bot (Meta/WhatsApp): se guarda en el
+// historial desde 2026-12-21; en chats viejos se infiere del link wa.me final.
+const DM_BOTON_URL = /(?:^|\s)(https:\/\/(?:wa\.me\/[^\s]+|destinoyeventoslotus360\.com\/wa\?[^\s]+))\s*$/;
+function dmBotonDe(m) {
+  if (m?.boton && typeof m.boton.url === 'string' && /^https:\/\//.test(m.boton.url)) return { texto: String(m.boton.texto || '📲 WhatsApp'), url: m.boton.url };
+  if (m?.rol !== 'ia') return null;
+  const b = String(m.texto || '').match(DM_BOTON_URL);
+  return b ? { texto: '📲 WhatsApp', url: b[1] } : null;
+}
+function dmTextoVisible(m, boton) {
+  const t = String(m.texto || '');
+  if (!boton) return t;
+  const i = t.lastIndexOf(boton.url);
+  return i < 0 ? t : t.slice(0, i).replace(/\s+$/, '');
+}
+function dmUltimaIaFotos(hist) {
+  for (let i = hist.length - 1; i >= 0; i--) if (hist[i]?.rol === 'ia' && Array.isArray(hist[i].fotos) && hist[i].fotos.length) return i;
+  return -1;
+}
+function dmCardDatos(m, usarUltima, ultima) {
+  const fotos = (Array.isArray(m?.fotos) ? m.fotos : []).filter(u => typeof u === 'string' && /^https:\/\//.test(u)).slice(0, 6);
+  if (!fotos.length) return null;
+  let c = m?.card && typeof m.card === 'object' ? m.card : null;
+  if (!c && usarUltima && ultima && typeof ultima === 'object') {
+    const coincide = [ultima.foto_1, ultima.foto_2].some(f => f && fotos.includes(f));
+    if (coincide) c = { titulo: ultima.opcion_titulo, precio: ultima.opcion_precio, extra: ultima.opcion_extra };
+  }
+  if (!c) return null;
+  const val = (k, alt) => String((c[k] ?? c[alt]) || '').trim();
+  const titulo = val('titulo', 'opcion_titulo'), precio = val('precio', 'opcion_precio'), extra = val('extra', 'opcion_extra');
+  return titulo || precio || extra ? { fotos, titulo, precio, extra } : null;
+}
+const dmCardSub = (c, k) => k === 0 ? (c.precio || c.extra) : (c.extra || c.precio);
+function dmTextoHtml(m, textoOverride) {
+  const texto = textoOverride == null ? String(m.texto || '') : String(textoOverride);
   const adj = texto.match(/^\[el cliente envi[oó] ([^\]]*?)(?:\s*--[^\]]*)?\]\s*(?:\(ref:[^)]*\))?\s*/i);
   if (!adj) return `${m.voz ? '<i class="fas fa-microphone dm-voz"></i> ' : ''}${textoConEnlaces(texto)}`;
   const que = adj[1].toLowerCase(), resto = texto.slice(adj[0].length);
@@ -14177,17 +14211,27 @@ function dmTextoHtml(m) {
   return `<span class="dm-adjunto"><i class="fas ${icono}"></i> Envió ${esc(adj[1])}</span>${resto ? `<br>${textoConEnlaces(resto)}` : ''}`;
 }
 function dmBurbujasHtml(hist, l) {
-  const piezas = [];
+  const ultIaFotos = dmUltimaIaFotos(hist), piezas = [];
   hist.forEach((m, i) => {
-    const lado = m.rol === 'ia' ? 'yo' : 'el';
+    const ia = m.rol === 'ia', lado = ia ? 'yo' : 'el';
+    const boton = ia ? dmBotonDe(m) : null;
+    const texto = dmTextoVisible(m, boton);
+    if (texto.trim()) piezas.push({ lado, tipo: 'texto', html: `<div class="dm-burbuja">${dmTextoHtml(m, texto)}</div>` });
+    if (boton) piezas.push({ lado, tipo: 'boton', html: `<a class="dm-btn" href="${esc(boton.url)}" target="_blank" rel="noopener noreferrer">${esc(boton.texto)}</a>` });
     const fotos = (Array.isArray(m.fotos) ? m.fotos : []).filter(u => typeof u === 'string' && /^https:\/\//.test(u));
     const video = typeof m.video === 'string' && /^https:\/\//.test(m.video) ? m.video : '';
-    if (fotos.length || video) {
+    const card = ia ? dmCardDatos(m, i === ultIaFotos, typeof CONV_CARD !== 'undefined' ? CONV_CARD : null) : null;
+    if (card) {
+      const cards = card.fotos.map((u, k) => {
+        const sub = dmCardSub(card, k);
+        return `<a class="dm-card" href="${esc(dmFotoGrande(u))}" target="_blank" rel="noopener" data-conv-foto="${i}:${k}" aria-label="Abrir foto ${k + 1}"><img loading="lazy" decoding="async" src="${esc(dmFotoMini(u))}" alt="${esc(card.titulo || 'Foto ' + (k + 1))}">${(card.titulo || sub) ? `<span class="dm-card-txt">${card.titulo ? `<b>${esc(card.titulo)}</b>` : ''}${sub ? `<em>${esc(sub)}</em>` : ''}</span>` : ''}</a>`;
+      }).join('');
+      piezas.push({ lado, tipo: 'media', html: `<div class="dm-cards">${cards}</div>` });
+    } else if (fotos.length || video) {
       const fotosHtml = fotos.length ? `<div class="dm-fotos">${fotos.slice(0, 6).map((u, k) => `<a href="${esc(dmFotoGrande(u))}" target="_blank" rel="noopener" data-conv-foto="${i}:${k}" aria-label="Abrir foto ${k + 1}"><img loading="lazy" decoding="async" src="${esc(dmFotoMini(u))}" alt="Foto ${k + 1}"></a>`).join('')}</div>` : '';
       const videoHtml = video ? `<div class="dm-fotos"><video class="dm-video" controls preload="metadata" playsinline src="${esc(video)}"></video></div>` : '';
       piezas.push({ lado, tipo: 'media', html: fotosHtml + videoHtml });
     }
-    if (String(m.texto || '').trim()) piezas.push({ lado, tipo: 'texto', html: `<div class="dm-burbuja">${dmTextoHtml(m)}</div>` });
   });
   return piezas.map((p, k) => {
     const antes = piezas[k - 1], despues = piezas[k + 1];
@@ -37180,7 +37224,7 @@ const DM_CANALES = {
 };
 const DM_WA_POLL_MS = 30000;
 const DM_PAGINA = 50;
-const DM_COLS = 'external_id,nombre_ig,campos,lead_creado,lead_creado_en,lead_id,asesor_asignado,created_at,updated_at,historial';
+const DM_COLS = 'external_id,nombre_ig,campos,lead_creado,lead_creado_en,lead_id,asesor_asignado,created_at,updated_at,historial,ultima_card';
 const DM_CAMPOS = [
   { label: 'Nombre', ico: 'fas fa-user', val: c => c.nombre },
   { label: 'Teléfono', ico: 'fas fa-phone', val: c => c.telefono || c.telefono_del_chat },
@@ -37419,17 +37463,27 @@ const dmTelLlamar = s => {
 // Mensajes seguidos del mismo lado se agrupan como en WhatsApp (colita en el primero, «Bot» en el último).
 function dmPintarLog(inicio, previos = 0) {
   const log = document.getElementById('dm-log'), h = dmHistorial(dmActual), canal = dmCanalDe(dmActual);
+  const ultIaFotos = dmUltimaIaFotos(h), ultimaCard = dmActual?.ultima_card || null;
   const pegado = inicio || log.scrollHeight - log.scrollTop - log.clientHeight < 80;
   const piezas = [];
   h.forEach((m, i) => {
     const ia = m.rol === 'ia', lado = ia ? 'mine' : 'other';
+    const boton = ia ? dmBotonDe(m) : null;
+    const texto = dmTextoVisible(m, boton);
+    if (texto.trim() || (!ia && m.voz)) piezas.push({ i, lado, tipo: 'texto', html: `${!ia && m.voz ? '<div class="dm-voz"><i class="fas fa-microphone"></i> Nota de voz</div>' : ''}${texto.trim() ? `<div>${textoConEnlaces(texto)}</div>` : ''}` });
+    if (boton) piezas.push({ i, lado, tipo: 'boton', html: `<a class="dm-btn" href="${esc(boton.url)}" target="_blank" rel="noopener noreferrer">${esc(boton.texto)}</a>` });
     const fotos = ia && Array.isArray(m.fotos) ? m.fotos.filter(u => /^https:\/\//.test(u)) : [], video = ia && /^https:\/\//.test(m.video || '') ? m.video : '';
-    if (fotos.length || video) {
+    const card = ia ? dmCardDatos(m, i === ultIaFotos, ultimaCard) : null;
+    if (card) {
+      const cards = card.fotos.map((u, k) => {
+        const sub = dmCardSub(card, k);
+        return `<button type="button" class="dm-card" data-dm-msg="${i}" data-dm-foto="${k}" aria-label="Abrir foto ${k + 1}"><img loading="lazy" decoding="async" src="${esc(dmFotoMini(u))}" alt="${esc(card.titulo || 'Foto ' + (k + 1))}">${(card.titulo || sub) ? `<span class="dm-card-txt">${card.titulo ? `<b>${esc(card.titulo)}</b>` : ''}${sub ? `<em>${esc(sub)}</em>` : ''}</span>` : ''}</button>`;
+      }).join('');
+      piezas.push({ i, lado, tipo: 'media', html: `<div class="dm-cards">${cards}</div>` });
+    } else if (fotos.length || video) {
       const media = fotos.map((u, k) => `<img class="dm-foto" src="${esc(dmFotoMini(u))}" data-dm-msg="${i}" data-dm-foto="${k}" loading="lazy" alt="Foto">`).join('') + (video ? `<video class="dm-foto dm-video" controls preload="metadata" src="${esc(video)}"></video>` : '');
       piezas.push({ i, lado, tipo: 'media', html: `<div class="dm-fotos">${media}</div>` });
     }
-    const texto = String(m.texto || '');
-    if (texto.trim() || (!ia && m.voz)) piezas.push({ i, lado, tipo: 'texto', html: `${!ia && m.voz ? '<div class="dm-voz"><i class="fas fa-microphone"></i> Nota de voz</div>' : ''}${texto.trim() ? `<div>${textoConEnlaces(texto)}</div>` : ''}` });
   });
   log.innerHTML = piezas.length ? piezas.map((p, k) => {
     const antes = piezas[k - 1], despues = piezas[k + 1];
@@ -51966,6 +52020,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-chat-ia-tarjetas-botones', roles: ROLES_TODOS, emoji: '🃏', titulo: 'Chats de Instagram/Facebook: fotos tipo tarjeta con título y precio, y botón de WhatsApp', texto: 'En Meta DM y en el chat con la IA de la ficha del lead, los mensajes del bot con fotos ahora se ven como las tarjetas de Instagram/Messenger: foto, nombre de la opción y precio (o qué incluye) debajo, deslizables si hay dos fotos y clicables para ampliar. El botón de WhatsApp que acompaña al mensaje de traspaso se muestra como botón en vez del link largo (también en conversaciones ya guardadas que tenían el link wa.me al final). Los mensajes nuevos guardan la tarjeta y el botón en el historial para mostrarlos siempre igual.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-como-redes', roles: ROLES_TODOS, emoji: '💬', titulo: 'El chat con la IA de la ficha del lead se ve como Instagram, Facebook y WhatsApp', texto: 'Al abrir la conversación con la IA desde la ficha del lead, el chat ahora se ve como en la red del cliente: en Instagram con el degradado de la app y fondo liso, en Messenger con burbujas azules y fondo liso, y en WhatsApp con su fondo y burbujas verdes/gráficas de siempre. Las fotos salen como tarjeta aparte, redondeadas y clicables para ampliar; los enlaces se ven como enlaces; y se quitaron las etiquetas «Cliente» y «Lotus IA» de arriba de cada mensaje, como en las apps reales.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-ficha-movil-altura-unica', roles: ROLES_TODOS, emoji: '📱', titulo: 'Ficha del lead en el celular: altura estable y deslizar hacia abajo para cerrar', texto: 'En el celular, al tocar un lead la ficha ahora abre siempre a pantalla completa (con un margen arriba) y se queda de ese tamaño: ya no se encoge ni se agranda sola al hacer scroll o cambiar de pestaña. Para cerrarla, desliza hacia abajo desde la cabecera (la ficha acompaña el dedo y se cierra si la bajas lo suficiente) o usa la X o Atrás. Las pestañas, el estado y la barra de acciones siguen igual.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-meta-dm-como-apps', roles: ROLES_TODOS, emoji: '💬', titulo: 'Meta DM se ve como los chats reales de Instagram, Facebook y WhatsApp', texto: 'En Bandeja › Meta DM las conversaciones de Instagram y Facebook ahora se ven como en sus apps: fondo liso, burbujas redondeadas (degradado de Instagram y azul de Messenger) con la esquina chica en el último mensaje de cada tanda, y las fotos del bot salen como tarjeta aparte, sin meterse dentro de la burbuja de texto. Los enlaces del bot se ven como enlaces clicables y se quitó la etiqueta «Bot» de los mensajes de Instagram/Facebook (el pie ya indica que responde el bot). WhatsApp mantiene su estilo propio.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
