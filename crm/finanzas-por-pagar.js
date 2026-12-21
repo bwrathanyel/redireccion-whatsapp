@@ -77,7 +77,9 @@ const CSS = `
 .pp-panel[data-pp-marca] .pp-barra{border-color:var(--b1);box-shadow:0 10px 22px color-mix(in srgb,var(--b1) 16%,transparent)}
 .pp-panel[data-pp-marca] .pp-barra .pp-lleno{background:linear-gradient(135deg,var(--b1),var(--b2));color:var(--bink);box-shadow:0 10px 22px color-mix(in srgb,var(--b1) 24%,transparent)}
 .pp-panel[data-pp-marca] .pp-apl-det[open] summary{color:color-mix(in srgb,var(--b1) 58%,var(--txt))}
-.pp-panel[data-pp-marca] .pp-mov-ic{color:color-mix(in srgb,var(--b1) 65%,var(--txt))}
+.pp-panel[data-pp-marca] .pp-movs-det>summary:hover{border-color:var(--b1);background:color-mix(in srgb,var(--b1) 7%,var(--bg))}
+.pp-panel[data-pp-marca] .pp-movs-tit>i{color:color-mix(in srgb,var(--b1) 65%,var(--txt))}
+.pp-panel[data-pp-marca] .pp-movs-n{background:color-mix(in srgb,var(--b1) 14%,transparent);color:color-mix(in srgb,var(--b1) 65%,var(--txt))}
 .pp-panel[data-pp-marca] .pp-x:hover{background:color-mix(in srgb,var(--b1) 14%,transparent);color:var(--txt)}
 .pp-acc{display:flex;gap:7px;flex-wrap:wrap}
 .pp-cifras{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin:10px 0 2px}
@@ -124,15 +126,35 @@ const CSS = `
 .pp-barra{position:sticky;bottom:11px;display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-top:11px;padding:9px 11px;border:1px solid var(--accent);border-radius:12px;background:var(--panel-solid);box-shadow:0 10px 22px rgba(0,0,0,.28);z-index:2}
 .pp-barra>span{font-size:12px}
 .pp-barra-acc{display:flex;gap:7px;flex-wrap:wrap}
-.pp-movs{display:flex;flex-direction:column}
-.pp-mov{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:9px;padding:11px 0;border-top:1px solid var(--line)}
-.pp-mov:first-child{border-top:0}
-.pp-mov-ic{color:var(--muted);padding-top:2px;text-align:center}
+.pp-movs-det{margin-top:14px}
+.pp-movs-det>summary{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;min-height:44px;padding:9px 11px;border:1px solid var(--line);border-radius:12px;background:var(--bg);cursor:pointer;list-style:none;transition:border-color .16s,background .16s}
+.pp-movs-det>summary::-webkit-details-marker{display:none}
+.pp-movs-det>summary:hover{border-color:var(--line2);background:color-mix(in srgb,var(--accent) 6%,var(--bg))}
+.pp-movs-det>summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.pp-movs-tit{display:inline-flex;align-items:center;gap:7px;font-size:11px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--txt)}
+.pp-movs-tit>i{font-size:12px;color:var(--muted)}
+.pp-movs-n{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 6px;border-radius:999px;background:var(--accent-soft);color:var(--accent);font-size:11px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums}
+.pp-movs-res{display:inline-flex;align-items:center;gap:9px;flex-wrap:wrap;font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums}
+.pp-movs-res b{color:var(--txt);font-weight:700}
+.pp-movs-res b.pp-verde{color:var(--green)}
+.pp-movs-flecha{font-size:11px;color:var(--muted);transition:transform .16s}
+.pp-movs-det[open] .pp-movs-flecha{transform:rotate(180deg)}
+.pp-movs-intro{font-size:11.5px;color:var(--muted);margin:9px 2px}
+.pp-movs{display:flex;flex-direction:column;gap:7px}
+.pp-mov{--mc:var(--accent);display:grid;grid-template-columns:30px minmax(0,1fr) auto;gap:9px;padding:11px;border:1px solid var(--line);border-radius:12px;background:var(--bg)}
+.pp-mov[data-clase="reembolso"]{--mc:var(--green)}
+.pp-mov[data-clase="inicial"]{--mc:var(--blue)}
+.pp-mov-ic{display:grid;place-items:center;width:30px;height:30px;border-radius:9px;background:color-mix(in srgb,var(--mc) 12%,transparent);color:var(--mc);font-size:12px}
 .pp-mov-t{font-size:12px}
-.pp-mov-f{color:var(--muted);margin-left:7px}
+.pp-mov-t b{font-size:12.5px}
+.pp-mov-f{color:var(--muted);font-size:11px;margin-left:6px;white-space:nowrap}
+.pp-mov-f::before{content:"·";margin-right:6px;opacity:.6}
 .pp-mov-c{min-width:0}
 .pp-mov-c>small{display:block;font-size:11px;color:var(--muted);margin-top:2px}
-.pp-mov-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:4px}
+.pp-mov-nota{font-size:11.5px;line-height:1.45;color:var(--muted);margin:4px 0 0}
+.pp-mov-chips{display:flex;gap:4px;flex-wrap:wrap;margin-top:5px}
+.pp-mov-apl{margin-top:7px;padding:6px 9px;border-radius:10px;background:var(--bg2)}
+.pp-mov-apl-cab{display:flex;align-items:center;gap:5px;margin-bottom:3px;font-size:10px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 button.pp-estado{background:none;font:inherit;font-size:11px;font-weight:700;cursor:pointer;min-height:28px;gap:4px}
 .pp-apl{list-style:none;margin:7px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
 .pp-apl li{display:grid;grid-template-columns:minmax(0,1fr) auto 28px;gap:7px;align-items:center;font-size:12px;padding:0 0 0 9px;border-left:2px solid var(--line2)}
@@ -142,11 +164,16 @@ button.pp-estado{background:none;font:inherit;font-size:11px;font-weight:700;cur
 .pp-apl-det{grid-column:1/-1}
 .pp-apl-det summary{cursor:pointer;font-size:11.5px;color:var(--muted);padding:1px 0 0 9px}
 .pp-apl-det[open] summary{color:var(--accent);margin-bottom:2px}
+.pp-apl-mov{margin-top:0;gap:3px}
+.pp-apl-mov li{border-left:0;padding:1px 0}
+.pp-apl-mov .pp-apl-q b{font-weight:800}
+.pp-apl-mov .pp-apl-q small{display:block;margin:1px 0 0;font-size:11px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pp-apl-mov .pp-x{width:26px;height:26px}
 .pp-x{display:inline-flex;align-items:center;justify-content:center;width:28px;height:28px;border:0;border-radius:999px;background:none;color:var(--muted);cursor:pointer;transition:background .16s,color .16s}
 .pp-x:hover{background:var(--accent-soft);color:var(--txt)}
 .pp-sobra{font-size:12px;margin-top:4px}
 .pp-mov-m{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
-.pp-mov-m b{font-size:13px}
+.pp-mov-m b{font-size:14px;font-weight:800}
 .pp-mov-m small{display:block;font-size:11px;color:var(--muted)}
 .pp-mov-m .inbox-btn{margin-top:7px}
 .pp-prov-tag{margin-top:11px;font-size:10.5px;font-weight:800;letter-spacing:.11em;text-transform:uppercase;color:var(--muted)}
@@ -364,7 +391,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   const admin = rol === 'admin', ajustable = admin || rol === 'administrativo';
   let pedido = 0, provs = null, salidas = [], servicios = [], catalogo = [], cuentas = [], salud = null, sinComp = null;
   let vista = null, filtro = 'deuda', buscar = '', form = null, adjPend = null, verPagadas = false;
-  const cxpDe = new Map(), movDe = new Map(), clasificadas = new Map(), sel = new Set();
+  const cxpDe = new Map(), movDe = new Map(), clasificadas = new Map(), sel = new Set(), movAbiertos = new Set();
   try { filtro = localStorage.getItem('pp_filtro') || 'deuda'; } catch {}
   const usd = n => '$' + Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const bs = n => 'Bs ' + Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -452,6 +479,12 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       case 'venta': return verVenta?.(id, d.cod);
     }
   });
+  raiz.addEventListener('toggle', e => {
+    const d = e.target;
+    if (!d?.classList?.contains('pp-movs-det')) return;
+    const pid = Number(d.dataset.ppMovs);
+    if (d.open) movAbiertos.add(pid); else movAbiertos.delete(pid);
+  }, true);
   raiz.addEventListener('change', e => {
     const t = e.target;
     if (!t.dataset.ppSel) return;
@@ -658,9 +691,23 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
         <div class="pp-cxps">${cr.map(c => `<div class="pp-cxp"><span></span><div class="pp-cxp-q"><b>${esc(c.codigo || '—')}</b> ${esc(c.cliente || '')}<small>${esc(c.servicio || '')}</small></div>
           <div class="pp-cxp-f"></div><div class="pp-cxp-m"><b class="pp-verde">${usd(c.credito_por_conciliar)}</b></div>
           <div class="pp-cxp-a"><button type="button" class="inbox-btn" data-pp="liberar" data-id="${c.cxp_id}" data-prov="${id}">Pasar a saldo a favor</button></div></div>`).join('')}</div>` : ''}
-      <div class="pp-sub">Movimientos</div>
-      ${mv.length ? `<div class="pp-movs">${mv.map(m => movFila(m, id)).join('')}</div>` : '<div class="pp-vacio">Sin pagos registrados.</div>'}
-      ${mv.length >= 500 ? '<p class="pp-nota">Se muestran los 500 movimientos más recientes.</p>' : ''}`;
+      ${movsDetalle(mv, id)}`;
+  }
+  function movsDetalle(mv, id) {
+    const t = { pago: 0, reembolso: 0, inicial: 0 };
+    mv.forEach(m => { const k = m.clase === 'reembolso' ? 'reembolso' : m.clase === 'saldo_inicial' ? 'inicial' : 'pago'; t[k] += Number(m.monto_usd || 0); });
+    const res = [];
+    if (t.pago) res.push(`<span>Pagado <b>${usd(t.pago)}</b></span>`);
+    if (t.reembolso) res.push(`<span>Reembolsado <b class="pp-verde">${usd(t.reembolso)}</b></span>`);
+    if (t.inicial) res.push(`<span>Saldo inicial <b>${usd(t.inicial)}</b></span>`);
+    return `<details class="pp-movs-det" data-pp-movs="${id}"${movAbiertos.has(id) ? ' open' : ''}>
+      <summary><span class="pp-movs-tit"><i class="fas fa-clock-rotate-left" aria-hidden="true"></i><span>Movimientos</span><span class="pp-movs-n">${mv.length}</span></span>
+        <span class="pp-movs-res">${res.length ? res.join('') : '<span>Sin registros</span>'}<i class="fas fa-chevron-down pp-movs-flecha" aria-hidden="true"></i></span></summary>
+      ${mv.length ? `<p class="pp-movs-intro">Pagos, reembolsos y saldo inicial registrados con este proveedor. En cada uno se ve a qué reservas se aplicó.</p>
+        <div class="pp-movs">${mv.map(m => movFila(m, id)).join('')}</div>
+        ${mv.length >= 500 ? '<p class="pp-nota" style="margin-top:9px">Se muestran los 500 movimientos más recientes.</p>' : ''}`
+      : '<div class="pp-vacio" style="padding:12px 0">Sin pagos registrados con este proveedor.</div>'}
+    </details>`;
   }
   function cxpFila(c, fav, provId) {
     const on = sel.has(c.cxp_id), cod = esc(c.codigo || '—'), pagada = !!c.pagada;
@@ -683,20 +730,23 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const reemb = m.clase === 'reembolso', ini = m.clase === 'saldo_inicial';
     const ic = reemb ? 'fa-rotate-left' : ini ? 'fa-flag' : 'fa-money-bill-transfer';
     const tit = reemb ? 'Reembolso del proveedor' : ini ? 'Saldo inicial' : 'Pago';
-    const donde = m.cuenta || (m.es_historico ? 'antes del sistema' : '');
     const chips = [];
-    if (m.es_historico) chips.push('<span class="pp-estado">histórico</span>');
+    if (m.es_historico) chips.push('<span class="pp-estado" title="Se cargó antes del sistema: es un pago que ya existía al empezar a usar el CRM">Histórico · antes del sistema</span>');
+    if (m.cuenta) chips.push(`<span class="pp-estado"><i class="fas fa-building-columns" aria-hidden="true"></i>&nbsp;${esc(m.cuenta)}</span>`);
     if (m.movimiento_banco_id) chips.push('<span class="pp-estado ok"><i class="fas fa-building-columns"></i>&nbsp;Salida WF</span>');
     if (m.comprobante_path) chips.push(`<button type="button" class="pp-estado ok" data-pp="ver-comp" data-path="${esc(m.comprobante_path)}"><i class="fas fa-paperclip"></i> Comprobante</button>`);
     if (m.sin_comprobante) chips.push(`<button type="button" class="pp-estado alerta" data-pp="adjuntar" data-tipo="${reemb ? 'reembolso' : 'pago'}" data-id="${m.id}"><i class="fas fa-paperclip"></i> Sin comprobante · Adjuntar</button>`);
-    const apl = (m.aplicaciones || []).map(a => `<li><span>${esc(a.codigo || '—')} · ${esc(a.cliente || '')}<small>${esc(a.servicio || '')}</small></span><b>${usd(a.monto_usd)}</b>
-      <button type="button" class="pp-x" data-pp="desaplicar" data-id="${a.aplicacion_id}" data-prov="${provId}" data-monto="${a.monto_usd}" data-cod="${esc(a.codigo || '')}" title="Quitar de esta cuenta: vuelve a saldo a favor" aria-label="Quitar ${usd(a.monto_usd)} de ${esc(a.codigo || 'la cuenta')}"><i class="fas fa-xmark"></i></button></li>`).join('');
+    const apl = (m.aplicaciones || []).map(a => {
+      const q = [a.codigo ? `<b>${esc(a.codigo)}</b>` : '', a.cliente ? esc(a.cliente) : ''].filter(Boolean).join(' ') || '—';
+      return `<li><span class="pp-apl-q">${q}${a.servicio ? `<small>${esc(a.servicio)}</small>` : ''}</span><b>${usd(a.monto_usd)}</b>
+      <button type="button" class="pp-x" data-pp="desaplicar" data-id="${a.aplicacion_id}" data-prov="${provId}" data-monto="${a.monto_usd}" data-cod="${esc(a.codigo || '')}" title="Quitar de esta reserva: el monto vuelve a quedar a favor del proveedor" aria-label="Quitar ${usd(a.monto_usd)} de ${esc(a.codigo || 'la cuenta')}"><i class="fas fa-xmark"></i></button></li>`;
+    }).join('');
     const anulable = admin && (reemb || !m.es_historico);
-    return `<div class="pp-mov"><i class="fas ${ic} pp-mov-ic" aria-hidden="true"></i>
-      <div class="pp-mov-c"><div class="pp-mov-t"><b>${tit}</b>${donde ? ` · ${esc(donde)}` : ''}<span class="pp-mov-f">${dia(m.fecha)}</span></div>
-        ${m.referencia ? `<small>Ref. <span class="pp-ref">${esc(m.referencia)}</span></small>` : ''}${m.nota ? `<small>${esc(m.nota)}</small>` : ''}
+    return `<div class="pp-mov" data-clase="${reemb ? 'reembolso' : ini ? 'inicial' : 'pago'}"><span class="pp-mov-ic" aria-hidden="true"><i class="fas ${ic}"></i></span>
+      <div class="pp-mov-c"><div class="pp-mov-t"><b>${tit}</b><span class="pp-mov-f">${dia(m.fecha)}</span></div>
+        ${m.referencia ? `<small>Ref. <span class="pp-ref">${esc(m.referencia)}</span></small>` : ''}${m.nota ? `<p class="pp-mov-nota">${esc(m.nota)}</p>` : ''}
         ${chips.length ? `<div class="pp-mov-chips">${chips.join('')}</div>` : ''}
-        ${apl ? `<ul class="pp-apl" aria-label="Aplicado a">${apl}</ul>` : ''}
+        ${apl ? `<div class="pp-mov-apl"><div class="pp-mov-apl-cab"><i class="fas fa-link" aria-hidden="true"></i> Aplicado a</div><ul class="pp-apl pp-apl-mov" aria-label="Aplicado a">${apl}</ul></div>` : ''}
         ${!reemb && m.sobrante > 0 ? `<div class="pp-verde pp-sobra">${usd(m.sobrante)} quedan a favor</div>` : ''}</div>
       <div class="pp-mov-m"><b class="${reemb ? 'pp-verde' : ''}">${reemb ? '+' : ''}${usd(m.monto_usd)}</b>${m.moneda === 'VES' ? `<small>${bs(m.monto)} · tasa ${m.tasa}</small>` : ''}
         ${anulable ? `<button type="button" class="inbox-btn" data-pp="${reemb ? 'anular-reemb' : 'anular'}" data-id="${m.id}" data-prov="${provId}"><i class="fas fa-ban"></i> Anular</button>` : ''}</div></div>`;
