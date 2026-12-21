@@ -32505,6 +32505,8 @@ const tpCmpBtn = x => {
   const on = tarComparar.has(String(x.id));
   return `<button type="button" class="tp-ico${on ? ' on' : ''}" data-cmp="${x.id}" aria-pressed="${on}" title="${on ? 'Quitar de la comparación' : 'Comparar con otros hoteles'}" aria-label="Comparar ${esc(x.nombre)}"><i class="fas fa-scale-balanced"></i></button>`;
 };
+const tpMapaBtn = x => (tgMapaCoords(x) || /^https:\/\//.test(x?.ubicacion_mapa || ''))
+  ? `<button type="button" class="tp-ico tp-ico-mapa tcm-mapa" title="Ver dónde queda en el mapa" aria-label="Ver ubicación en el mapa"><i class="fas fa-location-dot" aria-hidden="true"></i></button>` : '';
 function tpFilaHtml(x, ctx, conDestino) {
   const { ag, motivo } = ctx.info.get(x), cot = tpCot(x);
   const zona = [conDestino ? (destinoDe(x) || 'Otros') : '', x.ubicacion_corta, cot ? `cotizado ${tpPlural(cot, 'vez', 'veces')} en 6 meses` : ''].filter(Boolean).map(esc).join(' · ');
@@ -32513,7 +32515,7 @@ function tpFilaHtml(x, ctx, conDestino) {
     <div class="tp-fila-info"><b>${esc(x.nombre)}</b>${zona ? `<span class="tp-zona">${zona}</span>` : ''}
       <div class="tp-tags">${tpTagsHtml(x, ag)}</div>${motivo ? `<span class="tp-motivo">${esc(motivo)}</span>` : ''}</div>
     ${tpPrecioHtml(ag, motivo)}
-    <div class="tp-acc">${tpCotizarBtn(x, motivo)}${tpCmpBtn(x)}<button type="button" class="tp-ico" title="Ver ficha" aria-label="Ver ficha de ${esc(x.nombre)}"><i class="fas fa-file-lines"></i></button></div>
+    <div class="tp-acc">${tpCotizarBtn(x, motivo)}${tpMapaBtn(x)}${tpCmpBtn(x)}<button type="button" class="tp-ico" title="Ver ficha" aria-label="Ver ficha de ${esc(x.nombre)}"><i class="fas fa-file-lines"></i></button></div>
   </div>`;
 }
 function tpCardHtml(x, ctx, i) {
@@ -32522,7 +32524,7 @@ function tpCardHtml(x, ctx, i) {
     ${tpFotoHtml(fotosDe(x, 640)[0])}<span class="tp-rank">#${i + 1} más cotizado · ${cot} veces</span></div>
     <div class="tp-card-cuerpo"><h3>${esc(x.nombre)}</h3>${x.ubicacion_corta ? `<span class="tp-zona">${esc(x.ubicacion_corta)}</span>` : ''}
       <div class="tp-tags">${tpTagsHtml(x, ag)}</div>
-      <div class="tp-card-pie">${tpPrecioHtml(ag, motivo)}<div class="tp-acc">${tpCotizarBtn(x, motivo)}${tpCmpBtn(x)}</div></div></div>
+      <div class="tp-card-pie">${tpPrecioHtml(ag, motivo)}<div class="tp-acc">${tpCotizarBtn(x, motivo)}${tpMapaBtn(x)}${tpCmpBtn(x)}</div></div></div>
   </article>`;
 }
 // Fotos del destino que van pasando en su tile: de hoteles distintos, en un orden al azar que cambia en cada carga de la página.
@@ -52085,6 +52087,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-tarifario-mapa-en-tarjetas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📍', titulo: 'Tarifario › Hoteles: vuelve el botón «Ubicación» en las tarjetas y filas', texto: 'En la vista por destino de Hoteles (Los que más se cotizan y Resto de…), cada alojamiento vuelve a mostrar el botón de ubicación junto a Cotizar y comparar: abre el mapa con la ubicación exacta del hotel, con vista satélite, «Abrir en Google Maps», «Ver en 3D» y «Cómo llegar». Aparece en los hoteles que tienen coordenadas o enlace de mapa cargado.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-21', id: '2026-12-21-pagos-proveedores-barra-pagado', roles: ['admin', 'administrativo'], emoji: '📊', titulo: 'Pagos a proveedores: barra de lo pagado y lo que falta en cada cuenta', texto: 'En Facturación › Pagos a proveedores, cada cuenta por pagar ahora muestra una barra que se llena según lo pagado: en verde lo pagado y el resto como saldo pendiente. Si hay pagos parciales se ve «pagado $180,00 de $450,00» con la barra al 40 % y el monto que falta al lado; cuando está saldada, la barra queda completa y dice «Pagada».', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-21', id: '2026-12-21-pagos-proveedores-movimientos-plegables', roles: ['admin', 'administrativo'], emoji: '📌', titulo: 'Pagos a proveedores: Movimientos se pliega y se entiende mejor', texto: 'En Facturación › Pagos a proveedores, la sección «Movimientos» de cada proveedor ahora arranca cerrada y se abre con un clic; en la barra se ve cuántos movimientos hay y el total pagado, reembolsado o de saldo inicial. Al abrirla, una línea explica que ahí están los pagos, reembolsos y el saldo inicial del proveedor, y cada movimiento queda en su tarjeta con la fecha junto al tipo, el origen marcado como «Histórico · antes del sistema» cuando corresponde y un bloque «Aplicado a» con las reservas a las que se descontó el pago.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
 
