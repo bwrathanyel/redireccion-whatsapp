@@ -122,6 +122,8 @@ const CSS = `
 .pp-cxp-f{font-size:12px;white-space:nowrap}
 .pp-cxp-m{text-align:right;font-variant-numeric:tabular-nums}
 .pp-cxp-m b{font-size:13px}
+.pp-cxp-prog{display:block;height:5px;margin-top:5px;border-radius:999px;background:var(--line2);overflow:hidden}
+.pp-cxp-prog i{display:block;height:100%;border-radius:999px;background:var(--green);transition:width .25s}
 .pp-cxp-a{display:flex;gap:4px;justify-content:flex-end;flex-wrap:wrap}
 .pp-barra{position:sticky;bottom:11px;display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;margin-top:11px;padding:9px 11px;border:1px solid var(--accent);border-radius:12px;background:var(--panel-solid);box-shadow:0 10px 22px rgba(0,0,0,.28);z-index:2}
 .pp-barra>span{font-size:12px}
@@ -717,12 +719,15 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
         ${admin ? `<button type="button" class="pp-x" data-pp="desaplicar" data-id="${p.aplicacion_id}" data-prov="${provId}" data-monto="${p.monto_usd}" data-cod="${esc(c.codigo || '')}" title="Quitar de esta cuenta: vuelve a saldo a favor" aria-label="Quitar ${usd(p.monto_usd)} de ${cod}"><i class="fas fa-xmark"></i></button>` : ''}</li>`).join('')}</ul></details>` : '';
     const ajustar = ajustable ? `<button type="button" class="inbox-btn" data-pp="ajustar" data-id="${c.cxp_id}" title="Fijar a mano cuánto está pagado, con motivo y auditoría">Ajustar</button>` : '';
     const neto = c.servicio_id && editarNeto ? `<button type="button" class="inbox-btn" data-pp="neto" data-id="${c.cxp_id}" title="Editar el neto de este servicio">Neto</button>` : '';
+    const monto = Number(c.monto) || 0, abon = Number(c.abonado) || 0;
+    const pct = monto > 0 ? Math.max(0, Math.min(100, Math.round(abon / monto * 100))) : 0;
+    const prog = `<span class="pp-cxp-prog" role="img" aria-label="Pagado ${usd(abon)} de ${usd(monto)} (${pct} %)${Number(c.saldo) > 0 ? ` · faltan ${usd(c.saldo)}` : ''}"><i style="width:${pct}%"></i></span>`;
     return `<div class="pp-cxp${on ? ' on' : ''}${c.sin_migrar || pagada ? ' off' : ''}">
       <label class="pp-chk"><input type="checkbox" data-pp-sel="${c.cxp_id}"${on ? ' checked' : ''}${c.sin_migrar || pagada ? ' disabled' : ''} aria-label="Elegir ${cod}"></label>
       <div class="pp-cxp-q">${verVenta && c.reserva_id ? `<button type="button" class="pp-venta" data-pp="venta" data-id="${c.reserva_id}" data-cod="${esc(c.codigo || '')}" title="Abrir la venta: cobro al cliente y pagos">${cod}</button>` : `<b>${cod}</b>`} ${esc(c.cliente || '')}<small>${esc(c.servicio || '')}${c.empresa ? ' · ' + esc(c.empresa) : ''}</small></div>
       <div class="pp-cxp-f${c.vencida ? ' pp-alerta' : ''}"><small>${c.vencida ? 'Viajó' : 'Viaja'}</small>${dia(c.fecha_inicio)}</div>
       <div class="pp-cxp-m">${pagada ? `<small>pagado ${usd(c.abonado)}</small><b class="pp-verde">Pagada</b>`
-        : `<small>${Number(c.abonado) > 0 ? `pagado ${usd(c.abonado)} de ${usd(c.monto)}` : 'por pagar'}</small><b>${usd(c.saldo)}</b>`}</div>
+        : `<small>${Number(c.abonado) > 0 ? `pagado ${usd(c.abonado)} de ${usd(c.monto)}` : 'por pagar'}</small><b>${usd(c.saldo)}</b>`}${prog}</div>
       <div class="pp-cxp-a">${c.sin_migrar ? '<span class="pp-estado alerta" title="Abono cargado con el botón viejo: falta pasarlo a pagos">Abono viejo</span>'
         : `${neto}${pagada ? '' : `${fav > 0 ? `<button type="button" class="inbox-btn" data-pp="usar" data-id="${c.cxp_id}" title="Cubrir con el saldo a favor">Usar saldo</button>` : ''}<button type="button" class="inbox-btn pp-pri" data-pp="pagar-cxp" data-id="${c.cxp_id}">Pagar</button>`}${ajustar}`}</div>${apl}</div>`;
   }
