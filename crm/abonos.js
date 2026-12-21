@@ -997,7 +997,7 @@ export function crearAbonos(c) {
   async function voucherDeReserva(abono, pagado, saldo) {
     const d = est.datos || {};
     if (!c.voucherReserva || !c.adjuntarVoucher || !puedeGenerar()) return null;
-    const base = c.voucherReserva({ reservaId: est.reservaId, pagado, saldo, metodo: abono.metodo, referencia: abono.referencia });
+    const base = await c.voucherReserva({ reservaId: est.reservaId, pagado, saldo, metodo: abono.metodo, referencia: abono.referencia });
     if (!base) return null;
     const numero = d.voucher_importado?.numero_voucher ? String(d.voucher_importado.numero_voucher).padStart(6, '0') : '';
     const v = { ...base, numero_factura: numero, rotulo: `Voucher ${numero || d.codigo || ''} · pago del ${diaMesAnio(abono.fecha)}`, abonos_detalle: abonosDetalle(abono, pagado) };
@@ -1005,7 +1005,7 @@ export function crearAbonos(c) {
     const pdf = await c.pdfVoucher(v);
     const nombre = c.nombreArchivo ? c.nombreArchivo('voucher', { ...v, numero_factura: numero || d.codigo, fecha_entrada: null }) : `Voucher ${numero || d.codigo}.pdf`;
     await c.adjuntarVoucher(est.reservaId, pdf, nombre);
-    return { numero: numero || d.codigo, revision: null, documentoId: null, pdf, nombre };
+    return { numero: numero || d.codigo, revision: null, documentoId: null, pdf, nombre, cliente: v.cliente_nombre || '' };
   }
 
   // Tras el abono: el voucher al día (o, sin voucher, el recibo) listo para mandarlo al cliente.
@@ -1103,7 +1103,7 @@ export function crearAbonos(c) {
     try {
       if (puedeGenerar() && !reciboPrevio) {
         const blob = await reciboPdf({
-          codigo: d.codigo, cliente: actual?.cliente_nombre, numero: voucherInfo?.numero || d.voucher?.numero_factura,
+          codigo: d.codigo, cliente: actual?.cliente_nombre || voucherInfo?.cliente, numero: voucherInfo?.numero || d.voucher?.numero_factura,
           revision: voucherInfo?.revision || d.voucher?.revision, fechaTexto: diaMesAnio(abono.fecha),
           monto_original: abono.monto_original, moneda: abono.moneda, tasa: abono.tasa_usd_ves, tasa_tipo: abono.tasa_tipo,
           monto_usd: abono.monto_usd, metodo: abono.metodo, referencia: abono.referencia,
@@ -1146,18 +1146,59 @@ export function crearAbonos(c) {
     } finally { if (btn) btn.disabled = false; }
   }
 
+  // Totales del recibo al momento del pago: sus abonos vivos hasta él + lo cobrado sin fila.
+  // El voucher sí se revisa con lo de hoy.
+  function totalesAlAbono(d, abonoId) {
+    const vivos = (d.abonos || []).filter(cuenta);
+    const suma = l => l.reduce((s, x) => s + Number(x.monto_usd || 0), 0);
+    const pagado = Math.round((suma(vivos.filter(x => Number(x.id) <= Number(abonoId))) + Math.max(0, Number(d.monto_pagado || 0) - suma(vivos))) * 100) / 100;
+    return { pagado, saldo: Math.max(0, Math.round((Number(d.monto_total || 0) - pagado) * 100) / 100) };
+  }
+  const datosAbono = a => ({ id: a.id, monto_usd: a.monto_usd, monto_original: a.monto_original, moneda: a.moneda,
+    tasa_usd_ves: a.tasa_usd_ves, tasa_tipo: a.tasa_tipo, metodo: a.metodo, referencia: a.referencia,
+    servicio_id: a.servicio_id ?? null, fecha: a.fecha });
+  // Cadena de documentos (voucher revisado + recibo) de los abonos en «pendiente» de una reserva,
+  // sin depender de la ficha abierta. La usa app.js al crear la reserva con su pago inicial.
+  async function generarDocumentosPendientes(reservaId, { abonoId = null } = {}) {
+    const { data, error } = await sb.rpc('reserva_abonos_lista', { p_reserva_id: reservaId });
+    if (error || !data?.ok) return { fallo: error?.message || data?.error || 'No se pudieron leer los pagos de la reserva.', generados: 0 };
+    const pend = (data.abonos || []).filter(a => ocupa(a) && a.documentos_estado === 'pendiente' && (abonoId == null || Number(a.id) === Number(abonoId)));
+    if (!pend.length) return { fallo: null, generados: 0 };
+    const prev = { reservaId: est.reservaId, datos: est.datos };
+    est.reservaId = reservaId; est.datos = data;
+    let fallo = null, generados = 0;
+    try {
+      for (const a of pend) {
+        const docs = await cadenaAbono(datosAbono(a), data.monto_pagado, data.saldo_pendiente, a.recibo_documento_id || null, totalesAlAbono(data, a.id));
+        if (docs.fallo) { fallo = docs.fallo; break; }
+        generados++;
+      }
+    } catch (e) { fallo = mensaje(e); }
+    finally { if (est.reservaId === reservaId && est.datos === data) { est.reservaId = prev.reservaId; est.datos = prev.datos; } }
+    return { fallo, generados };
+  }
+  // Al abrir la ficha con pagos pendientes, se generan solos. Los que quedaron «con error» siguen con su botón.
+  async function autoDocumentosPendientes() {
+    if (est.guardando || est.formAbierto || est.autoDocs || !puedeGenerar()) return;
+    if (!(est.datos?.abonos || []).some(a => ocupa(a) && a.documentos_estado === 'pendiente')) return;
+    est.autoDocs = true;
+    const reservaId = est.reservaId;
+    try {
+      const r = await generarDocumentosPendientes(reservaId);
+      if (est.reservaId !== reservaId) return;
+      if (r.fallo) c.ok(`Los documentos del pago quedaron pendientes (${r.fallo}): usa «Reintentar documentos».`);
+      else if (r.generados) c.ok('Documentos del pago generados.');
+      est.datos = null; await cargar(reservaId);
+    } finally { est.autoDocs = false; }
+  }
+
   async function reintentarDocumentos(id, btn) {
     const a = (est.datos?.abonos || []).find(x => Number(x.id) === id);
     if (!a || !est.datos) return;
     const previo = btn?.innerHTML;
     if (btn) { btn.disabled = true; btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i> Generando...'; }
-    // El recibo de un abono viejo lleva el pagado y el saldo de ese momento: sus abonos vivos hasta
-    // él + lo cobrado sin fila. El voucher sí se revisa con lo de hoy.
-    const d = est.datos, vivos = (d.abonos || []).filter(cuenta);
-    const suma = l => l.reduce((s, x) => s + Number(x.monto_usd || 0), 0);
-    const pagadoAlAbono = Math.round((suma(vivos.filter(x => Number(x.id) <= id)) + Math.max(0, Number(d.monto_pagado || 0) - suma(vivos))) * 100) / 100;
-    const alAbono = { pagado: pagadoAlAbono, saldo: Math.max(0, Math.round((Number(d.monto_total || 0) - pagadoAlAbono) * 100) / 100) };
-    const docs = await cadenaAbono({ id: a.id, monto_usd: a.monto_usd, monto_original: a.monto_original, moneda: a.moneda, tasa_usd_ves: a.tasa_usd_ves, tasa_tipo: a.tasa_tipo, metodo: a.metodo, referencia: a.referencia, servicio_id: a.servicio_id ?? null, fecha: a.fecha }, d.monto_pagado, d.saldo_pendiente, a.recibo_documento_id || null, alAbono);
+    const d = est.datos;
+    const docs = await cadenaAbono(datosAbono(a), d.monto_pagado, d.saldo_pendiente, a.recibo_documento_id || null, totalesAlAbono(d, a.id));
     if (btn?.isConnected) { btn.disabled = false; btn.innerHTML = previo; }
     if (docs.fallo) c.error(`No se pudieron generar los documentos: ${docs.fallo}`);
     else c.ok('Documentos del pago generados.');
@@ -1202,14 +1243,16 @@ export function crearAbonos(c) {
     est.datos = null; est.archivo = null; est.editando = null; est.traslado = null; est.metodo = conForm ? 'Pago móvil' : ''; est.formAbierto = !!conForm;
     est.moneda = conForm ? 'VES' : 'USD'; est.solicitud = conForm ? crypto.randomUUID() : null;
     cargar(reservaId).then(() => {
-      if (!captura || !conForm || est.reservaId !== reservaId || !est.formAbierto) return;
+      if (est.reservaId !== reservaId) return;
+      autoDocumentosPendientes();
+      if (!captura || !conForm || !est.formAbierto) return;
       est.archivo = captura;
       try { const dt = new DataTransfer(); dt.items.add(captura); const f = document.getElementById('ab-file'); if (f) f.files = dt.files; } catch { /* sin DataTransfer el archivo igual va en est.archivo */ }
       leerComprobante(captura);
     });
   }
   return {
-    montar, recargar: () => est.reservaId && cargar(est.reservaId),
+    montar, recargar: () => est.reservaId && cargar(est.reservaId), generarDocumentosPendientes,
     // Para el pago del formulario de servicio (app.js rvPagoHtml / rvGuardarServicio).
     pagarServicio, analizarCaptura, pagadoDe, editar: id => abrirForm(Number(id)), datos: () => est.datos, tasa: t => tasaDe(est.datos, t), METODOS, TASAS,
   };

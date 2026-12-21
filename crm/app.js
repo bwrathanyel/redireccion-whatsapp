@@ -6969,8 +6969,8 @@ const rvVoucherRango = s => {
 };
 // Datos del voucher del paquete con la reserva abierta (RV_DET). `datos`: cliente, documento, teléfono,
 // forma de pago y referencia. También lo usa el abono para reimprimir el voucher de una reserva sin voucher propio.
-function rvArmarVoucherPaquete(datos) {
-  const c = PV_ACTUAL, det = RV_DET || {}, r = det.reserva || {};
+function rvArmarVoucherPaquete(datos, det = RV_DET || {}, c = PV_ACTUAL) {
+  const r = det.reserva || {};
   const servs = (det.servicios || []).filter(s => !s.anulado_en && s.estado !== 'cancelado');
   const pax = (det.pasajeros || []).filter(p => !p.anulado_en);
   const doc = String(datos.documento || '').trim();
@@ -17938,6 +17938,14 @@ document.getElementById('ef-cancelar')?.addEventListener('click', () => {
   if (EF_ENVIANDO) return;
   if (!EF_CREADA && EF_PASO > 1) efPaso(EF_PASO - 1); else closeSheet('enviar-facturacion-sheet');
 });
+// Los documentos del pago inicial (voucher de la reserva + recibo) se generan al crear la reserva;
+// si fallan, el pago queda en «Reintentar documentos» y el aviso lo dice.
+async function efGenerarDocumentosPago(reservaId, pagado) {
+  if (!(Number(pagado) > 0)) return null;
+  try { return await abonosModulo().generarDocumentosPendientes(reservaId); }
+  catch (e) { return { fallo: e?.message || 'error de red', generados: 0 }; }
+}
+const efAvisoDocs = docs => !docs ? '' : docs.fallo ? ` · documentos del pago pendientes (${docs.fallo})` : docs.generados ? ' · voucher y recibo adjuntos' : '';
 async function efCompletarDocumentos() {
   const creada = EF_CREADA, btn = document.getElementById('ef-enviar'), err = document.getElementById('ef-err');
   if (!creada || EF_ENVIANDO) return;
@@ -17952,13 +17960,15 @@ async function efCompletarDocumentos() {
       creada.viajerosListos = true;
     }
     await finalizarImportaciones({ sb, reservaId: creada.data.reserva_id, servicios: creada.ss, leerDatos: efServicioDatos });
+    const docs = await efGenerarDocumentosPago(creada.data.reserva_id, creada.data.monto_pagado);
     const codigo = creada.data.codigo;
     EF_CREADA = null; EF_ENVIANDO = false;
     closeSheet('enviar-facturacion-sheet');
     if (currentSec === 'postventa') loadPostventa();
     if (currentSec === 'historicos') loadHistoricos();
-    if (creada.fallas.length) errToast(`Reserva ${codigo} creada y documentos adjuntos; revisa ${creada.fallas.join(', ')}.`);
-    else okToast(`Reserva ${codigo} creada con sus documentos.`);
+    if (creada.fallas.length) errToast(`Reserva ${codigo} creada y documentos adjuntos; revisa ${creada.fallas.join(', ')}.${efAvisoDocs(docs)}`);
+    else if (docs?.fallo) errToast(`Reserva ${codigo} creada con sus documentos${efAvisoDocs(docs)}.`);
+    else okToast(`Reserva ${codigo} creada con sus documentos.${efAvisoDocs(docs)}`);
   } catch (e) { err.textContent = `La reserva ${creada.data.codigo || creada.data.reserva_id} ya está creada. ${e.message || 'No se pudo finalizar.'} Conserva esta ventana y reintenta los adjuntos; no se repetirá el pago.`; }
   finally { EF_ENVIANDO = false; if (!EF_CREADA) efDesbloquearFormulario(); btn.disabled = false; btn.textContent = EF_CREADA ? 'Reintentar adjuntos de la reserva creada' : 'Crear reserva'; }
 }
@@ -18028,14 +18038,17 @@ document.getElementById('ef-enviar')?.addEventListener('click', async () => {
   }
   const fallosPax = await efGuardarViajeros(data.reserva_id, viajeros).catch(e => { console.error('efGuardarViajeros', e); return viajeros.length; });
   if (fallosPax) fallas.push(fallosPax === 1 ? 'un pasajero' : fallosPax + ' pasajeros');
+  const docs = await efGenerarDocumentosPago(data.reserva_id, data.monto_pagado);
+  const avisoDocs = efAvisoDocs(docs);
   btn.disabled = false; btn.innerHTML = '<i class="fas fa-check"></i> Crear reserva';
   EF_ENVIANDO = false;
   closeSheet('enviar-facturacion-sheet');
   if (EF_COMPROBANTE && pagado > 0) WB?.marcarComprobante(EF_COMPROBANTE, 'registrado');
   if (currentSec === 'postventa') loadPostventa();
   if (currentSec === 'historicos') loadHistoricos();
-  if (fallas.length) errToast(`Reserva ${data.codigo} creada, pero no se guardó ${fallas.join(', ')}: complétalo en la reserva`);
-  else okToast(`Reserva ${data.codigo} creada${data.saldo_pendiente > 0 ? ` · saldo ${money(data.saldo_pendiente)}` : ''}`);
+  if (fallas.length) errToast(`Reserva ${data.codigo} creada, pero no se guardó ${fallas.join(', ')}: complétalo en la reserva${avisoDocs}`);
+  else if (docs?.fallo) errToast(`Reserva ${data.codigo} creada${data.saldo_pendiente > 0 ? ` · saldo ${money(data.saldo_pendiente)}` : ''}${avisoDocs}`);
+  else okToast(`Reserva ${data.codigo} creada${data.saldo_pendiente > 0 ? ` · saldo ${money(data.saldo_pendiente)}` : ''}${avisoDocs}`);
   } catch (e) { err.textContent = 'No se pudo confirmar la creación. Conserva esta ventana y reintenta el mismo envío; no se duplicará: ' + (e.message || 'error de red'); }
   finally { EF_ENVIANDO = false; if (!EF_CREADA) efDesbloquearFormulario(); btn.disabled = false; btn.textContent = EF_CREADA ? 'Reintentar adjuntos de la reserva creada' : 'Crear reserva'; }
 });
@@ -39989,17 +40002,22 @@ function abonosModulo() {
     // Reemplaza al voucher de reserva previo (mismo nombre base): reintentar no suma otro PDF vigente.
     adjuntarVoucher: async (reservaId, pdf, nombre) => { const falla = await vcAdjuntarVoucherReemplazando(reservaId, null, pdf, nombre); if (falla) throw new Error(falla); },
     errorFn: async (error, data) => { const m = await msgErrorFn(error, data); return RV_ERR[m] || m; },
-    // Reserva sin voucher propio: el voucher se rearma con la reserva abierta en el drawer (RV_DET),
-    // con el pagado/saldo que devolvió el abono. Sin la reserva cargada o sin servicios, no hay voucher.
-    voucherReserva: ({ reservaId, pagado, saldo, metodo, referencia }) => {
-      const det = RV_DET, r = det?.reserva || {}, c = PV_ACTUAL || {};
-      if (Number(RV_RESERVA_ID) !== Number(reservaId) || !det) throw new Error('la ficha de la reserva no está cargada: ábrela y toca Reintentar documentos');
+    // Reserva sin voucher propio: el voucher se rearma con la reserva abierta en el drawer (RV_DET);
+    // si no está abierta (p. ej. al crear la reserva con su pago inicial), se lee del servidor.
+    voucherReserva: async ({ reservaId, pagado, saldo, metodo, referencia }) => {
+      let det = RV_DET, c = PV_ACTUAL || {};
+      if (Number(RV_RESERVA_ID) !== Number(reservaId) || !det) {
+        const { data, error } = await sb.rpc('reserva_detalle', { p_reserva_id: reservaId });
+        if (error || !data?.ok) throw new Error('No se pudo leer la reserva para armar el voucher.');
+        det = data; c = {};
+      }
+      const r = det?.reserva || {};
       if (!(det.servicios || []).some(s => !s.anulado_en && s.estado !== 'cancelado')) return null;
       const pax = (det.pasajeros || []).filter(p => !p.anulado_en), t = pax.find(p => p.titular) || pax[0] || null;
       const { v } = rvArmarVoucherPaquete({
         cliente: [t?.nombre, t?.apellido].filter(Boolean).join(' ').trim() || c.nombre || r.cliente || '',
         documento: t?.numero_documento || '', telefono: t?.telefono || c.telefono || r.telefono || '',
-        formaPago: rvFormaVoucher(r.forma_pago) || rvFormaVoucher(metodo) || r.forma_pago || metodo || '', referencia: r.referencia_pago || referencia || '' });
+        formaPago: rvFormaVoucher(r.forma_pago) || rvFormaVoucher(metodo) || r.forma_pago || metodo || '', referencia: r.referencia_pago || referencia || '' }, det, c);
       return { ...v, numero_factura: '', total_general: Math.round((Number(pagado) + Number(saldo)) * 100) / 100, monto_pagado: Number(pagado), resta: Number(saldo) };
     },
     prepararAdjunto: async (reservaId, servicioId, pdf, nombre) => {
@@ -52067,6 +52085,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-documentos-pago-inicial-automaticos', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧾', titulo: 'El pago inicial de una reserva nueva genera solo su voucher y su recibo', texto: 'Al crear una reserva desde Enviar a facturación con un pago inicial, el CRM ahora genera automáticamente el voucher de la reserva y el recibo del pago, y los deja adjuntos en la ficha (antes el pago quedaba marcado como «Documentos pendientes» y había que tocar «Generar documentos»). Además, si al abrir los pagos de una reserva hay alguno en «pendiente», los documentos se generan solos; el botón «Reintentar documentos» sigue disponible si alguno queda con error.' },
   { fecha: '2026-12-21', id: '2026-12-21-urgencia-leads-avisos', roles: ['admin', 'administrativo', 'asesor'], emoji: '⏰', titulo: 'Leads por vencer: cuenta regresiva más visible y avisos a los 5 y 1 min', texto: 'En Leads › Consultas nuevas por atender, el tiempo que queda para que un lead se reasigne ahora se ve como una etiqueta grande con reloj: pasa a ámbar a la mitad del plazo y a rojo en el tramo final; en los últimos 5 minutos queda rellena en rojo, la barra se hace más gruesa, la tarjeta pulsa más fuerte y aparece un aviso arriba de la cola con cuántas consultas están por reasignarse. Además, el aviso de Telegram de «quedan 5 min» ahora llega como mensaje nuevo (antes editaba el original y no sonaba) y los avisos de 5 y 1 min también salen como notificación push del CRM, aunque el asesor no tenga Telegram vinculado.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-personal-horas-por-periodo', roles: ['admin', 'administrativo'], emoji: '⏱️', titulo: 'Personal: las tarjetas muestran las horas del período elegido', texto: 'En Gestión de Personal › Personal y Freelancers, al elegir el período de 7, 14 o 30 días las tarjetas ahora muestran el tiempo acumulado de esos días (antes siempre mostraban «Esta semana»). El selector pasa a llamarse «Periodo» y la ficha de cada persona mantiene el detalle día por día.', donde: { sec: 'gestion-personal', label: 'Ir a Gestión de Personal' } },
   { fecha: '2026-12-21', id: '2026-12-21-limpieza-apartamento-sin-margen', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧹', titulo: 'Limpieza obligatoria del apartamento: sin margen ni pago al proveedor', texto: 'En la ficha de la reserva, el servicio de limpieza obligatoria del apartamento (por ejemplo Paikla) ya no lleva comisión ni margen: se muestra con su neto igual al precio de venta, sin proveedor y sin cuenta por pagar, porque es un cargo que cobra el apartamento. Tampoco aparece en los avisos de «sin proveedor» (tarjeta de Facturación, venta y Finanzas), porque no espera asignación de proveedor. Al crear la reserva desde una cotización, la limpieza que iba dentro del alojamiento pasa sola a un servicio aparte en «Otros» con ese mismo trato, y el hospedaje conserva su neto y margen solo sobre el alojamiento.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
