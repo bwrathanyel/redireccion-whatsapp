@@ -3291,6 +3291,21 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
   .rep-tabla .rep-head{display:none}
   .rep-tabla .rep-head+.rep-ase{border-top:0}
   .rep-tabla :is(.rep-mez,.rep-pausa){margin-left:12px}
+  /* Reparto de leads en móvil: tarjeta por asesor con el nombre completo, el
+     horario debajo y las acciones en su propia fila (antes se apretaban contra
+     el % y el nombre quedaba en «Amb…»). */
+  .rep-tabla .rep-fila{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"quien est" "peso peso" "abrir abrir";align-items:start;column-gap:10px;row-gap:9px;padding:12px}
+  .rep-tabla .rep-quien{grid-area:quien;flex-wrap:wrap;align-items:flex-start;gap:2px 4px}
+  .rep-tabla .rep-quien .cg-ini{margin-top:1px}
+  .rep-tabla .rep-nombre{flex:1 1 calc(100% - 30px);padding-top:3px;font-size:13px;line-height:1.35;white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+  .rep-tabla .rep-nombre .rep-horario-tag{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;margin-top:1px}
+  .rep-tabla .rep-nombre .rep-pausa-tag{line-height:1.35}
+  .rep-tabla .rep-quien .rep-ico{min-width:38px;min-height:44px;font-size:13.5px}
+  .rep-tabla .rep-quien .rep-horario-btn{margin-left:30px}
+  .rep-tabla .rep-est{grid-area:est;align-self:start;padding-top:1px}
+  .rep-tabla .rep-peso{grid-area:peso;gap:6px}
+  .rep-tabla .rep-peso input[type=number]{width:56px;font-size:14px;font-weight:700}
+  .rep-tabla .rep-abrir{grid-area:abrir;min-height:44px;padding:8px 12px;border-radius:10px;font-size:12.5px}
 }
 @media (prefers-reduced-motion:reduce){.cg-bar::before{animation:none}}
 @media (max-width:760px){
