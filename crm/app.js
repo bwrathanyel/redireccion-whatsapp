@@ -15381,7 +15381,8 @@ function riaRevisar(data) {
   }
   const sinLead = riaNum(r.oportunidades_sin_lead);
   if (sinLead) filas.push({ alta: sinLead >= 5, titulo: `${riaPlural(sinLead, 'conversación completa', 'conversaciones completas')} sin lead`, detalle: 'Tienen teléfono, destino e intención pero la IA no entregó el lead: revisar la regla de calificación.' });
-  if (riaNum(r.comentarios_sin_respuesta)) filas.push({ titulo: `${riaPlural(r.comentarios_sin_respuesta, 'comentario sin respuesta', 'comentarios sin respuesta')}`, detalle: `${riaPctEntero(r.comentarios_sin_respuesta, r.comentarios)}% de ${fmt(riaNum(r.comentarios))} comentarios; no cuentan como conversación`, ir: 'Ver publicaciones', accion: () => document.getElementById('ria-publicaciones')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) });
+  const nComSinResp = riaNum(r.comentarios_sin_respuesta), nCom = riaNum(r.comentarios);
+  if (nComSinResp) filas.push({ titulo: `${fmt(nComSinResp)} de ${fmt(nCom)} comentaristas no contestaron el DM`, detalle: 'La IA respondió cada comentario (por privado y en público); si la persona no escribe de vuelta, no cuenta como conversación.', ir: 'Ver publicaciones', accion: () => document.getElementById('ria-publicaciones')?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' }) });
   filas.sort((a, b) => !!b.alta - !!a.alta);
   const box = document.getElementById('ria-revisar');
   box.hidden = !filas.length;
