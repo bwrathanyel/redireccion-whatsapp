@@ -13354,7 +13354,8 @@ function prepararEstadoFicha() {
   // Teclado (Enter/Espacio) dispara click sin puntero; el toque ya se resolvió en pointerup.
   chip.addEventListener('click', () => { if (porPuntero) { porPuntero = false; return; } abrir(); });
 }
-function alturaFichaLead(completa) { document.getElementById('drawer').classList.toggle('d-completa', completa); }
+// La ficha móvil ya tiene una sola altura; se conserva la función por el fixture de gestos.
+function alturaFichaLead() {}
 function tabFichaLead(tab) {
   const c = document.getElementById('drawerContent'), dr = document.getElementById('drawer');
   // Leer el scroll antes de tocar dataset/clases: escribir scrollTop después de
@@ -13364,17 +13365,13 @@ function tabFichaLead(tab) {
   c.querySelectorAll('[data-dtab-btn]').forEach(b => b.setAttribute('aria-selected', String(b.dataset.dtabBtn === tab)));
   const h = c.querySelector('details[data-dsec="historial"]');
   if (tab === 'hist' && h && !h.open) h.open = true;
-  if (esMovil()) {
-    if (!dr.classList.contains('d-completa')) alturaFichaLead(true);
-    if (resetScroll) dr.scrollTop = 0;
-  }
+  if (resetScroll) dr.scrollTop = 0;
   // «Conversación» abre directo el chat de la IA; sin chat queda el aviso de la pestaña.
   if (tab === 'conv' && esMovil() && CONV_HIST?.length) abrirConversacionLead();
 }
 function prepararFichaMovil() {
   const c = document.getElementById('drawerContent');
   c.dataset.dtab = 'resumen';
-  alturaFichaLead(false);
   prepararCierreLeadMovil();
   const atajos = ids => ids.map(id => document.getElementById(id)).filter(Boolean)
     .map(b => `<button type="button" class="dq-mas" data-clic="${b.id}">${b.querySelector('i')?.outerHTML || ''}${esc(b.textContent.trim() || b.getAttribute('aria-label') || '')}</button>`).join('');
@@ -13386,35 +13383,33 @@ function prepararFichaMovil() {
   fichaArrastreListo = true;
   const d = document.getElementById('drawer');
   const esFicha = () => esMovil() && d.classList.contains('open') && !!d.querySelector('.dhead-lead') && !document.querySelector('.sheet.open');
-  let y0 = null, x0 = 0, dy = 0, t0 = 0;
-  const soltar = () => { y0 = null; d.style.transition = ''; d.style.transform = ''; };
+  let y0 = null, x0 = 0, dy = 0, t0 = 0, activo = false;
+  const soltar = () => { y0 = null; activo = false; d.style.transition = ''; d.style.transform = ''; };
   d._limpiarArrastre = soltar;
   d.addEventListener('touchstart', e => {
     if (e.touches.length !== 1) { soltar(); return; }
-    // Primero descartar toques en botones/pestañas/contenido: antes se leía
-    // d.scrollTop en cada toque dentro de la ficha y forzaba ~100 ms de layout.
+    // Solo la cabecera (sin pestañas ni controles) arrastra la hoja; el estado
+    // se decide una vez acá, sin leer scrollTop ni consultar el DOM en cada move.
     if (!e.target.closest('.dhead-lead') || e.target.closest('.dtabs,button,a,select,input,textarea')) return;
-    if (!esFicha() || d.scrollTop > 2) return;
-    y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; t0 = Date.now(); d.style.transition = 'none';
+    if (!esFicha()) return;
+    activo = true; y0 = e.touches[0].clientY; x0 = e.touches[0].clientX; dy = 0; t0 = Date.now(); d.style.transition = 'none';
   }, { passive: true });
   d.addEventListener('touchmove', e => {
-    if (y0 == null) return;
-    if (e.touches.length !== 1 || !esFicha()) { soltar(); return; }
+    if (!activo) return;
+    if (e.touches.length !== 1) { soltar(); return; }
     dy = e.touches[0].clientY - y0;
     const dx = Math.abs(e.touches[0].clientX - x0);
     if (dx > 10 && dx > Math.abs(dy)) { soltar(); return; }
-    d.style.transform = dy > 0 ? `translateY(${dy / zoomFactor()}px)` : '';
+    if (dy > 0) d.style.transform = `translateY(${dy / zoomFactor()}px)`;
   }, { passive: true });
   d.addEventListener('touchend', () => {
-    if (y0 == null) return;
-    if (!esFicha()) { soltar(); return; }
+    if (!activo) return;
     const rapido = dy / Math.max(1, Date.now() - t0) > .5;
+    const cerrar = dy > 90 || (dy > 30 && rapido);
+    if (cerrar) { activo = false; y0 = null; window.closeDrawer(); return; }
     soltar();
-    if (dy < -40) alturaFichaLead(true);
-    else if (dy > 90 || (dy > 30 && rapido)) d.classList.contains('d-completa') ? alturaFichaLead(false) : window.closeDrawer();
   });
-  d.addEventListener('touchcancel', () => { if (y0 != null) soltar(); });
-  d.addEventListener('scroll', () => { if (d.scrollTop > 40 && !d.classList.contains('d-completa') && esFicha()) alturaFichaLead(true); }, { passive: true });
+  d.addEventListener('touchcancel', () => { if (activo) soltar(); });
 }
 // Filas de solo lectura de "Datos del cliente": salen de los inputs (no del
 // lead) para reflejar lo que el asesor acaba de escribir y lo que llegó en vivo.
@@ -51966,6 +51961,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-ficha-movil-altura-unica', roles: ROLES_TODOS, emoji: '📱', titulo: 'Ficha del lead en el celular: altura estable y deslizar hacia abajo para cerrar', texto: 'En el celular, al tocar un lead la ficha ahora abre siempre a pantalla completa (con un margen arriba) y se queda de ese tamaño: ya no se encoge ni se agranda sola al hacer scroll o cambiar de pestaña. Para cerrarla, desliza hacia abajo desde la cabecera (la ficha acompaña el dedo y se cierra si la bajas lo suficiente) o usa la X o Atrás. Las pestañas, el estado y la barra de acciones siguen igual.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-meta-dm-como-apps', roles: ROLES_TODOS, emoji: '💬', titulo: 'Meta DM se ve como los chats reales de Instagram, Facebook y WhatsApp', texto: 'En Bandeja › Meta DM las conversaciones de Instagram y Facebook ahora se ven como en sus apps: fondo liso, burbujas redondeadas (degradado de Instagram y azul de Messenger) con la esquina chica en el último mensaje de cada tanda, y las fotos del bot salen como tarjeta aparte, sin meterse dentro de la burbuja de texto. Los enlaces del bot se ven como enlaces clicables y se quitó la etiqueta «Bot» de los mensajes de Instagram/Facebook (el pie ya indica que responde el bot). WhatsApp mantiene su estilo propio.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
   { fecha: '2026-12-20', id: '2026-12-20-calientes-rojo-fifo', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔴', titulo: 'Consultas calientes: todas en rojo, pulso continuo y la más antigua primero', texto: 'En Leads › Consultas nuevas por atender, ahora TODAS las consultas calientes pendientes quedan marcadas en rojo con pulso continuo hasta que se atiendan (antes solo se resaltaba la primera). La cola se ordena por la que lleva más tiempo esperando, para atender primero a la más urgente. El contador «Por atender» de Hoy del asesor ya no incluye los recontactos fríos de lotes históricos: cuenta solo las consultas calientes nuevas. Además, cualquier lead asignado en lote (diario o manual) queda fuera de la cola caliente hasta que el cliente vuelva a escribir.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-20', id: '2026-12-20-calidad-pagos-reconfirmar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛠️', titulo: 'Pagos sin recargo y etiquetas más claras en Stop Sales', texto: 'En la ficha de una reserva, al editar un pago que se guardó sin recargo ya no se le vuelve a aplicar el recargo solo: la casilla «El monto incluye el recargo» arranca como se guardó el pago. Además, en la pantalla de pagos ahora todo dice «pago» (botones, avisos, recibo y archivo PDF) para que no se confunda con «abono», y en Stop Sales una confirmación con más de 3 días se muestra como «A reconfirmar» también en el calendario, con su leyenda, igual que en «¿Puedo vender?».' },

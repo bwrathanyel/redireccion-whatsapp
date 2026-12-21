@@ -11078,15 +11078,15 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   #sec-correo .correo-responder-bar .correo-sync-btn:first-child{border-color:transparent;background:var(--accent);color:var(--on-accent)}
 }
 
-/* ============ Ficha del lead en móvil (2026-11-10) ============
-   Hoja de 2 alturas (.d-completa la pone app.js), cabecera fija con nombre +
-   estado + pestañas, barra de acciones abajo. Pestañas = data-dtab en cada
-   bloque; los bloques sin data-dtab se ven siempre. Escritorio: solo oculta
-   los elementos nuevos. */
+/* ============ Ficha del lead en móvil (2026-11-10, altura única 2026-12-21) ============
+   Hoja de una sola altura: ocupa la pantalla menos un margen arriba; cabecera
+   fija con nombre + estado + pestañas, barra de acciones abajo. Antes cambiaba
+   entre 54% y pantalla completa al hacer scroll o tocar pestañas. Pestañas =
+   data-dtab en cada bloque; los bloques sin data-dtab se ven siempre.
+   Escritorio: solo oculta los elementos nuevos. */
 .dtabs,.dtab-atajos,.dh-estado,.dtab-vacio,.dacc-ic.dacc-tel{display:none}
 @media(max-width:760px){
-  .drawer:has(.dhead-lead){height:calc(54dvh / var(--zoom,1));max-height:none;padding-top:0;padding-bottom:0;overscroll-behavior:contain;transition:transform .3s cubic-bezier(.3,1,.4,1)}
-  .drawer.d-completa:has(.dhead-lead){height:calc((100dvh - env(safe-area-inset-top,0px) - 12px) / var(--zoom,1))}
+  .drawer:has(.dhead-lead){height:calc((100dvh - env(safe-area-inset-top,0px) - 12px) / var(--zoom,1));max-height:none;padding-top:0;padding-bottom:0;overscroll-behavior:contain;transition:transform .3s cubic-bezier(.3,1,.4,1)}
   .drawer:has(.dhead-lead)::before{display:none}
   .drawer:has(.dhead-lead) .dclose{position:fixed;top:14px;right:11px;z-index:4;background:var(--bg2)}
   .drawer:has(.dhead-lead) #drawerContent{display:flex;flex-direction:column;min-height:100%}
@@ -11157,8 +11157,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   body > :is(.sheet,.drawer){bottom:var(--capa-fondo,0px);overscroll-behavior:contain}
   body > .sheet{max-height:calc(var(--capa-alto,100dvh) * .8)}
   body > .drawer{height:var(--capa-alto,100dvh);max-height:calc(var(--capa-alto,100dvh) * .9)}
-  body > .drawer:has(.dhead-lead){height:calc(var(--capa-alto,100dvh) * .54)}
-  body > .drawer.d-completa:has(.dhead-lead),body.teclado > .drawer:has(.dhead-lead){height:calc(var(--capa-alto,100dvh) - (env(safe-area-inset-top,0px) + 12px) / var(--capa-zoom,1))}
+  body > .drawer:has(.dhead-lead){height:calc(var(--capa-alto,100dvh) - (env(safe-area-inset-top,0px) + 12px) / var(--capa-zoom,1))}
   .drawer:has(.dhead-lead) > #dClose{display:none}
   .drawer .dhead-lead > .dclose-lead{position:absolute;top:14px;right:11px;z-index:4;background:var(--bg2)}
 }
