@@ -6998,11 +6998,15 @@ function rvArmarVoucherPaquete(datos, det = RV_DET || {}, c = PV_ACTUAL) {
   const total = Number(r.monto_total ?? c?.monto_total ?? 0) || suma;
   const pagado = Number(r.monto_pagado ?? c?.monto_pagado ?? 0);
   const codigo = c?.codigo || r.codigo || '';
+  // Compra directa en la web (pagos.origen = 'web'): el voucher muestra «Plataforma: Página Web»
+  // en lugar del asesor de ventas; las ventas asistidas por un asesor siguen con su nombre.
+  const esWeb = r.origen_web === true;
   const v = {
     codigo_reserva: codigo, created_at: new Date().toISOString(),
     cliente_nombre: String(datos.cliente || '').replace(/\s+/g, ' ').trim().toUpperCase(),
     documento_identidad: documentoFinal, telefono: String(datos.telefono || '').trim(),
-    asesor_nombre: c?.asesor || r.asesor || '',
+    asesor_nombre: esWeb ? '' : (c?.asesor || r.asesor || ''),
+    plataforma: esWeb ? 'Página Web' : '',
     destino_hospedaje: destino,
     fecha_entrada: rvVoucherFechaIso(entrada), fecha_salida: rvVoucherFechaIso(salida),
     etiqueta_entrada: fv.etqEntrada, etiqueta_salida: fv.etqSalida, check_in: '', check_out: '',
@@ -41570,7 +41574,7 @@ function vcpDibujarVoucher(doc, v, ctx) {
     ['DOCUMENTO DE IDENTIDAD', txt(v.documento_identidad) || '—', 'TELÉFONO', txt(v.telefono) || '—'],
     ...(txt(v.empresa_nombre) ? [['EMPRESA', txt(v.empresa_nombre), 'RIF', txt(v.empresa_rif) || '—']] : []),
     ...(txt(v.empresa_nombre) && txt(v.empresa_referencia) ? [['REFERENCIA DE LA EMPRESA', ancho(v.empresa_referencia)]] : []),
-    ['ASESOR(A) DE VENTAS', ancho(v.asesor_nombre)],
+    ...(txt(v.plataforma) ? [['PLATAFORMA', ancho(v.plataforma)]] : [['ASESOR(A) DE VENTAS', ancho(v.asesor_nombre)]]),
   ], y) + gap;
 
   // ---------- Reserva ----------
@@ -52087,6 +52091,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-21', id: '2026-12-21-voucher-web-plataforma', roles: ROLES_TODOS, emoji: '🧾', titulo: 'Voucher PDF de compras web: «Plataforma: Página Web» en vez del asesor', texto: 'En el voucher PDF de una reserva comprada directamente en la página web, la fila «Asesor(a) de ventas» se reemplaza por «Plataforma: Página Web». Las reservas vendidas con un asesor siguen mostrando el nombre del asesor.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-21', id: '2026-12-21-tarifario-mapa-en-tarjetas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📍', titulo: 'Tarifario › Hoteles: vuelve el botón «Ubicación» en las tarjetas y filas', texto: 'En la vista por destino de Hoteles (Los que más se cotizan y Resto de…), cada alojamiento vuelve a mostrar el botón de ubicación junto a Cotizar y comparar: abre el mapa con la ubicación exacta del hotel, con vista satélite, «Abrir en Google Maps», «Ver en 3D» y «Cómo llegar». Aparece en los hoteles que tienen coordenadas o enlace de mapa cargado.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-21', id: '2026-12-21-pagos-proveedores-barra-pagado', roles: ['admin', 'administrativo'], emoji: '📊', titulo: 'Pagos a proveedores: barra de lo pagado y lo que falta en cada cuenta', texto: 'En Facturación › Pagos a proveedores, cada cuenta por pagar ahora muestra una barra que se llena según lo pagado: en verde lo pagado y el resto como saldo pendiente. Si hay pagos parciales se ve «pagado $180,00 de $450,00» con la barra al 40 % y el monto que falta al lado; cuando está saldada, la barra queda completa y dice «Pagada».', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
   { fecha: '2026-12-21', id: '2026-12-21-pagos-proveedores-movimientos-plegables', roles: ['admin', 'administrativo'], emoji: '📌', titulo: 'Pagos a proveedores: Movimientos se pliega y se entiende mejor', texto: 'En Facturación › Pagos a proveedores, la sección «Movimientos» de cada proveedor ahora arranca cerrada y se abre con un clic; en la barra se ve cuántos movimientos hay y el total pagado, reembolsado o de saldo inicial. Al abrirla, una línea explica que ahí están los pagos, reembolsos y el saldo inicial del proveedor, y cada movimiento queda en su tarjeta con la fecha junto al tipo, el origen marcado como «Histórico · antes del sistema» cuando corresponde y un bloque «Aplicado a» con las reservas a las que se descontó el pago.', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
