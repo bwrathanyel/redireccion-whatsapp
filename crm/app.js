@@ -6378,7 +6378,7 @@ function rvProveedoresPintar() {
   if (!box || !d) return;
   const n = v => Number(v) || 0, gs = new Map();
   const tomar = (id, nombre) => { const k = id ?? (nombre ? 'n:' + nombre : 'sin'); if (!gs.has(k)) gs.set(k, { id: id ?? null, nombre: nombre || null, items: [] }); return gs.get(k); };
-  (d.servicios || []).forEach(s => tomar(s.cxp?.proveedor_id ?? s.proveedor_id, s.cxp?.proveedor ?? s.proveedor).items.push({ s, cxp: s.cxp }));
+  (d.servicios || []).forEach(s => { if (rvEsLimpiezaApto(s)) return; tomar(s.cxp?.proveedor_id ?? s.proveedor_id, s.cxp?.proveedor ?? s.proveedor).items.push({ s, cxp: s.cxp }); });
   (d.cxp_general || []).forEach(x => tomar(x.proveedor_id, x.proveedor).items.push({ s: null, cxp: x }));
   const grupos = [...gs.values()].sort((a, b) => (a.id == null) - (b.id == null));
   const saldoTotal = grupos.reduce((t, g) => t + g.items.reduce((s, i) => s + Math.max(0, n(i.cxp?.saldo)), 0), 0);
@@ -7293,7 +7293,7 @@ async function rvVoucherDocAPasajero(p, { cliente, tipoDoc, documento, nacionali
 // entrega al apartamento; no genera margen ni pago al proveedor (dueño 2026-12-21).
 function rvEsLimpiezaApto(s) {
   if (!s || s.tipo !== 'otro') return false;
-  const d = String(s.descripcion || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/\s+/g, ' ');
+  const d = String(s.descripcion || s.desc || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/\s+/g, ' ');
   return /(^| )LIMPIEZA( |$)/.test(d);
 }
 function rvCostoHtml(s) {
@@ -26261,7 +26261,8 @@ async function loadFacturas() {
       provs.set(k, p);
     });
     const prov_saldo = [...provs.values()].reduce((a, p) => a + p.saldo, 0);
-    const neto_sin_proveedor = conServ ? Math.max(0, Number(f.reserva_costo_servicios) - provMonto) : 0;
+    const costo_pasarela = (f.servicios || []).filter(rvEsLimpiezaApto).reduce((a, s) => a + (Number(s.costo) || 0), 0);
+    const neto_sin_proveedor = conServ ? Math.max(0, Number(f.reserva_costo_servicios) - provMonto - costo_pasarela) : 0;
     const neto_estimado = costo_neto != null && Number(f.servicios_estimados) > 0;
     return { ...f, costo_neto, neto_estimado, netos_faltan: netosFaltan, proveedor, proveedor_pagado: cxps.length ? sumar(cxps, 'monto_abonado') : null, abonado, venta_total, margen: costo_neto != null ? venta_total - costo_neto : null,
       prov_monto: provMonto, prov_saldo, proveedores: [...provs.values()], prov_lineas: ventaProvLineas(f.servicios, provs), neto_sin_proveedor: neto_sin_proveedor > 0.5 ? neto_sin_proveedor : 0 };
@@ -26305,6 +26306,7 @@ const VT_EMOJI_TIPO = { hospedaje: '🏨', boleto_aereo: '✈️', traslado_terr
 function ventaProvLineas(servicios, provs) {
   const lineas = new Map();
   (servicios || []).forEach(s => {
+    if (rvEsLimpiezaApto(s)) return;
     const k = s.proveedor_id != null ? 'p' + s.proveedor_id : 's' + lineas.size;
     const l = lineas.get(k) || { sin: s.proveedor_id == null, nombre: s.proveedor_id != null ? (s.proveedor || provs.get(s.proveedor_id)?.nombre || 'Proveedor') : (s.desc || VT_TIPO_LBL[s.tipo] || 'Servicio'), tipos: new Set() };
     l.tipos.add(VT_EMOJI_TIPO[s.tipo] || '📌');
@@ -52046,7 +52048,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-21', id: '2026-12-21-limpieza-apartamento-sin-margen', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧹', titulo: 'Limpieza obligatoria del apartamento: sin margen ni pago al proveedor', texto: 'En la ficha de la reserva, el servicio de limpieza obligatoria del apartamento (por ejemplo Paikla) ya no lleva comisión ni margen: se muestra con su neto igual al precio de venta, sin proveedor y sin cuenta por pagar, porque es un cargo que cobra el apartamento. Al crear la reserva desde una cotización, la limpieza que iba dentro del alojamiento pasa sola a un servicio aparte en «Otros» con ese mismo trato, y el hospedaje conserva su neto y margen solo sobre el alojamiento.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
+  { fecha: '2026-12-21', id: '2026-12-21-limpieza-apartamento-sin-margen', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧹', titulo: 'Limpieza obligatoria del apartamento: sin margen ni pago al proveedor', texto: 'En la ficha de la reserva, el servicio de limpieza obligatoria del apartamento (por ejemplo Paikla) ya no lleva comisión ni margen: se muestra con su neto igual al precio de venta, sin proveedor y sin cuenta por pagar, porque es un cargo que cobra el apartamento. Tampoco aparece en los avisos de «sin proveedor» (tarjeta de Facturación, venta y Finanzas), porque no espera asignación de proveedor. Al crear la reserva desde una cotización, la limpieza que iba dentro del alojamiento pasa sola a un servicio aparte en «Otros» con ese mismo trato, y el hospedaje conserva su neto y margen solo sobre el alojamiento.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-tarjetas-botones', roles: ROLES_TODOS, emoji: '🃏', titulo: 'Chats de Instagram/Facebook: fotos tipo tarjeta con título y precio, y botón de WhatsApp', texto: 'En Meta DM y en el chat con la IA de la ficha del lead, los mensajes del bot con fotos ahora se ven como las tarjetas de Instagram/Messenger: foto, nombre de la opción y precio (o qué incluye) debajo, deslizables si hay dos fotos y clicables para ampliar. El botón de WhatsApp que acompaña al mensaje de traspaso se muestra como botón en vez del link largo (también en conversaciones ya guardadas que tenían el link wa.me al final). Los mensajes nuevos guardan la tarjeta y el botón en el historial para mostrarlos siempre igual.', donde: { sec: 'dms', label: 'Ir a Meta DM' } },
   { fecha: '2026-12-21', id: '2026-12-21-chat-ia-como-redes', roles: ROLES_TODOS, emoji: '💬', titulo: 'El chat con la IA de la ficha del lead se ve como Instagram, Facebook y WhatsApp', texto: 'Al abrir la conversación con la IA desde la ficha del lead, el chat ahora se ve como en la red del cliente: en Instagram con el degradado de la app y fondo liso, en Messenger con burbujas azules y fondo liso, y en WhatsApp con su fondo y burbujas verdes/gráficas de siempre. Las fotos salen como tarjeta aparte, redondeadas y clicables para ampliar; los enlaces se ven como enlaces; y se quitaron las etiquetas «Cliente» y «Lotus IA» de arriba de cada mensaje, como en las apps reales.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-21', id: '2026-12-21-ficha-movil-altura-unica', roles: ROLES_TODOS, emoji: '📱', titulo: 'Ficha del lead en el celular: altura estable y deslizar hacia abajo para cerrar', texto: 'En el celular, al tocar un lead la ficha ahora abre siempre a pantalla completa (con un margen arriba) y se queda de ese tamaño: ya no se encoge ni se agranda sola al hacer scroll o cambiar de pestaña. Para cerrarla, desliza hacia abajo desde la cabecera (la ficha acompaña el dedo y se cierra si la bajas lo suficiente) o usa la X o Atrás. Las pestañas, el estado y la barra de acciones siguen igual.', donde: { sec: 'leads', label: 'Ir a Leads' } },

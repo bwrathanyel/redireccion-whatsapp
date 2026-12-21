@@ -20,6 +20,8 @@ export function crearFinanzasVenta(c) {
   // IGTF y otros impuestos no llevan neto: no se le pagan a ningún proveedor. Contarlos como
   // "sin neto" dejaba ventas con margen incompleto por una línea de 3 %.
   const sinNeto = d => d.servicios.filter(s => s.costo_usd == null && n(s.precio_usd) > 0 && !/^igtf\b/i.test(String(s.descripcion || '').trim()));
+  // Limpieza obligatoria del apartamento: cargo pasarela, no espera proveedor ni pago (dueño 2026-12-21).
+  const esLimpiezaApto = s => !!s && s.tipo === 'otro' && /(^| )LIMPIEZA( |$)/.test(String(s.descripcion || s.desc || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toUpperCase().trim().replace(/\s+/g, ' '));
   const titular = d => (d.pasajeros || []).find(p => p.titular) || null;
   const telWa = d => String(titular(d)?.telefono || d.contacto?.telefono || '').replace(/\D/g, '');
 
@@ -81,7 +83,7 @@ export function crearFinanzasVenta(c) {
       add(`Cargar el neto de ${faltan} servicio${faltan === 1 ? '' : 's'}`, 'sin eso el margen no es real', null, 'var(--pink)',
         c.editarNeto ? peq('neto', 'fa-pen', 'Cargar neto', ` data-srv="${primero.servicio_id}"`) : peq('reserva', 'fa-pen', 'Abrir reserva'));
     }
-    const sinProv = d.servicios.filter(s => !s.proveedor_id && !s.cxp && n(s.costo_usd) > 0);
+    const sinProv = d.servicios.filter(s => !s.proveedor_id && !s.cxp && n(s.costo_usd) > 0 && !esLimpiezaApto(s));
     if (sinProv.length) add('Asignar proveedor', `${sinProv.length === 1 ? sinProv[0].descripcion || sinProv[0].tipo : sinProv.length + ' servicios'} · se elige en Pago a proveedores`, sinProv.reduce((s, x) => s + n(x.costo_usd), 0), 'var(--pink)');
     const saldoCli = n(ab?.monto_total ?? d.total) - n(ab?.monto_pagado ?? d.pagado);
     if (saldoCli > 0.005) add('Cobrar saldo al cliente', '', saldoCli, 'var(--amber)');
@@ -128,7 +130,7 @@ export function crearFinanzasVenta(c) {
   function grupos(d) {
     const g = new Map(), clave = (id, nombre) => id ?? (nombre ? 'n:' + nombre : 'sin');
     const tomar = (id, nombre) => { const k = clave(id, nombre); if (!g.has(k)) g.set(k, { id: id ?? null, nombre: nombre || null, items: [] }); return g.get(k); };
-    d.servicios.forEach(s => tomar(s.cxp?.proveedor_id ?? s.proveedor_id, s.cxp?.proveedor ?? s.proveedor).items.push({ s, cxp: s.cxp }));
+    d.servicios.forEach(s => { if (esLimpiezaApto(s)) return; tomar(s.cxp?.proveedor_id ?? s.proveedor_id, s.cxp?.proveedor ?? s.proveedor).items.push({ s, cxp: s.cxp }); });
     (d.cxp_general || []).forEach(x => tomar(x.proveedor_id, x.proveedor).items.push({ s: null, cxp: x }));
     return [...g.values()].sort((a, b) => (a.id == null) - (b.id == null));
   }
@@ -264,7 +266,7 @@ export function crearFinanzasVenta(c) {
     if (arch) arch.onchange = () => { const file = arch.files?.[0]; arch.value = ''; if (file) adjuntar(Number(arch.dataset.abono), file, f); };
     // Comprobantes y voucher importado se firman de una vez: el clic en «Comprobante» ya no espera la firma.
     if (listo) c.prefirmar?.([...(ab?.abonos || []).map(a => a.comprobante_path), d.voucher?.pdf_path], (d.documentos || []).some(x => x.mime === 'application/pdf'));
-    if (listo && !provs && d.servicios.some(s => !s.proveedor_id && n(s.costo_usd) > 0)) cargarProveedores().then(() => { if (actual === f && c.drawer()?.querySelector('.vd-asignar')) pintar(f, d, ab, false); });
+    if (listo && !provs && d.servicios.some(s => !s.proveedor_id && n(s.costo_usd) > 0 && !esLimpiezaApto(s))) cargarProveedores().then(() => { if (actual === f && c.drawer()?.querySelector('.vd-asignar')) pintar(f, d, ab, false); });
   }
 
   async function cargarProveedores() {
