@@ -11490,6 +11490,7 @@ function wireLeadCards(contenedor, data, { drag = false } = {}) {
 // silencioso: recarga en vivo (Realtime), sin spinner ni atenuar la tabla --
 // el bot actualiza leads sin parar y cada lote hacía parpadear la lista.
 async function loadTable(silencioso) {
+  if (ROL === 'asesor') window.ciProgramarCarga?.();
   const gen = ++genCarga;
   const loading = document.getElementById('tbl-loading'), empty = document.getElementById('tbl-empty');
   empty.classList.remove('show'); if (silencioso !== true) loading.classList.add('show');
@@ -12703,6 +12704,281 @@ async function drEmpresaPintar(l) {
     okToast(nueva ? `Lead asignado a ${r.empresa}${n ? ` (${n} reserva${n === 1 ? '' : 's'})` : ''}` : 'El lead quedó como cliente particular');
   };
 }
+/* ---------- Renovación conectada de Leads: «Para cerrar hoy» + «Siguiente paso» en la ficha ---------- */
+(() => {
+  const CI_LIMITE = 8, CI_VISIBLES = 6;
+  const CI_CERRADOS = new Set(['VENTA COMPLETA', 'PAGO REALIZADO', 'EN ESPERA DE PAGO', 'PERDIDO', 'NUMERO INVALIDO']);
+  const CI_LEADS = new Map(), CI_QUOTES = new Map();
+  let CI_ITEMS = [], CI_FILTRO = 'todos', CI_TODOS = false, CI_TIMER = null, CI_WIRED = false, CI_CARGANDO = false;
+  const $ci = id => document.getElementById(id);
+  const ciHoy = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(new Date());
+  const ciSumarDias = (ymd, n) => { const d = new Date(ymd + 'T00:00:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const ciDiasHasta = fecha => {
+    if (!fecha) return null;
+    const a = Date.parse(String(fecha).slice(0, 10) + 'T00:00:00Z'), b = Date.parse(ciHoy() + 'T00:00:00Z');
+    return Number.isFinite(a) ? Math.round((a - b) / 86400000) : null;
+  };
+  const ciRel = iso => { if (!iso) return ''; try { return tiempoRelativo(iso) || ''; } catch (_) { return ''; } };
+  const ciFechaCorta = iso => {
+    if (!iso) return '';
+    const d = new Date(iso); if (Number.isNaN(d.getTime())) return '';
+    return new Intl.DateTimeFormat('es-VE', { day: '2-digit', month: '2-digit', timeZone: 'America/Caracas' }).format(d);
+  };
+  const ciFechas = l => {
+    if (l.fecha_viaje_desde) {
+      const f = String(l.fecha_viaje_desde).slice(0, 10);
+      const fmt = (s, opts) => new Intl.DateTimeFormat('es-VE', { ...opts, timeZone: 'UTC' }).format(new Date(s + 'T00:00:00Z'));
+      if (l.fecha_viaje_fin && String(l.fecha_viaje_fin).slice(0, 10) !== f) return `${fmt(f, { day: 'numeric' })}–${fmt(String(l.fecha_viaje_fin).slice(0, 10), { day: 'numeric', month: 'short' })}`;
+      return fmt(f, { day: 'numeric', month: 'short' });
+    }
+    return String(l.fecha_estimada || '').trim().slice(0, 28);
+  };
+  const ciMonto = (total, moneda) => {
+    const n = Number(total); if (!Number.isFinite(n)) return '';
+    const txt = n.toLocaleString('en-US', { maximumFractionDigits: 2 });
+    return moneda && moneda !== 'USD' ? `${txt} ${moneda}` : `$${txt}`;
+  };
+  const ciPrimerNombre = n => (typeof waPrimerNombre === 'function' ? waPrimerNombre(n) : '');
+  const ciIniciales = n => String(n || '?').trim().split(/\s+/).slice(0, 2).map(w => w[0] || '').join('').toUpperCase() || '?';
+
+  const ciCategoria = l => {
+    if (!l || CI_CERRADOS.has(l.estado)) return null;
+    if (l.estado === 'COTIZACION ENVIADA') {
+      const desde = l.fecha_cotizacion_enviada || l.updated_at || l.fecha_creacion;
+      return { cat: 'cotizacion', icon: 'fa-clock', motivo: `Cotización sin respuesta${desde ? ' · ' + ciRel(desde) : ''}` };
+    }
+    if (l.estado === 'POR ATENDER') return { cat: 'nuevo', icon: 'fa-bolt', motivo: 'Consulta nueva · prioridad' };
+    if (l.proxima_accion_at && new Date(l.proxima_accion_at).getTime() < Date.now()) {
+      return { cat: 'vencido', icon: 'fa-calendar-check', motivo: `Seguimiento vencido · ${ciRel(l.proxima_accion_at)}` };
+    }
+    const dias = ciDiasHasta(l.fecha_viaje_desde);
+    if (dias != null && dias >= 0 && dias <= 14) {
+      const cuando = dias === 0 ? 'hoy' : dias === 1 ? 'mañana' : `en ${dias} días`;
+      return { cat: 'viaje', icon: 'fa-location-dot', dias, motivo: `Viaje ${cuando} · sin cotizar` };
+    }
+    if (l.proxima_accion_at) return { cat: 'vencido', icon: 'fa-calendar-check', motivo: `Próximo paso · ${ciRel(l.proxima_accion_at)}` };
+    if (l.estado === 'ATENDIDO' || l.estado === 'CLIENTE CONTACTADO') {
+      return { cat: 'vencido', icon: 'fa-triangle-exclamation', motivo: `Sin próximo paso${l.updated_at ? ' · ' + ciRel(l.updated_at) : ''}` };
+    }
+    return null;
+  };
+  const ciMensaje = (l, cat) => {
+    const nom = ciPrimerNombre(l.nombre), saludo = nom ? `Hola ${nom}, ` : 'Hola, ';
+    const dest = String(l.destino || '').trim().replace(/\s+/g, ' ');
+    if (cat === 'cotizacion') return `${saludo}te escribo por tu viaje${dest ? ` a ${dest}` : ''}. ¿Pudiste revisar la cotización? Cualquier duda te ayudo.`;
+    return `${saludo}¿cómo estás? Te escribo para darle seguimiento a tu viaje${dest ? ` a ${dest}` : ''}. ¿Seguimos?`;
+  };
+  const ciHint = info => {
+    if (info.cat === 'nuevo') return '<b>Recomendado: cotiza ahora.</b> El CRM abre el cotizador con los datos cargados y agenda seguimiento automático D+1, D+3 y D+7.';
+    if (info.cat === 'viaje') return `Sin cotización todavía${info.dias === 0 ? ': el viaje es hoy' : info.dias === 1 ? ': el viaje es mañana' : `: el viaje es en ${info.dias} días`}.`;
+    return '';
+  };
+  const ciAcciones = (cat, tarjeta) => {
+    if (cat === 'cotizacion') return tarjeta
+      ? [['wa', 'Seguir por WhatsApp', 'fab fa-whatsapp', 'wa grow'], ['resultado', 'Resultado', 'fa-list-check', 'sm']]
+      : [['wa', 'Seguir por WhatsApp', 'fab fa-whatsapp', 'wa'], ['manana', 'Programar mañana', 'fa-calendar-check', 'ghost sm'], ['resultado', 'Registrar resultado', 'fa-list-check', 'ghost sm']];
+    if (cat === 'vencido') return tarjeta
+      ? [['wa', 'Escribir por WhatsApp', 'fab fa-whatsapp', 'wa grow'], ['manana', 'Mañana', 'fa-calendar-check', 'sm']]
+      : [['wa', 'Escribir por WhatsApp', 'fab fa-whatsapp', 'wa'], ['manana', 'Programar mañana', 'fa-calendar-check', 'ghost sm'], ['resultado', 'Registrar resultado', 'fa-list-check', 'ghost sm']];
+    if (cat === 'viaje') return tarjeta
+      ? [['cotizar', 'Cotizar ahora', 'fa-file-invoice-dollar', 'primary grow'], ['resultado', 'Resultado', 'fa-list-check', 'sm']]
+      : [['cotizar', 'Cotizar ahora', 'fa-file-invoice-dollar', 'primary'], ['manana', 'Seguir mañana', 'fa-calendar-check', 'ghost sm'], ['resultado', 'Registrar resultado', 'fa-list-check', 'ghost sm']];
+    return [['cotizar', 'Cotizar ahora', 'fa-file-invoice-dollar', 'primary'], ['manana', 'Seguir mañana', 'fa-calendar-check', 'ghost sm'], ['nocontesta', 'No contesta', 'fa-phone-slash', 'ghost sm'], ['nointeresado', 'No interesado', 'fa-circle-xmark', 'ghost sm']];
+  };
+
+  const ciFijar = async (l, dias, msg) => {
+    try {
+      const { data, error } = await sb.rpc('fijar_proxima_accion', { p_lead_id: l.id, p_at: seguimientoEnDias(dias), p_nota: null });
+      if (error || !data?.ok) { errToast(error?.message || 'No se pudo agendar el seguimiento'); return false; }
+      l.proxima_accion_at = data.proxima_accion_at || seguimientoEnDias(dias);
+      l.proxima_accion_nota = data.proxima_accion_nota ?? l.proxima_accion_nota;
+      okToast(msg);
+      window.ciProgramarCarga?.(60);
+      return true;
+    } catch (e) { console.error('ci fijar', e); errToast('No se pudo agendar el seguimiento'); return false; }
+  };
+  const ciPerdido = async l => {
+    try {
+      const { data, error } = await sb.rpc('actualizar_lead', { p_lead_id: l.id, p_estado: 'PERDIDO' });
+      if (error || data?.ok === false) { errToast(error?.message || data?.error || 'No se pudo actualizar el lead'); return false; }
+      l.estado = 'PERDIDO';
+      okToast(`${l.nombre || 'Lead'} pasado a PERDIDO`);
+      if (currentLead?.id === l.id) window.closeDrawer?.();
+      window.ciProgramarCarga?.(60);
+      return true;
+    } catch (e) { console.error('ci perdido', e); errToast('No se pudo actualizar el lead'); return false; }
+  };
+  const ciResultado = async l => {
+    const r = await confirmarSheet({
+      titulo: '¿Qué dijo el cliente?', detalle: l.nombre || 'Lead', textoOk: 'Guardar resultado',
+      campos: [{ id: 'r', label: 'Resultado', tipo: 'radio', requerido: true, opciones: [
+        { v: 'interesado', t: 'Interesado — agendar mañana a las 9:00' },
+        { v: 'no_contesta', t: 'No contesta — reintentar en 3 días' },
+        { v: 'no_interesa', t: 'No interesado — pasar a PERDIDO' }
+      ] }]
+    });
+    if (!r || !r.r) return;
+    if (r.r === 'interesado') await ciFijar(l, 1, 'Resultado guardado · seguimiento mañana a las 9:00');
+    else if (r.r === 'no_contesta') await ciFijar(l, 3, 'Resultado guardado · reintento en 3 días');
+    else await ciPerdido(l);
+  };
+  const ciAccion = async (l, key) => {
+    if (!l) return;
+    if (key === 'wa') {
+      const tel = String(l.telefono || '').replace(/\D/g, '');
+      if (!tel) { errToast('Este lead no tiene teléfono'); return; }
+      const cat = (ciCategoria(l) || {}).cat === 'cotizacion' ? 'cotizacion' : 'vencido';
+      cbAbrirWhatsapp(tel, ciMensaje(l, cat));
+      return;
+    }
+    if (key === 'cotizar') { window.closeDrawer?.(); setTimeout(() => cbCotizarLeadId(l.id), 320); return; }
+    if (key === 'manana') { await ciFijar(l, 1, `Seguimiento de ${ciPrimerNombre(l.nombre) || 'este cliente'} agendado para mañana a las 9:00`); return; }
+    if (key === 'nocontesta') { await ciFijar(l, 3, `${ciPrimerNombre(l.nombre) || 'Este lead'} pasa a reintento en 3 días`); return; }
+    if (key === 'nointeresado' || key === 'perdido') { await ciPerdido(l); return; }
+    if (key === 'resultado') await ciResultado(l);
+  };
+
+  const ciCardHtml = item => {
+    const l = item.l, info = item.info, cat = info.cat, q = CI_QUOTES.get(String(l.id));
+    const destParts = [l.destino || 'Sin destino'];
+    if (l.personas) destParts.push(String(l.personas).trim());
+    const fechas = ciFechas(l); if (fechas) destParts.push(fechas);
+    const monto = cat === 'cotizacion' && q?.total ? `<div class="ci-monto"><b>${esc(ciMonto(q.total, q.moneda_pago))}</b><small>enviada ${esc(ciFechaCorta(l.fecha_cotizacion_enviada || q.created_at))}</small></div>` : '';
+    const cuerpo = cat === 'viaje'
+      ? `<div class="ci-nota">${esc(ciHint(info).replace(/<[^>]+>/g, ''))}</div>`
+      : `<div class="ci-msg"><i class="fab fa-whatsapp"></i><span>${esc(ciMensaje(l, cat))}</span></div>`;
+    const acciones = ciAcciones(cat, true).map(([k, t, ic, cls]) => `<button class="ci-btn ${cls}" type="button" data-ci-acc="${k}"><i class="${ic}"></i> ${esc(t)}</button>`).join('');
+    return `<article class="ci-card" data-cat="${cat}" data-ci-id="${l.id}" role="listitem" tabindex="0">
+      <div class="ci-motivo"><i class="fas ${info.icon}"></i> ${esc(info.motivo)}</div>
+      <div class="ci-top">
+        <span class="ci-ava${cat === 'cotizacion' ? ' p' : ''}">${esc(ciIniciales(l.nombre))}</span>
+        <div><div class="ci-nombre">${esc(l.nombre || 'Sin nombre')}</div><div class="ci-dest">${esc(destParts.join(' · '))}</div></div>
+        ${monto}
+      </div>
+      ${cuerpo}
+      <div class="ci-actions">${acciones}</div>
+    </article>`;
+  };
+
+  const ciWire = () => {
+    if (CI_WIRED) return; CI_WIRED = true;
+    const grid = $ci('ci-grid'), filtros = $ci('ci-filtros'), ver = $ci('ci-ver-mas');
+    grid?.addEventListener('click', e => {
+      const acc = e.target.closest('[data-ci-acc]');
+      if (acc) { e.preventDefault(); e.stopPropagation(); const card = acc.closest('.ci-card'); const l = card && CI_LEADS.get(String(card.dataset.ciId)); if (l) ciAccion(l, acc.dataset.ciAcc); return; }
+      const card = e.target.closest('.ci-card'); if (card) { const l = CI_LEADS.get(String(card.dataset.ciId)); if (l) openDrawer(l); }
+    });
+    grid?.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      if (e.target.closest('button')) return;
+      const card = e.target.closest('.ci-card'); if (!card) return;
+      e.preventDefault(); const l = CI_LEADS.get(String(card.dataset.ciId)); if (l) openDrawer(l);
+    });
+    filtros?.addEventListener('click', e => {
+      const b = e.target.closest('[data-ci-filter]'); if (!b) return;
+      CI_FILTRO = b.dataset.ciFilter || 'todos'; CI_TODOS = false;
+      filtros.querySelectorAll('[data-ci-filter]').forEach(x => x.classList.toggle('on', x === b));
+      ciRender();
+    });
+    ver?.addEventListener('click', () => { CI_TODOS = !CI_TODOS; ciRender(); });
+  };
+
+  const ciRender = () => {
+    const grid = $ci('ci-grid'); if (!grid) return;
+    const cuenta = cat => cat === 'todos' ? CI_ITEMS.length : CI_ITEMS.filter(x => x.info.cat === cat).length;
+    const cnt = $ci('ci-count'); if (cnt) cnt.textContent = String(CI_ITEMS.length);
+    document.querySelectorAll('[data-ci-n]').forEach(el => { el.textContent = String(cuenta(el.dataset.ciN)); });
+    const lista = CI_ITEMS.filter(x => CI_FILTRO === 'todos' || x.info.cat === CI_FILTRO);
+    const visibles = CI_TODOS ? lista : lista.slice(0, CI_VISIBLES);
+    grid.innerHTML = visibles.map(ciCardHtml).join('');
+    const empty = $ci('ci-empty'), txt = $ci('ci-empty-txt');
+    if (empty) { empty.hidden = visibles.length > 0; if (txt) txt.textContent = CI_ITEMS.length ? 'No hay cierres en este filtro.' : 'Al día: no tienes cierres pendientes ahora mismo.'; }
+    const foot = $ci('ci-foot'), ver = $ci('ci-ver-mas');
+    if (foot) foot.hidden = lista.length <= CI_VISIBLES;
+    if (ver) ver.innerHTML = CI_TODOS ? 'Ver menos' : `Ver todos los cierres de hoy (${lista.length}) <i class="fas fa-arrow-right"></i>`;
+  };
+
+  window.ciProgramarCarga = (ms = 280) => {
+    if (ROL !== 'asesor') return;
+    clearTimeout(CI_TIMER);
+    CI_TIMER = setTimeout(() => { window.ciCargarCierres?.(); }, ms);
+  };
+  window.ciCargarCierres = async () => {
+    if (ROL !== 'asesor' || !MI_NOMBRE) return;
+    const panel = $ci('ci-panel'); if (!panel) return;
+    panel.hidden = false;
+    ciWire();
+    if (CI_CARGANDO) { window.ciProgramarCarga(220); return; }
+    CI_CARGANDO = true;
+    try {
+      const base = () => sb.from('leads').select('*').eq('asesor', MI_NOMBRE).is('eliminado_at', null).is('lote_asignado_at', null).is('contacto_directo_enviado_at', null).eq('es_prueba', false);
+      const hoy = ciHoy(), en14 = ciSumarDias(hoy, 14);
+      const hace30 = new Date(Date.now() - 30 * 86400000).toISOString();
+      const [qa, qb, qc] = await Promise.all([
+        base().eq('estado', 'COTIZACION ENVIADA').order('updated_at', { ascending: false }).limit(CI_LIMITE),
+        base().in('estado', ['ATENDIDO', 'CLIENTE CONTACTADO']).not('proxima_accion_at', 'is', null).lt('proxima_accion_at', new Date().toISOString()).order('proxima_accion_at', { ascending: true }).limit(CI_LIMITE),
+        base().in('estado', ['ATENDIDO', 'CLIENTE CONTACTADO']).not('fecha_viaje_desde', 'is', null).gte('fecha_viaje_desde', hoy).lte('fecha_viaje_desde', en14).gte('updated_at', hace30).order('fecha_viaje_desde', { ascending: true }).limit(CI_LIMITE)
+      ]);
+      const err = qa.error || qb.error || qc.error;
+      if (err) throw err;
+      const map = new Map();
+      [...(qa.data || []), ...(qb.data || []), ...(qc.data || [])].forEach(l => { if (l && !map.has(l.id)) map.set(l.id, l); });
+      const items = [];
+      for (const l of map.values()) { const info = ciCategoria(l); if (info && info.cat !== 'nuevo') items.push({ l, info }); }
+      const orden = { cotizacion: 0, vencido: 1, viaje: 2 };
+      const ts = v => { const t = Date.parse(v || ''); return Number.isFinite(t) ? t : Infinity; };
+      items.sort((a, b) => (orden[a.info.cat] - orden[b.info.cat])
+        || (a.info.cat === 'cotizacion' ? ts(b.l.fecha_cotizacion_enviada || b.l.updated_at) - ts(a.l.fecha_cotizacion_enviada || a.l.updated_at)
+          : a.info.cat === 'vencido' ? ts(a.l.proxima_accion_at) - ts(b.l.proxima_accion_at)
+          : ts(a.l.fecha_viaje_desde) - ts(b.l.fecha_viaje_desde))
+        || Number(a.l.id) - Number(b.l.id));
+      CI_LEADS.clear(); items.forEach(x => CI_LEADS.set(String(x.l.id), x.l));
+      CI_QUOTES.clear();
+      const idsCot = [...new Set(items.filter(x => x.info.cat === 'cotizacion').map(x => x.l.id))];
+      if (idsCot.length) {
+        try {
+          const { data: qs } = await sb.from('cotizaciones_boleteria').select('lead_id,total,moneda_pago,created_at').in('lead_id', idsCot).is('anulado_en', null).order('created_at', { ascending: false });
+          (qs || []).forEach(q => { const k = String(q.lead_id); if (!CI_QUOTES.has(k) && Number(q.total) > 0) CI_QUOTES.set(k, q); });
+        } catch (_) { /* el monto es opcional */ }
+      }
+      CI_ITEMS = items;
+      if (CI_FILTRO !== 'todos' && !items.some(x => x.info.cat === CI_FILTRO)) CI_FILTRO = 'todos';
+      ciRender();
+    } catch (e) {
+      console.error('cierres_hoy', e);
+      const empty = $ci('ci-empty'), txt = $ci('ci-empty-txt');
+      if (empty) empty.hidden = false;
+      if (txt) txt.textContent = 'No se pudieron cargar los cierres de hoy. Recarga la página.';
+    } finally {
+      CI_CARGANDO = false;
+    }
+  };
+
+  window.ciPintarBandaDrawer = l => {
+    if (ROL !== 'asesor') return;
+    const head = document.querySelector('#drawerContent .dhead-lead');
+    const prev = document.getElementById('ci-dr-next'); if (prev) prev.remove();
+    if (!head || !l) return;
+    const info = ciCategoria(l); if (!info) return;
+    const cat = info.cat;
+    const msg = cat === 'cotizacion' || cat === 'vencido' ? ciMensaje(l, cat) : '';
+    const hint = ciHint(info);
+    const acciones = ciAcciones(cat, false).map(([k, t, ic, cls]) => `<button class="ci-btn ${cls}" type="button" data-ci-dr-acc="${k}"><i class="${ic}"></i> ${esc(t)}</button>`).join('');
+    const html = `<section class="ci-dr-next" id="ci-dr-next" data-cat="${cat}" data-dtab="resumen" aria-label="Siguiente paso">
+      <div class="ci-dr-next-head"><span class="ci-motivo"><i class="fas ${info.icon}"></i> ${esc(info.motivo)}</span><span class="ci-dr-next-tag">Siguiente paso</span></div>
+      ${msg ? `<div class="ci-msg"><i class="fab fa-whatsapp"></i><span>${esc(msg)}</span></div>` : ''}
+      ${hint ? `<p class="ci-dr-hint">${hint}</p>` : ''}
+      <div class="ci-actions">${acciones}</div>
+    </section>`;
+    head.insertAdjacentHTML('afterend', html);
+    const cont = document.getElementById('ci-dr-next');
+    cont?.querySelectorAll('[data-ci-dr-acc]').forEach(b => b.addEventListener('click', e => {
+      e.preventDefault(); e.stopPropagation();
+      ciAccion(l, b.dataset.ciDrAcc);
+    }));
+  };
+})();
+
 function openDrawer(l, opciones = {}) {
   clearTimeout(FICHA_DIFERIDA_T); FICHA_DIFERIDA_T = 0;
   if (RV_IMPORT?.sucio) return rvImportSalir().then(ok => { if (ok) openDrawer(l, opciones); });
@@ -12868,6 +13144,7 @@ function openDrawer(l, opciones = {}) {
     const dr = document.getElementById('drawer');
     dr.scrollTop = 0;
     document.getElementById('drawerContent').innerHTML = cabeceraHtml + cuerpoHtml();
+    window.ciPintarBandaDrawer?.(l);
     const datos = document.getElementById('d-datos');
   pintarLecturaDatos();
   drEmpresaPintar(l);
@@ -47432,6 +47709,7 @@ function subscribeRealtime() {
         // La ingesta deduplicada suma contactos_extra: puede ser un reingreso nuevo.
         if (l.asesor === MI_NOMBRE && l.estado !== 'POR ATENDER' && (reing || Date.now() - Date.parse(l.raw?.contactos_extra?.at?.(-1)?.fecha) < 120000)) refrescarReingresos();
         if (esRecontactoLead(l) || CF_LEADS.some(x => x.id === l.id)) programarRecontactosLive();
+        window.ciProgramarCarga?.(350);
       }
       // Solo ventas, con debounce y sin esqueleto: cada UPDATE de cualquier lead
       // (el bot escribe sin parar) recargaba la pestaña Reservas entera.

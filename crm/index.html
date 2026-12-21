@@ -12158,6 +12158,21 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
           <p class="leads-carga-error" id="inbox-error" role="status" hidden>No se pudieron actualizar las consultas. La información visible puede estar desactualizada; vuelve a intentar Actualizar.</p>
           <div class="inbox-cola" id="inbox-grid" role="list" aria-label="Consultas pendientes, de la asignación más antigua a la más reciente"></div>
         </div>
+        <section class="ci-panel" id="ci-panel" aria-labelledby="ci-title" hidden>
+          <div class="ci-head">
+            <h2 id="ci-title"><i class="fas fa-bullseye"></i> Para cerrar hoy <span class="ci-count" id="ci-count">0</span></h2>
+          </div>
+          <p class="ci-sub">Tu cola priorizada: primero lo que está más cerca de cerrar. Un toque abre WhatsApp con el mensaje listo o toca la tarjeta para abrir la ficha.</p>
+          <div class="seg-group ci-filters" id="ci-filtros" role="group" aria-label="Filtrar cierres">
+            <button class="seg on" type="button" data-ci-filter="todos">Todos <span class="n" data-ci-n="todos">0</span></button>
+            <button class="seg" type="button" data-ci-filter="cotizacion">Cotización sin respuesta <span class="n" data-ci-n="cotizacion">0</span></button>
+            <button class="seg" type="button" data-ci-filter="vencido">Seguimiento vencido <span class="n" data-ci-n="vencido">0</span></button>
+            <button class="seg" type="button" data-ci-filter="viaje">Viaje próximo sin cotizar <span class="n" data-ci-n="viaje">0</span></button>
+          </div>
+          <div class="ci-grid" id="ci-grid" role="list"></div>
+          <div class="ci-empty" id="ci-empty" hidden><i class="fas fa-circle-check" aria-hidden="true"></i><span id="ci-empty-txt">No tienes cierres pendientes ahora mismo.</span></div>
+          <div class="ci-foot" id="ci-foot" hidden><button class="ci-link" id="ci-ver-mas" type="button">Ver todos los cierres de hoy <i class="fas fa-arrow-right"></i></button></div>
+        </section>
         <div class="leads-workspace-title"><h2>Clientes Atendidos</h2><p>Consultas que ya estás gestionando. Estos filtros no ocultan las nuevas por atender.</p></div>
         <div class="tbar mfs" id="leads-tbar">
             <div class="lf-dd">
@@ -16442,6 +16457,82 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
      tarAbrirComparador() con las tarifas elegidas y se vacía al cerrar. -->
 <div class="tarcmp" id="tarcmp"></div>
 
+<style id="ci-css">
+/* Renovación conectada de Leads: «Para cerrar hoy» + banda «Siguiente paso» en la ficha. */
+#ci-panel[hidden],.ci-empty[hidden],.ci-foot[hidden],.ci-card[hidden],.ci-msg[hidden],.ci-dr-hint[hidden],.ci-dr-next[hidden]{display:none!important}
+.ci-panel{position:relative;margin:0 0 18px;padding:15px 16px 14px;border:1px solid rgba(var(--accent-rgb),.22);border-radius:18px;background:linear-gradient(160deg,rgba(var(--accent-rgb),.055),transparent 42%),var(--panel)}
+.ci-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:4px}
+.ci-head h2{font-size:14px;font-weight:700;margin:0;display:inline-flex;align-items:center;gap:8px}
+.ci-head h2 i{color:var(--accent-ink)}
+.ci-count{background:var(--accent);color:var(--on-accent);font-size:11px;font-weight:800;padding:1px 8px;border-radius:20px;line-height:1.5}
+.ci-sub{font-size:11.5px;color:var(--muted2);margin:0 0 10px}
+.ci-filters{margin-bottom:11px}
+.ci-filters .seg .n{font-size:10px;font-weight:700;opacity:.75;margin-left:3px}
+.ci-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:12px}
+.ci-card{position:relative;background:var(--panel-solid);border:1px solid var(--line2);border-radius:14px;padding:12px 12px 11px 13px;display:flex;flex-direction:column;gap:8px;min-width:0;cursor:pointer;transition:border-color .16s,transform .16s}
+.ci-card:hover{border-color:rgba(var(--accent-rgb),.35);transform:translateY(-1px)}
+.ci-card::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:3px;border-radius:0 3px 3px 0;background:var(--cc,var(--accent))}
+.ci-card[data-cat="cotizacion"]{--cc:var(--purple)}
+.ci-card[data-cat="vencido"]{--cc:var(--amber)}
+.ci-card[data-cat="viaje"]{--cc:var(--blue)}
+.ci-motivo{display:inline-flex;align-items:center;gap:5px;font-size:9px;font-weight:800;letter-spacing:.085em;text-transform:uppercase;color:var(--cc);line-height:1.25}
+.ci-motivo i{font-size:10px}
+.ci-top{display:flex;align-items:flex-start;gap:9px}
+.ci-ava{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;font-size:10.5px;font-weight:800;flex-shrink:0;color:var(--accent-txt);background:rgba(var(--accent-rgb),.14);border:1px solid rgba(var(--accent-rgb),.2)}
+.ci-ava.p{color:color-mix(in srgb,var(--purple) 72%,var(--txt));background:color-mix(in srgb,var(--purple) 14%,transparent);border-color:color-mix(in srgb,var(--purple) 22%,transparent)}
+.ci-nombre{font-size:13px;font-weight:700;line-height:1.2}
+.ci-dest{font-size:11px;color:var(--muted);margin-top:2px}
+.ci-monto{margin-left:auto;text-align:right;flex-shrink:0}
+.ci-monto b{display:block;font-size:13.5px;font-weight:800;letter-spacing:-.02em}
+.ci-monto small{font-size:10px;color:var(--muted2)}
+.ci-nota{font-size:11px;color:var(--muted);background:rgba(var(--ink-rgb),.025);border:1px solid var(--line);border-radius:9px;padding:6px 8px;line-height:1.4}
+.ci-msg{display:flex;gap:6px;align-items:flex-start;font-size:10.5px;color:var(--muted);background:rgba(37,211,102,.07);border:1px solid rgba(37,211,102,.2);border-radius:9px;padding:6px 8px;line-height:1.38}
+.ci-msg i{color:var(--wa);font-size:11px;margin-top:1px;flex-shrink:0}
+.ci-msg span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.ci-actions{display:flex;gap:6px;margin-top:auto;padding-top:2px;flex-wrap:wrap}
+.ci-btn{min-height:36px;padding:0 11px;border-radius:10px;border:1px solid var(--line2);background:rgba(var(--ink-rgb),.03);color:var(--txt);font:700 11.5px Inter,sans-serif;display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;transition:border-color .16s,background .16s,transform .16s}
+.ci-btn:hover{border-color:rgba(var(--accent-rgb),.35);background:rgba(var(--ink-rgb),.055)}
+.ci-btn:active{transform:translateY(1px)}
+.ci-btn.primary{background:linear-gradient(135deg,var(--accent),var(--accent-deep));border:0;color:#fff;min-height:40px;font-weight:800;box-shadow:0 10px 22px rgba(var(--accent-rgb),.22)}
+.ci-btn.primary i{color:#fff}
+.ci-btn.wa{background:rgba(37,211,102,.12);border-color:rgba(37,211,102,.35);color:var(--txt)}
+.ci-btn.wa i{color:var(--wa)}
+.ci-btn.ghost{background:transparent;border-color:var(--line);color:var(--muted)}
+.ci-btn.sm{min-height:36px;padding:0 9px;font-size:10.5px;border-radius:8px}
+.ci-btn.grow{flex:1}
+.ci-empty{display:flex;align-items:center;gap:8px;padding:12px 2px 2px;font-size:11.5px;color:var(--muted)}
+.ci-empty i{color:var(--green);font-size:14px}
+.ci-foot{display:flex;justify-content:center;margin-top:10px}
+.ci-link{border:0;background:transparent;color:var(--accent-ink);font:800 11px Inter,sans-serif;display:inline-flex;align-items:center;gap:5px;padding:6px 10px;border-radius:8px;cursor:pointer}
+.ci-link:hover{background:var(--accent-soft)}
+.ci-dr-next{--cc:var(--accent);position:relative;margin:12px 0 14px;padding:12px 13px;border:1px solid color-mix(in srgb,var(--cc) 38%,transparent);border-radius:15px;background:linear-gradient(135deg,color-mix(in srgb,var(--cc) 11%,transparent),transparent 68%),var(--panel)}
+.ci-dr-next[data-cat="cotizacion"]{--cc:var(--purple)}
+.ci-dr-next[data-cat="vencido"]{--cc:var(--amber)}
+.ci-dr-next[data-cat="viaje"]{--cc:var(--blue)}
+.ci-dr-next[data-cat="nuevo"]{--cc:var(--accent)}
+.ci-dr-next-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px}
+.ci-dr-next .ci-motivo{color:var(--cc);font-size:9.5px}
+.ci-dr-next-tag{margin-left:auto;font-size:8.8px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted2)}
+.ci-dr-hint{font-size:11.5px;color:var(--muted);line-height:1.45;margin:0 0 9px}
+.ci-dr-hint b{color:var(--txt)}
+.ci-dr-next .ci-msg{margin-bottom:9px}
+.ci-dr-next .ci-actions .ci-btn.primary,.ci-dr-next .ci-actions .ci-btn.wa{flex:1 1 170px}
+@media(max-width:760px){
+  .ci-panel{padding:12px 11px 11px;border-radius:16px;margin-bottom:14px}
+  .ci-head h2{font-size:13px}
+  .ci-sub{font-size:10.8px}
+  .ci-filters{margin:0 -2px 9px;flex-wrap:nowrap;overflow-x:auto;max-width:calc(100% + 4px);scrollbar-width:none}
+  .ci-filters::-webkit-scrollbar{display:none}
+  .ci-filters .seg{flex:none;white-space:nowrap}
+  .ci-grid{grid-template-columns:1fr;gap:0}
+  .ci-card + .ci-card{margin-top:8px}
+  .ci-btn,.ci-btn.sm,.ci-btn.primary{min-height:44px}
+  .ci-dr-next{padding:11px 11px 10px;margin:10px 0 12px}
+  .ci-dr-next .ci-actions .ci-btn{flex:1 1 45%}
+  .ci-dr-next .ci-actions .ci-btn.primary,.ci-dr-next .ci-actions .ci-btn.wa{flex:1 1 100%}
+}
+@media(prefers-reduced-motion:reduce){.ci-card,.ci-btn{transition:none}}
+</style>
 <script src="rendimiento.js"></script>
 <script src="tooltips.js" defer></script>
 <script type="module" src="app.js"></script>
