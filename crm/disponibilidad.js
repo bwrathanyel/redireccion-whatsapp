@@ -432,6 +432,62 @@ const childMaxDe = precios => {
   }
   return max;
 };
+// `tarifas.habitacion` no siempre nombra una habitación: a veces trae el plan, los días, la temporada o la promoción
+// («CARNAVAL Y SEMANA SANTA», Posada Acuario; dueño 2026-12-22). Misma lista que la web: lib/cotizador/nombreHabitacion.ts.
+const DIA_SEM = '(?:lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)';
+const DIAS_TAR = `(?:todos\\s+los\\s+d[ií]as|${DIA_SEM}\\s*(?:-|–|a|al|y)\\s*${DIA_SEM})`;
+const DIAS_PARENTESIS = new RegExp(`\\(\\s*${DIAS_TAR}\\s*\\)`, 'gi');
+const DIAS_BORDE = new RegExp(`^${DIAS_TAR}(?=\\s|$)|\\s${DIAS_TAR}$`, 'gi');
+const ES_PLAN = /^(?:plan\b.*|american plan\b.*|todo incluido|all inclusive|(?:full|media) pension|pension completa|(?:(?:solo|con) )?(?:alojamiento y )?desayuno(?: incluido)?|solo (?:alojamiento|hospedaje)|cena y desayuno|desayuno y cena)$/;
+const ES_FECHA_O_PAQUETE = /^(?:(?:temporada )?(?:super )?(?:alta|baja|media|regular)|\d+ ?n(?:oches?)?|\d+ dias?\b.*|noche adicional\b.*|tarifa\b.*|carnaval\b.*|navidad\b.*|cap\.? ?max\b.*|personas?)$/;
+const llanoTar = s => normTar(s).replace(/\s+/g, ' ');
+export const nombreSoloHab = (habitacion, plan = '') => {
+  const nombre = String(habitacion ?? '').trim().replace(DIAS_PARENTESIS, ' ').trim().replace(DIAS_BORDE, ' ').replace(/\s+/g, ' ').trim(), n = llanoTar(nombre);
+  return !n || ES_PLAN.test(n) || ES_FECHA_O_PAQUETE.test(n) || n === llanoTar(plan) ? '' : nombre;
+};
+export const planDeTarifa = t => String(t.plan ?? '').trim() || (ES_PLAN.test(llanoTar(t.habitacion)) ? String(t.habitacion).trim() : '');
+export const limpiarSeleccion = a => {
+  // «A + B» es la lista de habitaciones de una cotización combinada; «SUITE + JACUZZI» es un solo nombre.
+  const solo = h => String(h ?? '').split(' + ').some(p => nombreSoloHab(p, a.plan)) ? nombreSoloHab(h, a.plan) : '';
+  return { ...a, plan: planDeTarifa(a), habitacion: solo(a.habitacion), ...(Array.isArray(a.habsSel) ? { habsSel: a.habsSel.map(solo) } : {}),
+    ...(Array.isArray(a.habitaciones_lista) ? { habitaciones_lista: a.habitaciones_lista.map(r => ({ ...r, hab: solo(r?.hab) })) } : {}) };
+};
+const tarifaUtil = (t, hoy) => t.vigente !== false && !t.necesita_revision && (!t.venta_desde || t.venta_desde <= hoy) && (!(t.venta_hasta || t.fecha_venta_fin) || (t.venta_hasta || t.fecha_venta_fin) >= hoy) && (!t.fecha_fin || t.fecha_fin >= hoy);
+export function resumirTarifas(filas, { hoy, stopHab = false, fichaCap = () => 0 }) {
+  // Con stop sale o mínimo de personas por habitación, _disp_validar_items compara contra el texto exacto de la tarifa.
+  const literal = stopHab || filas.some(t => minPaxDe(t.precios) > 1);
+  const x = { planes: new Map(), habs: new Map(), planHabs: new Map(), reglas: new Map(), desde: null, minimos: [], stopHab, literal, habOculta: false };
+  filas.filter(t => tarifaUtil(t, hoy)).forEach(t => {
+    const crudo = String(t.habitacion || '').trim(), tal = literal || t.productos?.tipo === 'paquete';
+    const plan = tal ? String(t.plan || '').trim() : planDeTarifa(t), hab = tal ? crudo : nombreSoloHab(crudo, t.plan);
+    const pk = normTar(plan), hk = normTar(hab);
+    if (crudo && !hab) x.habOculta = true;
+    if (plan && !x.planes.has(pk)) x.planes.set(pk, plan);
+    if (hab && !x.habs.has(hk)) x.habs.set(hk, hab);
+    if (pk && hk) { if (!x.planHabs.has(pk)) x.planHabs.set(pk, new Set()); x.planHabs.get(pk).add(hk); }
+    const min = Number(t.minimo_noches);
+    if (min > 1) (Array.isArray(t.ventanas) && t.ventanas.length ? t.ventanas : [{ desde: t.disfrute_desde, hasta: t.fecha_fin }])
+      .filter(w => w?.desde && w?.hasta).forEach(w => x.minimos.push({ min, desde: w.desde, hasta: w.hasta, hab: hk, plan: pk }));
+    const p = Number(t.precio_desde_usd); if (p > 0 && (x.desde == null || p < x.desde)) x.desde = p;
+    const rk = `${pk}|${hk}`; let reg = x.reglas.get(rk);
+    if (!reg) x.reglas.set(rk, reg = { minPax: 0, cap: 0, childMax: null });
+    reg.minPax = Math.max(reg.minPax, minPaxDe(t.precios));
+    reg.cap = Math.max(reg.cap, capDePrecios(t.precios, fichaCap(crudo) || fichaCap(hab)));
+    const cm = childMaxDe(t.precios); if (cm !== null) reg.childMax = reg.childMax === null ? cm : Math.max(reg.childMax, cm);
+  });
+  return x;
+}
+// Vuelta a la cotización: allá la habitación es el texto exacto de la tarifa, así que se busca la fila de esas fechas.
+export function habDeTarifa(filas, { plan = '', nombre = '', actual = '', cubre = () => true } = {}) {
+  const n = llanoTar(nombre);
+  if (n && llanoTar(nombreSoloHab(nombre, plan)) !== n) return nombre;
+  const delPlan = t => t.plan || !plan || !planDeTarifa(t) || normTar(planDeTarifa(t)) === normTar(plan);
+  const xs = filas.filter(t => String(t.habitacion || '').trim() && delPlan(t)).map(t => ({ t, k: llanoTar(nombreSoloHab(t.habitacion, t.plan)) }));
+  const iguales = xs.filter(x => x.k === n);
+  if (!iguales.length) return nombre;
+  const posibles = n ? [...iguales, ...xs.filter(x => !x.k)] : iguales;
+  return (posibles.find(x => normTar(x.t.habitacion) === normTar(actual)) || posibles.find(x => cubre(x.t)) || iguales[0]).t.habitacion;
+}
 const habOcupTxt = r => `${r.adultos} adulto${r.adultos === 1 ? '' : 's'}` + ((r.ninos || []).length ? ` + ${r.ninos.length} niño${r.ninos.length === 1 ? '' : 's'} (${ninosTxt(r.ninos)} años)` : '') + (r.infantes ? ` + ${r.infantes} infante${r.infantes === 1 ? '' : 's'}` : '');
 const distTxt = it => (Array.isArray(it?.habitaciones_lista) ? it.habitaciones_lista : []).map((r, i) => `Hab. ${i + 1}: ${r.hab} (${habOcupTxt(r)})`).join(' · ');
 const distLargo = it => (Array.isArray(it?.habitaciones_lista) ? it.habitaciones_lista : []).map((r, i) => `Hab. ${i + 1}: ${r.hab} — ${habOcupTxt(r)}`).join('\n');
@@ -1320,35 +1376,17 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (faltan.length) {
       const hoy = hoyISO();
       const [tarRes, fichaRes, stopRes] = await Promise.all([
-        sb.from('tarifas').select('producto_id,plan,habitacion,precio_desde_usd,minimo_noches,disfrute_desde,fecha_fin,ventanas,precios,venta_desde,venta_hasta,fecha_venta_fin,necesita_revision,orden_pdf').in('producto_id', faltan).eq('vigente', true).limit(2000),
+        sb.from('tarifas').select('producto_id,plan,habitacion,precio_desde_usd,minimo_noches,disfrute_desde,fecha_fin,ventanas,precios,venta_desde,venta_hasta,fecha_venta_fin,necesita_revision,orden_pdf,productos(tipo)').in('producto_id', faltan).eq('vigente', true).limit(2000),
         sb.from('producto_habitaciones').select('producto_id,nombre,capacidad_max').in('producto_id', faltan).limit(1000),
         sb.rpc('stop_sales_habitaciones'),
       ]);
       await aptoDatos();
       const data = tarRes?.data || [], fichas = new Map(), stopSet = new Set((stopRes?.data || []).map(x => Number(x.producto_id)));
       (fichaRes?.data || []).forEach(h => { const k = normTarTxt(h.nombre); if (k && Number(h.capacidad_max) > 0) fichas.set(`${h.producto_id}|${k}`, Number(h.capacidad_max)); });
-      faltan.forEach(id => infoProd.set(id, { planes: new Map(), habs: new Map(), planHabs: new Map(), reglas: new Map(), desde: null, minimos: [], estricto: false, stopHab: stopSet.has(Number(id)), apto: null }));
-      const util = t => t.vigente !== false && !t.necesita_revision && (!t.venta_desde || t.venta_desde <= hoy) && (!(t.venta_hasta || t.fecha_venta_fin) || (t.venta_hasta || t.fecha_venta_fin) >= hoy) && (!t.fecha_fin || t.fecha_fin >= hoy);
-      data.forEach(t => {
-        const x = infoProd.get(t.producto_id); if (!x || !util(t)) return;
-        const plan = String(t.plan || '').trim(), hab = String(t.habitacion || '').trim();
-        const pk = normTar(plan), hk = normTar(hab);
-        if (plan && !x.planes.has(pk)) x.planes.set(pk, plan);
-        if (hab && !x.habs.has(hk)) x.habs.set(hk, hab);
-        if (pk && hk) { if (!x.planHabs.has(pk)) x.planHabs.set(pk, new Set()); x.planHabs.get(pk).add(hk); }
-        const min = Number(t.minimo_noches);
-        if (min > 1) (Array.isArray(t.ventanas) && t.ventanas.length ? t.ventanas : [{ desde: t.disfrute_desde, hasta: t.fecha_fin }])
-          .filter(w => w?.desde && w?.hasta).forEach(w => x.minimos.push({ min, desde: w.desde, hasta: w.hasta, hab: hk, plan: pk }));
-        const p = Number(t.precio_desde_usd); if (p > 0 && (x.desde == null || p < x.desde)) x.desde = p;
-        const rk = `${pk}|${hk}`; let reg = x.reglas.get(rk);
-        if (!reg) x.reglas.set(rk, reg = { minPax: 0, cap: 0, childMax: null });
-        const fichaCap = fichas.get(`${t.producto_id}|${normTarTxt(hab)}`) || 0;
-        reg.minPax = Math.max(reg.minPax, minPaxDe(t.precios));
-        reg.cap = Math.max(reg.cap, capDePrecios(t.precios, fichaCap));
-        const cm = childMaxDe(t.precios); if (cm !== null) reg.childMax = reg.childMax === null ? cm : Math.max(reg.childMax, cm);
-      });
+      faltan.forEach(id => infoProd.set(id, resumirTarifas(data.filter(t => t.producto_id === id), {
+        hoy, stopHab: stopSet.has(Number(id)), fichaCap: h => fichas.get(`${id}|${normTarTxt(h)}`) || 0 })));
       infoProd.forEach((x, id) => {
-        x.apto = !x.planes.size && !x.habs.size ? (APTO_CFG?.get(Number(id))?.id ?? null) : null;
+        x.apto = !x.planes.size && !x.habs.size && !x.habOculta ? (APTO_CFG?.get(Number(id))?.id ?? null) : null;
         x.estricto = !x.apto && (!!x.stopHab || [...x.reglas.values()].some(r => r.minPax > 1));
       });
     }
@@ -1444,6 +1482,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           a.habsSel = undefined;
           return;
         }
+        if (!inf.literal && a.tipo !== 'paquete') Object.assign(a, limpiarSeleccion(a));
         const planes = planesDe(inf);
         if (planes.length) {
           const cp = cancTar(planes, a.plan);
@@ -1695,14 +1734,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return r === 0 ? Array(q).fill(4) : r === 1 ? [...Array(q - 1).fill(4), 3, 2] : r === 2 ? [...Array(q).fill(4), 2] : [...Array(q).fill(4), 3];
     };
     function cambiarHabs(total) {
-      const inf = opcionesActivas.map(a => infoDe(a)).find(x => x && x.habs.size);
+      const inf = opcionesActivas.map(a => infoDe(a)).find(x => x && (x.habs.size || x.habOculta));
       let objetivo = autoReparto(total);
       if (soloApto()) {
         const nH = Math.max(1, Math.ceil(total / 12)), base = Math.floor(total / nH), resto = total % nH;
         objetivo = Array.from({ length: nH }, (_, j) => base + (j < resto ? 1 : 0)).filter(x => x > 0);
       } else if (inf) {
         const rooms = habsDePlan(inf, opcionesActivas.find(a => infoDe(a) === inf)?.plan || '');
-        const caps = (rooms.length ? rooms : [...inf.habs.values()]).map(r => reglaDe(inf, opcionesActivas.find(a => infoDe(a) === inf)?.plan || '', r)?.cap || 0).filter(n => n > 0);
+        const caps = (rooms.length ? rooms : inf.habs.size ? [...inf.habs.values()] : ['']).map(r => reglaDe(inf, opcionesActivas.find(a => infoDe(a) === inf)?.plan || '', r)?.cap || 0).filter(n => n > 0);
         const cap = caps.length ? Math.max(...caps) : 0, minP = Math.max(1, ...[...inf.habs.values()].map(r => reglaDe(inf, '', r)?.minPax || 0));
         if (cap > 0 && !(minP > 1 && total < minP)) {
           const nH = Math.min(20, Math.max(1, Math.ceil(total / cap)));
@@ -1962,10 +2001,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           if (cp) a.plan = cp;
           else if (planes.length > 1 || inf.estricto) return `Elige el plan de ${a.alojamiento}`;
         }
-        if (!inf.habs.size) continue;
+        if (!inf.habs.size && !inf.habOculta) continue;
         const rooms = habsDePlan(inf, a.plan);
-        if (!rooms.length) return `No hay habitaciones vigentes para ${a.alojamiento} con ese plan`;
-        if (habs.length <= 1) {
+        if (inf.habs.size && !rooms.length) return `No hay habitaciones vigentes para ${a.alojamiento} con ese plan`;
+        if (inf.habs.size && habs.length <= 1) {
           const h = cancTar(rooms, a.habitacion);
           if (h) a.habitacion = h;
           else if (inf.estricto || !String(a.habitacion || '').trim()) return `Elige la habitación de ${a.alojamiento}`;
@@ -1987,7 +2026,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           if (reg.minPax > 1 && ocup < reg.minPax) return `${hab} es solo para ${reg.minPax} personas o más (mínimo ${reg.minPax}): en Hab. ${j + 1} hay ${ocup} persona${ocup === 1 ? '' : 's'} contando niños desde 5 años. Elige otra habitación o ajusta las personas.`;
           const mayores = reg.childMax == null ? 0 : edades.filter(e => e !== null && e > reg.childMax).length;
           const adultosEf = (+h.adultos || 0) + mayores;
-          if (reg.cap && adultosEf > reg.cap) return `${hab} admite hasta ${reg.cap} adultos por habitación${mayores ? ' (los niños mayores al rango del hotel cuentan como adultos)' : ''}: en Hab. ${j + 1} hay ${adultosEf}.`;
+          if (reg.cap && adultosEf > reg.cap) return `${hab || a.alojamiento} admite hasta ${reg.cap} adultos por habitación${mayores ? ' (los niños mayores al rango del hotel cuentan como adultos)' : ''}: en Hab. ${j + 1} hay ${adultosEf}.`;
         }
         const mx = minInfoDe(a, ci, co);
         if (mx && Math.round((new Date(co) - new Date(ci)) / DIA) < mx.min) return `Estadía mínima ${mx.min} noches para ${a.alojamiento}: ajusta las fechas.`;

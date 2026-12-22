@@ -25,7 +25,7 @@ import { crearBoletosEmitidos, AEROLINEAS } from './boletos-emitidos.js';
 import { crearCalendarioRango } from './cotizaciones-calendario.js';
 import { crearImportacionServicio } from './reservas-importacion.js';
 import { serviciosDeImportacion, viajerosDeImportacion, sincronizarViajerosImportados, finalizarImportaciones } from './reservas-importacion-borrador.js';
-import { crearDisponibilidad, rankAloj, alojClaro } from './disponibilidad.js';
+import { crearDisponibilidad, rankAloj, alojClaro, habDeTarifa } from './disponibilidad.js';
 import { crearProspeccion } from './prospeccion.js';
 import { crearFacturasEmpresa } from './facturas-empresa.js';
 import { crearLlamadasWa } from './llamadas-wa.js';
@@ -44356,13 +44356,18 @@ async function cbDesdeDisponibilidad(s, d) {
   }
   if (d.plan) it.plan = d.plan;
   const dist = Array.isArray(d.habitaciones_lista) && d.habitaciones_lista.length ? d.habitaciones_lista : null;
-  const listaHabs = (dist || []).map(r => ({ hab: String(r.hab || '').trim(), adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) })).filter(r => r.hab);
+  // Disponibilidad manda el nombre limpio («STANDARD»); aquí la tarifa se busca por su texto exacto («STANDARD (JUEVES A DOMINGO)»).
+  const dow = new Date(cbTarFecha(s.check_in)).getUTCDay(), empieza = t => +(cbTarDiasDe(t)?.inicio === dow);
+  const filas = d.producto_id ? cbTarDelPlan(cbHotelFilas(it), it.plan).sort((a, b) => (cbTarAmplitud(a, s.check_in) ?? Infinity) - (cbTarAmplitud(b, s.check_in) ?? Infinity) || empieza(b) - empieza(a)) : [];
+  const cubre = t => cbTarAmplitud(t, s.check_in) !== null && (cbTarDiasDe(t)?.dias.includes(dow) ?? true);
+  const enTarifa = nombre => habDeTarifa(filas, { plan: d.plan || '', nombre, actual: it.hab || '', cubre });
+  const listaHabs = (dist || []).map(r => ({ hab: enTarifa(String(r.hab || '').trim()), adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) })).filter(r => r.hab);
   const tiposDist = [...new Set(listaHabs.map(r => r.hab))];
   if (tiposDist.length > 1) { it.habitaciones_lista = listaHabs; cbComboSync(it); }
   else {
     delete it.habitaciones_lista;
     it.habitaciones = Math.max(1, (dist && dist.length) || (s.habitaciones || []).length || it.habitaciones || 1);
-    const hab = tiposDist[0] || d.habitacion || '';
+    const hab = tiposDist[0] || enTarifa(d.habitacion || '');
     if (hab) { it.hab = hab; it.habitacion_manual = true; }
     it.habitaciones_fijas = true; it.habitaciones_auto = false; delete it.reparto_adultos; delete it.habitaciones_antes; delete it._habCambio;
   }
@@ -52093,6 +52098,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-22', id: '2026-12-22-disponibilidad-habitacion-real', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad: solo habitaciones de verdad', texto: 'En «Pedir disponibilidad» ya no aparecen como habitación el plan, los días, la temporada ni la promoción (por ejemplo «CARNAVAL Y SEMANA SANTA» en Posada Acuario). Si el tarifario no trae nombres de habitación, se pide solo con plan, fechas y personas. La misma habitación con varios rangos de días sale una sola vez, y al aplicar la respuesta a la cotización se toma la tarifa de esas fechas.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-22', id: '2026-12-22-finanzas-pagado-real', roles: ['admin', 'administrativo'], emoji: '💵', titulo: 'Finanzas: lo que pagó el cliente ahora coincide con la reserva', texto: 'En Finanzas › Ventas, algunas ventas con abono parcial salían como «Pagó todo» aunque el cliente todavía debía. Ahora el total, lo pagado y lo que falta salen de la reserva, igual que en su ficha. El «Por cobrar» del Balance y los montos vendidos del Ranking usan la misma regla, así que algunas cifras pueden cambiar un poco.' },
   { fecha: '2026-12-21', id: '2026-12-21-voucher-web-plataforma', roles: ROLES_TODOS, emoji: '🧾', titulo: 'Voucher PDF de compras web: «Plataforma: Página Web» en vez del asesor', texto: 'En el voucher PDF de una reserva comprada directamente en la página web, la fila «Asesor(a) de ventas» se reemplaza por «Plataforma: Página Web». Las reservas vendidas con un asesor siguen mostrando el nombre del asesor.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-21', id: '2026-12-21-tarifario-mapa-en-tarjetas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📍', titulo: 'Tarifario › Hoteles: vuelve el botón «Ubicación» en las tarjetas y filas', texto: 'En la vista por destino de Hoteles (Los que más se cotizan y Resto de…), cada alojamiento vuelve a mostrar el botón de ubicación junto a Cotizar y comparar: abre el mapa con la ubicación exacta del hotel, con vista satélite, «Abrir en Google Maps», «Ver en 3D» y «Cómo llegar». Aparece en los hoteles que tienen coordenadas o enlace de mapa cargado.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
