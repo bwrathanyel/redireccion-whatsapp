@@ -26260,8 +26260,9 @@ async function loadFacturas() {
   const { data, error } = await sb.rpc('listar_facturas', { p_estado: val('fact-estado') || null });
   document.getElementById('fact-ventas-loading')?.classList.remove('show');
   if (error) { errToast('No se pudieron cargar las facturas'); return; }
-  // Una factura = una reserva (reserva_id es único). El precio real de la venta es el total
-  // de la reserva; la factura solo es lo cobrado hasta ahora (y reserva_pagado si va por delante).
+  // Una factura = una reserva (reserva_id es único). El precio y lo pagado salen de la reserva,
+  // nunca de la factura: nace por el total de la venta aunque el cliente solo haya abonado, y
+  // tomarla como «cobrado» mostraba «Pagó todo» con saldo pendiente. Misma regla en balance_agencia.
   // El neto de la ficha de Postventa suele ser solo el del hotel: se le suman los netos de
   // boletos y traslados, salvo que la ficha ya los incluya (neto ≥ total − su precio). Sin neto
   // en la ficha, la suma de los netos de los servicios (el boleto sin proveedor no genera cuenta
@@ -26273,8 +26274,9 @@ async function loadFacturas() {
     const cxps = cxpsPorReserva.get(f.reserva_id) || [];
     const costoCxp = cxps.length ? sumar(cxps, 'monto_a_transferir') : null, costoReserva = f.reserva_costo == null ? null : Number(f.reserva_costo);
     const conServ = Number(f.reserva_servicios_n) > 0;
-    const abonado = f.estado === 'pagada' ? Math.max(Number(f.monto_total) || 0, Number(f.reserva_pagado) || 0) : 0;
-    const venta_total = Math.max(Number(f.reserva_total) || 0, Number(f.monto_total) || 0, abonado);
+    const vigente = f.estado === 'pagada';
+    const abonado = vigente ? Number(f.reserva_pagado ?? f.monto_total) || 0 : 0;
+    const venta_total = Math.max(Number(f.reserva_total ?? f.monto_total) || 0, abonado, vigente ? 0 : Number(f.monto_total) || 0);
     // El neto sale de los servicios: son los que generan las cuentas por pagar y lo que se
     // paga de verdad. La ficha (postventa_casos.costo_neto) solo manda en reservas sin
     // servicios. Antes la ficha pisaba a los servicios y 9 ventas mostraban $2.334,39 menos
@@ -52091,6 +52093,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-22', id: '2026-12-22-finanzas-pagado-real', roles: ['admin', 'administrativo'], emoji: '💵', titulo: 'Finanzas: lo que pagó el cliente ahora coincide con la reserva', texto: 'En Finanzas › Ventas, algunas ventas con abono parcial salían como «Pagó todo» aunque el cliente todavía debía. Ahora el total, lo pagado y lo que falta salen de la reserva, igual que en su ficha. El «Por cobrar» del Balance y los montos vendidos del Ranking usan la misma regla, así que algunas cifras pueden cambiar un poco.' },
   { fecha: '2026-12-21', id: '2026-12-21-voucher-web-plataforma', roles: ROLES_TODOS, emoji: '🧾', titulo: 'Voucher PDF de compras web: «Plataforma: Página Web» en vez del asesor', texto: 'En el voucher PDF de una reserva comprada directamente en la página web, la fila «Asesor(a) de ventas» se reemplaza por «Plataforma: Página Web». Las reservas vendidas con un asesor siguen mostrando el nombre del asesor.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-21', id: '2026-12-21-tarifario-mapa-en-tarjetas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📍', titulo: 'Tarifario › Hoteles: vuelve el botón «Ubicación» en las tarjetas y filas', texto: 'En la vista por destino de Hoteles (Los que más se cotizan y Resto de…), cada alojamiento vuelve a mostrar el botón de ubicación junto a Cotizar y comparar: abre el mapa con la ubicación exacta del hotel, con vista satélite, «Abrir en Google Maps», «Ver en 3D» y «Cómo llegar». Aparece en los hoteles que tienen coordenadas o enlace de mapa cargado.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-21', id: '2026-12-21-pagos-proveedores-barra-pagado', roles: ['admin', 'administrativo'], emoji: '📊', titulo: 'Pagos a proveedores: barra de lo pagado y lo que falta en cada cuenta', texto: 'En Facturación › Pagos a proveedores, cada cuenta por pagar ahora muestra una barra que se llena según lo pagado: en verde lo pagado y el resto como saldo pendiente. Si hay pagos parciales se ve «pagado $180,00 de $450,00» con la barra al 40 % y el monto que falta al lado; cuando está saldada, la barra queda completa y dice «Pagada».', donde: { sec: 'facturacion', label: 'Ir a Pagos a proveedores' } },
