@@ -340,7 +340,7 @@ const esFullDay = s => s.tipo_servicio === 'full_day';
 const fechaSolicitud = s => esFullDay(s) ? fCorta(s.check_in) : `${fCorta(s.check_in)} → ${fCorta(s.check_out)}`;
 const fechasConsulta = s => esFullDay(s) ? `Fecha del Full Day: ${fCorta(s.check_in)}`
   : `Entrada ${fCorta(s.check_in)} · Salida ${fCorta(s.check_out)} (${plural(noches(s), 'noche')})`;
-const CANALES = { crm: 'CRM', cotizacion: 'Cotización', lead: 'Lead', lyra_crm: 'Lyra', lyra_telegram: 'Lyra · Telegram', lyra_whatsapp: 'Lyra · WhatsApp' };
+const CANALES = { crm: 'CRM', cotizacion: 'Cotización', lead: 'Lead', lyra_crm: 'Lyra', lyra_telegram: 'Lyra · Telegram', lyra_whatsapp: 'Lyra · WhatsApp', web: 'Página web' };
 const ERRORES = {
   ya_pedida: 'Ya pediste ese alojamiento con esas fechas y sigue abierta', faltan_fechas: 'Faltan las fechas', fechas_invalidas: 'Fechas inválidas',
   entrada_en_el_pasado: 'La entrada ya pasó', salida_antes_de_entrada: 'La salida tiene que ser después de la entrada', demasiadas_noches: 'Máximo 60 noches',
@@ -360,6 +360,8 @@ const ERRORES = {
   distribucion_no_coincide: 'La distribución por habitación no coincide con las personas de la solicitud', habitacion_no_vigente: 'Esa habitación ya no está vigente en el tarifario',
   min_pax_habitacion: 'Esa habitación pide un mínimo de personas que no se cumple', capacidad_habitacion: 'Hay más adultos de los que admite esa habitación',
   requiere_apartamento: 'Elige el apartamento del alojamiento', apartamento_no_vigente: 'Ese apartamento ya no está vigente en Apartamentos',
+  web_requiere_total: 'Es una compra de la web sin precio automático: carga el precio total de venta, en USD o EUR',
+  web_excede_tope: 'Ese total pasa el máximo que se puede pagar en la web',
 };
 // Lyra consulta al proveedor (Edge Function lyra-proveedores, 2026-11-23).
 const ESTADO_LYRA = { esperando: ['Lyra espera respuesta', 'azul'], repreguntada: ['Lyra repreguntó', 'azul'], respondida: ['Respondió a Lyra', 'verde'],
@@ -1096,7 +1098,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   function formRespuesta(box, s, it) {
     const full = esFullDay(s), paq = it.tipo === 'paquete';
     const unidades = full ? UNIDAD_FULL_DAY : paq ? { persona_total: 'por persona (paquete completo)', total: 'total del grupo (paquete completo)' } : UNIDAD;
-    const unidadDef = full || paq ? 'persona_total' : 'noche';
+    const web = s.canal === 'web';
+    const unidadDef = web ? 'total' : full || paq ? 'persona_total' : 'noche';
     const alts = (it.alternativas || []).filter(a => !a.solicitud_id);
     box.innerHTML = `<form class="dp-form">
       <label class="dp-campo"><span>Respuesta</span><select name="estado">${['disponible', 'no_disponible', 'alternativa'].map(k => `<option value="${k}"${it.estado === k ? ' selected' : ''}>${ESTADO_ITEM[k]}</option>`).join('')}</select></label>
@@ -1105,6 +1108,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       <label class="dp-campo"><span>El precio es</span><select name="unidad">${Object.entries(unidades).map(([k, t]) => `<option value="${k}"${(it.precio_unidad || unidadDef) === k ? ' selected' : ''}>${t}</option>`).join('')}</select></label>
       <label class="dp-campo ancho"><span>Nota para el asesor</span><textarea name="texto" maxlength="1000">${esc(it.respuesta_texto || '')}</textarea></label>
       <div class="dp-campo ancho"><span>Alternativas</span><div data-alts></div><button type="button" class="btn-sm" data-alt-mas>+ Alternativa</button></div>
+      ${web ? '<p class="dp-linea ancho">Compra de la web: al guardar, el cliente recibe la respuesta por WhatsApp y correo.</p>' : ''}
       <div class="dp-acc ancho"><button class="btn-acc" type="submit">Guardar respuesta</button><button class="btn-sec" type="button" data-cancelar>Cancelar</button></div></form>`;
     const f = box.querySelector('form'), cont = f.querySelector('[data-alts]');
     const filaAlt = (a = {}) => { const d = document.createElement('div'); d.className = 'dp-fila'; d.innerHTML = `<label class="dp-campo grande"><span>${full ? 'Excursión' : 'Alojamiento'}</span><input data-k="alojamiento" value="${esc(a.alojamiento || '')}" placeholder="${esc(it.alojamiento)}"></label>
