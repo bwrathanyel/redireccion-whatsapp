@@ -182,7 +182,7 @@ export const AEROLINEAS = [
     razon: 'Aéreo Transportes del Caribe, C.A. (AEROCARIBE)', fiscal: 'RIF J-40149748-9', direccion: 'Terminal Nacional, Aeropuerto Internacional Simón Bolívar, Maiquetía, Venezuela' },
   { id: 'albatros', nombre: 'Albatros Airlines', iata: '', color: '#1d3c8c', grupo: 'nacional', logo: true },
   { id: 'sasca', nombre: 'SASCA Airlines', iata: '', color: '#1f3a93', grupo: 'nacional', logo: true },
-  { id: 'venezolana', nombre: 'Venezolana', iata: 'WW', color: '#0f2f6b', grupo: 'nacional', logo: false },
+  { id: 'venezolana', nombre: 'Venezolana', iata: 'WW', color: '#0f2f6b', grupo: 'nacional', logo: true },
   { id: 'aeropostal', nombre: 'Aeropostal', iata: 'CW', color: '#0b4a9e', grupo: 'nacional', logo: true },
   // El consolidador la emite como «BLUE STAR» con código BS (no es su IATA oficial; su OACI es BSV).
   { id: 'bluestar', nombre: 'Bluestar', iata: 'BS', color: '#283171', grupo: 'nacional', logo: true },
