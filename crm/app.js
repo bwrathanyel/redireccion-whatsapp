@@ -41980,6 +41980,7 @@ const cbTarNum = v => v !== null && v !== undefined && v !== '' && Number.isFini
 // Paquete cerrado (2026-11-06): la fila trae `N_noches` (Campamento Morichal: boleto, traslados y 4 noches) y se cobra por persona por el paquete completo.
 const cbTarPaqueteNoches = t => Number((Object.entries(t?.precios || {}).find(([k, v]) => /^\d+_noches$/.test(k) && cbTarNum(v) !== null) || ['0'])[0].split('_')[0]);
 const cbTarCent = v => Math.round((Number(v) || 0) * 100);
+const cbValorCampo = v => typeof v === 'number' ? cbTarCent(v) / 100 : v ?? '';
 const cbTotalItems = items => items.reduce((s, it) => s + cbTarCent(cbImporte(it)), 0) / 100;
 // Opciones para elegir (2026-11-11, pedido del dueño): el cliente compara hoteles en un mismo PDF sin que se sumen.
 // Un servicio con `opcion` > 0 pertenece a esa opción; sin `opcion` es común y entra en el total de cada una.
@@ -42426,7 +42427,7 @@ function cbHotelMejorHab(it, filas, hoy) {
   Object.assign(it, mejor.x, { _habCambio: cambio });
   return true;
 }
-function cbTarPrecioNino(t, cantidad, edades = []) {
+function cbTarPrecioNino(t, cantidad, edades = [], habitaciones = 1) {
   let opciones = Object.entries(t.precios || {}).flatMap(([k, v]) => {
     const m = /^(?:(\d+)(?:er|do|to)_)?(?:chd|ninos?)(?:_(\d{1,2})(?:_(\d{1,2}))?(?:_anos)?)?$/.exec(cbTarNorm(k));
     const precio = /^(gratis|incluido|free)$/.test(cbTarNorm(v)) ? 0 : cbTarNum(v);
@@ -42440,23 +42441,30 @@ function cbTarPrecioNino(t, cantidad, edades = []) {
     || aplican.some(o => o.precio !== aplican[0].precio)) {
     // Tarifa por orden de niño (2026-11-27): «chd_5_10: 0» (1er niño gratis) + «2do_chd_5_10: 36». Cada niño paga lo suyo;
     // `precio` queda como el promedio para que todos los totales sigan cuadrando y `escala` dice quién paga qué.
-    const escala = cbTarEscalaNinos(opciones, cantidad);
-    return escala ? { precio: escala.reduce((s, v) => s + Math.round(v * 100), 0) / escala.length / 100, escala, etiquetas: [] } : { precio: null, etiquetas: [] };
+    const escala = cbTarEscalaNinos(opciones, cantidad, habitaciones);
+    if (!escala) return { precio: null, etiquetas: [] };
+    if (escala.some(v => v !== escala[0])) return { precio: escala.reduce((s, v) => s + Math.round(v * 100), 0) / escala.length / 100, escala, etiquetas: [] };
+    return { precio: escala[0], etiquetas: cbTarEtiquetasNino(aplican.filter(o => o.precio === escala[0])) };
   }
-  return { precio: aplican[0].precio, etiquetas: aplican.map(o => o.clave.replace(/(\d)_(\d)/g, '$1-$2').replace(/_/g, ' ').toUpperCase()) };
+  return { precio: aplican[0].precio, etiquetas: cbTarEtiquetasNino(aplican) };
 }
-// Precio de cada niño por orden. El 1.º sin ordinal explícito toma la tarifa genérica; pasado el mayor ordinal escrito no se adivina.
-function cbTarEscalaNinos(opciones, cantidad) {
+const cbTarEtiquetasNino = opciones => opciones.map(o => o.clave.replace(/(\d)_(\d)/g, '$1-$2').replace(/_/g, ' ').toUpperCase());
+// Precio de cada niño por orden. El 1.º sin ordinal explícito toma la tarifa genérica. Pasado el mayor orden escrito
+// (del 2do en adelante) se sigue pagando ese, igual que la web y el bot (dueño, 2026-12-23); con varias habitaciones
+// no se sabe con quién va cada niño, así que ahí lo confirma el asesor.
+function cbTarEscalaNinos(opciones, cantidad, habitaciones = 1) {
   const max = Math.max(0, ...opciones.map(o => o.ordinal));
-  if (!max || cantidad < 2 || cantidad > max) return null;
+  if (!max || cantidad < 2 || (cantidad > max && (max < 2 || habitaciones > 1))) return null;
   const generico = [...new Set(opciones.filter(o => !o.ordinal).map(o => o.precio))], escala = [];
   for (let k = 1; k <= cantidad; k++) {
-    const propios = [...new Set(opciones.filter(o => o.ordinal === k).map(o => o.precio))], v = propios.length ? propios : generico;
+    const propios = [...new Set(opciones.filter(o => o.ordinal === Math.min(k, max)).map(o => o.precio))], v = propios.length ? propios : generico;
     if (v.length !== 1) return null;
     escala.push(v[0]);
   }
-  return Math.round(escala.reduce((s, v) => s + v, 0) * 100) % cantidad ? null : escala;
+  return escala;
 }
+// Por habitación el total (aquí y en la base) redondea el precio de cada niño: si el promedio no es exacto, sobra o falta un centavo.
+const cbTarEscalaCuadra = ({ precio, escala }) => !escala || cbTarCent(precio) * escala.length === escala.reduce((s, v) => s + cbTarCent(v), 0);
 // La escala solo vale mientras el precio del niño siga siendo el automático de la tarifa (si el asesor lo edita, manda lo suyo).
 const cbNinosEscala = (it, t) => {
   const e = t?.ninos_escala;
@@ -42613,7 +42621,7 @@ function cbTarSugerirCombinado(it, filas, hoy, ocupaciones) {
   const util = filas.filter(t => cbTarUtil(t, hoy));
   const mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
   const subs = lista.map((r, idx) => {
-    const x = { ...base, hab: r.hab, adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) + (idx === 0 ? mayores : 0), habitaciones: 1,
+    const x = { ...base, hab: r.hab, adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) + (idx === 0 ? mayores : 0), habitaciones: 1, _habsServicio: lista.length,
       ninos: idx === 0 ? Number(it.ninos) || 0 : 0, infantes: idx === 0 ? Number(it.infantes) || 0 : 0,
       edades_ninos: idx === 0 ? it.edades_ninos : [], ninos_mayores: idx === 0 ? it.ninos_mayores : [],
       habitacion_manual: true, tarifa_variante: '', variante_auto: false };
@@ -42706,8 +42714,8 @@ function cbTarSugerir(it, filas, hoy, ocupaciones) {
     const t = precisas[0].t;
     let tarifaNino = null, ninosEscala = null, paxAdic = 0, tarifaPaxAdic = null;
     if (Number(it.ninos) > 0 && !cbEsHotelApto(it)) {
-      const infantiles = precisas.map(x => cbTarPrecioNino(x.t, Number(it.ninos), cbEdadesConocidas(it)));
-      if (infantiles.every(p => p.precio !== null && p.precio === infantiles[0].precio && JSON.stringify(p.escala) === JSON.stringify(infantiles[0].escala))) {
+      const infantiles = precisas.map(x => cbTarPrecioNino(x.t, Number(it.ninos), cbEdadesConocidas(it), it._habsServicio || habitaciones));
+      if (infantiles.every(p => p.precio !== null && (!porHab || cbTarEscalaCuadra(p)) && p.precio === infantiles[0].precio && JSON.stringify(p.escala) === JSON.stringify(infantiles[0].escala))) {
         tarifaNino = infantiles[0].precio; ninosEscala = infantiles[0].escala || null;
         infantiles.flatMap(p => p.etiquetas).forEach(e => avisos.add(`Tarifa infantil: ${e}${porHab ? ', por niño por noche, aparte de la habitación' : ''}. Confirma las edades indicadas en la ficha.`));
         if (ninosEscala) {
@@ -42846,7 +42854,7 @@ function cbTarPaquete(it, candidatas, noches, ocupaciones) {
   const tarifa = cbTarPrecioAdulto(t, adultosHab, ocupaciones) ?? (pareja !== null ? pareja / 2 : cbTarNum(t.precios[`${n}_noches`]));
   const avisos = new Set([`Paquete completo de ${n + 1} días / ${cbNochesTexto(n)}: precio por persona${pareja !== null ? ' en pareja' : ''}, no por noche.`]);
   let tarifaNino = null;
-  if (Number(it.ninos) > 0) { tarifaNino = cbTarPrecioNino(t, Number(it.ninos), cbEdadesConocidas(it)).precio; if (tarifaNino === null) avisos.add('Niños sin precio en el paquete: confirma su tarifa en la ficha.'); }
+  if (Number(it.ninos) > 0) { tarifaNino = cbTarPrecioNino(t, Number(it.ninos), cbEdadesConocidas(it), cbHabitaciones(it)).precio; if (tarifaNino === null) avisos.add('Niños sin precio en el paquete: confirma su tarifa en la ficha.'); }
   for (const c of t.condiciones || []) if (typeof c === 'string') avisos.add(c);
   return { ok: true, tramos: [{ desde: noches[0], hasta: cbTarIso(cbTarFecha(noches.at(-1)) + 864e5), noches: n, tarifa, tarifa_nino: tarifaNino, paquete: true, incluye: t.incluye_tags || [], tarifa_id: t.id, fuente_archivo: t.fuente_archivo || null, iva_en_bs: !!cbTarBloque(t).iva_en_bs, moneda: String(t.moneda || 'USD').toUpperCase() }], avisos: [...avisos] };
 }
@@ -43133,7 +43141,7 @@ function cbPaxHtml(it, i, tipo) {
     const oculto = (c !== 'adultos' && !(Number(it[c]) > 0)) || (hotel && ((t === 'tarifa_infante' && it.infantes_gratis) || ((t === 'tarifa' || t === 'tarifa_nino') && it.tramos?.length > 1)));
     const label = noche ? `${{ adultos: 'Adulto', ninos: 'Niño', infantes: 'Infante' }[c]} por noche` : lt.replace(' (USD)', '');
     const prom = t === 'tarifa_nino' && !oculto && cbNinosEscala(it, it.tramos?.[0]);
-    return `<div class="field cb-precio${oculto ? ' cb-oculto' : ''}" data-pax-precio="${c}"><label class="fl" for="cb-${t}-${i}">${cbEmo(CB_PAX_EMOJI[c])}${label}${prom ? ` <small class="cb-nota" title="${esc(cbNinosEscalaTxt(prom))}">promedio</small>` : ''}</label><div class="cb-usd"><span aria-hidden="true">$</span><input id="cb-${t}-${i}" class="ei" data-k="${t}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="${hotel ? cbPlaceholderTarifa(it) : '0.00'}" value="${esc(String(it[t] ?? ''))}"></div></div>`;
+    return `<div class="field cb-precio${oculto ? ' cb-oculto' : ''}" data-pax-precio="${c}"><label class="fl" for="cb-${t}-${i}">${cbEmo(CB_PAX_EMOJI[c])}${label}${prom ? ` <small class="cb-nota" title="${esc(cbNinosEscalaTxt(prom))}">promedio</small>` : ''}</label><div class="cb-usd"><span aria-hidden="true">$</span><input id="cb-${t}-${i}" class="ei" data-k="${t}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="${hotel ? cbPlaceholderTarifa(it) : '0.00'}" value="${esc(String(cbValorCampo(it[t])))}"></div></div>`;
   }).join('');
   return { cuentas: `${CB_SEP}<div class="cb-cuentas cb-full">${cuentas}</div>${hotel ? cbEdadesHtml(it, i) : ''}`, precios: `<div class="cb-precios cb-full">${precios}</div>` };
 }
@@ -46436,7 +46444,7 @@ function cbTramosHtml(it) {
     const nino = ninos ? cbTarNinoTramo(it, t) : null;
     return `<div class="cb-tramo"><div class="cb-tramo-info"><b class="cb-tramo-fechas">${cbFechaCorta(t.desde)} → ${cbFechaCorta(t.hasta)}</b><span class="cb-tramo-meta">${cbNochesTexto(t.noches)}${cbTramoConds(it, t).map(c => `<span class="cb-tramo-cond">${esc(cbCondCorta(c))}</span>`).join('')}</span></div>`
       + campo(`${unidad === 'adulto' ? 'Adulto' : unidad === 'apartamento' ? 'Apartamento' : 'Habitación'} / noche`, 'data-tramo', j, t.tarifa, `Tarifa ${unidad}`)
-      + (ninos ? campo(`${cbEmo(CB_PAX_EMOJI.ninos)}Niño / noche${nino === null ? ' <em>por confirmar</em>' : ''}`, 'data-tramo-nino', j, nino ?? '', 'Tarifa niño', ' placeholder="0.00"') : '')
+      + (ninos ? campo(`${cbEmo(CB_PAX_EMOJI.ninos)}Niño / noche${nino === null ? ' <em>por confirmar</em>' : ''}`, 'data-tramo-nino', j, cbValorCampo(nino), 'Tarifa niño', ' placeholder="0.00"') : '')
       + '</div>';
   }).join('')}</div>`;
 }
@@ -47100,7 +47108,7 @@ async function cbCargarSeccion() {
         cbHotelRecalcular(it);
         const edades = card.querySelector('.cb-edades'); if (edades) edades.outerHTML = cbEdadesHtml(it, +card.dataset.i);
         const ad = card.querySelector('[data-k="adultos"]'); if (ad && ad.value !== String(it.adultos)) ad.value = it.adultos;
-        const nino = card.querySelector('[data-k="tarifa_nino"]'); if (nino) nino.value = it.tarifa_nino ?? '';
+        const nino = card.querySelector('[data-k="tarifa_nino"]'); if (nino) nino.value = cbValorCampo(it.tarifa_nino);
         const detalle = card.querySelector('.cb-tarifario');
         if (detalle) detalle.outerHTML = cbHotelPrecioHtml(it, +card.dataset.i);
       }
