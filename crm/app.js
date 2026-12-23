@@ -11869,10 +11869,10 @@ function updateBulkBar() {
   if (selectAll) selectAll.checked = ids.length > 0 && ids.every(id => SELECTED_LEADS.has(id));
 }
 function clearSelection() { SELECTED_LEADS.clear(); updateBulkBar(); document.querySelectorAll('.lead-check').forEach(cb => cb.checked = false); }
-// Lead potencial: marca a mano (columna lead_potencial), aparte de prioridad_ia. La pone el admin y la ve
-// quien vea el lead. La tarjeta trae siempre las llamas y el rótulo; el CSS los muestra con .es-potencial.
+// Lead potencial: marca a mano (columna lead_potencial), aparte de prioridad_ia. La pone y la ve
+// quien vea el lead: el asesor en los suyos, admin y oficina en todos (la RPC lo exige). La tarjeta trae siempre las llamas y el rótulo; el CSS los muestra con .es-potencial.
 const CHIP_POTENCIAL = '<span class="chip-potencial"><i class="fas fa-fire" aria-hidden="true"></i>Lead potencial</span>';
-const puedeMarcarPotencial = () => ROL === 'admin';
+const puedeMarcarPotencial = () => ['admin', 'administrativo', 'asesor'].includes(ROL);
 const textoFuego = on => on ? 'Quitar «Lead potencial»' : 'Marcar como «Lead potencial»';
 const potencialEnVuelo = new Set();
 function fijarLeadPotencial(l, on) {
@@ -52197,7 +52197,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-23', id: '2026-12-23-lead-potencial', roles: ['admin'], emoji: '🔥', titulo: 'Leads: marca los que prometen con el fueguito', texto: 'En las tarjetas de Leads, donde estaba la casilla ahora hay un fueguito. Tócalo y la ficha queda como «Lead potencial», con llamas suaves; tócalo otra vez para quitarlo. En el teléfono, está en el menú ⋯ de la ficha. El asesor del cliente ve la marca. Para eliminar varios leads a la vez, usa la vista de lista.', donde: { sec: 'leads', label: 'Ir a Leads' } },
+  { fecha: '2026-12-23', id: '2026-12-23-lead-potencial', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔥', titulo: 'Leads: marca los que prometen con el fueguito', texto: 'Cada tarjeta de Leads tiene un fueguito arriba a la derecha. Tócalo y la ficha queda como «Lead potencial», con llamas suaves; tócalo otra vez para quitarlo. En el teléfono, está en el menú ⋯ de la ficha. La marca la ve todo el que tenga acceso a ese lead.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-23', id: '2026-12-23-mis-leads-admin', roles: ['admin'], emoji: '🙋', titulo: 'Mis leads: tus propios clientes, aparte', texto: 'Si te asignan leads a ti, aparece «Mis leads» en el menú, en Ventas. Arriba están tus consultas por atender, con el tiempo que queda y los botones Atender y No puedo; abajo, tus clientes abiertos. Si no tienes leads propios, la sección no sale.' },
   { fecha: '2026-12-23', id: '2026-12-23-venta-con-monto', roles: ['admin', 'asesor'], emoji: '💲', titulo: 'Leads: al marcar una venta se pide el monto', texto: 'Al pasar un lead a PAGO REALIZADO o VENTA COMPLETA desde la tarjeta, el CRM pide el monto de la venta y lo que compró el cliente. Si el lead ya tenía un monto, aparece escrito para confirmarlo. Así las ventas no quedan en $0.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-23', id: '2026-12-23-no-se-pierde-lo-escrito', roles: ['admin', 'administrativo', 'asesor'], emoji: '✍️', titulo: 'Lo que escribes ya no se borra', texto: 'En Disponibilidad y en Tareas, si otra persona responde mientras escribes, tu texto se conserva. En WhatsApp, si un mensaje no sale, vuelve al cuadro para reenviarlo, y descartar un comprobante pide confirmación. En Leads, «Limpiar» también quita el rango de fechas.' },
