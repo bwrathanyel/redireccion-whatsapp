@@ -243,6 +243,9 @@ function partesConsulta(texto) {
     || Object.values(e)[0] || '';
   return r;
 }
+// Admin que entra en el reparto (ej. Luis Rueda): sus propios leads los atiende igual que un asesor.
+const esMiLeadAdmin = l => ROL === 'admin' && !!MI_NOMBRE && l.asesor === MI_NOMBRE;
+const atiendeLead = l => ROL === 'asesor' || esMiLeadAdmin(l);
 // Botón principal de la tarjeta y del drawer según el estado. Mismos permisos
 // por rol que tenían los botones rápidos del drawer.
 // l._tieneReserva sale de leads_con_reserva (marcarLeadsConReserva): true/false, o
@@ -250,7 +253,7 @@ function partesConsulta(texto) {
 function accionPrincipalLead(l) {
   const vende = ROL === 'asesor' || ROL === 'admin';
   const verReserva = { key: 'reservas', texto: 'Ver reserva', icono: 'fa-suitcase-rolling', ver: true };
-  if (l.estado === 'POR ATENDER' && !l.fecha_primer_contacto && ROL === 'asesor' && !leadSoloLectura()) return { key: 'atender', texto: 'Atender', icono: 'fa-check' };
+  if (l.estado === 'POR ATENDER' && !l.fecha_primer_contacto && atiendeLead(l) && !leadSoloLectura()) return { key: 'atender', texto: 'Atender', icono: 'fa-check' };
   if (l._tieneReserva && vende) return verReserva;
   if (['POR ATENDER', 'ATENDIDO', 'CLIENTE CONTACTADO'].includes(l.estado)) return vende ? { key: 'cotizar', texto: 'Cotizar', icono: 'fa-file-invoice-dollar' } : null;
   if (['COTIZACION ENVIADA', 'EN ESPERA DE PAGO'].includes(l.estado) || (l.estado === 'PAGO REALIZADO' && l._tieneReserva === false)) return ROL === 'asesor' || esOficina() ? { key: 'reserva', texto: 'Crear reserva', icono: 'fa-plus' } : null;
@@ -346,7 +349,7 @@ function ejecutarAccionLead(l, key) {
   }
 }
 // Asesor: cuenta desde que le llegó el lead (lotes y reasignaciones traen fecha_creacion vieja).
-const fechaLlegadaLead = l => l._reingreso ? l._reingreso.desde : ROL !== 'asesor' ? l.fecha_creacion : [l.fecha_asignacion_actual, l.lote_asignado_at].filter(Boolean).reduce((a, b) => new Date(b) > new Date(a) ? b : a, l.fecha_creacion);
+const fechaLlegadaLead = l => l._reingreso ? l._reingreso.desde : !atiendeLead(l) ? l.fecha_creacion : [l.fecha_asignacion_actual, l.lote_asignado_at].filter(Boolean).reduce((a, b) => new Date(b) > new Date(a) ? b : a, l.fecha_creacion);
 function badgeNombreDudoso(l) {
   if (!l.nombre_dudoso) return '';
   return ` <span style="color:#f59e0b" title="No parece un Nombre propio, cuando tengas su nombre, edítalo">❓</span>`;
@@ -3838,7 +3841,7 @@ async function startApp() {
   if (booted) return; booted = true;
   window.__rum?.conectar(sb); window.__rum?.mark('arranque:inicio');
   arrancar(
-    renderNavItems, renderFavoritos, fijarSolicitudesArriba, setupAvisoPagos, ocultarHeadersVaciosMenu, setupNav, setupMenuMovil, setupAppBar, setupBusquedaGlobal, setupLongPressSeleccion,
+    renderNavItems, renderFavoritos, fijarSolicitudesArriba, setupAvisoPagos, ocultarHeadersVaciosMenu, setupNav, setupMenuMovil, setupAppBar, setupBusquedaGlobal,
     setupTarifarioTabs, setupLightbox, setupMensajes, setupWhatsapp, setupDms, setupConvLead, setupCorreo, setupRedes,
     setupPostventa, setupTutorial, setupTutoriales, registrarServiceWorkerConAviso, iniciarCentroNovedades, setupInstalacionPwa, sincronizarSuscripcionPush,
     setupDocumentosRevisiones, setupHoy, setupColaInbox, setupPausaAsesor, setupConsultorIA, setupAsistente, setupLyra, setupBoleteriaSeccion, setupMisNotas, setupContactosDirectos, setupRepartir, setupExportes, setupKpisPlegables,
@@ -3865,6 +3868,9 @@ async function startApp() {
   const seccionGuardada = ultimaSeccionLocal() || MI_PREFERENCIAS.ultima_seccion;
   // usuarioPuedeAbrirSeccion y no solo que exista #sec-*: las secciones que
   // salieron del menú (Mis Notas, Voz IA...) conservan su HTML.
+  const misLeadsAdmin = ROL === 'admin' ? iniciarMisLeads() : null;
+  // La entrada «Mis leads» existe solo si hay leads propios: hay que saberlo antes de restaurarla.
+  if (seccionGuardada === 'mis-leads') await misLeadsAdmin;
   const seccionValida = seccionGuardada && seccionGuardada !== 'hoy' && document.getElementById('sec-' + seccionGuardada) && usuarioPuedeAbrirSeccion(seccionGuardada);
   // Las secciones que no leen STATS se abren ya, sin esperar a loadStats():
   // antes el admin veía el dashboard 1-2 s y recién ahí saltaba a la suya.
@@ -11286,6 +11292,8 @@ function setupFilters() {
   initDateRangePicker('f');
   leadsView = initViewSwitcher('leads-view-switch', 'leads', 'tarjetas', v => {
     const antes = leadsView; leadsView = v; applyLeadsView();
+    // Las casillas solo existen en la lista: fuera de ella no se borra a ciegas lo que quedó marcado.
+    if (v !== 'lista') clearSelection();
     if ((antes === 'lista') !== (v === 'lista')) loadTable(true);
   });
   // Clave propia del teléfono (view_leads_movil): el escritorio no la usa. Por defecto, la ficha F.
@@ -11526,6 +11534,7 @@ function wireLeadCards(contenedor, data, { drag = false } = {}) {
 // el bot actualiza leads sin parar y cada lote hacía parpadear la lista.
 async function loadTable(silencioso) {
   if (ROL === 'asesor') window.ciProgramarCarga?.();
+  else if (currentSec === 'mis-leads') programarMisLeads();
   const gen = ++genCarga;
   const loading = document.getElementById('tbl-loading'), empty = document.getElementById('tbl-empty');
   empty.classList.remove('show'); if (silencioso !== true) loading.classList.add('show');
@@ -11556,7 +11565,7 @@ async function loadTable(silencioso) {
     const cc = CANAL_CLASS[l.canal] ?? '', wa = l.telefono ? l.telefono.replace(/\D/g, '') : '', av = clientAvatar(l);
     return `<tr>
       <td class="solo-admin-borrar"><input type="checkbox" class="lead-check" data-id="${l.id}" ${SELECTED_LEADS.has(l.id) ? 'checked' : ''}></td>
-      <td class="td-name"><div class="lead-name"><div class="ln-ava" style="background:${av.color}22;color:${av.color}"><i class="fas ${av.icon}"></i></div>${esc(nombreLead(l))}${badgePrioridadIA(l)}${badgeSeguidorIG(l)}${badgeNombreDudoso(l)}${badgeLeadRescatado(l)}${badgeContactoDirecto(l)}${badgeAsignadoEnLote(l)}${badgeCampanaOrigen(l)}${l.es_prueba ? ' <span class="chip-prueba">PRUEBA</span>' : ''}</div></td>
+      <td class="td-name"><div class="lead-name"><div class="ln-ava" style="background:${av.color}22;color:${av.color}"><i class="fas ${av.icon}"></i></div>${esc(nombreLead(l))}${l.lead_potencial ? ' ' + CHIP_POTENCIAL : ''}${badgePrioridadIA(l)}${badgeSeguidorIG(l)}${badgeNombreDudoso(l)}${badgeLeadRescatado(l)}${badgeContactoDirecto(l)}${badgeAsignadoEnLote(l)}${badgeCampanaOrigen(l)}${l.es_prueba ? ' <span class="chip-prueba">PRUEBA</span>' : ''}</div></td>
       <td data-label="Teléfono" class="muted">${textoTelefonoLead(l)}${l.requiere_revision_telefono ? ' <i class="fas fa-flag" style="color:#ef4444" title="Número marcado para revisión"></i>' : ''}${l.telefono_colision_revision ? ' <i class="fas fa-triangle-exclamation" style="color:#f59e0b" title="Este teléfono coincide con otro lead abierto -- revisar antes de fusionar"></i>' : ''}</td>
       <td data-label="Destino">${esc(l.destino)}</td>
       <td data-label="Canal"><span class="chip ${cc}">${esc(l.canal)}</span></td>
@@ -11608,6 +11617,7 @@ function wireTarjetaLead(el, lead0, { drag = false } = {}) {
   el.querySelector('.lc-cta')?.addEventListener('click', e => { e.stopPropagation(); ejecutarAccionLead(lead, e.currentTarget.dataset.accion); });
   el.querySelector('.lc-rapida')?.addEventListener('click', e => { e.stopPropagation(); cotizacionRapidaLead(actual()); });
   el.querySelector('.lc-mas')?.addEventListener('click', e => { e.stopPropagation(); abrirAccionesLeadSheet(lead); });
+  el.querySelector('.lc-fuego')?.addEventListener('click', e => { e.stopPropagation(); alternarLeadPotencial(lead); });
 }
 // Menú "⋯" de la tarjeta: todo lo que no es el botón principal. Cada opción
 // cierra esta hoja y recién abre lo siguiente en su popstate -- dos hojas
@@ -11620,6 +11630,7 @@ function abrirAccionesLeadSheet(l) {
   const opciones = [
     { k: 'ficha', t: 'Abrir ficha', i: 'fa-id-card', go: () => openDrawer(l) },
     ROL !== 'administrativo' && { k: 'estado', t: 'Cambiar estado', i: 'fa-arrows-rotate', go: () => abrirEstadoLeadSheet(l) },
+    puedeMarcarPotencial() && { k: 'potencial', t: textoFuego(l.lead_potencial), i: 'fa-fire', go: () => alternarLeadPotencial(l) },
     vende && wa && !l.whatsapp_perfil_compartido && { k: 'wa-msg', t: 'Mensaje frecuente por WhatsApp', i: 'fa-comment-dots', go: () => waElegirMensaje(l) },
     vende && { k: 'pagos', t: 'Datos de pago', i: 'fa-building-columns', go: () => metodosPago().abrirHoja({ telefono: wa }) },
     vende && cta !== 'cotizar' && { k: 'cotizar', t: 'Cotizar', i: 'fa-file-invoice-dollar', go: () => cbDesdeLead(l) },
@@ -11630,7 +11641,7 @@ function abrirAccionesLeadSheet(l) {
     (vende || ROL === 'administrativo') && { k: 'disp', t: 'Pedir disponibilidad', i: 'fa-hotel', go: () => disponibilidad().pedir({ lead: l }) },
     wa && { k: 'avisar', t: 'Avisar número incorrecto', i: 'fa-flag', go: () => abrirAvisarTelefono(l) },
     // En el teléfono no hay bandeja: sin esto el asesor no puede soltar el lead. Mismas condiciones que reasignar_lead.
-    esMovil() && ROL === 'asesor' && !l.no_reasignar && l.estado === 'POR ATENDER' && !l.fecha_primer_contacto && { k: 'no-puedo', t: 'No puedo: pasar a otro asesor', i: 'fa-xmark', go: async () => { if (await noPuedoInboxLead(l)) loadTable(); } },
+    esMovil() && atiendeLead(l) && !l.no_reasignar && l.estado === 'POR ATENDER' && !l.fecha_primer_contacto && { k: 'no-puedo', t: 'No puedo: pasar a otro asesor', i: 'fa-xmark', go: async () => { if (await noPuedoInboxLead(l)) loadTable(); } },
   ].filter(Boolean);
   cont.innerHTML = opciones.map(o => `<button type="button" class="estado-opt" data-k="${o.k}"><i class="fas ${o.i} ao-ic"></i><span class="eo-txt">${esc(o.t)}</span></button>`).join('');
   cont.querySelectorAll('.estado-opt').forEach((b, i) => b.addEventListener('click', () => {
@@ -11858,6 +11869,32 @@ function updateBulkBar() {
   if (selectAll) selectAll.checked = ids.length > 0 && ids.every(id => SELECTED_LEADS.has(id));
 }
 function clearSelection() { SELECTED_LEADS.clear(); updateBulkBar(); document.querySelectorAll('.lead-check').forEach(cb => cb.checked = false); }
+// Lead potencial: marca a mano (columna lead_potencial), aparte de prioridad_ia. La pone el admin y la ve
+// quien vea el lead. La tarjeta trae siempre las llamas y el rótulo; el CSS los muestra con .es-potencial.
+const CHIP_POTENCIAL = '<span class="chip-potencial"><i class="fas fa-fire" aria-hidden="true"></i>Lead potencial</span>';
+const puedeMarcarPotencial = () => ROL === 'admin';
+const textoFuego = on => on ? 'Quitar «Lead potencial»' : 'Marcar como «Lead potencial»';
+const potencialEnVuelo = new Set();
+function fijarLeadPotencial(l, on) {
+  // Leads, Mis leads y la ficha abierta guardan objetos distintos del mismo lead.
+  [l, LEADS_PAGINA[l.id], MIS_LEADS.find(x => x.id === l.id), currentLead].forEach(x => { if (x?.id === l.id) x.lead_potencial = on; });
+  document.querySelectorAll(`.lead-card[data-lead-id="${l.id}"]`).forEach(card => {
+    card.classList.toggle('es-potencial', on);
+    const b = card.querySelector('.lc-fuego');
+    if (b) { b.setAttribute('aria-pressed', String(on)); b.title = textoFuego(on); }
+  });
+}
+async function alternarLeadPotencial(l) {
+  if (!puedeMarcarPotencial() || potencialEnVuelo.has(l.id)) return;
+  const on = !l.lead_potencial;
+  potencialEnVuelo.add(l.id);
+  fijarLeadPotencial(l, on);
+  const { data, error } = await sb.rpc('marcar_lead_potencial', { p_lead_id: l.id, p_potencial: on });
+  potencialEnVuelo.delete(l.id);
+  if (!error && data?.ok) return;
+  fijarLeadPotencial(l, !on);
+  errToast('No se pudo guardar «Lead potencial»: ' + (error?.message || (data?.error === 'no_existe' ? 'el lead ya no existe' : data?.error) || 'intenta de nuevo'));
+}
 function leadCardHtml(l) {
   const cc = CANAL_CLASS[l.canal] ?? '', wa = l.telefono ? l.telefono.replace(/\D/g, '') : '', av = clientAvatar(l);
   // Tarjeta de acción: estado y tiempo arriba, la consulta resumida (nunca el
@@ -11868,7 +11905,7 @@ function leadCardHtml(l) {
   // "Sin atender" es dato (rol + estado + sin fecha_primer_contacto), no
   // presentación: el CSS (.tiene-sin-atender dentro de @media(max-width:760px))
   // decide qué se ve, así rotar el teléfono no deja la tarjeta desactualizada.
-  const sinAtenderDatos = ROL === 'asesor' && l.estado === 'POR ATENDER' && !l.fecha_primer_contacto;
+  const sinAtenderDatos = atiendeLead(l) && l.estado === 'POR ATENDER' && !l.fecha_primer_contacto;
   const FALLBACK_COLOR = '#8b93ad';
   const estadoColor = ESTADO_COLORS[l.estado] || FALLBACK_COLOR;
   const cta = accionPrincipalLead(l);
@@ -11886,8 +11923,9 @@ function leadCardHtml(l) {
   const fechaViaje = pc.etiquetas['Fecha estimada'] || pc.etiquetas.Fechas || l.fecha_estimada;
   const chipsFichas = [fechaViaje && `<i class="fas fa-calendar-days"></i>${esc(fechaViaje)}`, fichas && pc.etiquetas.Presupuesto && esc('Presupuesto ' + pc.etiquetas.Presupuesto)]
     .filter(Boolean).map(t => `<span class="lc-chip">${t}</span>`).join('');
-  return `<div class="entity-card lead-card ${sinAtenderDatos ? 'tiene-sin-atender' : ''}" data-lead-id="${l.id}" style="position:relative;border-left:4px solid ${estadoColor}">
-    <input type="checkbox" class="lead-check solo-admin-borrar" data-id="${l.id}" ${SELECTED_LEADS.has(l.id) ? 'checked' : ''} style="position:absolute;top:10px;right:10px;width:18px;height:18px">
+  return `<div class="entity-card lead-card ${sinAtenderDatos ? 'tiene-sin-atender' : ''}${l.lead_potencial ? ' es-potencial' : ''}" data-lead-id="${l.id}" style="position:relative;border-left:4px solid ${estadoColor}">
+    <span class="lc-llamas" aria-hidden="true"></span>
+    ${puedeMarcarPotencial() ? `<button type="button" class="lc-fuego" aria-pressed="${!!l.lead_potencial}" aria-label="Lead potencial" title="${textoFuego(l.lead_potencial)}"><i class="fas fa-fire" aria-hidden="true"></i></button>` : ''}
     <div class="lc-head">
       ${sinAtenderDatos ? `<span class="badge-st sin-atender-movil" style="color:var(--accent-ink);background:var(--accent-soft)">Sin atender</span>` : ''}
       <span class="estado-stepper" data-id="${l.id}">
@@ -11898,6 +11936,7 @@ function leadCardHtml(l) {
       <button type="button" class="chip-estado" data-estado-chip="${l.id}" style="color:${estadoColor};background:${estadoColor}2e" aria-label="Cambiar estado">${esc(niceEstado(l.estado))} <i class="fas fa-chevron-down"></i></button>
       <span class="lc-tiempo">${esc(tiempoRelativo(fechaLlegadaLead(l)))}</span>
       ${seguimientoActivo(l) ? chipSeguimiento(l) : ''}
+      ${CHIP_POTENCIAL}
     </div>
     <div class="ec-top">
       <div class="ec-ava" style="background:${av.color}22;color:${av.color}"><i class="fas ${av.icon}"></i></div>
@@ -11989,12 +12028,79 @@ function renderPager(pages) {
   if (nx) nx.onclick = () => { page++; loadTable(); window.scrollTo({ top: 0, behavior: 'smooth' }); };
 }
 
-/* ---------- Inbox de leads estilo Telegram (solo rol asesor) ----------
+/* ---------- Mis leads (admin con leads propios, 2026-12-23) ----------
+   La bandeja #leads-inbox es un solo DOM: para admin vive en sec-mis-leads. La entrada del
+   menú se ve solo mientras tenga consultas o clientes abiertos (body.nav-ver-mis-leads). */
+let MIS_LEADS = [], genMisLeads = 0, timerMisLeads = null;
+const MIS_LEADS_MAX = 300;
+const MIS_LEADS_CERRADOS_PG = `(${[...ESTADOS_SIN_SEGUIMIENTO, 'NUMERO INVALIDO'].map(e => `"${e}"`).join(',')})`;
+const tieneBandeja = () => ROL === 'asesor' || ROL === 'admin';
+const veMisLeads = () => ROL === 'admin' && document.body.classList.contains('nav-ver-mis-leads');
+const bandejaVisible = () => ROL === 'admin' ? !document.hidden && currentSec === 'mis-leads' : leadsVisible();
+async function iniciarMisLeads() {
+  const bandeja = document.getElementById('leads-inbox');
+  if (bandeja) document.getElementById('ml-bandeja')?.append(bandeja);
+  document.getElementById('ml-recargar')?.addEventListener('click', async e => {
+    const b = e.currentTarget; b.disabled = true;
+    await recargarMisLeads(); b.disabled = false;
+  });
+  await recargarMisLeads();
+}
+const recargarMisLeads = () => Promise.all([loadInboxLeads(), cargarMisLeads()]).catch(e => console.error('mis-leads', e));
+function programarMisLeads() { clearTimeout(timerMisLeads); timerMisLeads = setTimeout(cargarMisLeads, 800); }
+async function cargarMisLeads() {
+  if (ROL !== 'admin' || !MI_NOMBRE) return;
+  const gen = ++genMisLeads, aviso = document.getElementById('ml-error');
+  const { data, error } = await sinLeadsDeVoucher(filtrarLeadsComerciales(sb.from('leads').select('*')))
+    .eq('asesor', MI_NOMBRE).is('archivado_at', null).not('estado', 'in', MIS_LEADS_CERRADOS_PG)
+    .order('updated_at', { ascending: false }).order('id', { ascending: false }).limit(MIS_LEADS_MAX);
+  if (gen !== genMisLeads) return;
+  if (!error) await marcarLeadsConReserva(data);
+  if (gen !== genMisLeads) return;
+  document.getElementById('ml-loading')?.classList.remove('show');
+  if (aviso) aviso.hidden = !error;
+  if (error) { console.error('mis-leads', error); return; }
+  MIS_LEADS = data || [];
+  renderMisLeads();
+}
+// Lo que está arriba, en la bandeja, no se repite abajo.
+const misLeadsEnGestion = () => MIS_LEADS.filter(l => !esConsultaPorAtender(l) && !esReingresoLead(l));
+function renderMisLeads() {
+  const grid = document.getElementById('ml-grid'), filas = misLeadsEnGestion();
+  if (grid) {
+    document.getElementById('ml-count').textContent = filas.length;
+    document.getElementById('ml-empty').classList.toggle('show', !filas.length);
+    document.getElementById('ml-tope').hidden = MIS_LEADS.length < MIS_LEADS_MAX;
+    grid.innerHTML = filas.map(leadCardHtml).join('');
+    wireLeadCards(grid, filas);
+  }
+  actualizarMisLeadsNav();
+}
+function actualizarMisLeadsNav() {
+  const n = INBOX_LEADS.length, hay = n > 0 || MIS_LEADS.length > 0, badge = document.getElementById('nav-misleads-count');
+  if (badge) { badge.textContent = n; badge.style.display = n ? '' : 'none'; }
+  if (veMisLeads() === hay) return;
+  document.body.classList.toggle('nav-ver-mis-leads', hay);
+  ocultarHeadersVaciosMenu();
+}
+// reingresos_pendientes es solo del asesor: el admin usa la lista global, filtrada a lo suyo y con la misma forma.
+async function misReingresosAdmin() {
+  const { data, error } = await sb.rpc('reingresos_pendientes_admin');
+  const mios = (Array.isArray(data) ? data : []).filter(x => x.asesor === MI_NOMBRE);
+  if (error || !mios.length) return { data: [], error };
+  const r = await sb.from('leads').select('*').in('id', mios.map(x => x.lead_id));
+  if (r.error) return r;
+  const porId = new Map(r.data.map(l => [String(l.id), l]));
+  return { error: null, data: mios.map(x => ({ lead: porId.get(String(x.lead_id)), desde: x.desde, ultimo: x.ultimo, contactos: x.contactos,
+    plazo: { estado: x.vencido ? 'vencido' : x.pausado ? 'pausado' : 'activo', restantes_min: x.restantes_min, limite_min: x.limite_min } })) };
+}
+
+/* ---------- Inbox de leads estilo Telegram (asesor, y admin en Mis leads) ----------
    Reemplaza la dependencia de Telegram para el flujo Atender/No puedo/Avisar
    número: mismos datos, mismas 3 acciones, pero sobre las RPC ya existentes
    (actualizar_lead, reasignar_lead) + reportar_telefono_incorrecto (nueva). */
 async function loadInboxLeads() {
-  if (ROL !== 'asesor') return;
+  if (!tieneBandeja()) return;
   document.getElementById('inbox-loading').classList.add('show');
   const gen = ++genCargaInbox, aviso = document.getElementById('inbox-error');
   if (aviso) aviso.hidden = true;
@@ -12007,10 +12113,11 @@ async function loadInboxLeads() {
   if (gen !== genCargaInbox) return;
   const cambioReingresos = aplicarReingresos(reingreso);
   const error = resultados.find(r => r.error)?.error, data = [...resultados.flatMap(r => r.data || []), ...(reingreso.lista || [])];
-  if (cambioReingresos) { loadTable(); if (typeof loadClientesFrios === 'function') loadClientesFrios(); }
+  if (cambioReingresos && ROL === 'admin') renderMisLeads();
+  else if (cambioReingresos) { loadTable(); if (typeof loadClientesFrios === 'function') loadClientesFrios(); }
   pintarAvisoReingreso(currentLead);
   document.getElementById('inbox-loading').classList.remove('show');
-  if (error) { console.error('inbox', error); if (aviso) aviso.hidden = false; errToast('No se pudieron actualizar las consultas por atender'); return; }
+  if (error) { console.error('inbox', error); if (aviso) aviso.hidden = false; if (ROL === 'asesor' || currentSec === 'mis-leads') errToast('No se pudieron actualizar las consultas por atender'); return; }
   // La consulta que lleva más tiempo esperando encabeza la cola (FIFO), también al recargar.
   INBOX_LEADS = ordenarInbox([...new Map((data || []).filter(esConsultaPorAtender).map(l => [String(l.id), l])).values()]);
   renderInbox();
@@ -12023,7 +12130,7 @@ let genCargaInbox = 0;
 const RPC_INEXISTENTE = e => e && (e.code === 'PGRST202' || e.code === '42883');
 async function pedirReingresos() {
   try {
-    const { data, error } = await sb.rpc('reingresos_pendientes');
+    const { data, error } = await (ROL === 'admin' ? misReingresosAdmin() : sb.rpc('reingresos_pendientes'));
     if (error) return RPC_INEXISTENTE(error) ? { lista: [], vacio: true } : { error };
     const recibido = Date.now();
     return { lista: (Array.isArray(data) ? data : []).filter(x => x?.lead?.id != null).map(x => ({ ...x.lead, _reingreso: { desde: x.desde, ultimo: x.ultimo, contactos: x.contactos, plazo: x.plazo, recibido } })) };
@@ -12045,7 +12152,7 @@ function aplicarReingresos(r) {
 let reingresosIniciados = false;
 let reingresosCargando = false;
 async function refrescarReingresos() {
-  if (ROL !== 'asesor' || reingresosCargando) return;
+  if (!tieneBandeja() || reingresosCargando) return;
   reingresosCargando = true;
   try {
     const r = await pedirReingresos();
@@ -12103,7 +12210,7 @@ function estadoPlazoInbox(l, ahora = Date.now()) {
   return { texto: restante > 0 ? `${Math.ceil(restante)} min para reasignación` : 'Plazo agotado · verificando asignación', urgente: restante > 0 && restante <= p.limite_min * .25, critico: restante > 0 && restante <= 5, ambar: restante > 0 && restante <= p.limite_min * .5, avance: restante > 0 ? Math.max(0, Math.min(100, (1 - restante / p.limite_min) * 100)) : undefined };
 }
 async function actualizarPlazosInbox() {
-  if (ROL !== 'asesor') return;
+  if (!tieneBandeja()) return;
   if (plazosCargando) { plazosRepetir = true; return; }
   plazosCargando = true;
   const pendientes = INBOX_LEADS.filter(l => !l.no_reasignar && !l._reingreso && (!PLAZOS_INBOX.has(String(l.id)) || PLAZOS_INBOX.get(String(l.id)).clave !== clavePlazoInbox(l) || Date.now() - PLAZOS_INBOX.get(String(l.id)).recibido >= 55000));
@@ -12198,7 +12305,8 @@ function renderInbox(opts = {}) {
   if (sub) sub.textContent = INBOX_LEADS.length ? `Empieza por la primera · esperando ${tiempoRelativo(fechaLlegadaLead(INBOX_LEADS[0]))}` : '';
   actualizarMascaraCola();
   actualizarAvisoUrgenciaInbox();
-  actualizarBadgeLeads(INBOX_LEADS.length);
+  // El contador de Leads del admin es el de toda la empresa: lo suyo va en la entrada Mis leads.
+  if (ROL === 'admin') actualizarMisLeadsNav(); else actualizarBadgeLeads(INBOX_LEADS.length);
 }
 // Solo texto/estilos: es lo único que se refresca cada minuto sin re-render.
 function pintarTarjetaInbox(card, l, i, opts = {}) {
@@ -12245,7 +12353,7 @@ function actualizarMascaraCola() {
 // Móvil, vista compacta: primer toque en una fila de la cola la abre en el sitio (botones a la vista); el segundo abre la ficha.
 // Con la ficha F (sin .vista-compacta) cada consulta ya muestra sus botones: tocarla abre la ficha.
 function abrirFilaMovil(card) {
-  if (!matchMedia('(max-width:760px)').matches || !document.getElementById('sec-leads')?.classList.contains('vista-compacta') || card.classList.contains('es-siguiente') || card.classList.contains('abierta')) return false;
+  if (!matchMedia('(max-width:760px)').matches || !card.closest('#sec-leads.vista-compacta') || card.classList.contains('es-siguiente') || card.classList.contains('abierta')) return false;
   card.parentElement.querySelectorAll('.inbox-card.abierta').forEach(c => c.classList.remove('abierta'));
   card.classList.add('abierta');
   card.scrollIntoView({ block: 'nearest' });
@@ -12283,8 +12391,8 @@ function setupColaInbox() {
 // solo lo que cambió, sin re-render ni perder el scroll de la cola.
 function refrescarRelojInbox() {
   // El sondeo de reingresos va primero: con la bandeja vacía es justo cuando hace falta.
-  if (ROL === 'asesor' && !document.hidden && (INBOX_LEADS.some(l => l._reingreso) || Date.now() - ultimoRefrescoReingresos > 300000)) { ultimoRefrescoReingresos = Date.now(); refrescarReingresos(); }
-  if (!leadsVisible() || !INBOX_LEADS.length) return;
+  if ((ROL === 'asesor' || veMisLeads()) && !document.hidden && (INBOX_LEADS.some(l => l._reingreso) || Date.now() - ultimoRefrescoReingresos > 300000)) { ultimoRefrescoReingresos = Date.now(); refrescarReingresos(); }
+  if (!bandejaVisible() || !INBOX_LEADS.length) return;
   const grid = document.getElementById('inbox-grid');
   if (!grid) return;
   INBOX_LEADS.forEach(l => {
@@ -12438,7 +12546,7 @@ function pintarAvisoReasignacion(info) {
 }
 // Ficha de un cliente que volvió a escribir: mismo acuse que su tarjeta en Consultas.
 function pintarAvisoReingreso(l) {
-  const abierta = l && ROL === 'asesor' && document.getElementById('drawer')?.classList.contains('open') && String(currentLead?.id) === String(l.id);
+  const abierta = l && atiendeLead(l) && document.getElementById('drawer')?.classList.contains('open') && String(currentLead?.id) === String(l.id);
   const re = abierta ? REINGRESOS.get(String(l.id)) : null;
   let el = document.getElementById('d-reingreso');
   if (!re) { el?.remove(); return; }
@@ -12495,7 +12603,7 @@ function renderHoy() {
 }
 function renderHoyAsesor() {
   const saludo = document.getElementById('hoy-saludo');
-  if (!saludo) return; // sec-hoy no montada todavía
+  if (!saludo || ROL !== 'asesor') return; // sec-hoy no montada todavía, o es el Hoy del admin
   saludo.textContent = 'Buen día' + (MI_NOMBRE ? ', ' + MI_NOMBRE.split(' ')[0] : '');
   document.getElementById('hoy-resumen').textContent = `${INBOX_LEADS.length} lead(s) esperan respuesta`;
   document.getElementById('hoy-urgent-count').textContent = INBOX_LEADS.length;
@@ -13087,7 +13195,7 @@ function openDrawer(l, opciones = {}) {
     </details>`;
   const lectura = (etiqueta, id, extra = '', icono = '') => `<div class="dl-fila"><dt>${icono ? `<i class="fas ${icono}"></i>` : ''}${etiqueta}</dt><dd><span data-lect="${id}"></span>${extra}</dd></div>`;
   const dis = soloLectura ? 'disabled' : '';
-  const badges = `${badgeNombreDudoso(l)}${badgeLeadRescatado(l)}${badgeContactoDirecto(l)}${badgeAsignadoEnLote(l)}${badgeCampanaOrigen(l)}`;
+  const badges = `${l.lead_potencial ? CHIP_POTENCIAL : ''}${badgeNombreDudoso(l)}${badgeLeadRescatado(l)}${badgeContactoDirecto(l)}${badgeAsignadoEnLote(l)}${badgeCampanaOrigen(l)}`;
   if (l.meta_ad_id || l.meta_ref) queueMicrotask(() => pintarOrigenAnuncio(l.id));
   if (l.meta_post_id || /instagram|facebook/i.test(l.canal || '')) queueMicrotask(() => pintarOrigenPublicacion(l.id));
   const cabeceraHtml = `
@@ -19406,11 +19514,9 @@ async function loadContactosDirectos() {
     .eq('tipo', 'clic_bio_whatsapp').in('lead_id', leads.map(l => l.id));
   const origenPorLead = new Map((eventos || []).map(e => [e.lead_id, e.detalle?.origen]));
   // Misma tarjeta que Leads (leadCardHtml) para que se lean igual; el origen
-  // de bio-redes se agrega como fila extra y sin checkbox de borrado masivo
-  // (no hay barra bulk en esta sección).
+  // de bio-redes se agrega como fila extra.
   body.innerHTML = leads.map(leadCardHtml).join('');
   [...body.querySelectorAll('.entity-card')].forEach((el, i) => {
-    el.querySelector('.lead-check')?.remove();
     const origen = origenPorLead.get(leads[i].id);
     if (origen) el.querySelector('.ec-context')?.insertAdjacentHTML('afterend', `<div class="ec-row"><i class="fas fa-link"></i> Origen: ${esc(origen)}</div>`);
   });
@@ -47887,10 +47993,9 @@ function subscribeRealtime() {
       // masivo con estado ya PAGO REALIZADO, hallazgo real 2026-07-24: sin
       // este chequeo, cualquier INSERT terminaba en el inbox del asesor con
       // botón Atender aunque la venta ya estuviera cerrada).
-      if (ROL === 'asesor') {
-        if (esConsultaPorAtender(payload.new) && payload.new.asesor === MI_NOMBRE) recibirLeadNuevoInbox(payload.new);
-        if (esRecontactoLead(payload.new)) programarRecontactosLive();
-      }
+      if (tieneBandeja() && esConsultaPorAtender(payload.new) && payload.new.asesor === MI_NOMBRE) recibirLeadNuevoInbox(payload.new);
+      if (ROL === 'asesor' && esRecontactoLead(payload.new)) programarRecontactosLive();
+      if (esMiLeadAdmin(payload.new)) programarMisLeads();
     })
     // RLS ya filtra este evento a leads propios -- si uno deja de estar
     // pendiente por otra vía (ej. lo editan a mano en el drawer/tabla), sale
@@ -47898,15 +48003,18 @@ function subscribeRealtime() {
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'leads' }, payload => {
       if (canal !== canalLeadsLive) return;
       if (cbLead?.id === payload.new.id) cbLeadActualizado(payload.new);
-      if (ROL === 'asesor') {
+      if (tieneBandeja()) {
         const l = payload.new;
         const reing = esReingresoLead(l);
         if (esConsultaPorAtender(l) && l.asesor === MI_NOMBRE) recibirLeadNuevoInbox(l);
         else if (INBOX_LEADS.some(x => x.id === l.id) && !(reing && l.asesor === MI_NOMBRE && !l.eliminado_at && l.estado !== 'POR ATENDER')) quitarDeInbox(l.id, 'fuera');
         // La ingesta deduplicada suma contactos_extra: puede ser un reingreso nuevo.
         if (l.asesor === MI_NOMBRE && l.estado !== 'POR ATENDER' && (reing || Date.now() - Date.parse(l.raw?.contactos_extra?.at?.(-1)?.fecha) < 120000)) refrescarReingresos();
-        if (esRecontactoLead(l) || CF_LEADS.some(x => x.id === l.id)) programarRecontactosLive();
-        window.ciProgramarCarga?.(350);
+        if (ROL === 'admin') { if (esMiLeadAdmin(l) || MIS_LEADS.some(x => x.id === l.id)) programarMisLeads(); }
+        else {
+          if (esRecontactoLead(l) || CF_LEADS.some(x => x.id === l.id)) programarRecontactosLive();
+          window.ciProgramarCarga?.(350);
+        }
       }
       // Solo ventas, con debounce y sin esqueleto: cada UPDATE de cualquier lead
       // (el bot escribe sin parar) recargaba la pestaña Reservas entera.
@@ -47951,6 +48059,7 @@ function resyncTrasSegundoPlano() {
   ultimoResync = Date.now();
   const p = loadStats().then(renderAllSiVisible);
   if (ROL === 'asesor') loadInboxLeads();
+  else if (ROL === 'admin') recargarMisLeads();
   if (document.getElementById('sec-leads')?.classList.contains('active')) loadTable(true);
   if (fuera > 120000 || canalLeadsLive?.state !== 'joined') reconectarLeadsLive(true);
   return p;
@@ -48095,7 +48204,6 @@ window.addEventListener('popstate', () => {
   else if (top.type === 'section') activateSection(top.prevSec, true);
   else if (top.type === 'tour') volverAlMenuTutorial(true);
   else if (top.type === 'menu') cerrarMenuMovil('fromNav');
-  else if (top.type === 'seleccion') top.limpiar?.();
   else if (top.type === 'tk-panel') top.cerrar?.();
   else if (top.type === 'capa') top.cerrar?.();
   else if (top.type === 'lyra') lyraCerrar(true);
@@ -48390,6 +48498,8 @@ const NAV_ITEMS = [
   { sec: 'mis-ventas', icon: 'fas fa-chart-column', label: 'Mis Ventas', padre: 'grp-inicio', padreAdmin: 'grp-herramientas', padreAsesor: 'grp-cobros', roles: '', sub: 'Tus ventas, cobros pendientes y tu rendimiento' },
   { sec: 'informe-diario', icon: 'fas fa-file-lines', label: 'Informe Diario', padre: 'grp-inicio', roles: 'nav-admin-only solo-informe-diario', id: 'nav-informe-diario' },
   { sec: 'leads', icon: 'fas fa-users', label: 'Leads', padre: 'grp-leads', roles: 'nav-administrativo-no' },
+  // Solo admin con leads propios (2026-12-23): aparece y desaparece con actualizarMisLeadsNav.
+  { sec: 'mis-leads', icon: 'fas fa-user-check', label: 'Mis leads', roles: 'nav-admin-only nav-administrativo-no', sub: 'Los clientes que tienes asignados tú', badge: 'nav-misleads-count', badgeDefault: '0' },
   { sec: 'pipeline', icon: 'fas fa-diagram-project', label: 'Pipeline', padre: 'grp-leads', roles: 'nav-administrativo-no' },
   { sec: 'repartir', icon: 'fas fa-share-nodes', label: 'Repartir números', padre: 'grp-leads', roles: 'nav-admin-only nav-administrativo-no', sub: 'Pega números o capturas y se reparten entre los asesores' },
   { sec: 'prospeccion', icon: 'fas fa-binoculars', label: 'Búsqueda activa', padre: 'grp-leads', roles: 'nav-admin-only nav-administrativo-no', sub: 'Salir a buscar empresas, aliados y proveedores' },
@@ -48471,6 +48581,7 @@ const NAV_PADRES = [
   { sec: 'correo', hoja: true },
   { sec: 'grp-inicio', icon: 'fas fa-chart-pie', label: 'Inicio' },
   { sec: 'tareas', hoja: true },
+  { sec: 'mis-leads', hoja: true },
   { sec: 'grp-leads', icon: 'fas fa-users', label: 'Leads', badge: 'nav-lead-count', badgeDefault: '—', badgeVisible: true },
   { sec: 'cotizacion-boletos', hoja: true },
   { sec: 'disponibilidad', hoja: true },
@@ -48504,7 +48615,7 @@ const NAV_HERRAMIENTAS = { sec: 'grp-herramientas', icon: 'fas fa-toolbox', labe
 const NAV_BLOQUES_ADMIN = [
   ['negocio', 'Negocio', ['grp-reservas', 'grp-cobros', 'grp-directorio', 'boletos-emitidos']],
   ['gestion', 'Gestión', ['grp-equipo', 'grp-ia', 'grp-marketing']],
-  ['ventas', 'Ventas', ['grp-leads', 'grp-tarifario', 'disponibilidad']],
+  ['ventas', 'Ventas', ['mis-leads', 'grp-leads', 'grp-tarifario', 'disponibilidad']],
   ['hoy', 'Hoy', ['grp-inicio', 'tareas', 'correo', 'grp-bandeja', 'mensajes']],
   ['mas', 'Más', ['grp-herramientas', 'recreo', 'grp-ayuda']],
 ];
@@ -49080,6 +49191,7 @@ function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'informe-diario') loadInformeDiario();
   if (sec === 'hoy') renderHoy();
   if (sec === 'leads') { loadTable(true); if (ROL === 'asesor') { loadInboxLeads(); loadClientesFrios(); } iniciarPollLeads(); }
+  if (sec === 'mis-leads') recargarMisLeads();
   if (sec === 'clientes-asignados') loadClientesAsignados();
   if (sec === 'mis-notas') loadMisNotas();
   if (sec === 'tarifario') loadTarifario(yaVista && Date.now() - cargaPrevia > TAR_REFRESCO_MS);
@@ -49553,71 +49665,6 @@ function setupAppBar() {
       ultimo = y;
     });
   }, { passive: true, capture: true });
-}
-
-/* ---------- Long-press para selección múltiple (Fase 5.5) ----------
-   Reusa TAL CUAL la selección que ya existe (wireLeadChecks/SELECTED_LEADS/
-   updateBulkBar, ver app.js ~2573) -- el long-press solo hace lo mismo que
-   tocar el checkbox: lo tilda y dispara su propio 'change'. Cero lógica de
-   selección duplicada.
-   Solo tarjetas de Leads: los checkboxes son solo-admin-borrar (admin) y
-   el checkbox SOLO existe en leadCardHtml -- postCardHtml (vista tarjetas
-   de Postulaciones) no tiene uno, así que ahí no hay nada que long-press
-   pueda tildar. Sumarle uno es una ampliación de scope, no esta fase. */
-function setupLongPressSeleccion() {
-  const LONG_PRESS_MS = 420, UMBRAL_MOVIMIENTO = 10;
-  let timer = null, x0 = 0, y0 = 0, disparado = false, tarjetaPress = null;
-  // Sin esto la tarjeta se queda hundida si el dedo se va sin soltar sobre
-  // ella (scroll, touchcancel del navegador, tarjeta repintada por realtime).
-  const soltarPress = () => {
-    if (!tarjetaPress) return;
-    tarjetaPress.classList.remove('lp-press');
-    tarjetaPress = null;
-  };
-
-  document.addEventListener('touchstart', e => {
-    if (ROL !== 'admin') return;
-    if (e.target.closest('button,a,input,select,.estado-arrow')) return;
-    const tarjeta = e.target.closest('.entity-card[data-lead-id]');
-    if (!tarjeta) return;
-    const cb = tarjeta.querySelector('.lead-check');
-    if (!cb || getComputedStyle(cb).display === 'none') return;
-    const t = e.touches[0];
-    x0 = t.clientX; y0 = t.clientY;
-    tarjetaPress = tarjeta;
-    tarjeta.classList.add('lp-press');
-    timer = setTimeout(() => {
-      const habiaSeleccion = SELECTED_LEADS.size > 0;
-      cb.checked = !cb.checked;
-      cb.dispatchEvent(new Event('change', { bubbles: true }));
-      navigator.vibrate?.(10);
-      soltarPress();
-      tarjeta.classList.add('lp-hecho');
-      tarjeta.addEventListener('animationend', () => tarjeta.classList.remove('lp-hecho'), { once: true });
-      disparado = true;
-      // Solo se registra en NAV_STACK la PRIMERA selección de la racha --
-      // si ya había algo seleccionado, el atrás ya tiene su entrada.
-      if (!habiaSeleccion && cb.checked) navPush({ type: 'seleccion', limpiar: clearSelection });
-      timer = null;
-    }, LONG_PRESS_MS);
-  }, { passive: true });
-
-  document.addEventListener('touchmove', e => {
-    if (!timer) return;
-    const t = e.touches[0];
-    if (Math.abs(t.clientX - x0) > UMBRAL_MOVIMIENTO || Math.abs(t.clientY - y0) > UMBRAL_MOVIMIENTO) { clearTimeout(timer); timer = null; soltarPress(); }
-  }, { passive: true });
-
-  document.addEventListener('touchend', () => { clearTimeout(timer); timer = null; soltarPress(); }, { passive: true });
-  document.addEventListener('touchcancel', () => { clearTimeout(timer); timer = null; soltarPress(); }, { passive: true });
-
-  // El navegador dispara un click sintético después de un touchend -- si el
-  // long-press ya disparó (tildó el checkbox), hay que tragarse ese click
-  // para que no ABRA TAMBIÉN el drawer del lead (el listener de click de la
-  // tarjeta vive en wireLeadCardLive). Captura, para interceptar antes.
-  document.addEventListener('click', e => {
-    if (disparado) { e.preventDefault(); e.stopPropagation(); disparado = false; }
-  }, true);
 }
 
 /* ---------- Recordar la última sección visitada (preferencias.ultima_seccion) ----------
@@ -52150,6 +52197,8 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-23', id: '2026-12-23-lead-potencial', roles: ['admin'], emoji: '🔥', titulo: 'Leads: marca los que prometen con el fueguito', texto: 'En las tarjetas de Leads, donde estaba la casilla ahora hay un fueguito. Tócalo y la ficha queda como «Lead potencial», con llamas suaves; tócalo otra vez para quitarlo. En el teléfono, está en el menú ⋯ de la ficha. El asesor del cliente ve la marca. Para eliminar varios leads a la vez, usa la vista de lista.', donde: { sec: 'leads', label: 'Ir a Leads' } },
+  { fecha: '2026-12-23', id: '2026-12-23-mis-leads-admin', roles: ['admin'], emoji: '🙋', titulo: 'Mis leads: tus propios clientes, aparte', texto: 'Si te asignan leads a ti, aparece «Mis leads» en el menú, en Ventas. Arriba están tus consultas por atender, con el tiempo que queda y los botones Atender y No puedo; abajo, tus clientes abiertos. Si no tienes leads propios, la sección no sale.' },
   { fecha: '2026-12-23', id: '2026-12-23-venta-con-monto', roles: ['admin', 'asesor'], emoji: '💲', titulo: 'Leads: al marcar una venta se pide el monto', texto: 'Al pasar un lead a PAGO REALIZADO o VENTA COMPLETA desde la tarjeta, el CRM pide el monto de la venta y lo que compró el cliente. Si el lead ya tenía un monto, aparece escrito para confirmarlo. Así las ventas no quedan en $0.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-23', id: '2026-12-23-no-se-pierde-lo-escrito', roles: ['admin', 'administrativo', 'asesor'], emoji: '✍️', titulo: 'Lo que escribes ya no se borra', texto: 'En Disponibilidad y en Tareas, si otra persona responde mientras escribes, tu texto se conserva. En WhatsApp, si un mensaje no sale, vuelve al cuadro para reenviarlo, y descartar un comprobante pide confirmación. En Leads, «Limpiar» también quita el rango de fechas.' },
   { fecha: '2026-12-23', id: '2026-12-23-pagos-proveedores-seguros', roles: ['admin', 'administrativo'], emoji: '🛡️', titulo: 'Pagos a proveedores: aviso si no cargan las cuentas', texto: 'Si las cuentas pendientes de un proveedor no cargan, el CRM lo avisa y no deja registrar el pago. Antes podía quedar como saldo a favor. Después de pagar, la venta abierta muestra el saldo actualizado.' },

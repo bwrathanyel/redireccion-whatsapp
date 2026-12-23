@@ -1042,10 +1042,6 @@ tbody tr:hover{background:rgba(var(--accent-rgb),.05)}
 .chip{font-size:11px;font-weight:600;padding:3px 9px;border-radius:7px;background:rgba(255,255,255,.05);color:var(--muted)}
 .chip.ok{background:rgba(16,185,129,.15);color:var(--green)}
 .chip.ig{color:#ff8fb0;background:rgba(255,92,138,.1)}.chip.fb{color:#7fb4ff;background:rgba(74,158,255,.12)}.chip.am{color:#c3a0ff;background:rgba(160,107,255,.12)}.chip.wa{color:#4ade80;background:rgba(37,211,102,.12)}
-.entity-card .lead-check{appearance:none;-webkit-appearance:none;width:20px;height:20px;border-radius:6px;border:1.5px solid var(--line2);background:var(--panel-solid);cursor:pointer;transition:background .15s,border-color .15s;position:relative}
-.entity-card .lead-check:hover{border-color:var(--accent)}
-.entity-card .lead-check:checked{background:var(--accent);border-color:var(--accent)}
-.entity-card .lead-check:checked::after{content:'';position:absolute;left:6px;top:2px;width:5px;height:10px;border:solid #1a1000;border-width:0 2px 2px 0;transform:rotate(45deg)}
 .wa-btn{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:rgba(37,211,102,.12);color:var(--wa);text-decoration:none;font-size:15px;transition:background .15s,color .15s}
 .fact-btn{width:34px;height:34px;border-radius:9px;display:grid;place-items:center;background:var(--accent-soft);border:none;color:var(--accent-ink);font-size:14px;cursor:pointer;transition:background .15s}
 .fact-btn:hover{background:rgba(var(--accent-rgb),.24)}
@@ -1757,11 +1753,6 @@ td.td-wa .wa-msg{margin-left:4px}
 
 /* toasts */
 #toasts{position:fixed;bottom:22px;right:22px;display:flex;flex-direction:column;gap:10px;z-index:1300}
-/* Confirmación táctil del long-press: la tarjeta se hunde mientras se sostiene
-   y el pulso remata al dispararse la selección. */
-.entity-card.lp-press{transform:scale(.975);transition:transform .18s var(--ease-salida)}
-@keyframes lp-pulso{0%{transform:scale(.975)}45%{transform:scale(1.02)}100%{transform:none}}
-.entity-card.lp-hecho{animation:lp-pulso .32s var(--ease-salida)}
 .toast{display:flex;align-items:center;gap:12px;background:var(--panel-solid);border:1px solid rgba(37,211,102,.4);border-left:4px solid var(--green);border-radius:12px;padding:13px 16px;font-size:12.5px;box-shadow:0 10px 30px rgba(0,0,0,.5);transform:translateX(130%);opacity:0;transition:.3s cubic-bezier(.3,1,.4,1);max-width:300px}
 .toast.show{transform:translateX(0);opacity:1}
 .toast i{color:var(--green);font-size:16px}.toast b{color:#fff;font-weight:700}
@@ -3124,6 +3115,26 @@ body.bi-on .main .tar-cmp-bar{bottom:calc(var(--bi-h) + var(--safe-b) + 10px)}
   .lc-cta,.lc-rapida{min-height:var(--tap)}
   .lc-mas,.lead-card .lc-foot .wa-btn{width:var(--tap);height:var(--tap);font-size:18px}
 }
+/* Lead potencial (2026-12-23): el fueguito ocupa el lugar de la casilla y, marcado, suben llamas suaves por
+   detrás del contenido. Colores propios para que sea fuego también con acento turquesa o morado. */
+:root{--fuego:color-mix(in srgb,var(--danger) 40%,var(--amber));--fuego-claro:var(--amber);--fuego-txt:var(--amber)}
+:root[data-theme="light"]{--fuego:#d9692b;--fuego-claro:#e0a03a;--fuego-txt:var(--tn-orange-fg)}
+.lead-card .lc-fuego{position:absolute;top:7px;right:8px;width:28px;height:28px;display:grid;place-items:center;padding:0;border:0;border-radius:8px;background:transparent;color:var(--muted2);font-size:14px;cursor:pointer;transition:color .16s,background-color .16s,transform .16s}
+.lead-card .lc-fuego:hover{color:var(--fuego);background:color-mix(in srgb,var(--fuego) 14%,transparent)}
+.lead-card .lc-fuego:active{transform:scale(.9)}
+.lead-card .lc-fuego:focus-visible{outline:2px solid var(--fuego);outline-offset:1px}
+.lead-card .lc-fuego[aria-pressed="true"]{color:var(--fuego);background:color-mix(in srgb,var(--fuego) 18%,transparent)}
+.lead-card .lc-fuego[aria-pressed="true"] i{transform-origin:50% 90%;animation:lc-llama 1.9s ease-in-out infinite alternate}
+.chip-potencial{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;background:color-mix(in srgb,var(--fuego) 18%,transparent);color:var(--fuego-txt);font-size:10.5px;font-weight:800;white-space:nowrap}
+.lead-card:not(.es-potencial) .chip-potencial,.lc-llamas{display:none}
+.lead-card.es-potencial{isolation:isolate}
+.es-potencial>.lc-llamas{display:block;position:absolute;inset:0;z-index:-1;overflow:hidden;pointer-events:none;border-radius:10px 13px 13px 10px;background:linear-gradient(to top,color-mix(in srgb,var(--fuego) 16%,transparent),transparent 65%);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--fuego) 42%,transparent);animation:lc-llamas-entra .5s var(--ease-salida);--llama:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 48'%3E%3Cpath d='M0 48V34C5 30 8 22 7 12C14 18 18 26 18 34C21 31 22 27 22 23C27 28 30 33 30 39C35 33 37 22 35 8C45 17 50 28 50 38C53 36 55 32 55 27C60 31 63 35 63 40C68 36 71 28 70 16C78 23 82 31 82 39C85 37 86 33 86 29C91 33 93 36 94 40C99 36 102 29 101 19C109 25 114 30 120 34V48Z'/%3E%3C/svg%3E")}
+.lc-llamas::before,.lc-llamas::after{content:'';position:absolute;left:-8%;right:-8%;bottom:-6px;transform-origin:50% 100%}
+.lc-llamas::before{height:124px;opacity:.3;background:linear-gradient(to top,var(--fuego) 20%,transparent);-webkit-mask:var(--llama) 0 100%/310px 124px repeat-x;mask:var(--llama) 0 100%/310px 124px repeat-x;animation:lc-llama 3.4s ease-in-out infinite alternate}
+.lc-llamas::after{height:80px;opacity:.36;background:linear-gradient(to top,var(--fuego-claro) 20%,transparent);-webkit-mask:var(--llama) 85px 100%/200px 80px repeat-x;mask:var(--llama) 85px 100%/200px 80px repeat-x;animation:lc-llama 2.3s ease-in-out -.9s infinite alternate-reverse}
+@keyframes lc-llama{0%{transform:translateX(-1.5%) scaleY(.82) skewX(-3deg)}35%{transform:translateX(1%) scaleY(1.06) skewX(2deg)}70%{transform:translateX(-.5%) scaleY(.92) skewX(-1deg)}100%{transform:translateX(1.5%) scaleY(1.12) skewX(4deg)}}
+@keyframes lc-llamas-entra{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.es-potencial>.lc-llamas,.lc-llamas::before,.lc-llamas::after,.lead-card .lc-fuego[aria-pressed="true"] i{animation:none}}
 #tbl-wrap.hide{display:none}
 
 /* ---------- Personal (Gestión de Personal > tarjetas del equipo) ---------- */
@@ -5936,6 +5947,15 @@ body.nav-buscando #sidebar-nav > .nav-bloque > i{visibility:hidden}
 /* Mensajes se abre por la burbuja #chat-fab; el ítem sigue en el DOM para que el
    sondeo por rol (chatActualizarVisibilidad) y ?ir=mensajes funcionen. */
 body:not(.nav-sondeo) #sidebar-nav > .nav-item[data-sec="mensajes"]{display:none}
+/* Mis leads: la entrada existe solo si el admin tiene leads propios; vale también con sondeo y buscador. */
+body:not(.nav-ver-mis-leads) #sidebar-nav > [data-sec="mis-leads"]{display:none}
+#sec-mis-leads .leads-inbox{display:block}
+#sec-mis-leads .inbox-card.inbox-caliente{border-color:var(--danger)}
+@media(min-width:761px){
+  #sec-mis-leads .inbox-cola{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,280px),1fr));overflow:visible;mask-image:none;-webkit-mask-image:none}
+  #sec-mis-leads .inbox-cola>.inbox-card{max-width:none}
+  #sec-mis-leads .lih-nav{display:none}
+}
 /* Entradas opcionales: ocultas hasta que el usuario las active en Mi Perfil (body.nav-ver-<sec>,
    ver aplicarPreferencias). Fuera del sondeo de roles y del buscador del menú, que las siguen viendo. */
 body:not(.nav-sondeo):not(.nav-buscando):not(.nav-ver-grp-inicio) #sidebar-nav > [data-sec="grp-inicio"],
@@ -6222,11 +6242,8 @@ body:not(.gp-ver-reasignaciones) #ase-ver-reasig{display:none}
   .estado-arrow{min-width:44px;min-height:44px;padding:8px}
   .pc-cargo-edit{min-height:44px;min-width:44px}
   .tar-info-box summary{padding:12px 0}
-  /* Ola 2 / P2-4 -- blancos táctiles >=40px que seguían chicos (medido en móvil: .lead-check 18px x25,
-     .tar-admin-btn 32px, .tar-ia-go 34px, casilla "Es una prueba" 13px de alto, #nl-aleatorio-btn 32px).
-     El checkbox de la tarjeta crece a 22px y su zona táctil a 40px con ::before (el ✓ visual no cambia). */
-  .entity-card .lead-check{width:22px!important;height:22px!important;top:9px!important;right:9px!important}
-  .entity-card .lead-check::before{content:'';position:absolute;left:-9px;top:-9px;width:40px;height:40px}
+  /* Ola 2 / P2-4 -- blancos táctiles >=40px que seguían chicos (medido en móvil:
+     .tar-admin-btn 32px, .tar-ia-go 34px, casilla "Es una prueba" 13px de alto, #nl-aleatorio-btn 32px). */
   .tar-admin-btn{width:40px;height:40px;font-size:14px}
   .tar-admin-actions{gap:4px}
   .tar-ia-go{width:40px;height:40px;right:2px}
@@ -9888,7 +9905,6 @@ body.lyra-ventana .lyra-orb .lo-arco i{animation-duration:1s}
 :root[data-theme="light"] .chip.fb{color:#114b9c}
 :root[data-theme="light"] .chip.am{color:#5d18d5}
 :root[data-theme="light"] .chip.wa{color:#0f6b36}
-:root[data-theme="light"] .entity-card .lead-check:checked::after{border:solid var(--panel-solid);border-width:0 2px 2px 0}
 :root[data-theme="light"] .skel-bar{background:linear-gradient(90deg,var(--panel-solid) 25%,rgba(var(--ink-rgb),.07) 50%,var(--panel-solid) 75%);background-size:200% 100%}
 :root[data-theme="light"] .skel-card{background:linear-gradient(90deg,var(--panel-solid) 25%,rgba(var(--ink-rgb),.07) 50%,var(--panel-solid) 75%);background-size:200% 100%}
 :root[data-theme="light"] .spin{border:3px solid rgba(var(--ink-rgb),.1);border-top-color:var(--accent);border-radius:50%}
@@ -11284,10 +11300,13 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   /* Seguimientos en filas, como la cola C: tocar abre la ficha; WhatsApp y ⋯ a la derecha. */
   #sec-leads.vista-compacta #leads-cards.card-grid{gap:7px}
   #sec-leads.vista-compacta #leads-cards .lead-card{display:grid;grid-template-columns:28px auto minmax(0,1fr) auto auto auto auto;grid-template-areas:"ava nom nom seg tiempo wa mas" "ava est sub sub sub wa mas";column-gap:8px;row-gap:3px;align-items:center;padding:7px 6px 7px 11px;border-radius:12px}
-  #sec-leads.vista-compacta #leads-cards .lead-card:has(>.lead-check:not([style*="none"])){grid-template-columns:22px 28px auto minmax(0,1fr) auto auto auto auto;grid-template-areas:"chk ava nom nom seg tiempo wa mas" "chk ava est sub sub sub wa mas"}
+  #sec-leads.vista-compacta #leads-cards .lead-card:has(>.lc-fuego){grid-template-columns:22px 28px auto minmax(0,1fr) auto auto auto auto;grid-template-areas:"chk ava nom nom seg tiempo wa mas" "chk ava est sub sub sub wa mas"}
   #sec-leads.vista-compacta #leads-cards .lead-card :is(.lc-head,.ec-top,.ec-headtext,.lc-foot){display:contents}
-  #sec-leads.vista-compacta #leads-cards .lead-card :is(.estado-stepper,.sin-atender-movil,.ec-context,.lc-consulta,.lc-chips,.lc-oferta,.lc-fill,.lc-cta,.lc-cta-vacio,.lc-rapida){display:none}
-  #sec-leads.vista-compacta #leads-cards .lead-card .lead-check{grid-area:chk;position:relative!important;top:auto!important;right:auto!important}
+  #sec-leads.vista-compacta #leads-cards .lead-card :is(.estado-stepper,.sin-atender-movil,.chip-potencial,.ec-context,.lc-consulta,.lc-chips,.lc-oferta,.lc-fill,.lc-cta,.lc-cta-vacio,.lc-rapida){display:none}
+  #sec-leads.vista-compacta #leads-cards .lead-card .lc-fuego{grid-area:chk;position:relative;top:auto;right:auto;width:22px}
+  #sec-leads.vista-compacta #leads-cards .lead-card .lc-fuego::before{content:'';position:absolute;inset:-8px -9px}
+  #sec-leads.vista-compacta #leads-cards .lead-card>.lc-llamas::before{height:44px;-webkit-mask-size:110px 44px;mask-size:110px 44px}
+  #sec-leads.vista-compacta #leads-cards .lead-card>.lc-llamas::after{height:28px;-webkit-mask-size:70px 28px;mask-size:70px 28px}
   #sec-leads.vista-compacta #leads-cards .lead-card .ec-ava{grid-area:ava;width:28px;height:28px;font-size:12px}
   #sec-leads.vista-compacta #leads-cards .lead-card .ec-nombre{grid-area:nom;display:block;min-width:0;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   #sec-leads.vista-compacta #leads-cards .lead-card .chip-seg{grid-area:seg;font-size:10.5px;white-space:nowrap}
@@ -11319,70 +11338,71 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
 @media(max-width:760px){
   .lmv-fila{display:flex;flex:1 1 100%;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:var(--txt)}
   /* Etiquetas compartidas por la cola, Recontactos y Clientes atendidos */
-  #sec-leads:not(.vista-compacta) :is(.lf-viaje,.lf-gestion){display:flex;flex-wrap:wrap;gap:4px;min-width:0}
-  #sec-leads:not(.vista-compacta) .lf-gestion{flex-wrap:nowrap}
-  #sec-leads:not(.vista-compacta) :is(.lf-viaje,.lf-gestion) .lc-chip{flex:none;height:22px;padding:0 8px;gap:4px;font-size:11px;font-weight:600;color:var(--txt)}
-  #sec-leads:not(.vista-compacta) :is(.lf-viaje,.lf-gestion) .lc-chip>i{font-size:10px;color:var(--muted2)}
-  #sec-leads:not(.vista-compacta) .lf-viaje .lc-chip.sin{color:var(--muted2);font-weight:500}
-  #sec-leads:not(.vista-compacta) .lf-gestion .paso{flex:0 1 auto;min-width:0;color:var(--muted);font-weight:500;background:rgba(var(--ink-rgb),.06)}
-  #sec-leads:not(.vista-compacta) .lf-gestion .paso>i{color:currentColor}
-  #sec-leads:not(.vista-compacta) .lf-gestion .paso>span{overflow:hidden;text-overflow:ellipsis}
-  #sec-leads:not(.vista-compacta) .lf-gestion .paso b{color:var(--txt);font-weight:700}
-  #sec-leads:not(.vista-compacta) .lf-gestion .paso:is(.vence,.sin-seg) b{color:inherit}
-  #sec-leads:not(.vista-compacta) .lf-gestion .paso.vence{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}
-  #sec-leads:not(.vista-compacta) .lf-gestion .paso.sin-seg{color:var(--accent-ink);background:var(--accent-soft)}
-  #sec-leads:not(.vista-compacta) .lf-gestion .resta{color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,transparent);font-weight:800;font-variant-numeric:tabular-nums}
-  #sec-leads:not(.vista-compacta) .lf-nota{display:flex;align-items:center;gap:6px;min-width:0;margin:0;font-size:12px}
-  #sec-leads:not(.vista-compacta) .lf-nota>i{font-size:11px;color:var(--muted2)}
-  #sec-leads:not(.vista-compacta) .lf-nota>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(.lf-viaje,.lf-gestion){display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion{flex-wrap:nowrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(.lf-viaje,.lf-gestion) .lc-chip{flex:none;height:22px;padding:0 8px;gap:4px;font-size:11px;font-weight:600;color:var(--txt)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(.lf-viaje,.lf-gestion) .lc-chip>i{font-size:10px;color:var(--muted2)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-viaje .lc-chip.sin{color:var(--muted2);font-weight:500}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .paso{flex:0 1 auto;min-width:0;color:var(--muted);font-weight:500;background:rgba(var(--ink-rgb),.06)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .paso>i{color:currentColor}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .paso>span{overflow:hidden;text-overflow:ellipsis}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .paso b{color:var(--txt);font-weight:700}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .paso:is(.vence,.sin-seg) b{color:inherit}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .paso.vence{color:var(--danger);background:color-mix(in srgb,var(--danger) 14%,transparent)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .paso.sin-seg{color:var(--accent-ink);background:var(--accent-soft)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-gestion .resta{color:var(--blue);background:color-mix(in srgb,var(--blue) 14%,transparent);font-weight:800;font-variant-numeric:tabular-nums}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-nota{display:flex;align-items:center;gap:6px;min-width:0;margin:0;font-size:12px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-nota>i{font-size:11px;color:var(--muted2)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lf-nota>span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 
   /* Por atender: carrusel horizontal; «1 de 3» en la cabecera (actualizarMascaraCola) */
-  #sec-leads:not(.vista-compacta) #inbox-grid{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:88%;gap:8px;align-items:start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding-inline:0;padding:0 0 2px}
-  #sec-leads:not(.vista-compacta) .lih-pos{display:inline;margin-left:auto;font-size:11px;font-weight:600;color:var(--muted2);font-variant-numeric:tabular-nums}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) #inbox-grid{display:grid;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:88%;gap:8px;align-items:start;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scroll-padding-inline:0;padding:0 0 2px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) .lih-pos{display:inline;margin-left:auto;font-size:11px;font-weight:600;color:var(--muted2);font-variant-numeric:tabular-nums}
 
   /* Ficha F de una consulta (cola y Recontactos): nombre, llegada, viaje, plazo, consulta y botones */
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card{display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:9px;row-gap:5px;align-items:center;align-content:start;padding:10px 11px;border-radius:12px}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card>*{grid-column:1/-1;min-width:0;margin:0}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .ec-top{display:contents}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card :is(.inbox-orden,.cf-origen,.ec-row:has(.inbox-tel),.inbox-destino,.inbox-meta>span:has(>.fa-users)){display:none}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .ec-ava{grid-column:1;grid-row:1/span 2;align-self:start;width:28px;height:28px;font-size:12px;border-radius:8px}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .ec-nombre{grid-column:2;grid-row:1;min-width:0;font-size:13.5px}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-meta{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;color:var(--muted2)}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .lf-viaje{order:1}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-plazo{order:2;justify-self:start;max-width:100%;padding:0 8px;line-height:22px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card.cola-critica .inbox-plazo{padding:2px 9px;line-height:1.35;background:var(--danger);color:var(--on-danger);border-color:var(--danger);box-shadow:none;white-space:normal}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-reingreso{order:3;font-size:11.5px}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card :is(.inbox-reingreso,.lc-oferta) span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .lc-oferta{order:4;display:flex;font-size:11.5px}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .lc-consulta{order:5;font-size:12px;line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-actions{order:6;gap:7px;padding-top:3px}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-btn{min-height:var(--tap,44px)}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-btn.avisar{flex:0 0 var(--tap,44px)}
-  #sec-leads:not(.vista-compacta) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-paciencia{order:7}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card{display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:9px;row-gap:5px;align-items:center;align-content:start;padding:10px 11px;border-radius:12px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card>*{grid-column:1/-1;min-width:0;margin:0}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .ec-top{display:contents}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card :is(.inbox-orden,.cf-origen,.ec-row:has(.inbox-tel),.inbox-destino,.inbox-meta>span:has(>.fa-users)){display:none}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .ec-ava{grid-column:1;grid-row:1/span 2;align-self:start;width:28px;height:28px;font-size:12px;border-radius:8px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .ec-nombre{grid-column:2;grid-row:1;min-width:0;font-size:13.5px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-meta{grid-column:2;grid-row:2;display:flex;flex-wrap:wrap;gap:2px 10px;font-size:11px;color:var(--muted2)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .lf-viaje{order:1}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-plazo{order:2;justify-self:start;max-width:100%;padding:0 8px;line-height:22px;border-radius:999px;background:color-mix(in srgb,currentColor 14%,transparent);font-size:11px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card.cola-critica .inbox-plazo{padding:2px 9px;line-height:1.35;background:var(--danger);color:var(--on-danger);border-color:var(--danger);box-shadow:none;white-space:normal}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-reingreso{order:3;font-size:11.5px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card :is(.inbox-reingreso,.lc-oferta) span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .lc-oferta{order:4;display:flex;font-size:11.5px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .lc-consulta{order:5;font-size:12px;line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-actions{order:6;gap:7px;padding-top:3px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-btn{min-height:var(--tap,44px)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-btn.avisar{flex:0 0 var(--tap,44px)}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#inbox-grid,#cf-grid)>.inbox-card .inbox-paciencia{order:7}
 
   /* Clientes atendidos: ficha F; WhatsApp y ⋯ arriba a la derecha, tocar abre la ficha */
   /* Una ficha por fila (boceto 24-nov): a ~470 px el auto-fill armaba 2 columnas, cortaba los nombres
-     y estiraba la más baja de cada fila (el hueco bajo la consulta). Casilla solo en computadora. */
-  #sec-leads:not(.vista-compacta) #leads-cards.card-grid{grid-template-columns:minmax(0,1fr);gap:8px}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;grid-template-areas:"ava nom wa mas" "ava sub wa mas";column-gap:9px;row-gap:5px;align-items:center;align-content:start;padding:10px 8px 10px 11px;border-radius:12px}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card :is(.ec-top,.ec-headtext,.lc-foot){display:contents}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card :is(.lead-check,.estado-stepper,.sin-atender-movil,.lc-sub,.ec-context,.lc-chips,.lc-fill,.lc-cta-vacio,.lc-head>.chip-seg){display:none}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card>:is(.lf-viaje,.lf-gestion,.lf-nota,.lc-consulta,.lc-oferta){grid-column:1/-1;min-width:0;margin:0}
+     y estiraba la más baja de cada fila (el hueco bajo la consulta). Fueguito solo en computadora; aquí va en «⋯». */
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid).card-grid{grid-template-columns:minmax(0,1fr);gap:8px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card{display:grid;grid-template-columns:28px minmax(0,1fr) auto auto;grid-template-areas:"ava nom wa mas" "ava sub wa mas";column-gap:9px;row-gap:5px;align-items:center;align-content:start;padding:10px 8px 10px 11px;border-radius:12px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card :is(.ec-top,.ec-headtext,.lc-foot){display:contents}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card :is(.lc-fuego,.estado-stepper,.sin-atender-movil,.lc-sub,.ec-context,.lc-chips,.lc-fill,.lc-cta-vacio,.lc-head>.chip-seg){display:none}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card>:is(.lf-viaje,.lf-gestion,.lf-nota,.lc-consulta,.lc-oferta){grid-column:1/-1;min-width:0;margin:0}
   /* El paso que toca, abajo y a todo el ancho; «Ver reserva» con borde porque solo mira. */
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-rapida{order:3;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-cta{order:4;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-cta-ver{background:none;border:1px solid var(--line2);color:var(--txt);box-shadow:none}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .ec-ava{grid-area:ava;align-self:start;width:28px;height:28px;font-size:12px;border-radius:8px}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .ec-nombre{grid-area:nom;display:block;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-head{grid-area:sub;display:flex;flex-wrap:nowrap;align-items:center;gap:7px;min-width:0;margin:0}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .chip-estado{min-height:0;padding:2px 8px;font-size:10.5px;white-space:nowrap}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .chip-estado i{display:none}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-tiempo{min-width:0;font-size:11px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .wa-btn{grid-area:wa}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-mas{grid-area:mas}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-oferta{order:1}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card:has(>.lf-nota) .lc-oferta{display:none}
-  #sec-leads:not(.vista-compacta) #leads-cards .lead-card .lc-consulta{order:2;font-size:12px;line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-rapida{order:3;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-cta{order:4;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-cta-ver{background:none;border:1px solid var(--line2);color:var(--txt);box-shadow:none}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .ec-ava{grid-area:ava;align-self:start;width:28px;height:28px;font-size:12px;border-radius:8px}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .ec-nombre{grid-area:nom;display:block;min-width:0;font-size:13.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-head{grid-area:sub;display:flex;flex-wrap:nowrap;align-items:center;gap:7px;min-width:0;margin:0}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card.es-potencial .lc-head{flex-wrap:wrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .chip-estado{min-height:0;padding:2px 8px;font-size:10.5px;white-space:nowrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .chip-estado i{display:none}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-tiempo{min-width:0;font-size:11px;color:var(--muted2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .wa-btn{grid-area:wa}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-mas{grid-area:mas}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-oferta{order:1}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card:has(>.lf-nota) .lc-oferta{display:none}
+  :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-consulta{order:2;font-size:12px;line-height:1.4;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 }
 
 /* Ficha en móvil: «Datos del cliente» primero y en fichas (feedback 5, 23-nov).
@@ -12172,6 +12192,21 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
     <!-- LEADS -->
     <section class="section" id="sec-clientes-asignados">
       <div class="card"><h2><i class="fas fa-user-clock"></i> Clientes Asignados</h2><div class="csub">Edita los datos del cliente, registra si ya lo atendiste y deja anotado qué te dijo.</div><div id="clientes-asignados-list" class="entity-grid" style="margin-top:14px"><div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div><div class="skel-bar"></div></div></div></div>
+    </section>
+
+    <!-- Mis leads: admin con leads propios. #leads-inbox se muda a #ml-bandeja en iniciarMisLeads(). -->
+    <section class="section" id="sec-mis-leads">
+      <div id="ml-bandeja"></div>
+      <div class="leads-inbox-head">
+        <h2><i class="fas fa-user-check"></i> Clientes en gestión <span class="lih-count" id="ml-count">0</span></h2>
+        <span class="lih-sub">El último que tocaste, arriba</span>
+        <button class="reload-btn" id="ml-recargar" type="button" title="Recargar mis leads"><i class="fas fa-rotate"></i> Recargar</button>
+      </div>
+      <p class="leads-carga-error" id="ml-error" role="status" hidden>No se pudieron actualizar tus clientes. Lo que ves puede estar desactualizado: toca Recargar.</p>
+      <div class="tbl-state skel show" id="ml-loading"><div class="skel-bar"></div><div class="skel-bar"></div></div>
+      <div class="tbl-state" id="ml-empty"><i class="fas fa-user-check"></i><div class="es-t">Sin clientes en gestión</div><div class="es-s">Cuando atiendas una consulta, el cliente queda aquí hasta cerrar la venta</div></div>
+      <div id="ml-grid" class="card-grid show"></div>
+      <p class="csub" id="ml-tope" hidden>Se muestran los 300 más recientes. Los demás están en Leads, con el filtro Asesor.</p>
     </section>
 
     <section class="section" id="sec-leads">
