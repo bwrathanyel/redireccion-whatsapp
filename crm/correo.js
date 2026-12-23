@@ -3,7 +3,7 @@
 // lead (CORREOS_DATA, renderCuerpoCorreo, cargarCorreoLead) sigue en app.js y llega por deps.
 // Clases .correo-* en index.html; lo del teléfono va en su media query.
 
-export function crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, seedHash, esc, val, fmtFechaHoraCaracas, openDrawer, CORREOS_DATA, renderCuerpoCorreo, fileABase64, extraerEmailDeCabecera, fmtTamano, renderAdjuntosCorreo, okToast, errToast, biBadge, openSheet, closeSheet, popoverASheet, confirmarSheet, pedirTexto, hojaAbierta, crearTareaLead, abrirProveedor, crearLead, navPush, navConsume }) {
+export function crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, seedHash, esc, val, fmtFechaHoraCaracas, openDrawer, CORREOS_DATA, renderCuerpoCorreo, fileABase64, extraerEmailDeCabecera, fmtTamano, renderAdjuntosCorreo, okToast, errToast, biBadge, openSheet, closeSheet, popoverASheet, confirmarSheet, pedirTexto, hojaAbierta, crearTareaLead, abrirProveedor, crearLead, navPush, navConsume, fetchConSesion }) {
   /* ---------- Correo (Gmail vinculado a leads) ----------
      OAuth por asesor (cada uno conecta su propia cuenta) -- gmail_iniciar_conexion()
      solo devuelve el token de "state" (uuid de un solo uso, 10 min), la URL de
@@ -418,7 +418,7 @@ export function crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, see
   async function llamarFuncionCorreo(nombre, body) {
     const { data: { session } } = await sb.auth.getSession();
     if (!session?.access_token) throw new Error('sesion');
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/${nombre}`, {
+    const res = await fetchConSesion(`${SUPABASE_URL}/functions/v1/${nombre}`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify(body),

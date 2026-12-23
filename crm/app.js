@@ -3616,6 +3616,8 @@ document.getElementById('loginForm').addEventListener('submit', async e => {
   const { error } = await sb.auth.signInWithPassword({ email: `${username}@${EMAIL_DOMINIO}`, password: document.getElementById('loginPwd').value });
   btn.disabled = false; btn.innerHTML = 'Entrar <i class="fas fa-arrow-right"></i>';
   if (error) { errEl.textContent = 'Usuario o contraseña incorrectos'; document.getElementById('loginPwd').select(); return; }
+  // Si el CRM ya estaba abierto (sesión vencida), se recarga: en memoria quedan los datos de quien estaba antes.
+  if (booted) { location.reload(); return; }
   await afterLogin();
 });
 
@@ -4399,7 +4401,7 @@ const finanzasPorPagar = () => FINANZAS_POR_PAGAR ||= crearFinanzasPorPagar({ sb
   irFacturasEmpresa: () => activateSection('facturas-empresa'),
   editarNeto: (c, provId) => editarNetoServicioFinanzas({ servicioId: c.servicio_id, descripcion: c.servicio, precio: c.precio, costo: c.monto, proveedorId: provId }),
   verVenta: (reservaId, codigo) => { const f = FACT_VENTAS_CACHE.find(x => Number(x.reserva_id) === reservaId); f ? panelU().nuevaVenta(f) : abrirReservaDeLead(reservaId, codigo); },
-  alCambiar: () => { limpiarProveedoresReserva(); loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null).then(() => PANEL_U?.refrescar()); },
+  alCambiar: () => { limpiarProveedoresReserva(); loadCuentasPorPagar(true).then(() => FACT_VENTAS_CACHE.length ? loadFacturas() : null).then(() => { FINANZAS_VENTA?.invalidar(); PANEL_U?.refrescar(); }); },
   leerComprobante: async file => { const { data, error } = await sb.functions.invoke('leer-comprobante', { body: { mime: file.type, imagen: await archivoABase64(file) } }); return error || !data?.ok ? null : data.datos; } });
 // Drawer de una venta (Finanzas › Ventas): cobro al cliente + pago a proveedores; «Pagar» usa la hoja de arriba.
 let FINANZAS_VENTA = null;
@@ -11257,7 +11259,11 @@ function chartPreview(type, key, label, icon, count) {
 }
 function repintarSel() { if (!STATS) return; renderTrend(); renderCanal(); renderDest(); renderPipe('pipe'); }
 function enterDrill(type, key) { previewSel = null; document.getElementById('preview-pill').classList.remove('show'); ({ month: drillMonth, canal: drillCanal, estado: drillEstado, asesor: drillAsesor, destino: drillDestino }[type])(key); }
-function clearFiltersQuiet() { ['f-canal', 'f-estado', 'f-asesor', 'f-anio', 'f-servicio', 'f-sin-telefono', 'f-seguimiento', 'f-historico'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; }); document.getElementById('global-search').value = ''; activeMonth = null; activeDestino = null; }
+function clearFiltersQuiet() {
+  ['f-canal', 'f-estado', 'f-asesor', 'f-anio', 'f-servicio', 'f-desde', 'f-hasta', 'f-sin-telefono', 'f-seguimiento', 'f-historico'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+  const rango = document.getElementById('drp-f-label'); if (rango) rango.textContent = 'Rango de fechas';
+  document.getElementById('global-search').value = ''; activeMonth = null; activeDestino = null;
+}
 function drillTo(apply) { clearFiltersQuiet(); apply(); activateSection('leads'); page = 1; loadTable(); renderChips(); }
 const drillMonth = m => drillTo(() => { activeMonth = m; });
 const drillCanal = c => drillTo(() => { document.getElementById('f-canal').value = c; });
@@ -11398,7 +11404,8 @@ function refresh() { page = 1; loadTable(); renderChips(); if (ROL === 'asesor')
   btn?.addEventListener('click', e => { e.stopPropagation(); abrir(!pop.classList.contains('lf-abierto')); });
   document.getElementById('leads-filtros-listo')?.addEventListener('click', () => abrir(false));
   document.getElementById('leads-filtros-limpiar')?.addEventListener('click', () => {
-    ['f-sin-telefono', 'f-seguimiento', 'f-historico', 'f-canal', 'f-estado', 'f-asesor', 'f-servicio', 'f-anio'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    ['f-sin-telefono', 'f-seguimiento', 'f-historico', 'f-canal', 'f-estado', 'f-asesor', 'f-servicio', 'f-anio', 'f-desde', 'f-hasta'].forEach(id => { const el = document.getElementById(id); if (el) el.value = ''; });
+    const rango = document.getElementById('drp-f-label'); if (rango) rango.textContent = 'Rango de fechas';
     page = 1; loadTable(); renderChips();
   });
   document.addEventListener('click', e => { if (pop?.classList.contains('lf-abierto') && !e.target.closest('.lf-dd')) abrir(false); });
@@ -11917,11 +11924,29 @@ function leadCardHtml(l) {
 // dentro de ESTADOS_CICLO sin abrir el drawer completo. Si el estado actual
 // no está en el ciclo (dato legacy), la flecha lo manda al primer paso real
 // del pipeline en vez de fallar.
+// Mismo criterio que la ficha: una venta no se cierra sin monto. El monto que ya tenga el lead puede ser
+// el de la cotización, por eso se muestra para confirmarlo.
+async function pedirMontoVenta(l, nuevo) {
+  let monto = 0;
+  const r = await confirmarSheet({
+    titulo: `Marcar como ${niceEstado(nuevo)}`, detalle: `Confirma el monto de la venta de ${nombreLead(l)}.`, textoOk: 'Guardar venta',
+    campos: [
+      { id: 'monto', label: 'Monto de la venta (USD)', tipo: 'custom', requerido: true, leer: el => el.querySelector('input')?.value ?? '',
+        montar: el => { el.innerHTML = `<input class="ei" type="number" min="0" step="any" inputmode="decimal" placeholder="0" aria-label="Monto de la venta en dólares" value="${esc(Number(l.monto) > 0 ? l.monto : '')}">`; },
+        validar: v => (monto = parseFloat(v)) > 0 ? null : 'Ingresa el monto de la venta (mayor a 0).' },
+      { id: 'comprado', label: 'Servicios / paquetes comprados', tipo: 'text', valor: l.servicios_comprados || '', placeholder: 'Ej: Vuelo + Hotel 3 noches' },
+    ],
+  });
+  return r ? { p_monto: monto, p_servicios_comprados: r.comprado || null } : null;
+}
 async function setEstadoLead(l, nuevo) {
   if (!nuevo || nuevo === l.estado || leadSoloLectura()) return;
-  const { data, error } = await sb.rpc('actualizar_lead', { p_lead_id: l.id, p_estado: nuevo });
+  const venta = VENTA.includes(nuevo) && !(VENTA.includes(l.estado) && Number(l.monto) > 0) ? await pedirMontoVenta(l, nuevo) : {};
+  if (!venta) return;
+  const { data, error } = await sb.rpc('actualizar_lead', { p_lead_id: l.id, p_estado: nuevo, ...venta });
   if (error || !data?.ok) { errToast('No se pudo cambiar el estado: ' + (error?.message || data?.error || '')); return; }
   l.estado = nuevo;
+  if (venta.p_monto) { l.monto = venta.p_monto; l.servicios_comprados = venta.p_servicios_comprados; }
   loadTable();
 }
 async function moverEstadoLead(l, dir) {
@@ -11942,8 +11967,12 @@ function abrirEstadoLeadSheet(l, alElegir = nuevo => setEstadoLead(l, nuevo)) {
   }).join('');
   cont.querySelectorAll('.estado-opt').forEach(b => b.addEventListener('click', () => {
     const nuevo = b.dataset.estado;
+    // Una venta abre otra hoja (el monto): se espera a que esta termine de cerrarse o el atrás cierra la nueva.
+    let ido = false;
+    const ir = () => { if (!ido) { ido = true; alElegir(nuevo); } };
+    window.addEventListener('popstate', ir, { once: true });
+    setTimeout(ir, 400);
     closeSheet('estado-lead-sheet');
-    alElegir(nuevo);
   }));
   openSheet('estado-lead-sheet');
 }
@@ -13862,7 +13891,7 @@ function blobAdjuntoCorreo(correoId, adjuntoId) {
     try {
       const { data: { session } } = await sb.auth.getSession();
       if (!session?.access_token) return null;
-      const res = await fetch(`${SUPABASE_URL}/functions/v1/gmail-adjunto-descargar?correo_id=${correoId}&adjunto_id=${adjuntoId}`, { headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY } });
+      const res = await fetchConSesion(`${SUPABASE_URL}/functions/v1/gmail-adjunto-descargar?correo_id=${correoId}&adjunto_id=${adjuntoId}`, { headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY } });
       return res.ok ? URL.createObjectURL(await res.blob()) : null;
     } catch { return null; }
   })().then(u => { if (!u) CORREO_BLOBS.delete(k); return u; }));
@@ -13897,7 +13926,7 @@ async function marcarLeidoGmailReal(correoId) {
   try {
     const { data: { session } } = await sb.auth.getSession();
     if (!session?.access_token) return;
-    await fetch(`${SUPABASE_URL}/functions/v1/gmail-marcar-leido`, {
+    await fetchConSesion(`${SUPABASE_URL}/functions/v1/gmail-marcar-leido`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({ correo_id: correoId, leido: true }),
@@ -14028,7 +14057,7 @@ window.enviarRespuestaCorreo = async (correoId) => {
     const adjuntos = await Promise.all(archivos.map(async (f) => ({ filename: f.name, mime_type: f.type || 'application/octet-stream', contenido_base64: await fileABase64(f) })));
     const { data: { session } } = await sb.auth.getSession();
     if (!session?.access_token) { errToast('Sesión expirada, recarga la página'); return; }
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/gmail-enviar`, {
+    const res = await fetchConSesion(`${SUPABASE_URL}/functions/v1/gmail-enviar`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY, 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -14090,7 +14119,7 @@ window.descargarAdjuntoCorreo = async (correoId, adjuntoId, filename) => {
   const { data: { session } } = await sb.auth.getSession();
   if (!session?.access_token) { errToast('Sesión expirada, recarga la página'); return; }
   try {
-    const res = await fetch(`${SUPABASE_URL}/functions/v1/gmail-adjunto-descargar?correo_id=${correoId}&adjunto_id=${adjuntoId}`, {
+    const res = await fetchConSesion(`${SUPABASE_URL}/functions/v1/gmail-adjunto-descargar?correo_id=${correoId}&adjunto_id=${adjuntoId}`, {
       headers: { Authorization: `Bearer ${session.access_token}`, apikey: SUPABASE_KEY },
     });
     if (!res.ok) { errToast('No se pudo descargar el adjunto'); return; }
@@ -20478,7 +20507,7 @@ document.getElementById('post-cv-input')?.addEventListener('change', e => {
 
 /* ---------- Correo (Gmail): vive en correo.js desde 2026-11-23 ---------- */
 let CORREO = null;
-const correoMod = () => CORREO ||= crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, seedHash, esc, val, fmtFechaHoraCaracas, openDrawer, CORREOS_DATA, renderCuerpoCorreo, fileABase64, extraerEmailDeCabecera, fmtTamano, renderAdjuntosCorreo, okToast, errToast, biBadge, openSheet, closeSheet, popoverASheet, confirmarSheet, pedirTexto, hojaAbierta: () => sheetAbierta,
+const correoMod = () => CORREO ||= crearCorreo({ sb, SUPABASE_URL, SUPABASE_KEY, CLIENT_COLORS, seedHash, esc, val, fmtFechaHoraCaracas, openDrawer, CORREOS_DATA, renderCuerpoCorreo, fileABase64, extraerEmailDeCabecera, fmtTamano, renderAdjuntosCorreo, okToast, errToast, biBadge, openSheet, closeSheet, popoverASheet, confirmarSheet, pedirTexto, hojaAbierta: () => sheetAbierta, fetchConSesion,
   crearTareaLead: l => ['admin', 'administrativo'].includes(ROL) ? tareasV2().crearTarea({ lead: l }) : tareasV2().nuevoRecordatorio({ leadId: l.id, leadNombre: l.nombre }),
   abrirProveedor: id => abrirProveedorSheet(id), navPush, navConsume,
   crearLead: async ({ nombre }, alCrear) => { await abrirNuevoLead(); document.getElementById('nl-nombre').value = nombre || ''; NL_TRAS_CREAR = alCrear; } });
@@ -25983,9 +26012,13 @@ const ppCelda = (c, r, formato) => {
 };
 function ppDatosExport(modo) {
   const api = FINANZAS_POR_PAGAR || finanzasPorPagar();
-  return Promise.resolve(api.datosExport(modo)).then(d => {
+  return Promise.resolve().then(() => api.datosExport(modo)).then(d => {
     if (!d) errToast(modo === 'sel' ? 'Marcá al menos una cuenta y volvé a intentar' : 'No hay cuentas pendientes para exportar');
     return d;
+  }).catch(e => {
+    console.error('exportar pagos a proveedores', e);
+    errToast(e?.message || 'No se pudieron cargar las cuentas para exportar');
+    return null;
   });
 }
 const ppDefExport = modo => ({ cols: PP_COLS, anchos: PP_ANCHOS, totales: ['monto', 'abonado', 'saldo'],
@@ -47839,7 +47872,7 @@ function subscribeRealtime() {
       // NO excluye es_prueba (esos leads sí aparecen, con su chip), así que acá
       // tampoco se filtra por es_prueba -- solo lo que buildQuery de verdad excluye.
       if (payload.new.servicio !== SERVICIO_POSADA_IA && !payload.new.eliminado_at && !payload.new.contacto_directo_enviado_at && !CANALES_VOUCHER.includes(payload.new.canal)) toast(payload.new);
-      loadStats().then(renderAllSiVisible);
+      programarStatsLive();
       if (page === 1 && document.getElementById('sec-leads')?.classList.contains('active')) encolarLeadLive(payload);
       // Solo empujar al inbox en vivo si el lead realmente llegó sin atender
       // -- un INSERT no siempre significa "nuevo por atender" (ej. import
@@ -49005,7 +49038,18 @@ let SCROLL_PAGINA_Y = 0; // última Y de scroll de la página (la actualiza el l
 let DASH_SUCIO = false;
 const SECS_DASH = new Set(['dashboard', 'pipeline', 'gestion-personal']);
 // Con esas secciones ocultas no se reconstruyen sus charts a cada lead nuevo; se pintan al entrar.
-function renderAllSiVisible() { if (SECS_DASH.has(currentSec)) { renderAll(); loadDestPeriodo(); } else DASH_SUCIO = true; }
+let timerStatsLive = null;
+// Una ráfaga de leads del bot no multiplica la red ni el CPU: se agrupa igual que encolarLeadLive.
+function programarStatsLive() {
+  clearTimeout(timerStatsLive);
+  timerStatsLive = setTimeout(() => { timerStatsLive = null; loadStats().then(renderAllSiVisible).catch(() => {}); }, 3000);
+}
+function renderAllSiVisible() {
+  if (!SECS_DASH.has(currentSec)) { DASH_SUCIO = true; return; }
+  renderAll();
+  const dest = document.getElementById('dbDest');
+  if (dest?.offsetParent && !document.hidden) loadDestPeriodo(); else DASH_SUCIO = true;
+}
 function cargarSeccion(sec, yaVista, cargaPrevia) {
   if (sec === 'ranking') loadRanking();
   if (sec === 'mis-ventas') loadMisVentasSeccion();
@@ -52098,6 +52142,9 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-23', id: '2026-12-23-venta-con-monto', roles: ['admin', 'asesor'], emoji: '💲', titulo: 'Leads: al marcar una venta se pide el monto', texto: 'Al pasar un lead a PAGO REALIZADO o VENTA COMPLETA desde la tarjeta, el CRM pide el monto de la venta y lo que compró el cliente. Si el lead ya tenía un monto, aparece escrito para confirmarlo. Así las ventas no quedan en $0.', donde: { sec: 'leads', label: 'Ir a Leads' } },
+  { fecha: '2026-12-23', id: '2026-12-23-no-se-pierde-lo-escrito', roles: ['admin', 'administrativo', 'asesor'], emoji: '✍️', titulo: 'Lo que escribes ya no se borra', texto: 'En Disponibilidad y en Tareas, si otra persona responde mientras escribes, tu texto se conserva. En WhatsApp, si un mensaje no sale, vuelve al cuadro para reenviarlo, y descartar un comprobante pide confirmación. En Leads, «Limpiar» también quita el rango de fechas.' },
+  { fecha: '2026-12-23', id: '2026-12-23-pagos-proveedores-seguros', roles: ['admin', 'administrativo'], emoji: '🛡️', titulo: 'Pagos a proveedores: aviso si no cargan las cuentas', texto: 'Si las cuentas pendientes de un proveedor no cargan, el CRM lo avisa y no deja registrar el pago. Antes podía quedar como saldo a favor. Después de pagar, la venta abierta muestra el saldo actualizado.' },
   { fecha: '2026-12-22', id: '2026-12-22-disponibilidad-habitacion-real', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad: solo habitaciones de verdad', texto: 'En «Pedir disponibilidad» ya no aparecen como habitación el plan, los días, la temporada ni la promoción (por ejemplo «CARNAVAL Y SEMANA SANTA» en Posada Acuario). Si el tarifario no trae nombres de habitación, se pide solo con plan, fechas y personas. La misma habitación con varios rangos de días sale una sola vez, y al aplicar la respuesta a la cotización se toma la tarifa de esas fechas.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-22', id: '2026-12-22-finanzas-pagado-real', roles: ['admin', 'administrativo'], emoji: '💵', titulo: 'Finanzas: lo que pagó el cliente ahora coincide con la reserva', texto: 'En Finanzas › Ventas, algunas ventas con abono parcial salían como «Pagó todo» aunque el cliente todavía debía. Ahora el total, lo pagado y lo que falta salen de la reserva, igual que en su ficha. El «Por cobrar» del Balance y los montos vendidos del Ranking usan la misma regla, así que algunas cifras pueden cambiar un poco.' },
   { fecha: '2026-12-21', id: '2026-12-21-voucher-web-plataforma', roles: ROLES_TODOS, emoji: '🧾', titulo: 'Voucher PDF de compras web: «Plataforma: Página Web» en vez del asesor', texto: 'En el voucher PDF de una reserva comprada directamente en la página web, la fila «Asesor(a) de ventas» se reemplaza por «Plataforma: Página Web». Las reservas vendidas con un asesor siguen mostrando el nombre del asesor.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },

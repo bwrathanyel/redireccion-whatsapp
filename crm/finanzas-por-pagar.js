@@ -393,7 +393,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   const admin = rol === 'admin', ajustable = admin || rol === 'administrativo';
   let pedido = 0, provs = null, salidas = [], servicios = [], catalogo = [], cuentas = [], salud = null, sinComp = null;
   let vista = null, filtro = 'deuda', buscar = '', form = null, adjPend = null, verPagadas = false;
-  const cxpDe = new Map(), movDe = new Map(), clasificadas = new Map(), sel = new Set(), movAbiertos = new Set();
+  const cxpDe = new Map(), movDe = new Map(), cxpErr = new Set(), clasificadas = new Map(), sel = new Set(), movAbiertos = new Set();
   try { filtro = localStorage.getItem('pp_filtro') || 'deuda'; } catch {}
   const usd = n => '$' + Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const bs = n => 'Bs ' + Number(n || 0).toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -524,7 +524,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     // PGRST202: CRM publicado antes de la migración; sin permiso: no es admin/administrativo.
     if (a.error) { if (a.error.code !== 'PGRST202') console.warn('por_pagar_proveedores_listar', a.error.message); raiz.hidden = true; return; }
     provs = a.data || []; salidas = s.data || []; servicios = v.data || []; catalogo = p.data || []; cuentas = c.data || [];
-    cxpDe.clear(); movDe.clear(); sinComp = null;
+    cxpDe.clear(); movDe.clear(); cxpErr.clear(); sinComp = null;
     if (!vista && !movil()) { const f = filtrados()[0]; if (f) vista = { t: 'prov', id: f.proveedor_id }; }
     if (vista?.t === 'prov') await cargarDetalle(vista.id);
     else if (vista?.t === 'sincomp') await cargarSinComp();
@@ -536,7 +536,13 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
 
   async function cargarDetalle(provId) {
     const [c, m] = await Promise.all([sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: provId, p_incluir_pagadas: verPagadas }), sb.rpc('proveedor_movimientos_listar', { p_proveedor_id: provId })]);
-    if (c.error || m.error) console.warn('detalle proveedor', (c.error || m.error).message);
+    if (c.error || m.error) {
+      console.warn('detalle proveedor', (c.error || m.error).message);
+      cxpErr.add(provId);
+      error('No se pudieron cargar las cuentas del proveedor. Intente de nuevo.');
+      return;
+    }
+    cxpErr.delete(provId);
     cxpDe.set(provId, c.data || []); movDe.set(provId, m.data || []);
   }
   async function cargarSinComp() {
@@ -678,7 +684,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
         <div${x.vencido > 0 ? ' data-c="amber"' : ''}><span><i class="fas fa-clock" aria-hidden="true"></i>Vencido</span><b class="${x.vencido > 0 ? 'pp-alerta' : 'pp-muted'}">${x.vencido > 0 ? usd(x.vencido) : '—'}</b></div>
         <div${fav > 0 ? ' data-c="green"' : ''}><span><i class="fas fa-piggy-bank" aria-hidden="true"></i>A favor</span><b class="${fav > 0 ? 'pp-verde' : 'pp-muted'}">${usd(fav)}</b></div>
         <div${x.proximo_viaje ? ' data-c="blue"' : ''}><span><i class="fas fa-plane-departure" aria-hidden="true"></i>Próximo viaje</span><b${x.proximo_viaje ? '' : ' class="pp-muted"'}>${dia(x.proximo_viaje)}</b></div></div>`;
-    if (!cx || !mv) return `${cab}<div class="pp-vacio">Cargando…</div>`;
+    if (!cx || !mv) return `${cab}<div class="pp-vacio">${cxpErr.has(id) ? 'No se pudieron cargar las cuentas de este proveedor. Recargue e intente de nuevo.' : 'Cargando…'}</div>`;
     const pend = verPagadas ? cx : cx.filter(c => c.saldo > 0), cr = cx.filter(c => c.credito_por_conciliar > 0);
     const elegibles = pend.filter(c => !c.sin_migrar && !c.pagada), todas = elegibles.length > 0 && elegibles.every(c => sel.has(c.cxp_id));
     const selL = pend.filter(c => sel.has(c.cxp_id)), selTot = r2(selL.reduce((s, c) => s + Number(c.saldo), 0));
@@ -824,8 +830,11 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     const pares = await Promise.all(ps.map(async x => {
       let cx = cxpDe.get(x.proveedor_id);
       if (!cx) {
-        const { data, error } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: x.proveedor_id, p_incluir_pagadas: verPagadas });
-        if (error) console.warn('exportar cuentas', error.message);
+        const { data, error: e } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: x.proveedor_id, p_incluir_pagadas: verPagadas });
+        if (e) {
+          console.warn('exportar cuentas', e.message);
+          throw new Error('No se pudieron cargar las cuentas para exportar. Intente de nuevo.');
+        }
         cx = data || [];
       }
       return { id: x.proveedor_id, cx };
@@ -982,7 +991,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   function abrirPago({ proveedorId = null, cxpId = null, mov = null, preCxp = [] } = {}) {
     const pre = [...new Set((cxpId ? [cxpId] : preCxp).map(Number).filter(Boolean))];
     const f = form = { idem: crypto.randomUUID(), proveedorId, mov, pre, modo: pre.length === 1 ? 'cuenta' : pre.length > 1 ? 'varias' : 'general',
-      editandoRep: false, cargandoCxp: !!proveedorId, aviso: '', cxp: [], tasa: null, tasaErr: null,
+      editandoRep: false, cargandoCxp: !!proveedorId, aviso: '', cxpError: '', cxp: [], tasa: null, tasaErr: null,
       archivo: null, subida: null, ocr: '', guardando: false, tocado: false, montoTocado: !!mov,
       cuentaId: mov ? mov.cuenta_id : cuentaDefecto(), fecha: mov ? mov.fecha : hoy(), monto: mov ? Number(mov.monto) : null,
       referencia: mov ? (mov.referencia || '') : '', nota: '' };
@@ -1009,9 +1018,17 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   const totalRep = () => r2(form.cxp.reduce((s, c) => s + Number(c.aplicar || 0), 0));
 
   async function cargarCxpForm() {
-    const f = form, { data } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: f.proveedorId, p_incluir_pagadas: false });
+    const f = form, { data, error: e } = await sb.rpc('por_pagar_cxp_listar', { p_proveedor_id: f.proveedorId, p_incluir_pagadas: false });
     if (form !== f) return;
     f.cargandoCxp = false;
+    if (e) {
+      console.warn('cuentas del pago', e.message);
+      f.cxp = [];
+      f.cxpError = 'No se pudieron cargar las cuentas pendientes. No se puede registrar el pago ahora.';
+      pintarForm();
+      return;
+    }
+    f.cxpError = '';
     f.cxp = (data || []).filter(c => c.saldo > 0).map(c => ({ ...c, on: f.pre.includes(c.cxp_id) && !c.sin_migrar, aplicar: 0 }));
     if (f.modo !== 'general' && !f.cxp.some(c => c.on)) {
       f.modo = 'general'; f.pre = []; f.editandoRep = false;
@@ -1074,6 +1091,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   function htmlDestino(f) {
     const aviso = f.aviso ? `<div class="pp-err" style="margin-top:6px">${esc(f.aviso)}</div>` : '';
     if (f.cargandoCxp) return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">${f.modo === 'cuenta' ? 'Se aplica a esta reserva' : 'Aplicación del pago'}</div><div class="pp-rep-caja"><div class="pp-vacio" style="padding:10px 0">Cargando reservas pendientes…</div></div></div>`;
+    if (f.cxpError) return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Aplicación del pago</div><div class="pp-vacio" style="padding:10px 0;color:var(--danger)">${esc(f.cxpError)}</div></div>`;
     if (!f.cxp.length) {
       const vacio = !f.proveedorId ? 'Elegí el proveedor para ver sus cuentas.' : 'Sin cuentas pendientes: todo el pago queda como saldo a favor (anticipo).';
       return `<div class="ancho"><div class="pp-sub" style="margin-top:4px">Aplicación del pago</div><div class="pp-vacio" style="padding:10px 0">${vacio}</div></div>`;
@@ -1157,7 +1175,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   hoja.addEventListener('change', e => {
     if (!form) return;
     const t = e.target;
-    if (t.id === 'pp-f-prov') { form.proveedorId = Number(t.value) || null; form.cxp = []; form.pre = []; form.modo = 'general'; form.editandoRep = false; form.aviso = ''; form.cargandoCxp = !!form.proveedorId; form.tocado = false; pintarForm(); if (form.proveedorId) cargarCxpForm(); }
+    if (t.id === 'pp-f-prov') { form.proveedorId = Number(t.value) || null; form.cxp = []; form.pre = []; form.modo = 'general'; form.editandoRep = false; form.aviso = ''; form.cxpError = ''; form.cargandoCxp = !!form.proveedorId; form.tocado = false; pintarForm(); if (form.proveedorId) cargarCxpForm(); }
     else if (t.id === 'pp-f-cuenta') { form.cuentaId = Number(t.value); pintarForm(); actualizarTasa(); }
     else if (t.id === 'pp-f-fecha') { form.fecha = t.value; actualizarTasa(); }
     else if (t.id === 'pp-f-comp') { form.archivo = t.files?.[0] || null; form.subida = null; form.ocr = ''; pintarForm(); if (form.archivo) leer(form.archivo); }
@@ -1182,16 +1200,18 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
   hoja.addEventListener('click', e => {
     if (!form) return;
     if (e.target.closest('#pp-f-quitar')) { e.preventDefault(); form.archivo = null; form.subida = null; form.ocr = ''; pintarForm(); }
-    else if (e.target.closest('#pp-f-cancelar')) { form = null; cerrarSheet('pp-sheet'); }
+    else if (e.target.closest('#pp-f-cancelar')) { if (form.guardando) return; form = null; cerrarSheet('pp-sheet'); }
     else if (e.target.closest('#pp-f-toggle')) { form.editandoRep = !form.editandoRep; pintarForm(); }
     else if (e.target.closest('#pp-f-auto')) { form.tocado = false; repartir(); pintarReparto(); pintarTotales(); }
     else if (e.target.closest('#pp-f-guardar')) guardar();
   });
 
   async function guardar() {
-    const f = form, err = hoja.querySelector('#pp-f-err'), btn = hoja.querySelector('#pp-f-guardar');
-    const falla = t => { err.textContent = t; btn.disabled = false; f.guardando = false; };
+    const f = form, err = hoja.querySelector('#pp-f-err'), btn = hoja.querySelector('#pp-f-guardar'), btnCanc = hoja.querySelector('#pp-f-cancelar');
+    const falla = t => { err.textContent = t; btn.disabled = false; if (btnCanc) btnCanc.disabled = false; f.guardando = false; };
     if (f.guardando) return;
+    if (f.cargandoCxp) return falla('Espere a que carguen las cuentas pendientes.');
+    if (f.cxpError) return falla(f.cxpError);
     const c = cuentaForm(), m = r2(f.monto), musd = usdForm(), apl = totalRep();
     if (!f.proveedorId) return falla('Elegí el proveedor.');
     if (!c) return falla('Elegí la cuenta.');
@@ -1199,7 +1219,7 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
     if (c.moneda === 'VES' && !f.tasa) return falla(f.tasaErr || 'Esperá la tasa.');
     if (f.cxp.some(x => x.aplicar < 0 || x.aplicar > Number(x.saldo) + 0.004)) return falla('Un monto del reparto supera lo que se debe en su cuenta.');
     if (apl > musd + 0.004) return falla('El reparto supera el monto del pago.');
-    f.guardando = true; btn.disabled = true; err.textContent = '';
+    f.guardando = true; btn.disabled = true; if (btnCanc) btnCanc.disabled = true; err.textContent = '';
     let path = null;
     if (!f.mov && f.archivo) {
       if (f.subida?.archivo === f.archivo) path = f.subida.path;
@@ -1213,7 +1233,15 @@ export function crearFinanzasPorPagar({ sb, esc, ok, error, confirmar, rol, raiz
       p_idem: f.idem, p_proveedor_id: f.proveedorId, p_cuenta_id: c.id, p_fecha: f.fecha, p_monto: m, p_moneda: c.moneda,
       p_referencia: f.referencia || null, p_comprobante_path: path, p_movimiento_banco_id: f.mov?.movimiento_id || null,
       p_aplicaciones: f.cxp.filter(x => x.aplicar > 0).map(x => ({ cxp_id: x.cxp_id, monto_usd: r2(x.aplicar) })), p_nota: f.nota || null });
-    if (form !== f) return;
+    if (form !== f) {
+      if (!e && data?.ok) {
+        ok(`Pago de ${usd(data.monto_usd)} registrado${data.sobrante > 0 ? ` · ${usd(data.sobrante)} quedan a favor` : ''}.`);
+        if (f.mov) { const s = salidas.find(x => x.movimiento_id === f.mov.movimiento_id); if (s) marcar(s, 'Pago a ' + nombreProv(f.proveedorId), false); }
+        else { vista = { t: 'prov', id: f.proveedorId }; sel.clear(); }
+        recargar();
+      }
+      return;
+    }
     if (e || !data?.ok) return falla('No se pudo registrar: ' + msg(data, e));
     form = null; cerrarSheet('pp-sheet');
     ok(`Pago de ${usd(data.monto_usd)} registrado${data.sobrante > 0 ? ` · ${usd(data.sobrante)} quedan a favor` : ''}${!f.mov && !path ? ' · sin comprobante, se puede adjuntar después' : ''}.`);

@@ -318,6 +318,13 @@ export function crearFacturasEmpresa(c) {
   const rol = () => (typeof c.rol === 'function' ? c.rol() : c.rol);
   const permitido = () => ['admin', 'administrativo'].includes(rol());
   const hoy = () => c.hoy();
+  // «pagada_at» viene en UTC: el mes se toma en hora de Caracas para no correr los pagos de la noche.
+  const mesDePago = iso => {
+    if (!iso) return '';
+    if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso.slice(0, 7);
+    const d = new Date(iso);
+    return Number.isNaN(d.getTime()) ? '' : new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Caracas' }).format(d).slice(0, 7);
+  };
   const empresa = id => empresas.find(e => e.id === Number(id)) || null;
 
   function css() {
@@ -392,7 +399,7 @@ export function crearFacturasEmpresa(c) {
     c.pintarKPIs($('#fe-kpis'), [
       { key: 'pendientes', t: 'Por cobrar', v: usd(sum(pend)), d: `${pend.length} ${pend.length === 1 ? 'factura pendiente' : 'facturas pendientes'}`, i: 'fa-hourglass-half', c: 'var(--amber)', on: filtro === 'pendientes', go: ir('pendientes') },
       { key: 'vencidas', t: 'Vencidas', v: usd(sum(venc)), d: venc.length ? `${venc.length} sin pagar después del vencimiento` : 'ninguna vencida', i: 'fa-triangle-exclamation', c: venc.length ? 'var(--pink)' : 'var(--green)', on: filtro === 'vencidas', go: ir('vencidas') },
-      { key: 'pagadas', t: 'Cobrado este mes', v: usd(sum(base.filter(f => f.estado === 'pagada' && String(f.pagada_at || '').slice(0, 7) === mes))), d: 'facturas marcadas como pagadas', i: 'fa-circle-check', c: 'var(--green)', on: filtro === 'pagadas', go: ir('pagadas') },
+      { key: 'pagadas', t: 'Cobrado este mes', v: usd(sum(base.filter(f => f.estado === 'pagada' && mesDePago(f.pagada_at) === mes))), d: 'facturas marcadas como pagadas', i: 'fa-circle-check', c: 'var(--green)', on: filtro === 'pagadas', go: ir('pagadas') },
       { key: 'todas', t: 'Emitidas', v: String(base.filter(f => f.estado !== 'anulada').length), d: 'sin contar anuladas', i: 'fa-file-invoice', c: 'var(--blue)', on: filtro === 'todas', go: ir('todas') },
     ]);
     $('#fe-chips').innerHTML = Object.entries(FILTROS).map(([k, [l, fn]]) => `<button class="pv-stage${filtro === k ? ' on' : ''}" type="button" data-filtro="${k}" aria-pressed="${filtro === k}">${l} · ${base.filter(fn).length}</button>`).join('');

@@ -149,8 +149,8 @@ const ESTILOS_BANDEJA = `
 .wb-comp{margin-top:6px;padding:8px 10px;border-radius:10px;background:var(--bg2);border:1px solid var(--line2);font-size:12.5px;color:var(--txt)}
 .wb-comp-ia{display:block;font-size:11px;color:var(--muted);margin-bottom:2px}
 .wb-comp-alerta{color:var(--amber);margin-top:4px}
-.wb-comp-acc{display:flex;gap:6px;margin-top:6px;flex-wrap:wrap}
-.wb-comp-acc button{padding:5px 9px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--txt);font:inherit;font-size:12px;cursor:pointer}
+.wb-comp-acc{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.wb-comp-acc button{min-height:44px;padding:10px 12px;border-radius:8px;border:1px solid var(--line2);background:transparent;color:var(--txt);font:inherit;font-size:12.5px;cursor:pointer}
 .wb-comp-acc .wb-comp-reserva{font-weight:700}
 #wb-pdf-previa{flex:none;display:flex;flex-direction:column;gap:8px;padding:10px;border-top:1px solid var(--line);background:var(--panel-solid);color:var(--txt);font-size:14px}
 #wb-pdf-previa header{display:flex;align-items:flex-start;gap:10px}
@@ -367,6 +367,7 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
     ok('Mensaje eliminado del CRM');
   }
   async function marcarComprobante(id, estado) {
+    if (estado === 'descartado' && !(await confirmar({ titulo: '¿Descartar este comprobante?', detalle: 'Dejará de estar pendiente y no se podrá registrar desde aquí.', textoOk: 'Descartar', destructivo: true }))) return;
     const { error: e } = await sb.from('wa_comprobantes').update({ estado }).eq('id', id);
     if (e) { error('No se pudo actualizar el comprobante'); return; }
     for (const c of comprobantes.values()) if (c.id === id) c.estado = estado;
@@ -482,6 +483,7 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
     else {
       if (i >= 0) mensajes[i] = { ...tmp, estado: 'fallido', error: mensajeError(r) };
       error(mensajeError(r));
+      if (!ta.value.trim()) { ta.value = texto; autoAlto(); }
       if (r?.error === 'ventana_cerrada') { actual.ultimo_entrante_at = null; pintarCabecera(); pintarCompositor(); }
     }
     pintarMensajes(false);
@@ -498,15 +500,17 @@ export function crearBandejaWa({ sb, esc, rol, textoConEnlaces, etiquetaDia, fmt
     if (pie) { fd.append('texto', pie); $('wb-texto').value = ''; autoAlto(); }
     const tmp = { wamid: 'tmp-' + Date.now(), _tmp: true, direccion: 'saliente_api', tipo: tipo === 'imagen' ? 'image' : 'document', texto: pie || `📎 ${file.name}`, enviado_en: new Date().toISOString(), estado: 'enviando' };
     mensajes.push(tmp); pintarMensajes(true);
-    await enviarForm(fd, tmp);
+    await enviarForm(fd, tmp, pie);
   }
-  async function enviarForm(fd, tmp) {
+  async function enviarForm(fd, tmp, pie = '') {
     const r = await invocar(fd);
     const i = mensajes.indexOf(tmp);
     if (r?.ok) { if (i >= 0 && !mensajes.some(x => x.wamid === r.mensaje.wamid)) mensajes[i] = r.mensaje; else if (i >= 0) mensajes.splice(i, 1); }
     else {
       if (i >= 0) mensajes[i] = { ...tmp, estado: 'fallido', error: mensajeError(r) };
       error(mensajeError(r));
+      const ta = $('wb-texto');
+      if (pie && !ta.value.trim()) { ta.value = pie; autoAlto(); }
       if (r?.error === 'ventana_cerrada') { actual.ultimo_entrante_at = null; pintarCabecera(); pintarCompositor(); }
     }
     pintarMensajes(false);

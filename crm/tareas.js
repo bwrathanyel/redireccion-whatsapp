@@ -438,6 +438,13 @@ export function crearTareas({ sb, esc, rol, miId, irA, abrirLead, abrirReserva, 
       actual && !['manual', 'evidencia'].includes(actual.detector) ? `<button class="tk-btn tk-btn-pri" data-net data-tk-hacer="${t.id}" data-paso="${actual.id}">Hacer ahora <i class="fas fa-arrow-right"></i></button>` : ''] : [];
     const pieHtml = [...gest, ...trab].join('');
     const pie = pieHtml ? `<div class="tk-panel-f">${pieHtml}</div>` : '';
+    // Un refresco en vivo no borra lo escrito: se conservan borradores, foco y cursor.
+    const activo = caja.contains(document.activeElement) ? document.activeElement : null;
+    const focoId = activo && ['tk-coment', 'tk-evid'].includes(activo.id) ? activo.id : '';
+    let focoSel = null;
+    if (focoId) { try { if (activo.selectionStart != null) focoSel = [activo.selectionStart, activo.selectionEnd]; } catch { /* campo sin cursor */ } }
+    const borradorComent = caja.querySelector('#tk-coment')?.value || '';
+    const borradorEvid = caja.querySelector('#tk-evid')?.value || '';
     caja.innerHTML = `<div class="tk-scrim is-dim" data-tk-cerrar></div>
       <aside class="tk-panel" role="dialog" aria-modal="true" aria-label="${esc(t.titulo)}"><div class="tk-grab"></div>
       <div class="tk-panel-h"><span class="tk-estado" style="--c:${e[1]}">${e[0]}</span>${PRIO[t.prioridad] ? `<span class="tk-prio" style="--c:${PRIO[t.prioridad][1]}">${PRIO[t.prioridad][0]}</span>` : ''}<span style="flex:1"></span>
@@ -465,6 +472,15 @@ export function crearTareas({ sb, esc, rol, miId, irA, abrirLead, abrirReserva, 
       if (!nuevos.length && (antes.tarea.titulo !== t.titulo || antes.tarea.descripcion !== t.descripcion || antes.tarea.vence_at !== t.vence_at)) toast('La tarea cambió: la recargamos');
     }
     caja.querySelector('.tk-panel')?.focus?.();
+    if (borradorComent) { const nc = caja.querySelector('#tk-coment'); if (nc) nc.value = borradorComent; }
+    if (borradorEvid) { const ne = caja.querySelector('#tk-evid'); if (ne) ne.value = borradorEvid; }
+    if (focoId) {
+      const nf = caja.querySelector('#' + focoId);
+      if (nf) {
+        nf.focus();
+        if (focoSel) { try { nf.setSelectionRange(focoSel[0], focoSel[1]); } catch { /* campo sin cursor */ } }
+      }
+    }
   }
   function textoEvento(ev) {
     const d = ev.detalle || {}, a = ev.actor || 'Sistema';
@@ -896,15 +912,17 @@ export function crearTareas({ sb, esc, rol, miId, irA, abrirLead, abrirReserva, 
       });
     }
     if (ds.tkEvid) return conBoton(b, async () => {
-      const txt = document.getElementById('tk-evid')?.value.trim();
+      const el = document.getElementById('tk-evid'), txt = el?.value.trim();
       if (!txt) throw new Error('Escribe la nota o pega el enlace');
       await rpc('tarea_enviar_evidencia', { p_id: abierta, p_paso_id: Number(ds.tkEvid), p_tipo: /^https?:\/\//i.test(txt) ? 'enlace' : 'nota', p_contenido: txt });
+      if (el) el.value = '';
       toast('Evidencia enviada'); abrirTarea(abierta, { silencioso: true }); recargarPronto();
     });
     if ('tkComentar' in ds) return conBoton(b, async () => {
       const inp = document.getElementById('tk-coment'), txt = inp?.value.trim();
       if (!txt) return;
       await rpc('tarea_comentar', { p_id: abierta, p_cuerpo: txt });
+      if (inp) inp.value = '';
       abrirTarea(abierta, { silencioso: true });
     });
     if ('tkProblema' in ds) return hojaProblema();

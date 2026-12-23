@@ -938,13 +938,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   });
 
   // ---------- Panel lateral / modal ----------
-  function panel(titulo, html, pie, centro) {
+  function panel(titulo, html, pie, centro, alCerrar) {
     cerrarPanel();
     const v = document.createElement('div'); v.className = 'dp-velo' + (centro ? ' centro' : ''); v.id = 'dp-velo';
     v.innerHTML = `<div class="dp-panel" role="dialog" aria-modal="true" aria-label="${esc(titulo)}"><div class="dp-pcab"><h3>${titulo}</h3><button class="dp-x" data-cerrar aria-label="Cerrar">✕</button></div>
       <div class="dp-cuerpo">${html}</div>${pie ? `<div class="dp-ppie">${pie}</div>` : ''}</div>`;
-    v.addEventListener('click', e => { if (e.target === v || e.target.closest('[data-cerrar]')) cerrarPanel(); });
-    v.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarPanel(); });
+    const pedirCerrar = async () => { if (alCerrar && await alCerrar() === false) return; cerrarPanel(); };
+    v.addEventListener('click', e => { if (e.target === v || e.target.closest('[data-cerrar]')) pedirCerrar(); });
+    v.addEventListener('keydown', e => { if (e.key === 'Escape') pedirCerrar(); });
     document.body.appendChild(v);
     v.querySelector('.dp-x').focus();
     return v;
@@ -961,8 +962,18 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     ultD = d;
     if (refresco && chatAbierto && abierta === id) { pintarChatLyra(); return; }
     const s = d.solicitud, mia = s.creado_por_id === uid(), cerrada = ['respondida', 'cancelada'].includes(s.estado), mismo = abierta === id;
-    if (refresco && mismo && document.querySelector('#dp-velo textarea:focus, #dp-velo input:focus')) { pintarChat(d); return; }
-    const scroll = mismo ? document.querySelector('#dp-velo .dp-cuerpo')?.scrollTop : 0;
+    const velo = mismo ? document.getElementById('dp-velo') : null;
+    const scroll = velo?.querySelector('.dp-cuerpo')?.scrollTop || 0;
+    // Un refresco en vivo no pierde lo que se está escribiendo: conserva los formularios de respuesta abiertos, el borrador del chat, el foco y el cursor.
+    const respAbiertos = velo ? [...velo.querySelectorAll('.dp-item')].map(it => {
+      const caja = it.querySelector('[data-resp-form]');
+      return caja?.firstElementChild ? { item: it.dataset.item, caja } : null;
+    }).filter(Boolean) : [];
+    const focoPrev = velo?.contains(document.activeElement) ? document.activeElement : null;
+    const enChat = !!focoPrev && !!focoPrev.closest?.('#dp-chat-f');
+    let selPrev = null;
+    if (focoPrev) { try { if ('selectionStart' in focoPrev) selPrev = [focoPrev.selectionStart, focoPrev.selectionEnd]; } catch { /* campo sin cursor */ } }
+    const chatDraft = velo?.querySelector('#dp-chat-f textarea')?.value || '';
     const accs = [
       admin && s.estado === 'en_cola' && `<button class="btn-acc" data-a="tomar">Tomar</button>`,
       admin && s.tomada_por_id && !cerrada && `<button class="btn-sm" data-a="soltar">Soltar</button>`,
@@ -1008,8 +1019,23 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     abierta = id;
     consultaBt(v.querySelector('[data-bt-cupo]'), () => ({ entrada: s.check_in, salida: s.check_out, habs: s.habitaciones || [], items: s.items, cliente: s.cliente_nombre }))();
     if (scroll) v.querySelector('.dp-cuerpo').scrollTop = scroll;
+    for (const { item, caja } of respAbiertos) {
+      const destino = v.querySelector(`.dp-item[data-item="${item}"] [data-resp-form]`);
+      if (destino) destino.replaceWith(caja);
+    }
+    const chatTa = v.querySelector('#dp-chat-f textarea');
+    if (chatTa && chatDraft) chatTa.value = chatDraft;
     pintarChat(d);
     pintarLyra(v, d);
+    if (focoPrev) {
+      if (focoPrev.isConnected && typeof focoPrev.focus === 'function') {
+        focoPrev.focus({ preventScroll: true });
+        if (selPrev && typeof focoPrev.setSelectionRange === 'function') { try { focoPrev.setSelectionRange(selPrev[0], selPrev[1]); } catch { /* campo sin cursor */ } }
+      } else if (enChat && chatTa) {
+        chatTa.focus({ preventScroll: true });
+        if (selPrev) { try { chatTa.setSelectionRange(selPrev[0], selPrev[1]); } catch { /* campo sin cursor */ } }
+      }
+    }
     if (d.mensajes?.length) rpc('disp_marcar_leido', { p_id: id }, true);
     v.querySelector('#dp-chat-f')?.addEventListener('submit', async e => {
       e.preventDefault(); const ta = e.target.querySelector('textarea'), txt = ta.value.trim(); if (!txt) return;
@@ -1423,6 +1449,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     let acoAuto = !editar && (consultarBt || buscarBt || !habitaciones?.length);
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
     const modoBloqueado = buscarBt || !!editar || !!producto || !!pre?.length && !excursiones?.length;
+    let tocado = false;
     const v = panel(confirmarBt ? 'Pedir confirmación de cupo' : buscarBt ? 'Posadas con cupo en Los Roques' : editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
       ${editar && s.estado === 'consultando' ? '<div class="dp-nota"><i class="fas fa-circle-info"></i> Ya se consultó al proveedor: si cambias fechas o personas, el admin recibe aviso y vuelve a consultar.</div>' : ''}
       ${confirmarBt ? `<div class="dp-nota"><i class="fas fa-clock"></i><span>${Number(alos[0]?.producto_id) === GREMARY_BT
@@ -1447,9 +1474,16 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         <label class="dp-campo"><span>Cliente</span><input name="cliente" maxlength="120" value="${esc(s.cliente_nombre || cliente || leadSel?.nombre || '')}"></label>
         <label class="dp-campo"><span>Destino</span><input name="destino" maxlength="120" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"></label>
         <label class="dp-campo ancho"><span>Notas para el admin</span><textarea name="notas" maxlength="1000" placeholder="Vista al mar, cama matrimonial, llegada tarde…">${esc(s.notas || '')}</textarea></label></div></details>
-    </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>${buscarBt ? 'Cerrar' : 'Cancelar'}</button><button class="btn-acc" data-enviar${buscarBt ? ' style="display:none"' : ''}>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`);
+    </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>${buscarBt ? 'Cerrar' : 'Cancelar'}</button><button class="btn-acc" data-enviar${buscarBt ? ' style="display:none"' : ''}>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`, false, async () => {
+      if (!tocado) return true;
+      return confirmar({ titulo: '¿Cerrar sin enviar?', detalle: 'Se perderá lo escrito en la solicitud.', textoOk: 'Cerrar sin enviar', destructivo: true });
+    });
     let opcionesActivas = alos;
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
+    const marcarTocado = () => { tocado = true; };
+    f.addEventListener('input', marcarTocado);
+    f.addEventListener('change', marcarTocado);
+    f.addEventListener('click', e => { if (e.target.closest('button')) tocado = true; });
     const actualizarBt = consultaBt(f.querySelector('[data-bt-cupo]'), () => ({
       entrada: f.check_in.value, salida: f.check_out.value, habs, items: full || confirmarBt ? [] : opcionesActivas,
       cliente: f.cliente.value.trim(),

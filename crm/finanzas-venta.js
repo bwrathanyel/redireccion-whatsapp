@@ -417,5 +417,9 @@ export function crearFinanzasVenta(c) {
     actual = f;
     abrir(f, true);
   }
-  return { abrir, refrescar, precargar };
+  function invalidar(rid) {
+    if (rid == null) { cache.clear(); enCurso.clear(); }
+    else { const k = Number(rid); cache.delete(k); enCurso.delete(k); }
+  }
+  return { abrir, refrescar, precargar, invalidar };
 }
