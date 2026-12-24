@@ -25,7 +25,7 @@ import { crearBoletosEmitidos, AEROLINEAS } from './boletos-emitidos.js';
 import { crearCalendarioRango } from './cotizaciones-calendario.js';
 import { crearImportacionServicio } from './reservas-importacion.js';
 import { serviciosDeImportacion, viajerosDeImportacion, sincronizarViajerosImportados, finalizarImportaciones } from './reservas-importacion-borrador.js';
-import { crearDisponibilidad, rankAloj, alojClaro, habDeTarifa } from './disponibilidad.js';
+import { crearDisponibilidad, rankAloj, alojClaro, habDeTarifa, nombreSoloHab } from './disponibilidad.js';
 import { crearProspeccion } from './prospeccion.js';
 import { crearFacturasEmpresa } from './facturas-empresa.js';
 import { crearLlamadasWa } from './llamadas-wa.js';
@@ -5358,6 +5358,21 @@ function pvCambios() {
 }
 const pvCambiosCuales = cs => [...new Set(cs.map(pvCampoNombre))].join(', ');
 const pvCambiosTexto = (cs = pvCambios()) => cs.length ? `Hay cambios sin guardar en la reserva: ${pvCambiosCuales(cs)}.` : '';
+// Lo que quedó a medias en las otras pestañas: un formulario que la persona tocó, un acompañante escrito o un pago.
+const RV_FORM_NOMBRE = { servicio: 'un servicio', costo: 'el neto y el proveedor', tramos: 'los tramos', tickets: 'los tickets', evento: 'un registro del boleto', pasajero: 'un pasajero' };
+function rvPendientes() {
+  if (!document.getElementById('drawer')?.classList.contains('open')) return '';
+  const p = [];
+  if (RV_FORM?.tocado && document.querySelector('#drawerContent .rv-form')) p.push(RV_FORM_NOMBRE[RV_FORM.tipo] || 'un formulario');
+  if (document.getElementById('rv-p-q-nombre')?.value.trim() || /\d/.test(document.getElementById('rv-p-q-cedula')?.value || '')) p.push('un pasajero por agregar');
+  if (AB?.sucio()) p.push('un pago');
+  return p.length ? `Quedó a medias, sin guardar: ${p.join(', ')}.` : '';
+}
+const pvSinGuardar = () => [pvCambiosTexto(), rvPendientes()].filter(Boolean).join(' ');
+function pvSoltarCambios() {
+  PV_BASE = null; if (RV_FORM) RV_FORM.tocado = false; AB?.soltar();
+  ['rv-p-q-nombre', 'rv-p-q-cedula'].forEach(i => { const e = document.getElementById(i); if (e) e.value = ''; });
+}
 function pvCambiosPintar() {
   const pie = document.getElementById('pv-e-pie'); if (!pie) return;
   const cs = pvCambios(), n = cs.length;
@@ -5379,9 +5394,9 @@ function pvDescartar() {
 // Para lo que reemplaza o cierra la ficha desde adentro. Al aceptar espera el «atrás» que dispara la
 // hoja de confirmación: si no, ese popstate se come la navegación siguiente.
 async function pvPuedeSalir() {
-  const detalle = pvCambiosTexto(); if (!detalle) return true;
+  const detalle = pvSinGuardar(); if (!detalle) return true;
   if (!(await confirmarSheet({ titulo: '¿Salir sin guardar?', detalle, textoOk: 'Salir sin guardar', textoCancelar: 'Seguir editando', destructivo: true }))) return false;
-  PV_BASE = null;
+  pvSoltarCambios();
   await new Promise(r => { window.addEventListener('popstate', r, { once: true }); setTimeout(r, 400); });
   return true;
 }
@@ -5924,7 +5939,7 @@ const pvPuedeAbonar = () => ['admin', 'asesor', 'administrativo'].includes(ROL);
 const PV_ETAPA_TONO = { COBRO_PENDIENTE: 'amber', CONFIRMACION_RESERVA: 'amber', DOCUMENTACION: 'amber', EN_PAUSA: 'muted', LISTO_PARA_VIAJAR: 'green', EN_VIAJE: 'blue', SEGUIMIENTO_POSTVIAJE: 'purple', CERRADO: 'green' };
 const pvAtajo = (k, icono, texto, { clase = '', extra = '' } = {}) => `<button class="pv-btn rs-accion${clase ? ' ' + clase : ''}" data-pv-atajo="${k}" type="button"${extra ? ' ' + extra : ''}><i class="${icono}" aria-hidden="true"></i><span>${texto}</span></button>`;
 function abrirPostventa(c, accionInicial = null) {
-  if (pvCambiosTexto()) return pvPuedeSalir().then(ok => { if (ok) abrirPostventa(c, accionInicial); });
+  if (pvSinGuardar()) return pvPuedeSalir().then(ok => { if (ok) abrirPostventa(c, accionInicial); });
   if (RV_IMPORT?.sucio) return rvImportSalir().then(ok => { if (ok) abrirPostventa(c, accionInicial); });
   RV_IMPORT?.destruir(); RV_IMPORT = null;
   if (!c) return; PV_ACTUAL = c;
@@ -6424,9 +6439,9 @@ const rvOpts = (obj, sel) => Object.entries(obj).map(([v, t]) => `<option value=
 const rvMonedaOpts = sel => RV_MONEDAS.map(m => `<option ${m === sel ? 'selected' : ''}>${m}</option>`).join('');
 const rvServicioNombre = s => (RV_TIPOS[s.tipo] || [s.tipo])[0] + (s.descripcion ? ' · ' + s.descripcion : s.detalle?.ruta ? ' · ' + s.detalle.ruta : '') + (s.fecha_inicio ? ' · ' + pvFecha(s.fecha_inicio) : '');
 // Pie fijo al fondo del cajón mientras se baja por el formulario: el error y Guardar siempre a la vista.
-const rvBotones = (guardar, extra = '') => `<div class="rv-pie"><div class="edit-err" id="rv-f-err"></div><div class="rv-pie-btns">
+const rvBotones = (guardar, extra = '') => `${extra}<div class="rv-pie"><div class="edit-err" id="rv-f-err"></div><div class="rv-pie-btns">
   <button class="dbtn gh" type="button" data-rv-accion="cancelar">Cancelar</button>
-  <button class="dbtn save" type="button" data-rv-accion="${guardar}"><i class="fas fa-floppy-disk"></i> Guardar</button></div></div>${extra}`;
+  <button class="dbtn save" type="button" data-rv-accion="${guardar}"><i class="fas fa-floppy-disk"></i> Guardar</button></div></div>`;
 
 function rvTabsHtml(conResumen) {
   const tabs = [...(conResumen ? [['resumen', 'Resumen']] : []), ['servicios', 'Servicios'], ['pasajeros', 'Pasajeros'], ['documentos', 'Documentos']];
@@ -6473,7 +6488,7 @@ function rvProveedoresPintar() {
   const conDebe = grupos.filter(g => g.id && g.items.some(i => n(i.cxp?.saldo) > 0.005));
   const cuenta = document.querySelector('#drawerContent [data-rv-n="proveedores"]'); if (cuenta) cuenta.textContent = conDebe.length || '';
   if (!grupos.length) {
-    box.innerHTML = `<div class="vd"><section class="vd-sec"><div class="vd-sec-cab"><h3>Cuentas por pagar a proveedores</h3></div>
+    box.innerHTML = `<div class="vd rv-prov"><section class="vd-sec"><div class="vd-sec-cab"><h3>Cuentas por pagar a proveedores</h3></div>
       <p class="vd-nota">La reserva no tiene servicios cargados.${d.costo_neto_ficha != null ? ` Neto de la ficha: ${money(n(d.costo_neto_ficha))}.` : ''}</p>
       <div class="vd-acc"><button type="button" class="vt-accion" data-rvp="finanzas"><i class="fas fa-coins"></i> Abrir en Finanzas</button></div></section></div>`;
     return;
@@ -6497,8 +6512,8 @@ function rvProveedoresPintar() {
     ].join('');
     return `<div class="vd-prov"><div class="vd-sec-cab"><h4>${esc(g.nombre || 'Sin proveedor')}</h4>${estado}</div><ul class="vd-lista">${serv}</ul>${tot}<div class="vd-acc">${acc}</div></div>`;
   }).join('');
-  const alPagos = conDebe.length === 1
-    ? `<button type="button" class="vt-accion" data-rvp="cuenta" data-prov="${conDebe[0].id}"><i class="fas fa-money-check-dollar"></i> Ver en Pagos a proveedores</button>`
+  // Con un solo proveedor por pagar, su tarjeta ya trae «Pagar» y «Cuenta por pagar»: no se repite arriba.
+  const alPagos = conDebe.length === 1 ? ''
     : `<button type="button" class="vt-accion" data-rvp="pagos"><i class="fas fa-money-check-dollar"></i> Ir a Pagos a proveedores</button>`;
   box.innerHTML = `<div class="vd rv-prov">
     <section class="vd-sec">
@@ -6515,12 +6530,12 @@ async function rvProveedoresCargar(forzar = false) {
   const box = rvPrvPanel(); if (!box || !RV_RESERVA_ID) return;
   const id = RV_RESERVA_ID;
   if (!forzar && RV_PRV?.id === id && RV_PRV.data) { rvProveedoresPintar(); return; }
-  box.innerHTML = '<div class="vd"><p class="vd-nota"><i class="fas fa-spinner fa-spin"></i> Cargando cuentas por pagar…</p></div>';
+  box.innerHTML = '<div class="vd rv-prov"><p class="vd-nota"><i class="fas fa-spinner fa-spin"></i> Cargando cuentas por pagar…</p></div>';
   const { data, error } = await sb.rpc('venta_finanzas_detalle', { p_reserva_id: id });
   if (RV_RESERVA_ID !== id || !rvPrvPanel()) return;
   if (error || !data?.ok) {
     console.error('venta_finanzas_detalle', error || data);
-    rvPrvPanel().innerHTML = '<div class="vd"><p class="vd-nota">No se pudieron cargar las cuentas por pagar de esta reserva. Solo admin y administrativo las ven.</p></div>';
+    rvPrvPanel().innerHTML = '<div class="vd rv-prov"><p class="vd-nota">No se pudieron cargar las cuentas por pagar de esta reserva. Solo admin y administrativo las ven.</p></div>';
     return;
   }
   RV_PRV = { id, data };
@@ -6552,6 +6567,8 @@ function rvIniciar(reservaId, tab, accionInicial = null) {
     const p = rvPanel(k); if (!p) return;
     p.innerHTML = '<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div></div>';
     p.onclick = e => { const b = e.target.closest('[data-rv-accion]'); if (b && !b.disabled) rvAccion(b.dataset.rvAccion, b.dataset.id, b); };
+    // En captura: elegir una opción repinta el selector y el destino del clic ya no estaría en el formulario.
+    ['input', 'change', 'click'].forEach(t => p.addEventListener(t, rvTocar, true));
   });
   const prv = rvPanel('proveedores');
   if (prv) { prv.innerHTML = ''; prv.onclick = e => { const b = e.target.closest('[data-rvp]'); if (b && !b.disabled) rvProveedoresAccion(b); }; }
@@ -6796,8 +6813,19 @@ async function rvImportSalir() {
 }
 function rvForm(f, confirmado = false) {
   if (!confirmado && RV_IMPORT?.sucio) return rvImportSalir().then(ok => ok ? rvForm(f, true) : false);
+  // Cancelar o abrir otro formulario encima borraría lo escrito: se pregunta solo si la persona tocó algo.
+  if (!confirmado && RV_FORM?.tocado && document.querySelector('#drawerContent .rv-form')) {
+    return confirmarSheet({ titulo: '¿Salir sin guardar?', detalle: `Quedó a medias, sin guardar: ${RV_FORM_NOMBRE[RV_FORM.tipo] || 'un formulario'}.`, textoOk: 'Salir sin guardar', textoCancelar: 'Seguir editando', destructivo: true })
+      .then(ok => ok ? rvForm(f, true) : false);
+  }
   RV_IMPORT?.destruir(); RV_IMPORT = null;
   RV_FORM = f; rvRenderServicios(); rvRenderPasajeros(); return true;
+}
+// Marca el formulario como tocado solo con gestos de la persona: lo que se llena solo (fechas, precio, hotel) no cuenta.
+const RV_TOCA = '.cb-picker-lista button,[data-cb-plan],[data-rv-hotel-card],[data-rv-tar-card],[data-rv-tar-cambiar],.rv-hotel-sug button,[data-rv-viaje],[data-rv-modo],[data-rv-accion="tramo-mas"],[data-rv-accion="tramo-menos"],.rv-opt,.rv-cal-grid button,.rv-sugs button,#rv-s-contexto';
+function rvTocar(e) {
+  if (!RV_FORM || !e.isTrusted || !e.target.closest?.('.rv-form')) return;
+  if (e.type === 'click' ? e.target.closest(RV_TOCA) : e.target.type !== 'file') RV_FORM.tocado = true;
 }
 function rvImportBase(id) {
   const datos = {
@@ -6820,14 +6848,15 @@ function rvImportMontar(p, servicio, tramos) {
     root, sb, reservaId, servicio, tramos, pasajeros: RV_DET.pasajeros || [], tipo: () => val('rv-s-tipo'), pdfjs: cargarPdfjs,
     leerBase: () => { if (RV_APTOS[servicio?.id] || RV_FORM?.hosp === 'apto') throw new Error('La importación no modifica apartamentos asignados. Usa la edición manual para preservar disponibilidad y costos.'); return rvImportBase(servicio?.id); }, aerolineas: () => bolCatalogo?.aerolineas || [], confirmar: confirmarSheet,
     vigente: () => RV_FORM === form && RV_RESERVA_ID === reservaId && RV_APERTURA === apertura,
-    alActivar: activo => { base.hidden = activo; },
+    // La revisión del documento reemplaza a los datos: sube a su lugar y el precio queda debajo.
+    alActivar: activo => { base.hidden = activo; const mas = root.closest('.rv-import-mas'); if (!mas) return; if (activo) { mas.open = true; base.before(mas); } else p.querySelector('.rv-pie')?.before(mas); },
     alOcupado: ocupado => { p.querySelectorAll('#rv-s-tipo,#rv-s-estado,#rv-s-precio,#rv-s-moneda,#rv-s-tasa,[data-rv-accion="guardar-servicio"]').forEach(e => { e.disabled = ocupado; }); },
     alGuardar: async () => { control.destruir(); if (RV_IMPORT === control) RV_IMPORT = null; RV_FORM = null; okToast('Importación guardada: servicio, pasajeros, itinerario y boletos.'); rvTrasCambio(); },
   });
   RV_IMPORT = control;
   if (val('rv-s-tipo') === 'boleto_aereo' && !bolCatalogo) bolAsegurarCatalogo().catch(() => {});
 }
-window.addEventListener('beforeunload', e => { if (RV_IMPORT?.sucio || EF_IMPORT?.sucio || EF_ENVIANDO || RV_BORRADOR?.servicios.some(s => s._importacion)) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (pvSinGuardar() || RV_IMPORT?.sucio || EF_IMPORT?.sucio || EF_ENVIANDO || RV_BORRADOR?.servicios.some(s => s._importacion)) { e.preventDefault(); e.returnValue = ''; } });
 function rvTrasCambio() {
   rvCargar();
   if (currentSec === 'postventa' && (esOficina() || ROL === 'asesor')) loadPostventa();
@@ -6916,7 +6945,7 @@ function rvBarraServicios(ss) {
   if (!rvPuedeEditar()) return '';
   // Lote 3: sin «Subir ticket o voucher» (los archivos se suben en Documentos; boletería, desde Tickets del boleto).
   const vivos = ss.filter(s => !s.anulado_en && s.estado !== 'cancelado');
-  return `<div class="rv-add-barra"><button class="dbtn save rv-add rv-add-pri" type="button" data-rv-accion="nuevo-servicio" aria-label="Agregar servicio"><i class="fas fa-plus"></i> Servicio</button>
+  return `<div class="rv-add-barra"><button class="dbtn save rv-add rv-add-pri" type="button" data-rv-accion="nuevo-servicio" ><i class="fas fa-plus"></i> Agregar servicio</button>
     <button class="dbtn gh rv-add" type="button" data-rv-accion="nuevo-traslado"><i class="fas fa-van-shuttle"></i> Traslado aeropuerto</button>
     ${vivos.length ? '<button class="dbtn gh rv-add rv-add-voucher" type="button" data-rv-accion="voucher-reserva"><i class="fas fa-suitcase-rolling"></i> Voucher de la reserva</button>' : ''}</div>`;
 }
@@ -7434,11 +7463,13 @@ function rvServicioTitulo(s) {
   if (s.tipo === 'boleto_aereo') return [rvRutaCorta(d.ruta, d.ida_vuelta) || s.descripcion || 'Boleto aéreo', d.aerolinea].filter(Boolean).join(' · ');
   return s.descripcion || (RV_TIPOS[s.tipo] || [s.tipo])[0];
 }
+// «Lunes a Jueves» o «Todo incluido» guardados como habitación son la tarifa: en la lista no se muestran.
+const rvHabitacionVisible = d => { const h = rvAlojamientoGuardado(d.habitacion); return nombreSoloHab(h.nombre, d.plan) ? h.original : h.cantidad > 1 ? `${h.cantidad} habitaciones` : ''; };
 function rvServicioSub(s) {
   const d = s.detalle || {}, adultos = Number(s.pax_adultos || 0), ninos = Number(s.pax_ninos || 0), loc = s.localizador ? 'Loc. ' + s.localizador : '';
   const pax = [adultos ? rvPlural(adultos, 'adulto', 'adultos') : '', ninos ? rvPlural(ninos, 'niño', 'niños') : ''].filter(Boolean).join(', ');
   const fechas = rvFechaCorta(s.fecha_inicio, s.fecha_fin) + (s.hora && s.tipo !== 'boleto_aereo' ? ' ' + String(s.hora).slice(0, 5) : '');
-  if (s.tipo === 'hospedaje') return [fechas, d.noches ? rvPlural(d.noches, 'noche', 'noches') : '', pax, d.habitacion, d.plan];
+  if (s.tipo === 'hospedaje') return [fechas, d.noches ? rvPlural(d.noches, 'noche', 'noches') : '', pax, rvHabitacionVisible(d), d.plan];
   if (s.tipo === 'boleto_aereo') return [d.ida_vuelta === true ? 'Ida y vuelta' : d.ida_vuelta === false ? 'Solo ida' : '', fechas, adultos + ninos ? rvPlural(adultos + ninos, 'pasajero', 'pasajeros') : '', loc];
   if (s.tipo === 'traslado_terrestre' && s.fecha_inicio) return [`Llega ${rvFechaCorta(s.fecha_inicio)}${s.hora ? ' ' + String(s.hora).slice(0, 5) : ''}`, s.fecha_fin && s.fecha_fin !== s.fecha_inicio ? `regresa ${rvFechaCorta(s.fecha_fin)}${d.hora_regreso ? ' ' + String(d.hora_regreso).slice(0, 5) : ''}` : '', pax, loc];
   return [fechas, pax, loc];
@@ -7484,8 +7515,8 @@ function rvServicioHtml(s, vista) {
   const precio = s.precio_centavos == null ? '' : `<div class="rv-svc-precio">${esc(rvPrecioCorto(s.precio_centavos, s.precio_moneda))}${s.precio_moneda !== 'USD' ? `<small>≈ ${esc(rvPrecioCorto(s.precio_usd_centavos, 'USD'))}</small>` : ''}</div>`;
   const costo = rvVeCostos() && !anulado ? rvCostoHtml(s) : '';
   const menu = anulado ? [] : rvMenuItems(s), pasa = rvEsLimpiezaApto(s);
-  const btn = (acc, txt) => `<button class="btn-sm" type="button" data-rv-accion="${acc}" data-id="${s.id}">${txt}</button>`;
-  const acciones = anulado ? '' : `<div class="rv-svc-acc">${editable ? btn('editar-servicio', 'Editar') : ''}${vista === 'boleteria' ? btn('emitir', 'Localizador, estado y TL') + btn('subir-boleto', 'Subir boleto') : ''}${btn('voucher', 'Voucher')}${rvVeCostos() ? (pasa ? '' : btn('costo', 'Neto y proveedor')) + btn('anular-servicio', 'Anular servicio') : ''}${menu.length ? `<button class="btn-sm rv-svc-mas-btn" type="button" data-rv-accion="menu" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones: ${esc(titulo)}"><i class="fas fa-ellipsis"></i></button>` : ''}</div>${menu.length ? `<div class="rv-menu" role="menu" hidden>${menu.join('')}</div>` : ''}`;
+  const btn = (acc, txt, icono, cls = '') => `<button class="btn-sm${cls}" type="button" data-rv-accion="${acc}" data-id="${s.id}"><i class="fas ${icono}" aria-hidden="true"></i> ${txt}</button>`;
+  const acciones = anulado ? '' : `<div class="rv-svc-acc">${editable ? btn('editar-servicio', 'Editar', 'fa-pen', ' rv-pri') : ''}${vista === 'boleteria' ? btn('emitir', 'Localizador, estado y time limit', 'fa-pen') + btn('subir-boleto', 'Subir boleto', 'fa-cloud-arrow-up') : ''}${btn('voucher', 'Voucher', 'fa-file-pdf')}${rvVeCostos() ? (pasa ? '' : btn('costo', 'Neto y proveedor', 'fa-coins')) + btn('anular-servicio', 'Anular', 'fa-ban', ' rv-danger') : ''}${menu.length ? `<button class="btn-sm rv-svc-mas-btn" type="button" data-rv-accion="menu" aria-haspopup="menu" aria-expanded="false" aria-label="Más acciones: ${esc(titulo)}"><i class="fas fa-ellipsis" aria-hidden="true"></i> Más</button>` : ''}</div>${menu.length ? `<div class="rv-menu" role="menu" hidden>${menu.join('')}</div>` : ''}`;
   const boleto = s.tipo === 'boleto_aereo' && !anulado && rvAgente() ? `<details class="rv-svc-mas"${vista === 'boleteria' ? ' open' : ''}><summary>Tramos, tickets e historial</summary>${rvBoletoHtml(s)}</details>` : '';
   const chips = anulado ? '' : rvChipsServicio(s);
   return `<article class="rv-svc${anulado ? ' rv-anulado' : ''}">
@@ -7569,13 +7600,15 @@ function rvFormServicio(p) {
   const horaVuelta = tramosPrevios.length > 1 && tN?.sale_en ? String(tN.sale_en).slice(11, 16) : (s?.hora_vuelta || '');
   // Formulario compacto (pedido del dueño 13-nov): campos cortos lado a lado en .rv-fila, secciones con título
   // y Guardar/Cancelar fijos abajo (.rv-pie) para no bajar hasta el final.
+  // Al editar, importar es lo menos usado: va plegado al final. Al crear sigue arriba.
+  const importar = '<div id="rv-s-import" class="rvi" hidden></div>', importarAlFinal = !!s && !RV_BORRADOR;
   p.innerHTML = `<div class="edit-box rv-form rv-sf" data-rv-form><div class="rv-editor-titulo"><i class="fas fa-suitcase-rolling" aria-hidden="true"></i><div><h2>${s ? 'Editar servicio' : 'Nuevo servicio'}</h2>${s ? `<span>${esc(rvServicioTitulo(s))}</span>` : ''}</div></div>
     <div class="rv-fila rv-editor-tipo">
       <div><label class="fl" for="rv-s-tipo">Tipo</label><select class="ei" id="rv-s-tipo">${rvOpts(RV_TIPOS, s?.tipo || RV_FORM.tipoInicial || 'hospedaje')}</select></div>
       <div><label class="fl" for="rv-s-estado">Estado</label><select class="ei" id="rv-s-estado">${rvEstadoServicioOpts(s?.estado || 'cotizado', s?.tipo || RV_FORM.tipoInicial || 'hospedaje')}</select></div>
     </div>
     ${previo.length ? `<p class="csub rv-previo" style="margin:2px 0 10px"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i> Tomado del servicio anterior (${esc(rvServicioTitulo(ref))}): ${previo.join(', ')}. Puedes cambiarlo.</p>` : ''}
-    <div id="rv-s-import" class="rvi" hidden></div>
+    ${importarAlFinal ? '' : importar}
     <div id="rv-s-base"><section class="rv-editor-bloque" aria-labelledby="rv-s-servicio-titulo">
     <h3 class="rv-editor-sub" id="rv-s-servicio-titulo"><i class="fas fa-compass" aria-hidden="true"></i> Selección del servicio</h3><div id="rv-s-top"></div>
     <div id="rv-s-boleto-box" ${esBoleto && !tramosPrevios.length ? '' : 'hidden'}>
@@ -7608,6 +7641,7 @@ function rvFormServicio(p) {
     <section class="rv-editor-bloque rv-editor-precio" aria-labelledby="rv-s-precio-titulo">
     <h3 class="rv-editor-sub" id="rv-s-precio-titulo"><i class="fas fa-tag" aria-hidden="true"></i> Precio al cliente</h3>
     <div class="rv-fila"><div><label class="fl" for="rv-s-precio">Monto total</label><input class="ei" id="rv-s-precio" type="number" inputmode="decimal" min="0" step="0.01" value="${s ? Number(s.precio_centavos || 0) / 100 : ''}"></div><div><label class="fl" for="rv-s-moneda">Moneda</label><select class="ei" id="rv-s-moneda">${rvMonedaOpts(s?.precio_moneda || 'USD')}</select></div><div id="rv-s-tasa-box"><label class="fl" for="rv-s-tasa">Tasa por USD</label><input class="ei" id="rv-s-tasa" type="number" min="0" step="any" value="${s && s.precio_moneda !== 'USD' ? esc(s.precio_tasa) : ''}" placeholder="Automática"></div></div></section>
+    ${importarAlFinal ? `<details class="rs-mas rv-import-mas"><summary><i class="fas fa-file-arrow-up" aria-hidden="true"></i> Importar desde un documento</summary><div class="rs-mas-body">${importar}</div></details>` : ''}
     ${rvBotones('guardar-servicio')}</div>`;
   const desc = document.getElementById('rv-s-desc');
   desc.dataset.manual = desc.value ? '1' : '';
@@ -7847,7 +7881,7 @@ function rvAptoReservaPintar(st = RV_FORM?.hotel, avisoExtra = '') {
     : RV_APTO_UNI.filter(u => Number(u.proveedor_id) === compId).map(u => ({ ...u, disp: u }));
   box.hidden = false;
   if (!lista.length) {
-    box.innerHTML = '<div class="field cb-full cb-apto-field"><span class="fl">🏡 Apartamento</span><div class="csub">No hay apartamentos cargados para este alojamiento.</div><input type="hidden" id="rv-s-apto-sel" value=""></div>';
+    box.innerHTML = '<div class="field cb-full cb-apto-field"><span class="fl"><i class="fas fa-building" aria-hidden="true"></i> Apartamento</span><div class="csub">No hay apartamentos cargados para este alojamiento.</div><input type="hidden" id="rv-s-apto-sel" value=""></div>';
     return;
   }
   const ini = val('rv-s-inicio'), fin = val('rv-s-fin'), hayFechas = !!(ini && fin && fin > ini);
@@ -8652,7 +8686,8 @@ function rvHotelPintar(conHotel) {
   if (!st || !campo || !ph) return;
   if (conHotel) campo.innerHTML = cbHotelHtml(st, st.i, true);
   const complejo = rvHotelEsComplejo(st), opciones = st.producto_id && !complejo ? rvHotelOpciones(st) : [];
-  const unidad = rvAlojamientoEtiqueta(st.nombre, opciones, st.hab);
+  // Hay posadas cuya tarifa se llama «Lunes a Jueves» o «Temporada alta»: eso no es una habitación.
+  const unidad = opciones.length && !opciones.some(o => nombreSoloHab(o, st.plan)) ? 'Tarifa' : rvAlojamientoEtiqueta(st.nombre, opciones, st.hab);
   ph.innerHTML = st.producto_id && !complejo
     ? cbHabitacionHtml(st, st.i, opciones, unidad, true) + cbHotelSelectorHtml(st, st.i, 'plan', 'Plan')
       + (st._tarifaError ? '<button type="button" class="btn-sm" data-rv-hotel-reintentar>Reintentar tarifas</button>' : '')
@@ -9609,19 +9644,22 @@ function rvRenderPasajeros(suave) {
       <div class="rv-per-sub">${esc(doc)}</div></div>
       ${edita ? `<button class="btn-sm" type="button" data-rv-accion="editar-pasajero" data-id="${x.id}"><i class="fas fa-pen"></i> Editar</button>` : ''}</div>`;
   }).join('') : '<div class="pv-empty">Sin pasajeros cargados</div>';
+  // Una recarga de fondo no borra al pasajero que se está escribiendo.
+  const previo = suave ? ['rv-p-q-nombre', 'rv-p-q-cedula'].map(i => [i, document.getElementById(i)?.value || '', document.activeElement?.id === i]) : [];
   const sugs = edita ? rvNombresEnNotas() : [];
   const caja = edita ? `<div class="rv-add-box">
-    <label class="fl" for="rv-p-q-nombre">Agregar acompañante</label>
+    <h3 class="rv-editor-sub"><i class="fas fa-user-plus" aria-hidden="true"></i> ${ps.length ? 'Agregar acompañante' : 'Agregar titular'}</h3>
     <div class="rv-add-row">
       <div><label class="fl" for="rv-p-q-nombre">Nombre</label><input class="ei" id="rv-p-q-nombre" maxlength="120" placeholder="Nombre y apellido" autocomplete="off"></div>
       <div><label class="fl" for="rv-p-q-cedula">Cédula (opcional)</label><input class="ei" id="rv-p-q-cedula" maxlength="30" inputmode="numeric" placeholder="V-00.000.000" autocomplete="off"></div>
       <button class="dbtn save" type="button" data-rv-accion="pasajero-rapido"><i class="fas fa-user-plus"></i> Agregar</button>
     </div>
-    ${sugs.length ? `<div class="rv-add-sug"><span class="fl">Detectados en las notas</span><div class="rv-sugs">${sugs.map(n => `<button type="button" data-rv-accion="pasajero-sugerido" data-nombre="${esc(n)}">+ ${esc(n)}</button>`).join('')}</div></div>` : ''}
+    ${sugs.length ? `<div class="rv-add-sug"><span class="fl">Detectados en las notas</span><div class="rv-sugs">${sugs.map(n => `<button type="button" data-rv-accion="pasajero-sugerido" data-nombre="${esc(n)}"><i class="fas fa-plus" aria-hidden="true"></i> ${esc(n)}</button>`).join('')}</div></div>` : ''}
     <div class="edit-err" id="rv-q-err"></div>
-    <div class="rv-add-note">Teléfono, nacionalidad y pasaporte quedan en «Más datos» de cada pasajero.${ps.length ? '' : ' El primero entra como titular.'}</div>
+    <div class="rv-add-note">Para el pasaporte, el teléfono o la nacionalidad, toca «Editar» en el pasajero.${ps.length ? '' : ' El primero queda como titular.'}</div>
   </div>` : '';
   p.innerHTML = filas + caja;
+  previo.forEach(([i, v, foco]) => { const el = document.getElementById(i); if (!el) return; if (v) el.value = v; if (foco) el.focus({ preventScroll: true }); });
   const nom = p.querySelector('#rv-p-q-nombre'), ced = p.querySelector('#rv-p-q-cedula');
   if (ced) ced.oninput = () => { ced.value = rvDocMostrar(ced.value, 'cedula'); };
   [nom, ced].forEach(el => { if (el) el.onkeydown = e => { if (e.key !== 'Enter') return; e.preventDefault(); rvAccion('pasajero-rapido', null, p.querySelector('[data-rv-accion="pasajero-rapido"]')); }; });
@@ -9677,8 +9715,7 @@ function rvFormPasajero(p) {
     <details class="rs-mas"${abierto}><summary>Más datos</summary><div class="rs-mas-body">
       <div class="rv-2">${campo('nacionalidad', 'Nacionalidad', x?.nacionalidad, 'maxlength="60"')}${campo('telefono', 'Teléfono', x?.telefono, 'maxlength="30" inputmode="tel" autocomplete="off"')}</div>
       <label class="pv-doc" style="margin-top:10px"><input type="checkbox" id="rv-p-titular" ${x?.titular ? 'checked' : ''}>Titular de la reserva</label>
-      <div class="csub">El pasaporte se elige arriba, en «Documento».</div>
-    </div></details>
+      </div></details>
     ${rvBotones('guardar-pasajero', x ? `<button class="dbtn gh rv-danger" type="button" data-rv-accion="borrar-pasajero" data-id="${x.id}" style="margin-top:9px"><i class="fas fa-trash"></i> Borrar pasajero</button>` : '')}</div>`;
   const aplicar = rvDocEnlazar(p.querySelector('#rv-p-tipodoc'), p.querySelector('#rv-p-numdoc'), p.querySelector('#rv-p-nacionalidad'));
   p.querySelector('#rv-p-leer').onchange = e => { const f = e.target.files?.[0]; e.target.value = ''; if (f) rvLeerDocumento(p, f, aplicar); };
@@ -9696,6 +9733,7 @@ async function rvLeerDocumento(p, archivo, aplicar) {
   poner('nombre', d.nombre); poner('apellido', d.apellido); poner('nacionalidad', d.nacionalidad);
   if (RV_TIPO_DOC[d.tipo_documento]) p.querySelector('#rv-p-tipodoc').value = d.tipo_documento;
   poner('numdoc', d.numero_documento); aplicar();
+  if (RV_FORM?.tipo === 'pasajero') RV_FORM.tocado = true;
   registrarUsoHerramienta(null, 'leer_documento', RV_RESERVA_ID);
   if (d.nacionalidad) p.querySelector('details.rs-mas')?.setAttribute('open', '');
   const vence = d.vencimiento && new Date(d.vencimiento) < new Date(Date.now() + 180 * 864e5) ? ` Ojo: vence el ${d.vencimiento}.` : '';
@@ -9786,7 +9824,7 @@ function rvDocRefrescar(tipo, preferido) {
     if (sel) sel.onchange = () => { RV_DOC_DESTINO = Number(sel.value) || null; };
   }
   const hint = document.getElementById('rv-d-hint');
-  if (hint) hint.textContent = (tipo === rvDocTipoSugerido() ? `Se sugiere «${RV_DOC_TIPOS[tipo] || tipo}» porque es lo que falta. ` : '') + 'También puedes arrastrar un archivo a esta sección.';
+  if (hint) hint.textContent = (tipo === rvDocTipoSugerido() ? `Se sugiere «${RV_DOC_TIPOS[tipo] || tipo}» porque es lo que falta. ` : '') + 'PDF o foto, hasta 10 MB. También puedes arrastrar el archivo hasta aquí.';
 }
 function rvDocAbrir(tipo, servicioId) {
   rvTab('documentos');
@@ -9806,11 +9844,11 @@ function rvRenderDocumentos(suave) {
     return `<div class="rv-doc"><div class="rv-doc-file">${esc(rvDocExt(d))}</div>
       <div class="rv-doc-main"><div class="rv-doc-n" title="${esc(d.nombre)}">${esc(d.nombre)}</div><div class="rv-doc-sub">${esc(detalle)}</div></div>
       <span class="rv-chip${d.tipo === 'comprobante' ? ' ok' : ''}">${esc(RV_DOC_TIPOS[d.tipo] || d.tipo)}</span>
-      <div class="rv-doc-acc"><button class="btn-sm" type="button" data-rv-accion="descargar" data-id="${d.id}">${docBotonVer()}</button><button class="btn-sm" type="button" data-rv-accion="descargar-archivo" data-id="${d.id}" title="Descargar con nombre legible" aria-label="Descargar ${esc(d.nombre)}"><i class="fas fa-download"></i></button>${vista !== 'boleteria' && rvPuedeEditar() ? `<button class="rv-doc-x" type="button" data-rv-accion="anular-documento" data-id="${d.id}" title="Quitar" aria-label="Quitar ${esc(d.nombre)}"><i class="fas fa-trash"></i></button>` : ''}</div></div>`;
+      <div class="rv-doc-acc"><button class="btn-sm" type="button" data-rv-accion="descargar" data-id="${d.id}">${docBotonVer()}</button><button class="btn-sm" type="button" data-rv-accion="descargar-archivo" data-id="${d.id}" aria-label="Descargar ${esc(d.nombre)}"><i class="fas fa-download" aria-hidden="true"></i> Descargar</button>${vista !== 'boleteria' && rvPuedeEditar() ? `<button class="btn-sm rv-danger" type="button" data-rv-accion="anular-documento" data-id="${d.id}" aria-label="Quitar ${esc(d.nombre)}"><i class="fas fa-trash" aria-hidden="true"></i> Quitar</button>` : ''}</div></div>`;
   }).join('') : '<div class="pv-empty">Sin documentos cargados</div>';
   const tipoSug = rvDocTipoSugerido();
   const caja = puedeSubir ? `<div class="rv-subir" data-rv-drop>
-    <div class="rv-2"><div><label class="fl" for="rv-d-tipo">Tipo</label><select class="ei" id="rv-d-tipo">${rvOpts(vista === 'boleteria' ? { boleto: 'Boleto' } : RV_DOC_TIPOS, tipoSug)}</select></div>
+    <div class="rv-2"><div><label class="fl" for="rv-d-tipo">Tipo de documento</label><select class="ei" id="rv-d-tipo">${rvOpts(vista === 'boleteria' ? { boleto: 'Boleto' } : RV_DOC_TIPOS, tipoSug)}</select></div>
     <div><button class="dbtn save" type="button" data-rv-accion="elegir-archivo"><i class="fas fa-cloud-arrow-up"></i> Subir archivo</button></div></div>
     <div id="rv-d-destino"></div>
     <input id="rv-d-file" type="file" accept="${RV_DOC_MIMES.join(',')}" hidden>
@@ -19425,12 +19463,13 @@ window.closeDrawer = (fromNav) => {
     });
     return;
   }
-  RV_IMPORT?.destruir(); RV_IMPORT = null;
   guardarPendientesLead(); // ficha del lead: lo escrito sin "salir" del campo se guarda igual
   const notas = document.getElementById('tar-notas');
   const cerrar = () => {
     if (movil && (!drawer.classList.contains('open') || entrada !== navEntradaMovil('drawer') || contenido !== document.getElementById('drawerContent')?.firstElementChild)) return;
     tarDrawerSolicitud++;
+    // Aquí y no antes de preguntar: si la persona sigue editando, «Importar» debe seguir vivo.
+    RV_IMPORT?.destruir(); RV_IMPORT = null;
     drawer.classList.remove('open'); document.getElementById('drawerBg').classList.remove('open');
     // Dejar la ficha arriba para la próxima apertura sin escribir scrollTop en
     // el click (eso forzaba el layout del documento entero).
@@ -19442,16 +19481,16 @@ window.closeDrawer = (fromNav) => {
     // Una cotización o una llamada hecha en la ficha cierra el reingreso en el servidor: la cola se entera al salir.
     if (currentLead && REINGRESOS.has(String(currentLead.id))) setTimeout(refrescarReingresos, 1200);
   };
-  const sinGuardar = notas && notas.value.trim() !== (notas.dataset.original || '').trim() ? 'Hay notas sin guardar.' : pvCambiosTexto();
+  const sinGuardar = notas && notas.value.trim() !== (notas.dataset.original || '').trim() ? 'Hay notas sin guardar.' : pvSinGuardar();
   if (sinGuardar) {
     // Atrás ya consumió la ficha: rearmarla antes del confirm permite cancelar
     // sin perder el siguiente Atrás, y aceptar consume ambas entradas en orden.
     if (movil && fromNav && !entrada) entrada = navPush({ type: 'drawer' });
     const solicitud = { entrada, contenido };
     if (movil) CAPAS_MOVILES.cierreDrawer = solicitud;
-    confirmarSheet({ titulo: '¿Cerrar sin guardar?', detalle: sinGuardar, textoOk: 'Cerrar', destructivo: true }).then(ok => {
+    confirmarSheet({ titulo: '¿Cerrar sin guardar?', detalle: sinGuardar, textoOk: 'Cerrar sin guardar', textoCancelar: 'Seguir editando', destructivo: true }).then(ok => {
       if (movil && CAPAS_MOVILES.cierreDrawer === solicitud) CAPAS_MOVILES.cierreDrawer = null;
-      if (ok) { PV_BASE = null; cerrar(); }
+      if (ok) { pvSoltarCambios(); cerrar(); }
     });
     return;
   }
@@ -43285,6 +43324,9 @@ function cbResumenCliente(plegar = false) {
 const CB_TIPO_EMOJI = { boleto: '✈️', hotel: '🏨', paquete: '🎒', fullday: '🏝️', tour: '🗺️', traslado: '🚐', ferry: '⛴️', otro: '🧩' };
 const CB_CAMPO_EMOJI = { plan: '🍽️', ida: '📅', vuelta: '📅', ida_hora: '🕐', vuelta_hora: '🕐', aerolinea: '🛩️', cant: '🔢', tarifa: '💵' };
 const CB_PAX_EMOJI = { adultos: '🧑', ninos: '🧒', infantes: '👶' };
+// En la ficha de la reserva (i = 'rv') el icono es Font Awesome; en Cotizaciones sigue el emoji.
+const cbIco = (i, emoji, icono) => i === 'rv' ? `<i class="fas ${icono}" aria-hidden="true"></i> ` : cbEmo(emoji);
+const cbPlanIco = s => { const n = cbTarNorm(s); return /todo incluido|all inclusive/.test(n) ? 'fa-martini-glass-citrus' : /desayuno/.test(n) ? 'fa-mug-saucer' : /solo alojamiento|sin comida/.test(n) ? 'fa-bed' : 'fa-utensils'; };
 const cbEmo = e => e ? `<span class="cb-emo" aria-hidden="true">${e}</span>` : '';
 // Divisor fino entre grupos del servicio (2026-11-12): reemplaza los títulos «Viajeros» y «Tarifa», que gastaban una línea cada uno.
 const CB_SEP = '<div class="cb-sep cb-full" aria-hidden="true"></div>';
@@ -45987,7 +46029,7 @@ function cbFichaEnganchar() {
 function cbHotelHtml(it, i, reserva = false) {
   cbFichaEnganchar();
   const p = cbHoteles.get(Number(it.producto_id)), foto = ordenarFotos(p?.producto_fotos || [])[0];
-  return `<div class="field cb-dos cb-picker cb-hotel-field"><label class="fl" for="cb-hotel-${i}">${cbEmo('🏨')}Alojamiento</label>${p ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar alojamiento o escribir el nombre' : '🔎 Busca el alojamiento o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="Alojamientos" hidden></div></div>`;
+  return `<div class="field cb-dos cb-picker cb-hotel-field"><label class="fl" for="cb-hotel-${i}">${cbIco(i, '🏨', 'fa-hotel')}Alojamiento</label>${p ? `<button type="button" class="cb-ficha-btn" data-cb-ficha="${p.id}" title="Ver la ficha de ${esc(p.nombre)} sin salir"><i class="fas fa-book-open" aria-hidden="true"></i> Ver ficha</button>` : ''}${foto ? `<img class="cb-hotel-foto" src="${esc(fotoMini(foto.storage_path, 256))}" width="64" height="64" alt="Foto de ${esc(p.nombre)}" decoding="async">` : ''}<input id="cb-hotel-${i}" class="ei" data-busca="hotel" data-k="nombre" value="${esc(it.nombre || '')}" placeholder="${reserva ? 'Buscar alojamiento o escribir el nombre' : '🔎 Busca el alojamiento o escríbelo…'}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-hoteles-${i}"><div id="cb-hoteles-${i}" class="cb-picker-lista" role="listbox" aria-label="Alojamientos" hidden></div></div>`;
 }
 const cbHotelDestinoOrden = p => {
   const destino = cbTarNorm(p.destino);
@@ -46498,7 +46540,7 @@ function cbHabitacionHtml(it, i, opciones, etiqueta = 'Habitación', reserva = f
   if (compacto && !reserva && !it.hab_libre && !it._cargando && opciones.length === 1 && (!it.hab || cbTarNorm(it.hab) === cbTarNorm(opciones[0]))) {
     return `<div class="${clases} cb-hab-fija"><span class="fl" id="cb-hab-label-${i}">${cbEmo(etiqueta === 'Cabaña' ? '🏡' : '🛏️')}${etiqueta}</span><span class="cb-sel-fija" id="cb-hab-texto-${i}" title="${esc(it.hab || opciones[0])}">${esc(cbBonito(it.hab || opciones[0]))}</span>${fotosBtn}${errFotos}</div>`;
   }
-  return `<div class="${clases}"><label class="fl" id="cb-hab-label-${i}" for="cb-hab-${i}">${cbEmo(etiqueta === 'Cabaña' ? '🏡' : '🛏️')}${etiqueta}</label>
+  return `<div class="${clases}"><label class="fl" id="cb-hab-label-${i}" for="cb-hab-${i}">${cbIco(i, etiqueta === 'Cabaña' ? '🏡' : '🛏️', etiqueta === 'Cabaña' ? 'fa-house-chimney' : etiqueta === 'Tarifa' ? 'fa-tag' : 'fa-bed')}${etiqueta}</label>
     <button type="button" id="cb-hab-${i}" class="ei cb-hab-elegida" role="combobox" data-cb-hab-abrir aria-haspopup="listbox" aria-labelledby="cb-hab-label-${i} cb-hab-texto-${i}" aria-expanded="false" aria-controls="cb-habitaciones-${i}">${mini(it.hab)}<span id="cb-hab-texto-${i}">${esc(it.hab || elegir)}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
     <div id="cb-habitaciones-${i}" class="cb-picker-lista" role="listbox" aria-label="${etiqueta}" hidden>${lista}<button type="button" tabindex="-1" role="option" aria-selected="false" data-cb-hab="__manual__"><span>${reserva ? 'Escribir otra opción' : 'Escribir otra habitación'}</span></button></div>
     ${it.hab_libre ? `<input id="cb-hab-${i}-manual" class="ei cb-manual-input" data-k="hab" maxlength="200" value="${esc(it.hab || '')}" aria-label="Alojamiento manual" placeholder="Escribe el tipo confirmado">` : ''}
@@ -46592,9 +46634,9 @@ function cbHotelSelectorHtml(it, i, campo, label, compacto = false) {
     const plan = actual || opciones[0];
     return `<div class="${base} cb-plan-fijo"><span class="fl" id="${id}-l">${cbEmo('🍽️')}${label}</span><span class="cb-sel-fija" id="${id}-texto" title="${esc(cbPlanAyuda(plan))}">${cbPlanEmoji(plan)} ${esc(cbBonito(plan))}</span></div>`;
   }
-  if (!libre && !it._cargando && opciones.length && opciones.length <= 4 && cortas) return `<div class="${base}${compacto ? ' cb-plan-chips' : ''}" data-campo="plan"><span class="fl" id="${id}-l">${cbEmo('🍽️')}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="${id}-l">${opciones.map(o => `<button type="button" class="cb-chip" role="radio" aria-checked="${o === actual}" title="${esc(cbPlanAyuda(o))}" data-cb-plan="${esc(o)}">${cbPlanEmoji(o)} ${esc(cbBonito(o))}</button>`).join('')}<button type="button" class="cb-chip cb-chip-otro" role="radio" aria-checked="false" data-cb-plan="__manual__">✏️ Otro</button></div></div>`;
+  if (!libre && !it._cargando && opciones.length && opciones.length <= 4 && cortas) return `<div class="${base}${compacto ? ' cb-plan-chips' : ''}" data-campo="plan"><span class="fl" id="${id}-l">${cbIco(i, '🍽️', 'fa-utensils')}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="${id}-l">${opciones.map(o => `<button type="button" class="cb-chip" role="radio" aria-checked="${o === actual}" title="${esc(cbPlanAyuda(o))}" data-cb-plan="${esc(o)}">${i === 'rv' ? cbIco(i, '', cbPlanIco(o)) : cbPlanEmoji(o) + ' '}${esc(cbBonito(o))}</button>`).join('')}<button type="button" class="cb-chip cb-chip-otro" role="radio" aria-checked="false" data-cb-plan="__manual__">${i === 'rv' ? cbIco(i, '', 'fa-pen') : '✏️ '}Otro</button></div></div>`;
   const vacio = it._cargando ? 'Cargando opciones…' : it._tarifaError ? 'Carga pendiente: reintenta o escribe el dato' : opciones.length ? 'Selecciona el plan' : 'Plan no indicado en el tarifario';
-  return `<div class="${base}" data-campo="plan"><label class="fl" for="${id}">${cbEmo('🍽️')}${label}</label><select id="${id}" class="ei" data-cb-campo="plan"${it._cargando ? ' disabled' : ''}>
+  return `<div class="${base}" data-campo="plan"><label class="fl" for="${id}">${cbIco(i, '🍽️', 'fa-utensils')}${label}</label><select id="${id}" class="ei" data-cb-campo="plan"${it._cargando ? ' disabled' : ''}>
     <option value=""${!libre && !actual ? ' selected' : ''}>${vacio}</option>${opciones.map(o => `<option value="${esc(o)}"${!libre && o === actual ? ' selected' : ''}>${esc(cbBonito(o))}</option>`).join('')}
     <option value="__manual__"${libre ? ' selected' : ''}>Escribir plan confirmado</option></select>
     ${libre ? `<label class="fl" for="${id}-manual">Plan confirmado</label><input id="${id}-manual" class="ei cb-manual-input" data-k="plan" value="${esc(it.plan || '')}" placeholder="Plan confirmado con el proveedor">` : ''}</div>`;

@@ -70,19 +70,20 @@ const recargoPct = (metodo, moneda) => metodo === 'TDC' ? 3.5 : metodo === 'Bina
 const CSS = `
 .ab-top{display:flex;flex-wrap:wrap;gap:7px;align-items:stretch;margin:0 0 14px}
 .ab-kpi{flex:1 1 92px;min-width:92px;padding:9px 11px;border:1px solid var(--line2);border-radius:10px;background:var(--panel)}
-.ab-kpi span{display:block;font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-.ab-kpi b{font-size:14px;font-weight:800;color:var(--txt)}
+.ab-kpi span{display:block;font-size:13px;font-weight:600;color:var(--muted)}
+.ab-kpi b{font-size:18px;font-weight:800;color:var(--txt)}
 .ab-kpi.ab-saldo b{color:var(--accent-ink)}
-.ab-nuevo{flex:0 0 auto;min-height:44px}
+.ab-nuevo{flex:1 1 auto;min-height:44px;margin:0;font-size:14px}
+.ab-registrar{flex-basis:100%}
 .ab-form{margin:0 0 14px;padding:14px;border:1px solid var(--line2);border-radius:12px;background:var(--panel)}
 .ab-grid{display:grid;grid-template-columns:1fr 1fr;gap:11px}
-.ab-tasa{margin:9px 0 0;padding:9px 11px;border-radius:10px;background:var(--accent-soft);color:var(--accent-txt);font-size:11px}
+.ab-tasa{margin:9px 0 0;padding:9px 11px;border-radius:10px;background:var(--accent-soft);color:var(--accent-txt);font-size:13px}
 .ab-tasa b{color:var(--txt)}
 .ab-tasa .ab-chips{margin:0 0 7px}
 .ab-tasa-fecha{color:var(--muted)}
 .ab-tasa .ab-grid{margin-top:4px}
 .ab-chips{display:flex;flex-wrap:wrap;gap:7px;margin:7px 0 0}
-.ab-chip{min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--muted);font-size:11px;font-weight:700;cursor:pointer;transition:all var(--dur-rapida) var(--ease-salida)}
+.ab-chip{min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--txt);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:all var(--dur-rapida) var(--ease-salida)}
 .ab-chip:hover{color:var(--txt);border-color:var(--line2)}
 .ab-chip.on{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
 .ab-acciones{display:flex;flex-wrap:wrap;gap:9px;margin:14px 0 0}
@@ -90,52 +91,51 @@ const CSS = `
 .ab-lista{display:flex;flex-direction:column;gap:9px;margin:0;padding:0;list-style:none}
 .ab-fila{padding:11px 14px;border:1px solid var(--line2);border-radius:10px;background:var(--panel)}
 .ab-fila-top{display:flex;flex-wrap:wrap;gap:7px;align-items:baseline}
-.ab-fila-top b{font-size:14px;font-weight:800}
-.ab-origen{font-size:11px;color:var(--muted)}
-.ab-tag{padding:2px 9px;border-radius:999px;border:1px solid var(--line2);font-size:9px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ab-fila-top b{font-size:16px;font-weight:800}
+.ab-origen{font-size:13px;color:var(--muted)}
+.ab-tag{padding:2px 9px;border-radius:999px;border:1px solid var(--line2);font-size:13px;font-weight:700;color:var(--muted)}
 .ab-tag.ab-respaldo{color:var(--amber);border-color:var(--amber)}
 .ab-tag.ab-tras-tag{color:var(--accent,var(--amber));border-color:currentColor}
 .ab-tras-dest{display:grid;gap:6px;margin:0 0 10px}
-.ab-tras-dest label{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid var(--line2);border-radius:10px;cursor:pointer;font-size:12px}
+.ab-tras-dest label{display:flex;gap:9px;align-items:flex-start;padding:9px 11px;border:1px solid var(--line2);border-radius:10px;cursor:pointer;font-size:13px}
 .ab-tras-dest label:has(input:checked){border-color:var(--amber);background:color-mix(in srgb,var(--amber) 8%,transparent)}
 .ab-tras-dest input{margin-top:2px}
-.ab-tras-dest small{display:block;color:var(--muted);font-size:11px}
+.ab-tras-dest small{display:block;color:var(--muted);font-size:13px}
 .ab-tag.ab-anulada-tag{color:var(--danger);border-color:var(--danger)}
 .ab-tag.ab-pend-tag{color:var(--amber);border-color:var(--amber)}
 .ab-fila.ab-rechazada{opacity:.75}
-.ab-fila-sub{margin:4px 0 0;font-size:11px;color:var(--muted)}
+.ab-fila-sub{margin:4px 0 0;font-size:13px;line-height:1.4;color:var(--muted)}
 .ab-fila.ab-anulada{opacity:.72}
-.ab-anular{margin:7px 0 0;padding:0;border:0;background:none;color:var(--danger);font-size:11px;font-weight:700;cursor:pointer}
-.ab-aviso{margin:0 0 14px;padding:9px 11px;border:1px solid var(--amber);border-radius:10px;font-size:11px;color:var(--txt)}
-.ab-err{margin:11px 0 0;font-size:11px;color:var(--danger);min-height:0}
-.ab-ia{margin:7px 0 0;font-size:11.5px;color:var(--muted)}
-.ab-vacia{padding:14px;border:1px dashed var(--line2);border-radius:10px;font-size:12px;color:var(--muted)}
-.ab-fila-acc{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:7px}
-.ab-mini{font-size:10px;font-weight:700;padding:4px 8px;border-radius:7px;border:1px solid var(--line2);background:var(--panel);color:var(--ink);cursor:pointer}
-.ab-mini:hover{border-color:var(--brand)}
-.ab-mini i{margin-right:3px}
-.ab-docs{font-size:9px;font-weight:800;letter-spacing:.06em;text-transform:uppercase;padding:3px 7px;border-radius:6px;background:#fdf3e6;color:#a56a12}
-.ab-docs.fallo{background:#fdeceb;color:#a72b1f}
-.ab-orden-tit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:0 0 7px;font-size:11px;color:var(--muted)}
-.ab-orden-tit b{font-size:9px;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.ab-mini,.ab-anular{display:inline-flex;align-items:center;gap:7px;min-height:44px;padding:0 14px;border:1px solid var(--line2);border-radius:10px;background:var(--panel);color:var(--txt);font-family:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.ab-anular{border-color:color-mix(in srgb,var(--danger) 45%,transparent);background:none;color:var(--danger)}
+.ab-aviso{margin:0 0 14px;padding:9px 11px;border:1px solid var(--amber);border-radius:10px;font-size:13px;color:var(--txt)}
+.ab-err{margin:11px 0 0;font-size:13px;color:var(--danger);min-height:0}
+.rv-pie .ab-err{margin:0 0 8px}.ab-err:empty{display:none}
+.ab-ia{margin:7px 0 0;font-size:13px;color:var(--muted)}
+.ab-vacia{padding:14px;border:1px dashed var(--line2);border-radius:10px;font-size:14px;color:var(--muted)}
+.ab-fila-acc{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:7px}
+.ab-mini:hover{border-color:var(--accent)}
+.ab-docs{font-size:13px;font-weight:700;padding:3px 9px;border-radius:6px;background:color-mix(in srgb,var(--amber) 14%,transparent);color:var(--amber)}
+.ab-docs.fallo{background:color-mix(in srgb,var(--danger) 13%,transparent);color:var(--danger)}
+.ab-orden-tit{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 10px;margin:0 0 7px;font-size:13px;color:var(--muted)}
+.ab-orden-tit b{font-size:14px;font-weight:700;color:var(--txt)}
 .ab-lista + .ab-lista,.ab-orden-pie + .ab-lista{margin-top:9px}
 .ab-orden-pie{position:sticky;bottom:0;z-index:3;align-items:center;margin:9px 0 0;padding:9px 11px;border:1px solid var(--accent);border-radius:10px;background:var(--panel)}
-.ab-orden-pie span{flex:1 1 100%;font-size:11px;font-weight:700;color:var(--accent-ink)}
+.ab-orden-pie span{flex:1 1 100%;font-size:13px;font-weight:700;color:var(--accent-ink)}
 .ab-fila.ab-mov{display:flex;gap:9px;align-items:flex-start;position:relative}
 .ab-cuerpo{flex:1;min-width:0}
-.ab-asa{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:34px;padding:4px 0;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--muted);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
+.ab-asa{flex:0 0 auto;display:flex;flex-direction:column;align-items:center;gap:2px;min-width:44px;min-height:44px;justify-content:center;padding:4px 0;border:1px solid var(--line2);border-radius:8px;background:transparent;color:var(--muted);cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
 .ab-asa:hover,.ab-asa:focus-visible{color:var(--txt);border-color:var(--accent)}
-.ab-asa b{font-size:12px;font-weight:800;color:var(--txt)}
+.ab-asa b{font-size:13px;font-weight:800;color:var(--txt)}
 .ab-asa i{font-size:11px}
 .ab-asa:disabled{cursor:default;opacity:.6}
-.ab-pos{flex:0 0 auto;min-width:34px;padding:4px 0;text-align:center;font-size:12px;font-weight:800;border:1px solid var(--line2);border-radius:8px}
-.ab-acum{margin:4px 0 0;font-size:11px;color:var(--txt)}
+.ab-pos{flex:0 0 auto;min-width:34px;padding:4px 0;text-align:center;font-size:13px;font-weight:800;border:1px solid var(--line2);border-radius:8px}
+.ab-acum{margin:4px 0 0;font-size:13px;color:var(--txt)}
 .ab-acum span{color:var(--muted)}
 .ab-fila.ab-arrastrando{z-index:2;border-color:var(--accent);box-shadow:0 10px 24px rgba(0,0,0,.18);cursor:grabbing}
 .ab-fila.ab-arrastrando .ab-asa{cursor:grabbing;color:var(--accent-ink);border-color:var(--accent)}
 @media (max-width:420px){.ab-grid{grid-template-columns:1fr}}
-@media (max-width:760px){.ab-asa{min-width:44px;min-height:44px;justify-content:center}}
-@media (max-width:760px){.ab-fila-acc{gap:12px}.ab-mini,.ab-anular{min-height:44px;padding:0 14px;font-size:13px;display:inline-flex;align-items:center}.ab-anular{border:1px solid color-mix(in srgb,var(--danger) 45%,transparent);border-radius:7px}}
+@media (max-width:760px){.ab-fila-acc{gap:12px}}
 `;
 
 export function crearAbonos(c) {
@@ -170,12 +170,20 @@ export function crearAbonos(c) {
     if (document.getElementById('ab-css')) return;
     const s = document.createElement('style'); s.id = 'ab-css'; s.textContent = CSS; document.head.appendChild(s);
   }
+  const formSucio = () => !!((est.formAbierto || est.traslado) && est.tocado);
   function asentar() {
     inyectarCss();
     const p = panel(); if (!p) return false;
     p.onclick = e => {
       const b = e.target.closest('[data-ab-accion]'); if (!b) return;
       const a = b.dataset.abAccion;
+      // Estas acciones borran el formulario abierto: si ya escribieron algo, se pregunta antes.
+      if (['nuevo', 'cerrar', 'editar', 'trasladar', 'reembolsar', 'cerrar-traslado'].includes(a) && formSucio()) {
+        c.confirmar({ titulo: '¿Salir sin guardar?', detalle: 'Quedó a medias, sin guardar: un pago.', textoOk: 'Salir sin guardar', textoCancelar: 'Seguir editando', destructivo: true })
+          .then(ok => { if (ok) { est.tocado = false; b.isConnected && b.click(); } });
+        return;
+      }
+      if (a === 'metodo' || a === 'tasa') est.tocado = true;
       if (!['metodo', 'tasa', 'cerrar'].includes(a)) c.usoBoton?.('ab:' + a, est.reservaId);
       if (a === 'nuevo') abrirForm();
       else if (a === 'cerrar') { est.archivo = null; est.formAbierto = false; est.editando = null; est.tasasFecha = null; pintar(); }
@@ -192,7 +200,7 @@ export function crearAbonos(c) {
       else if (a === 'cerrar-traslado') { est.traslado = null; pintar(); }
       else if (a === 'confirmar-traslado') confirmarTraslado(b);
       else if (a === 'deshacer-traslado') deshacerTraslado(b.dataset.tr, b);
-      else if (a === 'reembolsar') { est.traslado = { reembolso: true, solicitud: crypto.randomUUID(), monto: favorDe(est.datos).toFixed(2) }; est.formAbierto = false; est.editando = null; pintar(); }
+      else if (a === 'reembolsar') { est.traslado = { reembolso: true, solicitud: crypto.randomUUID(), monto: favorDe(est.datos).toFixed(2) }; est.tocado = false; est.formAbierto = false; est.editando = null; pintar(); }
       else if (a === 'confirmar-reembolso') confirmarReembolso(b);
       else if (a === 'deshacer-reembolso') deshacerReembolso(b.dataset.tr, b);
       else if (a === 'metodo') {
@@ -221,12 +229,14 @@ export function crearAbonos(c) {
     // (pedido del dueño 13-nov). `est.fuente` = el último que escribieron; ese no se recalcula.
     p.oninput = e => {
       const id = e.target.id;
+      if (e.isTrusted && e.target.closest('.ab-form')) est.tocado = true;
       if (id === 'ab-monto') est.fuente = 'USD';
       else if (id === 'ab-monto-bs') est.fuente = 'VES';
       else if (id === 'ab-moneda') { est.fuente = 'USD'; est.moneda = e.target.value; }
       if (['ab-monto', 'ab-monto-bs', 'ab-moneda', 'ab-tasa-manual'].includes(id)) actualizarTasa();
     };
     p.onchange = e => {
+      if (e.isTrusted && e.target.closest('.ab-form')) est.tocado = true;
       if (e.target.id === 'ab-file') { est.archivo = e.target.files?.[0] || null; if (est.archivo) leerComprobante(est.archivo); }
       else if (e.target.id === 'ab-fecha') cambiarFecha(e.target.value);
       else if (e.target.id === 'ab-recargo') actualizarRecargo();
@@ -240,7 +250,7 @@ export function crearAbonos(c) {
       ${Number(d.monto_por_verificar) > 0 ? `<div class="ab-kpi" title="Cargado por el asesor: suma al pagado cuando administración lo verifique"><span>Por verificar</span><b>${usd(d.monto_por_verificar)}</b></div>` : ''}
       <div class="ab-kpi ab-saldo"><span>${Number(d.monto_pagado) > Number(d.monto_total) ? 'Saldo a favor' : 'Saldo pendiente'}</span><b>${usd(Math.abs(Number(d.monto_total) - Number(d.monto_pagado)))}</b></div>
       ${favorDe(d) > 0 && oficina() && !est.traslado ? '<button class="dbtn gh ab-nuevo" type="button" data-ab-accion="trasladar" title="Pasa el saldo a favor a otra reserva del mismo cliente"><i class="fas fa-right-left"></i> Aplicar a otra reserva</button><button class="dbtn gh ab-nuevo" type="button" data-ab-accion="reembolsar" title="El dinero se le devolvió al cliente: el saldo a favor deja de existir"><i class="fas fa-rotate-left"></i> Reembolsar</button>' : ''}
-      <button class="dbtn save ab-nuevo" type="button" data-ab-accion="nuevo"><i class="fas fa-plus"></i> Pago</button>
+      ${est.formAbierto || est.traslado ? '' : '<button class="dbtn save ab-nuevo ab-registrar" type="button" data-ab-accion="nuevo"><i class="fas fa-plus" aria-hidden="true"></i> Registrar pago</button>'}
     </div>`;
   }
   // ------------------------------------------------ traslado de saldo a favor (2026-11-19)
@@ -270,7 +280,7 @@ export function crearAbonos(c) {
   }
   async function abrirTraslado() {
     const id = est.reservaId;
-    est.traslado = { cargando: true }; est.formAbierto = false; est.editando = null; pintar();
+    est.traslado = { cargando: true }; est.tocado = false; est.formAbierto = false; est.editando = null; pintar();
     const { data, error } = await sb.rpc('traslado_saldo_destinos', { p_reserva_id: id });
     if (est.reservaId !== id || !est.traslado) return;
     if (error || !data?.ok) { est.traslado = null; pintar(); return c.error(error?.code === '42501' ? 'Solo administración aplica saldos a favor.' : rpcErr(error, data)); }
@@ -386,7 +396,12 @@ export function crearAbonos(c) {
     const elegido = ed ? Number(ed.servicio_id || 0) : hosp;
     const servicio = servs.length > 1 ? `<label class="fl" for="ab-servicio">Servicio que paga</label><select class="ei" id="ab-servicio">
         ${hosp && !ed ? '' : '<option value="">Toda la reserva</option>'}${servs.map(s => `<option value="${s.id}"${Number(s.id) === elegido ? ' selected' : ''}>${esc(nombreServ(s))} · ${usd(s.precio_usd)}</option>`).join('')}</select>` : '';
-    return `<div class="ab-form">
+    const captura = `<label class="fl" for="ab-file">${ed ? (ed.comprobante_path ? 'Leer otro comprobante (llena los datos; se conserva el guardado)' : 'Captura del comprobante (llena los datos y queda guardada)') : 'Captura del comprobante (opcional: llena los datos sola)'}</label>
+      <input class="ei" id="ab-file" type="file" accept="image/jpeg,image/png,image/webp">
+      <p class="ab-ia" id="ab-ia" hidden></p>`;
+    return `<div class="ab-form ab-form-pago">
+      <h3 class="rv-editor-sub"><i class="fas fa-money-bill-wave" aria-hidden="true"></i> ${ed ? 'Editar pago' : 'Registrar pago'}</h3>
+      ${ed ? '' : captura}
       ${ed ? `<p class="ab-fila-sub">Editando el pago de ${usd(ed.monto_usd)} del ${esc(c.fecha(ed.fecha))}. El recibo se vuelve a generar.</p>` : ''}
       <div class="ab-grid">
         <div><label class="fl" for="ab-monto">Monto${est.moneda === 'EUR' ? ' en euros' : ' en dólares'}</label><input class="ei" id="ab-monto" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0,00" value="${ed ? esc(ed.moneda === 'VES' ? ed.monto_usd : ed.monto_original) : ''}"></div>
@@ -411,14 +426,11 @@ export function crearAbonos(c) {
       <label class="fl" for="ab-ref">Referencia</label><input class="ei" id="ab-ref" maxlength="120" placeholder="Número de operación" value="${ed ? esc(ed.referencia || '') : ''}">
       <label class="fl" for="ab-fecha">Fecha del pago</label><input class="ei" id="ab-fecha" type="date" min="2020-01-01" max="${diaIso(new Date())}" value="${ed ? diaIso(ed.fecha) : diaIso(new Date())}">
       <label class="fl" for="ab-nota">Nota (opcional)</label><textarea class="ei" id="ab-nota" maxlength="2000" rows="2">${ed ? esc(ed.nota || '') : ''}</textarea>
-      <label class="fl" for="ab-file">${ed ? (ed.comprobante_path ? 'Leer otro comprobante (llena los datos; se conserva el guardado)' : 'Captura del comprobante (llena los datos y queda guardada)') : 'Captura del comprobante del pago (opcional)'}</label>
-      <input class="ei" id="ab-file" type="file" accept="image/jpeg,image/png,image/webp">
-      <p class="ab-ia" id="ab-ia" hidden></p>
-      <p class="ab-err" id="ab-err"></p>
-      <div class="ab-acciones">
-        <button class="dbtn save" type="button" data-ab-accion="guardar"><i class="fas fa-floppy-disk"></i> ${ed ? 'Guardar cambios' : 'Registrar pago'}</button>
+      ${ed ? captura : ''}
+      <div class="rv-pie"><p class="ab-err" id="ab-err"></p><div class="rv-pie-btns">
         <button class="dbtn gh" type="button" data-ab-accion="cerrar">Cancelar</button>
-      </div>
+        <button class="dbtn save" type="button" data-ab-accion="guardar"><i class="fas fa-floppy-disk"></i> ${ed ? 'Guardar cambios' : 'Registrar pago'}</button>
+      </div></div>
     </div>`;
   }
   const btnComprobante = a => a.comprobante_path ? `<button class="ab-mini" type="button" data-ab-accion="comprobante" data-path="${esc(a.comprobante_path)}"><i class="fas fa-receipt"></i>Comprobante</button>` : '';
@@ -447,14 +459,14 @@ export function crearAbonos(c) {
       ${tras ? (a.anulado_en ? `<p class="ab-fila-sub">${rb ? 'Reembolso' : 'Traslado'} deshecho: ${esc(a.anulado_motivo || 'sin motivo')}</p>`
           : oficina() ? `<div class="ab-fila-acc"><button class="ab-anular" type="button" data-ab-accion="deshacer-${rb ? 'reembolso' : 'traslado'}" data-tr="${esc(a.traslado_id)}">Deshacer ${rb ? 'reembolso' : 'traslado'}</button></div>` : '')
         : a.anulado_en ? `<p class="ab-fila-sub">Anulado: ${esc(a.anulado_motivo || 'sin motivo')}</p>
-        <div class="ab-fila-acc"><button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar pago</button></div>`
+        <div class="ab-fila-acc"><button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}"><i class="fas fa-trash" aria-hidden="true"></i>Eliminar pago</button></div>`
         : a.estado === 'por_verificar' || a.estado === 'rechazado' ? `${a.estado === 'rechazado' ? `<p class="ab-fila-sub">Rechazado: ${esc(a.rechazado_motivo || 'sin motivo')}${oficina() ? '' : '. Corrígelo con «Editar» y vuelve a contar en el pagado.'}</p>` : ''}
         <div class="ab-fila-acc">
           ${btnComprobante(a)}
           ${a.estado === 'por_verificar' && oficina() ? `<button class="ab-mini" type="button" data-ab-accion="verificar" data-id="${a.id}"><i class="fas fa-check"></i>Verificar</button>
           <button class="ab-mini" type="button" data-ab-accion="rechazar" data-id="${a.id}"><i class="fas fa-xmark"></i>Rechazar</button>` : ''}
           <button class="ab-mini" type="button" data-ab-accion="editar" data-id="${a.id}"><i class="fas fa-pen"></i>Editar</button>
-          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar pago</button>
+          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}"><i class="fas fa-trash" aria-hidden="true"></i>Eliminar pago</button>
         </div>`
         : a.respaldo ? `<div class="ab-fila-acc"><button class="ab-mini" type="button" data-ab-accion="editar" data-id="${a.id}"><i class="fas fa-pen"></i>Editar</button>${btnComprobante(a)}</div>` : `<div class="ab-fila-acc">
           ${btnComprobante(a)}
@@ -462,7 +474,7 @@ export function crearAbonos(c) {
           ${a.documentos_estado && a.documentos_estado !== 'listo' ? `<span class="ab-docs${a.documentos_estado === 'fallido' ? ' fallo' : ''}" title="${esc(a.documentos_error || '')}">${a.documentos_estado === 'fallido' ? 'Documentos con error' : 'Documentos pendientes'}</span>
             <button class="ab-mini" type="button" data-ab-accion="reintentar" data-id="${a.id}"><i class="fas fa-rotate"></i>${a.documentos_estado === 'fallido' ? 'Reintentar documentos' : 'Generar documentos'}</button>` : ''}
           <button class="ab-mini" type="button" data-ab-accion="editar" data-id="${a.id}"><i class="fas fa-pen"></i>Editar</button>
-          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}">Eliminar pago</button>
+          <button class="ab-anular" type="button" data-ab-accion="eliminar" data-id="${a.id}"><i class="fas fa-trash" aria-hidden="true"></i>Eliminar pago</button>
         </div>`}
     ${pos ? '</div>' : ''}</li>`;
   }
@@ -661,7 +673,7 @@ export function crearAbonos(c) {
     est.editando = ed; est.traslado = null;
     if (ed) { est.metodo = METODOS.includes(ed.metodo) ? ed.metodo : ''; est.moneda = ed.moneda; }
     else { est.metodo = est.metodo || 'Zelle'; est.moneda = est.metodo === 'Pago móvil' ? 'VES' : 'USD'; }
-    est.archivo = null; est.formAbierto = true; est.tasasFecha = null; est.tokenFecha++;
+    est.archivo = null; est.tocado = false; est.formAbierto = true; est.tasasFecha = null; est.tokenFecha++;
     est.tasaTipo = ed?.tasa_tipo || 'USD';
     // Abono en Bs ya cargado: manda el monto en bolívares guardado (no se recalcula si no lo tocan).
     est.fuente = ed?.moneda === 'VES' ? 'VES' : 'USD';
@@ -1239,7 +1251,7 @@ export function crearAbonos(c) {
   // `captura`: comprobante que el usuario ya pegó en otra pantalla (Pagos, Crear reserva): entra al form y se lee.
   function montar(reservaId, conForm, captura = null) {
     if (!asentar()) return;
-    est.reservaId = reservaId;
+    est.reservaId = reservaId; est.tocado = !!captura; est.ordenPrevio = null;
     est.datos = null; est.archivo = null; est.editando = null; est.traslado = null; est.metodo = conForm ? 'Pago móvil' : ''; est.formAbierto = !!conForm;
     est.moneda = conForm ? 'VES' : 'USD'; est.solicitud = conForm ? crypto.randomUUID() : null;
     cargar(reservaId).then(() => {
@@ -1252,6 +1264,7 @@ export function crearAbonos(c) {
     });
   }
   return {
+    sucio: () => !!panel() && (formSucio() || !!est.ordenPrevio), soltar: () => { est.tocado = false; est.ordenPrevio = null; },
     montar, recargar: () => est.reservaId && cargar(est.reservaId), generarDocumentosPendientes,
     // Para el pago del formulario de servicio (app.js rvPagoHtml / rvGuardarServicio).
     pagarServicio, analizarCaptura, pagadoDe, editar: id => abrirForm(Number(id)), datos: () => est.datos, tasa: t => tasaDe(est.datos, t), METODOS, TASAS,

@@ -6916,6 +6916,71 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .rs-foot .dbtn{flex:none;width:auto;min-height:44px;margin-top:0;padding:0 16px}
 @keyframes rs-foot-in{from{transform:translateY(100%)}}
 @media(prefers-reduced-motion:reduce){.rs-foot{animation:none}.rs-avance span{transition:none}}
+/* Ficha de la reserva: base común de Servicios, Pasajeros, Documentos, Pagos y Proveedores (2026-12-23).
+   Letra de 13px o más, botones de 44px y un solo nivel de tarjetas. Solo dentro del cajón de la reserva. */
+.drawer:has(.rs-tope) .rv-form{margin:0;padding:0;border:0;border-radius:0;background:none}
+.drawer:has(.rs-tope) .rv-pie{bottom:calc(-1*var(--db));z-index:4;margin:16px calc(-1*var(--dx)) 0;padding:11px var(--dx) calc(11px + var(--safe-b));border-radius:0;box-shadow:0 -14px 28px -18px rgba(0,0,0,.45)}
+.drawer:has(.rs-tope) .rv-form>.rv-pie:last-child{margin-bottom:calc(-1*var(--db))}
+.drawer:has(.rs-tope) .rv-pie-btns .dbtn{min-height:44px;font-size:14px}
+.drawer:has(.rs-tope) .eb-title{margin-bottom:10px;font-size:16px;letter-spacing:0;text-transform:none;color:var(--txt)}
+.drawer:has(.rs-tope) .eb-title i{color:var(--accent-ink)}
+.drawer:has(.rs-tope) .rv-editor-bloque{padding:14px;margin-top:12px;border-radius:14px}
+.drawer:has(.rs-tope) :is(.rv-editor-sub,.rv-editor-bloque>.rv-sec:first-child){font-size:15px}
+.drawer:has(.rs-tope) [data-rv-panel]:not([data-rv-panel="resumen"]) :is(.fl,.rv-editor-titulo span,.edit-err,.rv-svc-sub,.rv-svc-precio small,.rv-chip,.rv-estado,.rv-det,.rv-costo,.rv-meta,.rv-sec,.rv-sec span,.rv-svc-mas>summary,.rv-per-sub,.rv-add-note,.rv-doc-sub,.rv-subir-donde,.rv-subir-hint,.rv-hotel-sug,.rv-hotel-sug ul,.rv-hotel-sug-usado,.rv-auto,.rv-opt small,.rv-sugs button,.rv-horas button,.rv-cal-cab,.rv-cal-sem span,.rv-cal-ley,.rv-cards-tit,.rv-card-n,.rv-card small,.rv-card-p,.rv-unidades-grupo>b,.cb-picker-lista small,.cb-ficha-btn,.btn-sm,.seg-group-sm .seg,.rv-bol-t,.rv-bol-fila,.rv-bol-ev,.rv-bol-ev small,.rv-bol-tl,.rv-cobro,.rv-cobro em,.rv-tk-drop span,.rv-tk-drop small,.rv-tk-estado,.rv-tk-name,.pv-empty,.rvi-campo,.rvi-documentos>div,.rvi-avisos ul,.rvi-cabecera p){font-size:13px}
+#drawer:has(.rs-tope) .csub,#drawer:has(.rs-tope) #rv-s-capacidad{font-size:13px}
+.drawer:has(.rs-tope) :is(.rv-sec,.rv-bol-t){letter-spacing:0;text-transform:none}
+.drawer:has(.rs-tope) .rv-sec b{font-size:15px;color:var(--txt)}
+.drawer:has(.rs-tope) .rv-form .fl i{margin-right:4px;color:var(--accent-ink)}
+.drawer:has(.rs-tope) [data-rv-panel]:not([data-rv-panel="resumen"]) .btn-sm{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 14px;border-radius:10px}
+.drawer:has(.rs-tope) [data-rv-panel]:not([data-rv-panel="resumen"]) :is(.btn-sm,.fl)[hidden]{display:none}
+.drawer:has(.rs-tope) [data-rv-panel]:not([data-rv-panel="resumen"]) .dbtn{min-height:44px;font-size:14px}
+.drawer:has(.rs-tope) .rv-form .seg{min-height:44px}
+.drawer:has(.rs-tope) :is(.rv-sf .ei,.rv-form .ei,.rv-sf .rv-ro,.rv-add-row .ei,.rv-subir .ei,.ab-form .ei){min-height:46px}
+.drawer:has(.rs-tope) :is(.rv-sugs button,.rv-horas button,.rv-cal-grid button,.rv-cal-nav,.rv-svc-mas>summary){min-height:44px}
+/* Mismo desplegable en todos los campos: la flecha de Habitación igual a la de los select. */
+.drawer:has(.rs-tope) .cb-hab-elegida>.fa-chevron-down{font-size:10px;color:var(--muted)}
+/* Tarifario: una línea dentro del bloque, no otra tarjeta. */
+.drawer:has(.rs-tope) .rv-hotel-sug{margin:12px 0 4px;padding:11px 0 0;border-top:1px solid var(--line2);border-radius:0;background:none}
+/* Servicios */
+.drawer:has(.rs-tope) .rv-hosp-ocupacion:not([hidden]){display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin-top:12px}
+.drawer:has(.rs-tope) .rv-hosp-ocupacion>div:first-child{display:flex;align-items:center;gap:12px}
+.drawer:has(.rs-tope) .rv-hosp-ocupacion .fl{margin:0}
+.drawer:has(.rs-tope) .rv-hosp-ocupacion .ei{width:84px;text-align:center}
+.drawer:has(.rs-tope) .rv-hosp-ocupacion #rv-s-capacidad{flex:1 1 180px;padding:0}
+.drawer:has(.rs-tope) .rv-import-mas{margin-top:12px;border-radius:14px}
+.rv-import-mas>summary{gap:8px}.rv-import-mas>summary i{color:var(--accent-ink)}
+.rv-import-mas .rvi{margin:0;padding:0;border:0;background:none}
+.rv-import-mas .rvi:not(.rvi-revisando) h3{display:none}
+.drawer:has(.rs-tope) .btn-sm.rv-pri{border-color:var(--accent);background:var(--accent-soft)}
+.drawer:has(.rs-tope) .btn-sm.rv-danger{color:var(--danger)}
+.drawer:has(.rs-tope) .rv-svc-acc .rv-svc-mas-btn{width:auto}
+/* Pasajeros y documentos */
+.drawer:has(.rs-tope) .rv-per-av{font-size:13px}
+.drawer:has(.rs-tope) :is(.rv-per-n,.rv-doc-n){font-size:15px}
+.drawer:has(.rs-tope) .rv-doc{grid-template-columns:44px minmax(0,1fr) auto;row-gap:10px}
+.drawer:has(.rs-tope) .rv-doc-file{width:44px;height:44px;font-size:13px;letter-spacing:0}
+.drawer:has(.rs-tope) .rv-doc .rv-chip{grid-area:1/3;align-self:start}
+.drawer:has(.rs-tope) .rv-doc-acc{grid-area:2/1/3/4;flex-wrap:wrap;gap:8px}
+/* Pagos: el formulario sin tarjeta propia, con el mismo pie fijo de los demás */
+.drawer:has(.rs-tope) .ab-form-pago{padding:0;border:0;border-radius:0;background:none}
+.drawer:has(.rs-tope) .ab-form-pago .rv-pie{margin-bottom:16px}
+/* Proveedores (.vd* es compartido con Finanzas: solo dentro de .rv-prov) */
+.drawer:has(.rs-tope) .rv-prov{gap:12px;font-size:14px}
+.drawer:has(.rs-tope) .rv-prov :is(.vd-mini span,.vd-nota,.vd-est,.vd-neto,.vd-prov-tot,.vd-fila-txt small,.vt-accion){font-size:13px}
+.drawer:has(.rs-tope) .rv-prov :is(.vd-sec-cab h3,.vd-sec-cab h4){margin:0;font-size:15px;overflow-wrap:anywhere}
+.drawer:has(.rs-tope) .rv-prov .vd-fila-txt b{font-size:14px}
+.drawer:has(.rs-tope) .rv-prov .vt-accion{min-height:44px;padding:0 14px}
+.drawer:has(.rs-tope) .rv-prov .vd-mini b{font-size:18px}
+.drawer:has(.rs-tope) .rv-prov :is(.vd-prov,.vd-sec){gap:10px;margin:0;padding:14px;border:1px solid var(--line2);border-radius:14px;background:var(--panel-solid)}
+@media(min-width:761px){
+  .drawer:has(.rs-tope) [data-rv-panel]:not([data-rv-panel="resumen"]) .ei{font-size:15px}
+  .drawer:has(.rs-tope) .cb-hotel-field>.fl{display:flex;align-items:center;min-height:36px;margin-block:0 6px}
+  .drawer:has(.rs-tope) .cb-ficha-btn{top:0;height:36px;padding:0 12px;border-radius:10px}
+}
+@media(max-width:480px){
+  .drawer:has(.rs-tope) .rv-doc .rv-chip{grid-area:2/2/3/4;justify-self:start}
+  .drawer:has(.rs-tope) .rv-doc-acc{grid-area:3/1/4/4}
+}
 .pv-card-foot{margin-top:14px;padding-top:13px;border-top:1px solid var(--line);flex-wrap:wrap}
 .pv-card-foot .pv-btn{min-height:44px;flex:1 0 auto;padding:0 9px;white-space:nowrap}
 .pv-card-foot.pv-card-accesos,.pv-reserva-atajos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
