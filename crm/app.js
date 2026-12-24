@@ -4546,6 +4546,7 @@ window.abrirVentaDrawer = id => { const f = FACT_VENTAS_CACHE.find(x => x.id ===
 async function abrirFinanzasDeReserva(reservaId, datos = {}) {
   const rid = Number(reservaId);
   if (!rid || !esOficina()) return;
+  if (!(await pvPuedeSalir())) return;
   let f = FACT_VENTAS_CACHE.find(x => Number(x.reserva_id) === rid);
   if (!f) {
     try { await loadFacturas(); } catch (e) { console.warn('abrirFinanzasDeReserva', e); }
@@ -5326,7 +5327,63 @@ function pvDineroPintar() {
   const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
   set('pv-d-total', money(tot)); set('pv-d-pagado', money(pag)); set('pv-d-saldo', money(pag > tot ? pag - tot : saldo));
   const saldoLabel = document.querySelector('#pv-d-saldo-box .rs-lbl'); if (saldoLabel) saldoLabel.textContent = pag > tot ? 'Saldo a favor' : 'Saldo';
-  document.getElementById('pv-d-saldo-box')?.classList.toggle('debe', saldo > 0);
+  const debe = saldo > 0.005, pct = tot > 0 ? (debe ? Math.min(99, Math.floor(pag / tot * 100)) : 100) : 0;
+  const caja = document.getElementById('pv-d-saldo-box'), barra = document.getElementById('pv-e-barra');
+  caja?.classList.toggle('debe', debe); caja?.classList.toggle('ok', tot > 0 && !debe);
+  set('pv-e-avance', tot > 0 ? (debe ? `${pct} % pagado` : 'Pagado completo') : 'Sin monto');
+  if (barra) { barra.classList.toggle('full', pct === 100); barra.firstElementChild.style.width = pct + '%'; }
+}
+/* ---------- Cambios sin guardar del Resumen de la reserva ----------
+   La barra de guardar solo aparece si algo difiere de lo guardado, y salir de la ficha con cambios
+   pregunta antes. PV_BASE = valor de cada campo al abrir; destino, empresa y habitación llegan
+   después, así que su valor guardado sale de donde ya lo lleva cada uno. */
+let PV_BASE = null;
+const PV_CAMPOS = { 'pv-e-etapa': 'Estado', 'pv-e-pausada-hasta': 'Fecha de pausa', 'pv-e-total': 'Monto total', 'pv-e-inicio': 'Inicio', 'pv-e-fin': 'Fin', 'pv-e-destino': 'Destino', 'pv-e-nombre': 'Nombre', 'pv-e-telefono': 'Teléfono', 'pv-e-seguimiento': 'Próxima acción', 'pv-e-notas': 'Notas internas', 'pv-e-prioridad': 'Prioridad', 'pv-e-satisfaccion': 'Satisfacción', 'pv-e-localizador': 'Localizador', 'pv-e-incidencia': 'Incidencia', 'pv-e-proveedor': 'Proveedor', 'pv-e-costo-neto': 'Costo neto', 'pv-e-empresa': 'Empresa', 'pv-e-empresa-ref': 'Referencia' };
+const pvCampoNombre = el => PV_CAMPOS[el.id] || (el.dataset.pvHab ? 'Habitación' : PV_DOCS[el.dataset.pvDoc]) || 'Otro dato';
+const pvCampoValor = el => el.type === 'checkbox' ? el.checked : el.value;
+const pvCamposResumen = () => [...document.querySelectorAll('#drawerContent [data-rv-panel="resumen"] :is(input,select,textarea)')];
+function pvCampoBase(el) {
+  if (el.id === 'pv-e-destino') return el.dataset.original;
+  if (el.id === 'pv-e-empresa') return PV_EMPRESA_PREVIA ? String(PV_EMPRESA_PREVIA.id ?? '') : undefined;
+  if (el.id === 'pv-e-empresa-ref') return PV_EMPRESA_PREVIA?.ref;
+  if (el.dataset.pvHab) { const s = (RV_DET?.servicios || []).find(x => x.id === Number(el.dataset.pvHab)); return s ? s.detalle?.habitacion || '' : undefined; }
+  return PV_BASE.get(el);
+}
+function pvCambios() {
+  if (!PV_BASE || !document.getElementById('drawer')?.classList.contains('open')) return [];
+  return pvCamposResumen().filter(el => {
+    if (el.disabled || el.readOnly || el.type === 'hidden') return false;
+    const base = pvCampoBase(el); return base !== undefined && base !== pvCampoValor(el);
+  });
+}
+const pvCambiosCuales = cs => [...new Set(cs.map(pvCampoNombre))].join(', ');
+const pvCambiosTexto = (cs = pvCambios()) => cs.length ? `Hay cambios sin guardar en la reserva: ${pvCambiosCuales(cs)}.` : '';
+function pvCambiosPintar() {
+  const pie = document.getElementById('pv-e-pie'); if (!pie) return;
+  const cs = pvCambios(), n = cs.length;
+  pie.classList.toggle('con-cambios', n > 0);
+  if (!n) return;
+  const set = (id, v) => { const e = document.getElementById(id); if (e && e.textContent !== v) e.textContent = v; };
+  set('pv-e-cambios', `${n} ${n === 1 ? 'cambio' : 'cambios'} sin guardar`); set('pv-e-cambios-cuales', pvCambiosCuales(cs));
+}
+function pvDescartar() {
+  PV_HAB_SEL.clear();
+  // Dos pasadas: la referencia de la empresa está bloqueada hasta que vuelve la empresa guardada.
+  for (let i = 0; i < 2; i++) pvCambios().forEach(el => {
+    const base = pvCampoBase(el);
+    if (el.type === 'checkbox') el.checked = base; else el.value = base;
+    if (el.id === 'pv-e-empresa') el.onchange?.();
+  });
+  document.getElementById('pv-e-error').textContent = '';
+}
+// Para lo que reemplaza o cierra la ficha desde adentro. Al aceptar espera el «atrás» que dispara la
+// hoja de confirmación: si no, ese popstate se come la navegación siguiente.
+async function pvPuedeSalir() {
+  const detalle = pvCambiosTexto(); if (!detalle) return true;
+  if (!(await confirmarSheet({ titulo: '¿Salir sin guardar?', detalle, textoOk: 'Salir sin guardar', textoCancelar: 'Seguir editando', destructivo: true }))) return false;
+  PV_BASE = null;
+  await new Promise(r => { window.addEventListener('popstate', r, { once: true }); setTimeout(r, 400); });
+  return true;
 }
 // Atajos del seguimiento: «1»/«3» días a las 10:00, «lun» próximo lunes 09:00, «0» lo quita.
 function pvSeguimientoRapido(k) {
@@ -5864,7 +5921,10 @@ async function planAvisoAccion(a, btn) {
 }
 
 const pvPuedeAbonar = () => ['admin', 'asesor', 'administrativo'].includes(ROL);
+const PV_ETAPA_TONO = { COBRO_PENDIENTE: 'amber', CONFIRMACION_RESERVA: 'amber', DOCUMENTACION: 'amber', EN_PAUSA: 'muted', LISTO_PARA_VIAJAR: 'green', EN_VIAJE: 'blue', SEGUIMIENTO_POSTVIAJE: 'purple', CERRADO: 'green' };
+const pvAtajo = (k, icono, texto, { clase = '', extra = '' } = {}) => `<button class="pv-btn rs-accion${clase ? ' ' + clase : ''}" data-pv-atajo="${k}" type="button"${extra ? ' ' + extra : ''}><i class="${icono}" aria-hidden="true"></i><span>${texto}</span></button>`;
 function abrirPostventa(c, accionInicial = null) {
+  if (pvCambiosTexto()) return pvPuedeSalir().then(ok => { if (ok) abrirPostventa(c, accionInicial); });
   if (RV_IMPORT?.sucio) return rvImportSalir().then(ok => { if (ok) abrirPostventa(c, accionInicial); });
   RV_IMPORT?.destruir(); RV_IMPORT = null;
   if (!c) return; PV_ACTUAL = c;
@@ -5873,12 +5933,11 @@ function abrirPostventa(c, accionInicial = null) {
   const docs = c.documentos || {};
   const wa = String(c.telefono || '').replace(/\D/g, '');
   document.getElementById('drawerContent').innerHTML = `
-    <div class="dhead rs-cabecera"><div class="dava" style="background:var(--accent-soft);color:var(--accent-ink)"><i class="fas fa-handshake-angle" aria-hidden="true"></i></div><div><div class="dn">${esc(c.nombre)}</div><div class="dm">${esc(c.codigo || '')}${c.principal === false ? ' (adicional)' : ''} · <span id="pv-destino-reserva">${esc(c.destino || c.servicio || 'Postventa')}</span> · ${esc(c.asesor || 'Sin asignar')}</div></div></div>
-    <nav class="seg-group seg-group-sm rv-tabs rs-navegacion" aria-label="Secciones de la reserva">${rvTabsHtml(true)}</nav>
+    ${rvTopeHtml('fa-handshake-angle', c.nombre, `${esc(c.codigo || '')}${c.principal === false ? ' (adicional)' : ''} · <span id="pv-destino-reserva">${esc(c.destino || c.servicio || 'Postventa')}</span> · ${esc(c.asesor || 'Sin asignar')}`, true)}
     <div id="rv-revision-ia" hidden></div>
     <div data-rv-panel="resumen"><div class="rs-wrap">
       <section class="pv-reserva-accesos" aria-label="Acciones rápidas de la reserva">
-        <div class="pv-estado-linea"><div><span class="rs-lbl">Estado de la reserva</span><strong id="pv-e-etapa-txt">${esc((PV_ETAPAS[c.etapa] || [c.etapa])[0])}</strong></div>
+        <div class="pv-estado-linea"><div class="rs-estado" style="--tono:var(--${PV_ETAPA_TONO[c.etapa] || 'muted'})"><span class="rs-estado-ic"><i class="fas ${(PV_ETAPAS[c.etapa] || [])[1] || 'fa-circle'}" aria-hidden="true"></i></span><div><span class="rs-lbl">Estado de la reserva</span><strong id="pv-e-etapa-txt">${esc((PV_ETAPAS[c.etapa] || [c.etapa])[0])}</strong></div></div>
           <button class="pv-btn" id="pv-e-etapa-cambiar" type="button" aria-expanded="false" aria-controls="pv-e-etapa-editor">Cambiar estado</button></div>
         <div id="pv-e-etapa-editor" hidden>
           <label class="fl" for="pv-e-etapa">Nuevo estado</label><select class="ei" id="pv-e-etapa" aria-describedby="pv-e-etapa-ayuda">${opt(PV_ETAPAS, c.etapa)}</select>
@@ -5890,22 +5949,23 @@ function abrirPostventa(c, accionInicial = null) {
         </div>
 
         <div class="pv-reserva-atajos">
-          ${pvPuedeAbonar() ? `<button class="pv-btn" data-pv-atajo="abonos" type="button">Registrar pago</button>` : ''}
-          ${pvPuedeAbonar() ? '<button class="pv-btn" data-pv-atajo="nuevo-servicio" type="button" disabled>Agregar servicio</button>' : ''}
-          <button class="pv-btn" data-pv-atajo="pasajeros" type="button">Ver pasajeros</button>
-          ${esOficina() ? '<button class="pv-btn" data-pv-atajo="finanzas" type="button" title="Neto, proveedores y pagos de esta reserva"><i class="fas fa-coins" aria-hidden="true"></i> Ver en Finanzas</button>' : ''}
-          ${wa ? '<button class="pv-btn wa" data-pv-atajo="whatsapp" type="button"><i class="fab fa-whatsapp" aria-hidden="true"></i> Abrir WhatsApp</button>' : ''}
+          ${pvPuedeAbonar() ? pvAtajo('abonos', 'fas fa-money-bill-wave', 'Registrar pago', { clase: pvSaldo(c) > 0.005 ? 'primary' : '' }) + pvAtajo('nuevo-servicio', 'fas fa-circle-plus', 'Agregar servicio', { extra: 'disabled' }) : ''}
+          ${pvAtajo('pasajeros', 'fas fa-users', 'Ver pasajeros')}
+          ${esOficina() ? pvAtajo('finanzas', 'fas fa-coins', 'Ver en Finanzas', { extra: 'title="Neto, proveedores y pagos de esta reserva"' }) : ''}
+          ${wa ? pvAtajo('whatsapp', 'fab fa-whatsapp', 'Abrir WhatsApp', { clase: 'wa' }) : ''}
         </div>
       </section>
       <div class="rs-alertas" data-rv-check></div>
       <section class="rs-panel rs-dinero" aria-labelledby="rs-dinero-titulo">
-      <h2 class="rs-sec" id="rs-dinero-titulo"><strong><i class="fas fa-wallet" aria-hidden="true"></i> Pagos</strong><span id="pv-e-modo">Desde servicios y abonos</span></h2>
+      <h2 class="rs-sec" id="rs-dinero-titulo"><strong><i class="fas fa-wallet" aria-hidden="true"></i> Pagos</strong><span id="pv-e-avance"></span></h2>
       <div class="rs-stats" id="pv-e-balance"><div class="rs-stat"><span class="rs-lbl">Total</span><b id="pv-d-total">—</b></div><div class="rs-stat"><span class="rs-lbl">Pagado</span><b id="pv-d-pagado">—</b></div><div class="rs-stat" id="pv-d-saldo-box"><span class="rs-lbl">Saldo</span><b id="pv-d-saldo">—</b></div></div>
+      <div class="pv-progress rs-avance" id="pv-e-barra" aria-hidden="true"><span></span></div>
       <div id="pv-e-total-row" ${c.con_servicios ? 'hidden' : ''}><label class="fl" for="pv-e-total">Monto total (USD)</label><input class="ei" id="pv-e-total" type="number" min="0" step="0.01" value="${Number(c.monto_total || 0)}">
         <div class="csub">Esta reserva no tiene servicios cargados: el total se escribe a mano. Al agregar el primer servicio pasa a calcularse solo.</div></div>
       <input id="pv-e-pagado" type="hidden" value="${Number(c.monto_pagado || 0)}">
       <div id="pv-e-comision"></div>
       <div id="pv-e-plan"></div>
+      ${(c.principal === false ? !c.factura_id : !VENTA.includes(c.estado_lead)) && pvSaldo(c) <= 0.005 ? '<button class="dbtn gh" id="pv-e-pago" type="button"><i class="fas fa-circle-check" aria-hidden="true"></i> Cerrar como pagada</button>' : ''}
       </section>
       <section class="rs-panel" aria-labelledby="rs-viaje-titulo">
       <h2 class="rs-sec" id="rs-viaje-titulo"><strong><i class="fas fa-calendar-days" aria-hidden="true"></i> Viaje</strong><span id="pv-e-noches" aria-live="polite"></span></h2>
@@ -5951,9 +6011,10 @@ function abrirPostventa(c, accionInicial = null) {
         <label class="fl" for="pv-e-empresa">Empresa <span style="font-weight:400;color:var(--muted2)">— agencia o corporativo que la pidió</span></label><select class="ei" id="pv-e-empresa" disabled><option value="">Cargando…</option></select>
         <label class="fl" for="pv-e-empresa-ref">Referencia de la empresa</label><input class="ei" id="pv-e-empresa-ref" maxlength="120" value="${esc(c.referencia_empresa || '')}" placeholder="Orden de compra, file, etc." disabled></div>` : ''}
       </div></details>
-      <div class="edit-err" id="pv-e-error"></div>
-      <div class="rs-foot"><button class="dbtn save" id="pv-e-guardar" type="button"><i class="fas fa-floppy-disk"></i> Guardar cambios</button>
-      ${(c.principal === false ? !c.factura_id : !VENTA.includes(c.estado_lead)) ? (pvSaldo(c) > 0.005 ? '<button class="dbtn gh" id="pv-e-pago" type="button" data-abonar="1"><i class="fas fa-money-bill-wave"></i> Registrar pago</button>' : '<button class="dbtn gh" id="pv-e-pago" type="button"><i class="fas fa-circle-check"></i> Cerrar como pagada</button>') : ''}</div>
+      <div class="rs-foot" id="pv-e-pie"><div class="edit-err" id="pv-e-error" role="status"></div>
+        <div class="rs-foot-fila"><div class="rs-foot-txt" aria-live="polite"><b id="pv-e-cambios"></b><small id="pv-e-cambios-cuales"></small></div>
+          <button class="dbtn gh" id="pv-e-descartar" type="button">Descartar</button>
+          <button class="dbtn save" id="pv-e-guardar" type="button"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Guardar cambios</button></div></div>
     </div></div>
     <div data-rv-panel="servicios" hidden></div><div data-rv-panel="pasajeros" hidden></div><div data-rv-panel="documentos" hidden></div><div data-rv-panel="abonos" hidden></div><div data-rv-panel="proveedores" hidden></div>`;
   pvDineroPintar();
@@ -5977,8 +6038,8 @@ function abrirPostventa(c, accionInicial = null) {
   const editaEtapa = abrir => {
     if (!abrir) { etapa.value = etapaInicial; pausaInput.value = pausaInicial; aplicar.disabled = true; document.getElementById('pv-e-etapa-error').textContent = ''; }
     editor.hidden = !abrir; cambiar.setAttribute('aria-expanded', String(abrir));
-    pintarPausa();
-    (abrir ? etapa : cambiar).focus();
+    pintarPausa(); pvCambiosPintar();
+    (abrir ? etapa : cambiar).focus({ preventScroll: !abrir });
   };
   cambiar.onclick = () => { if (cambiar.closest('.pv-reserva-accesos').getAttribute('aria-busy') !== 'true') editaEtapa(editor.hidden); };
   etapa.onchange = () => { aplicar.disabled = etapa.value === etapaInicial; pintarPausa(); };
@@ -6005,7 +6066,7 @@ function abrirPostventa(c, accionInicial = null) {
       document.querySelector(`#drawerContent [data-rv-tab="${atajo.dataset.pvAtajo}"]`)?.focus(); return;
     }
     const go = e.target.closest('[data-rv-go]'); if (go) return rvIr(go.dataset.rvGo, go.dataset.id);
-    const sg = e.target.closest('[data-pv-seg]'); if (sg) pvSeguimientoRapido(sg.dataset.pvSeg);
+    const sg = e.target.closest('[data-pv-seg]'); if (sg) { pvSeguimientoRapido(sg.dataset.pvSeg); pvCambiosPintar(); }
     const mj = e.target.closest('[data-pv-msj]'); if (mj) pvMensajeCliente(c, mj.dataset.pvMsj, mj);
     const ot = e.target.closest('[data-pv-otra]'); if (ot) abrirReservaDeLead(Number(ot.dataset.pvOtra), ot.dataset.cod, ot);
   };
@@ -6013,13 +6074,18 @@ function abrirPostventa(c, accionInicial = null) {
   pvPlanPintar(c);
   PV_HAB_SEL = new Map();
   resumen.addEventListener('change', e => { const h = e.target.closest('[data-pv-hab]'); if (h) PV_HAB_SEL.set(Number(h.dataset.pvHab), h.value); });
+  PV_BASE = new Map(pvCamposResumen().map(el => [el, pvCampoValor(el)]));
+  resumen.addEventListener('input', pvCambiosPintar); resumen.addEventListener('change', pvCambiosPintar);
   document.getElementById('pv-e-guardar').onclick = () => guardarPostventa(false);
+  document.getElementById('pv-e-descartar').onclick = () => {
+    if (document.querySelector('#drawerContent .pv-reserva-accesos')?.getAttribute('aria-busy') === 'true') return;
+    pvDescartar(); if (!editor.hidden) editaEtapa(false);
+    noches(); pvDineroPintar(); pvCambiosPintar();
+    document.querySelector('#drawerContent [data-rv-tab="resumen"]')?.focus({ preventScroll: true });
+  };
   // Fase 1 paso 3: el dinero entra solo como abono (con comprobante y cuenta). «Cerrar como pagada»
   // queda para cuando los abonos verificados ya cubren el total; el servidor lo exige igual.
-  document.getElementById('pv-e-pago')?.addEventListener('click', e => {
-    if (e.currentTarget.dataset.abonar) { rvTab('abonos'); abonosModulo().montar(c.id, true); return; }
-    guardarPostventa(true);
-  });
+  document.getElementById('pv-e-pago')?.addEventListener('click', () => guardarPostventa(true));
   // Desde la ficha del lead el cajón ya está abierto: no empujar otra entrada de historial.
   const yaAbierto = document.getElementById('drawer').classList.contains('open');
   document.getElementById('drawer').classList.add('open'); document.getElementById('drawerBg').classList.add('open'); if (!yaAbierto) navPush({ type: 'drawer' });
@@ -6242,6 +6308,7 @@ async function guardarPostventa(marcarPagado, soloAcceso = false) {
     if (errEmpresa) { err.textContent = 'La postventa se guardó, pero no la empresa: ' + errEmpresa; return; }
     if (errCliente) { err.textContent = 'La postventa se guardó, pero no los datos del cliente: ' + errCliente; return; }
     if (errHab) { err.textContent = 'La postventa se guardó, pero no la habitación: ' + errHab; return; }
+    PV_BASE = null;
     window.closeDrawer();
     // Si lo cerró un asesor, guardar_postventa lo manda a verificación en vez
     // de a PAGO REALIZADO directo (ver 20260728000000_blindar_cierre_venta.sql)
@@ -6368,6 +6435,12 @@ function rvTabsHtml(conResumen) {
   if (conResumen && esOficina()) tabs.push(['proveedores', 'Proveedores']);
   return tabs.map(([k, t]) => `<button class="seg" type="button" aria-pressed="false" data-rv-tab="${k}">${t}${k === 'resumen' ? '' : ` <span class="rv-n" data-rv-n="${k}"></span>`}</button>`).join('');
 }
+// Cabecera y pestañas pegadas arriba del cajón: al bajar se sigue viendo de quién es la reserva. `sub` llega ya escapado.
+function rvTopeHtml(icono, titulo, sub, conResumen) {
+  return `<div class="rs-tope"><div class="dhead rs-cabecera"><div class="dava"><i class="fas ${icono}" aria-hidden="true"></i></div><div class="rs-quien"><div class="dn">${esc(titulo)}</div><div class="dm">${sub}</div></div>
+      <button class="rs-cerrar" type="button" aria-label="Cerrar" title="Cerrar" onclick="window.closeDrawer()"><i class="fas fa-times" aria-hidden="true"></i></button></div>
+    <nav class="seg-group seg-group-sm rv-tabs rs-navegacion" aria-label="Secciones de la reserva">${rvTabsHtml(conResumen)}</nav></div>`;
+}
 function rvTab(k) {
   document.querySelectorAll('#drawerContent [data-rv-tab]').forEach(b => {
     const activa = b.dataset.rvTab === k;
@@ -6458,8 +6531,8 @@ function rvProveedoresAccion(b) {
   if (acc === 'pagar') {
     const ids = String(b.dataset.cxp || '').split(',').map(Number).filter(Boolean);
     finanzasPorPagar().abrirPago({ proveedorId: prov, preCxp: ids });
-  } else if (acc === 'cuenta') trasCerrarDrawer(() => ventaIrACxp(prov));
-  else if (acc === 'pagos') trasCerrarDrawer(() => irPagosProveedores());
+  } else if (acc === 'cuenta') pvPuedeSalir().then(ok => { if (ok) trasCerrarDrawer(() => ventaIrACxp(prov)); });
+  else if (acc === 'pagos') pvPuedeSalir().then(ok => { if (ok) trasCerrarDrawer(() => irPagosProveedores()); });
   else if (acc === 'finanzas') abrirFinanzasDeReserva(RV_RESERVA_ID, { ...(RV_DET?.reserva || {}), ...(PV_ACTUAL || {}) });
 }
 function limpiarProveedoresReserva() {
@@ -6474,7 +6547,7 @@ function rvIniciar(reservaId, tab, accionInicial = null) {
   RV_IMPORT?.destruir(); RV_IMPORT = null;
   const apertura = ++RV_APERTURA;
   RV_RESERVA_ID = reservaId; RV_DET = null; RV_FORM = null; RV_APTOS = {}; RV_PRV = null;
-  document.querySelectorAll('#drawerContent [data-rv-tab]').forEach(b => b.onclick = () => rvTab(b.dataset.rvTab));
+  document.querySelectorAll('#drawerContent [data-rv-tab]').forEach(b => b.onclick = () => { rvTab(b.dataset.rvTab); document.getElementById('drawer').scrollTop = 0; });
   ['servicios', 'pasajeros', 'documentos'].forEach(k => {
     const p = rvPanel(k); if (!p) return;
     p.innerHTML = '<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div></div>';
@@ -6506,8 +6579,7 @@ function rvAbrirReserva(reservaId, titulo, sub) {
   RV_IMPORT?.destruir(); RV_IMPORT = null;
   PV_ACTUAL = null;
   document.getElementById('drawerContent').innerHTML = `
-    <div class="dhead"><div class="dava" style="background:var(--accent-soft);color:var(--accent-ink)"><i class="fas fa-ticket"></i></div><div><div class="dn">${esc(titulo || 'Reserva')}</div><div class="dm">${esc(sub || '')}</div></div></div>
-    <div class="seg-group seg-group-sm rv-tabs">${rvTabsHtml(false)}</div>
+    ${rvTopeHtml('fa-ticket', titulo || 'Reserva', esc(sub || ''), false)}
     <div data-rv-panel="servicios"></div><div data-rv-panel="pasajeros" hidden></div><div data-rv-panel="documentos" hidden></div><div data-rv-panel="abonos" hidden></div>`;
   const yaAbierto = document.getElementById('drawer').classList.contains('open');
   document.getElementById('drawer').classList.add('open'); document.getElementById('drawerBg').classList.add('open'); if (!yaAbierto) navPush({ type: 'drawer' });
@@ -6673,7 +6745,7 @@ function rvRender() {
   const agregarServicio = document.querySelector('#drawerContent [data-pv-atajo="nuevo-servicio"]');
   if (agregarServicio) { agregarServicio.hidden = !rvPuedeEditar(); agregarServicio.disabled = !rvPuedeEditar(); }
   rvResumenTotal(reserva || {});
-  pvDestinoPintar(reserva || {}, servicios);
+  pvDestinoPintar(reserva || {}, servicios); pvCambiosPintar();
   rvChecklist(); pvHabPintar();
   rvRenderServicios(true); rvRenderPasajeros(true); rvRenderDocumentos(true);
 }
@@ -19370,15 +19442,16 @@ window.closeDrawer = (fromNav) => {
     // Una cotización o una llamada hecha en la ficha cierra el reingreso en el servidor: la cola se entera al salir.
     if (currentLead && REINGRESOS.has(String(currentLead.id))) setTimeout(refrescarReingresos, 1200);
   };
-  if (notas && notas.value.trim() !== (notas.dataset.original || '').trim()) {
+  const sinGuardar = notas && notas.value.trim() !== (notas.dataset.original || '').trim() ? 'Hay notas sin guardar.' : pvCambiosTexto();
+  if (sinGuardar) {
     // Atrás ya consumió la ficha: rearmarla antes del confirm permite cancelar
     // sin perder el siguiente Atrás, y aceptar consume ambas entradas en orden.
     if (movil && fromNav && !entrada) entrada = navPush({ type: 'drawer' });
     const solicitud = { entrada, contenido };
     if (movil) CAPAS_MOVILES.cierreDrawer = solicitud;
-    confirmarSheet({ titulo: '¿Cerrar sin guardar?', detalle: 'Hay notas sin guardar.', textoOk: 'Cerrar', destructivo: true }).then(ok => {
+    confirmarSheet({ titulo: '¿Cerrar sin guardar?', detalle: sinGuardar, textoOk: 'Cerrar', destructivo: true }).then(ok => {
       if (movil && CAPAS_MOVILES.cierreDrawer === solicitud) CAPAS_MOVILES.cierreDrawer = null;
-      if (ok) cerrar();
+      if (ok) { PV_BASE = null; cerrar(); }
     });
     return;
   }
@@ -52197,6 +52270,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-23', id: '2026-12-23-ficha-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Ficha de la reserva más clara', texto: 'Letra más grande y botones con dibujo. El nombre del cliente y las pestañas quedan siempre a la vista. El botón Guardar cambios aparece abajo solo cuando cambias algo, y te dice qué cambiaste. Si cierras sin guardar, el CRM te avisa antes.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-23', id: '2026-12-23-lead-potencial', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔥', titulo: 'Leads: marca los que prometen con el fueguito', texto: 'Cada tarjeta de Leads tiene un fueguito arriba a la derecha. Tócalo y la ficha queda como «Lead potencial», con llamas suaves; tócalo otra vez para quitarlo. En el teléfono, está en el menú ⋯ de la ficha. La marca la ve todo el que tenga acceso a ese lead.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-23', id: '2026-12-23-mis-leads-admin', roles: ['admin'], emoji: '🙋', titulo: 'Mis leads: tus propios clientes, aparte', texto: 'Si te asignan leads a ti, aparece «Mis leads» en el menú, en Ventas. Arriba están tus consultas por atender, con el tiempo que queda y los botones Atender y No puedo; abajo, tus clientes abiertos. Si no tienes leads propios, la sección no sale.' },
   { fecha: '2026-12-23', id: '2026-12-23-venta-con-monto', roles: ['admin', 'asesor'], emoji: '💲', titulo: 'Leads: al marcar una venta se pide el monto', texto: 'Al pasar un lead a PAGO REALIZADO o VENTA COMPLETA desde la tarjeta, el CRM pide el monto de la venta y lo que compró el cliente. Si el lead ya tenía un monto, aparece escrito para confirmarlo. Así las ventas no quedan en $0.', donde: { sec: 'leads', label: 'Ir a Leads' } },

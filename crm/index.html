@@ -6810,6 +6810,20 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .pv-falta.ok{background:color-mix(in srgb,var(--green) 8%,transparent);border-color:color-mix(in srgb,var(--green) 22%,transparent);color:var(--green);font-weight:600;font-size:12px}
 /* Drawer de reserva, pestaña Resumen (Fase 3). Prefijo rs- a propósito: no chocar con .rv-* de servicios. */
 .rs-wrap{display:flex;flex-direction:column;gap:12px}
+/* Cabecera, pestañas y barra de guardar van pegadas al borde del cajón. El sticky se mide desde el
+   relleno del cajón, así que se compensa con --dx/--dt/--db (iguales al padding de .drawer). */
+.drawer:has(.rs-tope){--dx:24px;--dt:24px;--db:24px;scroll-padding:150px 0 96px}
+.drawer:has(.rs-tope)>#dClose{display:none}
+@media(min-width:761px){.drawer:has(.rs-tope){height:calc(100vh / var(--zoom));height:calc(100dvh / var(--zoom))}}
+.rs-tope{position:sticky;top:calc(-1*var(--dt));z-index:5;margin:calc(-1*var(--dt)) calc(-1*var(--dx)) 14px;padding:18px var(--dx) 11px;background:var(--bg2);border-bottom:1px solid var(--line2)}
+.rs-tope .dhead{gap:11px;margin:0 0 11px;padding:0}
+.rs-tope .dava{width:44px;height:44px;border-radius:12px;background:var(--accent-soft);color:var(--accent-ink);font-size:17px}
+.rs-tope .dm{margin-top:2px}
+.rs-tope .rv-tabs{margin:0}
+.rs-quien{flex:1;min-width:0}
+.rs-cerrar{flex:none;align-self:flex-start;width:36px;height:36px;border-radius:9px;border:1px solid var(--line2);background:transparent;color:var(--muted);font-size:15px;cursor:pointer;transition:color .16s,border-color .16s}
+.rs-cerrar:hover{color:var(--txt);border-color:var(--txt)}
+@media(min-width:761px){.rs-tope .rs-navegacion{display:flex}.rs-tope .rs-navegacion .seg{flex:1 1 auto}}
 .rs-cabecera .dn{overflow-wrap:anywhere}
 .rs-navegacion{max-width:100%;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start}
 .rs-navegacion .seg{flex:none;white-space:nowrap}
@@ -6819,16 +6833,34 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .rs-panel>.rs-sec i{color:var(--accent-ink)}
 .rs-dinero .rs-stat{background:var(--bg2)}
 .rs-wrap .pv-reserva-accesos{background:var(--panel-solid);margin:0}
-.rs-wrap .pv-reserva-atajos{grid-template-columns:repeat(auto-fit,minmax(min(100%,8.5rem),1fr))}
+.rs-estado{display:flex;align-items:center;gap:11px;min-width:0}
+.rs-estado .rs-lbl{margin-bottom:2px}
+.rs-estado strong{font-size:15px}
+.rs-estado-ic{flex:none;width:40px;height:40px;display:grid;place-items:center;border-radius:12px;background:color-mix(in srgb,var(--tono) 15%,transparent);color:var(--tono);font-size:16px}
+.rs-wrap .pv-reserva-atajos{grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr)}
+.rs-wrap .rs-accion:not([hidden]){display:flex;flex-direction:column;align-items:center;justify-content:center;gap:7px;min-height:64px;padding:9px 7px;transition:border-color .16s,background .16s}
+.rs-accion i{font-size:16px;color:var(--accent-ink)}
+.rs-accion.primary i{color:inherit}.rs-accion.wa i{color:var(--wa)}
+.rs-accion:not(.primary):not(:disabled):hover{border-color:var(--accent);background:color-mix(in srgb,var(--accent) 10%,transparent)}
+.rs-accion.wa:not(:disabled):hover{border-color:var(--wa);background:color-mix(in srgb,var(--wa) 10%,transparent)}
+.rs-accion.primary:not(:disabled):hover{filter:brightness(1.08)}
+.rs-avance{margin:11px 0 0}.rs-avance span{transition:width var(--dur-normal) var(--ease-salida)}
+.rs-dinero .cm-linea-reserva{display:flex;margin-top:11px}
+/* Letra más grande que en el resto del CRM: la ficha la usan a diario personas mayores del equipo. */
+.rs-tope .dm,.rs-wrap .pv-btn,.rs-wrap .rs-q,.rs-alertas .rv-check,.rs-dinero .cm-linea-reserva{font-size:13px}
+.rs-tope .rs-navegacion .seg{padding:8px 10px;font-size:13px}
+.rs-wrap .rs-lbl{font-size:11.5px;letter-spacing:.05em;color:var(--muted)}
+.rs-wrap .rs-sec span{font-size:12.5px;color:var(--muted)}
+#drawer .rs-wrap .csub{font-size:12.5px}
+.rs-dinero #pv-e-pago{width:100%;min-height:44px;margin-top:11px}
 .rs-wrap .pv-voucher-seccion{border-bottom:0;padding-bottom:0;margin-top:10px}
 .rs-asesor{margin-top:12px;padding-block:7px;min-width:0;flex-wrap:wrap}
 .rs-asesor .rs-lbl{margin-bottom:2px}
 .rs-wrap #pv-e-otras:not(:empty){margin-top:8px}
 .rs-wrap #pv-e-otras .rv-check{margin-bottom:0}
-.rs-alertas:empty,.rs-wrap>.edit-err:empty{display:none}
+.rs-alertas:empty{display:none}
 .rs-wrap .rs-next,.rs-alertas .rv-check{margin:0}
 .rs-wrap>.rs-mas{margin-top:0}
-.rs-wrap>.rs-foot{margin-top:0}
 .rs-wrap .rs-chk-box{background:transparent;border:0;border-radius:0;padding:0}
 .rs-chk .csub{margin:2px 0 0}
 .rs-tag.pendiente{color:var(--amber)}
@@ -6849,6 +6881,7 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .rs-stat{background:var(--panel-solid);border:1px solid var(--line2);border-radius:12px;padding:12px 14px}
 .rs-stat .rs-lbl{margin:0}.rs-stat b{display:block;font-size:20px;font-weight:800;letter-spacing:-.02em;margin-top:2px}
 .rs-stat.debe{border-color:color-mix(in srgb,var(--amber) 45%,transparent)}.rs-stat.debe b{color:var(--amber)}
+.rs-stat.ok{border-color:color-mix(in srgb,var(--green) 35%,transparent)}.rs-stat.ok b{color:var(--green)}
 .rs-ro{min-height:46px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 12px;border-radius:10px;background:rgba(255,255,255,.03);border:1px dashed var(--line2);color:var(--txt);font-size:14px;font-weight:600}
 .rs-q{min-height:40px;padding:0 14px;border-radius:999px;border:1px solid var(--line2);background:transparent;color:var(--txt);font:inherit;font-size:12.5px;font-weight:600;cursor:pointer}
 .rs-q:hover{background:rgba(255,255,255,.06)}
@@ -6873,8 +6906,16 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .rs-mas>summary::after{content:"▾";margin-left:auto}.rs-mas[open]>summary::after{content:"▴"}
 .rs-mas-body{padding:4px 16px 16px}
 .rs-admin{margin-top:14px;padding-top:14px;border-top:1px solid var(--line)}
-.rs-foot{position:sticky;bottom:0;display:flex;flex-direction:column;gap:9px;margin-top:18px;padding:14px 0 calc(18px + env(safe-area-inset-bottom,0px));background:var(--bg2);border-top:1px solid var(--line)}
-.rs-foot .dbtn{margin-top:0}
+.rs-foot{position:sticky;bottom:calc(-1*var(--db));z-index:4;margin:0 calc(-1*var(--dx)) calc(-1*var(--db));padding:11px var(--dx) calc(11px + var(--safe-b));background:var(--bg2);border-top:1px solid var(--line2);box-shadow:0 -14px 28px -18px rgba(0,0,0,.45);animation:rs-foot-in var(--dur-normal) var(--ease-salida)}
+.rs-foot:not(.con-cambios):has(.edit-err:empty),.rs-foot:not(.con-cambios) .rs-foot-fila,.rs-foot .edit-err:empty{display:none}
+.rs-foot .edit-err{margin:0}.rs-foot.con-cambios .edit-err{margin-bottom:9px}
+.rs-foot-fila{display:flex;align-items:center;gap:9px}
+.rs-foot-txt{flex:1;min-width:0;font-size:14px}
+.rs-foot-txt :is(b,small){display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rs-foot-txt small{margin-top:2px;font-size:12.5px;color:var(--muted)}
+.rs-foot .dbtn{flex:none;width:auto;min-height:44px;margin-top:0;padding:0 16px}
+@keyframes rs-foot-in{from{transform:translateY(100%)}}
+@media(prefers-reduced-motion:reduce){.rs-foot{animation:none}.rs-avance span{transition:none}}
 .pv-card-foot{margin-top:14px;padding-top:13px;border-top:1px solid var(--line);flex-wrap:wrap}
 .pv-card-foot .pv-btn{min-height:44px;flex:1 0 auto;padding:0 9px;white-space:nowrap}
 .pv-card-foot.pv-card-accesos,.pv-reserva-atajos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
@@ -7023,8 +7064,17 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
   .drawer .ei,.rv-form .ei{font-size:16px}
   .rv-sf .ei,.rv-sf .rv-ro,.rv-pie-btns .dbtn,.rv-hotel-sug .btn-sm,.rv-hotel-ph>.btn-sm,.rv-sf .cb-hab-ver{min-height:44px}
   .rs-grid2{grid-template-columns:minmax(0,1fr);gap:10px}
-  .rs-stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .rs-foot{padding:12px 0 calc(14px + env(safe-area-inset-bottom,0px))}
+  .rs-stats{grid-template-columns:repeat(2,minmax(0,1fr))}#pv-d-saldo-box{grid-column:1/-1}
+  .drawer:has(.rs-tope){--dx:15px;--dt:22px;--db:calc(18px + var(--safe-b))}
+  .drawer:has(.rs-tope)::before{z-index:6}
+  .rs-tope{padding-top:22px}
+  .rs-cerrar{width:44px;height:44px}
+  body.teclado .rs-tope{position:relative;top:0}
+  .rs-wrap .pv-reserva-atajos{display:flex;flex-wrap:wrap}
+  .rs-wrap .rs-accion:not([hidden]){flex:1 1 30%}
+  .rs-wrap .rs-accion:is(:first-child:nth-last-child(4),:first-child:nth-last-child(4)~*):not([hidden]){flex-basis:40%}
+  .rs-foot-fila{flex-wrap:wrap}.rs-foot-txt{flex:1 0 100%}
+  .rs-foot .dbtn{flex:1}.rs-foot .dbtn.save{flex:2}
 }
 /* Menú móvil más tocable (2026-10-16): ítems de 50px con el ícono en una
    baldosa, switch de modo con pastilla que se desliza y pestañas de sección
