@@ -30883,21 +30883,14 @@ function setupRankingCatalogo() {
 const IA_PROMOS_MAX = 25;
 let iaTopIds = null;
 
-// El bot deja de ofrecer una promo cuando le quedan MARGEN_DIAS_ANTES_DE_VENCER
-// días o menos (ventas-ia.ts:595, pedido del dueño 2026-07-19), y mide el día en
-// hora Venezuela (UTC-4). `promoFechaVigente` de este archivo corta recién el día
-// del vencimiento: usarlo acá contaba como "va al prompt" promos que el bot ya no
-// ofrece, justo lo que la línea de corte tiene que no mentir.
-const IA_MARGEN_DIAS = 7;
-const iaFechaTope = () => {
-  const d = new Date(Date.now() - 4 * 3600_000);
-  d.setUTCDate(d.getUTCDate() + IA_MARGEN_DIAS);
-  return d.toISOString().slice(0, 10);
-};
+// El bot ofrece una promo hasta el mismo día en que termina (dueño, 2026-12-24;
+// antes la callaba 7 días antes) y mide el día en hora Venezuela (UTC-4).
+// `promoFechaVigente` de este archivo usa el día UTC: de noche ya daría por
+// vencida una promo que el bot todavía ofrece.
 const iaPromoOfrecible = p => {
-  const tope = iaFechaTope();
-  return (!p.fecha_fin_estimada || p.fecha_fin_estimada >= tope)
-    && (!p.fecha_venta_fin || p.fecha_venta_fin >= tope);
+  const hoyVet = new Date(Date.now() - 4 * 3600_000).toISOString().slice(0, 10);
+  return (!p.fecha_fin_estimada || p.fecha_fin_estimada >= hoyVet)
+    && (!p.fecha_venta_fin || p.fecha_venta_fin >= hoyVet);
 };
 // Espejo del post-filtro del bot: 'quitar' fuera, vencidas fuera, y 'auto' manda
 // `revisado`. 'poner' entra aunque no esté publicada, pero NO si venció (el bot
@@ -30972,8 +30965,7 @@ function iaFilaHtml(p, pos, ponerIds) {
   const est = iaEstadoDe(p);
   const i = est === 'poner' ? ponerIds.indexOf(p.id) : -1;
   const badges = [
-    !promoFechaVigente(p) ? '<span class="ia-b ia-b-venc">Vencida</span>'
-      : !iaPromoOfrecible(p) ? `<span class="ia-b ia-b-pv">Vence en ≤${IA_MARGEN_DIAS} días</span>` : '',
+    !iaPromoOfrecible(p) ? '<span class="ia-b ia-b-venc">Vencida</span>' : '',
     p.revisado === false ? '<span class="ia-b ia-b-web">Sin publicar en web</span>' : '',
     !p.producto_id ? '<span class="ia-b ia-b-gen">Genérica</span>' : '',
   ].filter(Boolean).join('');
@@ -34150,10 +34142,7 @@ function tarAbrirNuevaPromo() {
   openSheet('tar-promo-sheet');
 }
 
-// El margen de 7 días es una regla de negocio real (pedido del 19/07): una promo
-// que se acaba en dos días genera falsa urgencia. Si la fecha cae adentro de ese
-// margen, la promo deja de ofrecerse aunque técnicamente siga vigente -- y eso
-// sorprende a cualquiera que no lo sepa, así que se avisa mientras se escribe.
+// La IA ofrece la promo hasta el mismo día en que termina (dueño, 2026-12-24).
 function tpAvisoFecha() {
   const v = document.getElementById('tp-fecha-fin').value;
   const aviso = document.getElementById('tp-aviso-fecha');
@@ -34167,12 +34156,8 @@ function tpAvisoFecha() {
     aviso.innerHTML = `<i class="fas fa-circle-xmark"></i> Esa fecha ya pasó: la IA no la va a ofrecer.`;
     aviso.className = 'ce-ayuda';
     aviso.style.color = '#fca5a5';
-  } else if (dias <= 7) {
-    aviso.innerHTML = `<i class="fas fa-triangle-exclamation"></i> Faltan ${dias} día(s). La IA deja de ofrecer una promo cuando le quedan 7 o menos, así que esta no se va a mostrar.`;
-    aviso.className = 'ce-ayuda';
-    aviso.style.color = 'var(--amber)';
   } else {
-    aviso.innerHTML = `<i class="fas fa-calendar-check"></i> Se va a ofrecer ${dias - 7} día(s) más y después se retira sola.`;
+    aviso.innerHTML = `<i class="fas fa-calendar-check"></i> ${dias ? `Se va a ofrecer ${dias} día${dias === 1 ? '' : 's'} más` : 'Se va a ofrecer solo hoy'} y después se retira sola.`;
     aviso.className = 'ce-ayuda';
     aviso.style.color = '';
   }
@@ -52312,6 +52297,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-24', id: '2026-12-24-ia-promos-hasta-el-final', roles: ['admin'], emoji: '🤖', titulo: 'La IA ofrece las promociones hasta el último día', texto: 'Antes dejaba de ofrecer una promoción o una tarifa cuando le quedaban 7 días o menos. Ahora la ofrece hasta el mismo día en que termina, en Instagram, Facebook y el chat de la web.' },
   { fecha: '2026-12-23', id: '2026-12-23-ficha-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Ficha de la reserva más clara', texto: 'Letra más grande y botones con dibujo. El nombre del cliente y las pestañas quedan siempre a la vista. El botón Guardar cambios aparece abajo solo cuando cambias algo, y te dice qué cambiaste. Si cierras sin guardar, el CRM te avisa antes.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-23', id: '2026-12-23-lead-potencial', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔥', titulo: 'Leads: marca los que prometen con el fueguito', texto: 'Cada tarjeta de Leads tiene un fueguito arriba a la derecha. Tócalo y la ficha queda como «Lead potencial», con llamas suaves; tócalo otra vez para quitarlo. En el teléfono, está en el menú ⋯ de la ficha. La marca la ve todo el que tenga acceso a ese lead.', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2026-12-23', id: '2026-12-23-mis-leads-admin', roles: ['admin'], emoji: '🙋', titulo: 'Mis leads: tus propios clientes, aparte', texto: 'Si te asignan leads a ti, aparece «Mis leads» en el menú, en Ventas. Arriba están tus consultas por atender, con el tiempo que queda y los botones Atender y No puedo; abajo, tus clientes abiertos. Si no tienes leads propios, la sección no sale.' },
