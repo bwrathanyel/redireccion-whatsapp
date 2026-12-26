@@ -35559,9 +35559,12 @@ function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
     || enTemp.slice().sort((a, b) => (tarNumPrecio(a, 'dbl') ?? Infinity) - (tarNumPrecio(b, 'dbl') ?? Infinity) || a.id - b.id)[0];
   const cc = { ...c, selId: sel.id };
   const tempBtn = r => `<button type="button" class="tg-modo-b${r === temp ? ' on' : ''}" data-tg-temp="${esc(r.f.k)}" aria-pressed="${r === temp}" title="${esc(r.r.txt)}">${esc(r.nom)}${r.r.hoy ? ' · hoy' : ''}</button>`;
+  // En móvil la tabla se vuelve tarjetas y el thead se oculta: el rótulo de cada
+  // precio viaja en data-label para que la celda diga a cuántas personas corresponde.
+  const etqPersonas = n => `${n} persona${n > 1 ? 's' : ''}`;
   const celdaD = (k, n) => {
     const t = k.t, p = t && precioN(t, n);
-    if (!p) return '<td class="tg-d-vacia"><span aria-hidden="true">—</span><span class="sr-only">No se vende para ' + n + '</span></td>';
+    if (!p) return `<td class="tg-d-vacia" data-label="${etqPersonas(n)}"><span aria-hidden="true">—</span><span class="sr-only">No se vende para ${n}</span></td>`;
     const on = t.id === cc.selId;
     // Un precio menor que el de menos personas es el recargo de la persona extra
     // (Cala Margarita: dbl 290, tpl 60), no el de la habitación.
@@ -35569,14 +35572,14 @@ function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
     const extra = antes != null && p.v < antes;
     const monto = (extra ? '+' : '') + tgMonto(t, p.k);
     const pie = extra ? `por la ${n}.ª persona` : n > 1 ? `${tarMontoCorto(tarRedondea(p.v / n), t.moneda)} c/u` : '';
-    return `<td><button type="button" class="tg-d-celda${on ? ' on' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${k.nom}${k.dia ? `, ${k.dia.largo}` : ''}, ${n} persona${n > 1 ? 's' : ''}: ${monto}${extra ? ' ' + pie : ''}`)}">${esc(monto)}${pie ? `<small>${esc(pie)}</small>` : ''}</button></td>`;
+    return `<td data-label="${etqPersonas(n)}"><button type="button" class="tg-d-celda${on ? ' on' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${k.nom}${k.dia ? `, ${k.dia.largo}` : ''}, ${etqPersonas(n)}: ${monto}${extra ? ' ' + pie : ''}`)}">${esc(monto)}${pie ? `<small>${esc(pie)}</small>` : ''}</button></td>`;
   };
   return `<section class="carpeta-plan tg-plan" data-tg-plan="${esc(plan)}">
     <div class="tg-plan-cab">
       <div class="tg-plan-tit"><h3 class="tg-plan-t">${esc(sinNombre ? 'Precio por habitación según cuántos duermen' : tgOracion(plan))}</h3><div class="tg-plan-s">${esc([sinNombre ? '' : 'Por habitación según cuántos duermen', temps ? '' : temp.r.txt].filter(Boolean).join(' · '))}</div></div>
     </div>
     ${temps ? `<div class="tg-modo tg-temps" role="group" aria-label="Temporada">${fh.map(tempBtn).join('')}</div><div class="tg-plan-s">${esc(temp.r.txt)}</div>` : ''}
-    <div class="tg-plan-s tg-modo-expl">Cada celda es el precio de la habitación completa por noche; debajo, cuánto sale por persona. «—» = no se vende para esa cantidad.</div>
+    <div class="tg-plan-s tg-modo-expl">Cada precio es la habitación completa por noche según cuántas personas duermen; debajo, cuánto sale por persona. Si el total sube al sumar personas, lo cobra el hotel por esa ocupación. «—» = no se vende para esa cantidad.</div>
     <div class="tg-d-scroll" tabindex="0" role="region" aria-label="Precio por habitación y personas, tabla desplazable">
       <table class="tg-d"><thead><tr><th scope="col">Habitación</th>${ns.map((n, i) => `<th scope="col">${n}${i ? '' : ` persona${n > 1 ? 's' : ''}`}</th>`).join('')}</tr></thead>
       <tbody>${habs.map(k => `<tr><th scope="row" title="${esc(k.col.t.habitacion || '')}">${esc(k.nom)}${k.dia ? `<small>${esc(k.dia.largo)}</small>` : ''}${k.cap ? `<small>hasta ${k.cap} adulto${k.cap > 1 ? 's' : ''}</small>` : ''}</th>${ns.map(n => celdaD(k, n)).join('')}</tr>`).join('')}</tbody></table>
@@ -52351,6 +52354,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-26', id: '2026-12-26-tarifario-precio-por-personas', roles: ROLES_TODOS, emoji: '🏷️', titulo: 'Tarifario: cada precio dice para cuántas personas es', texto: 'En hoteles con precio por ocupación (como Paradise Adícora), en el celular cada precio ahora muestra a cuántas personas corresponde (1 persona, 2 personas…), para ver por qué el total cambia al sumar huéspedes. En computadora ya lo decían las columnas de la tabla.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-nino-adulto-por-edad', roles: ROLES_TODOS, emoji: '🧒', titulo: 'Cotizaciones: el niño pasa solo a adulto según la edad del hotel', texto: 'En hospedajes, al escribir la edad de un niño, si el hotel lo considera adulto desde cierta edad, el CRM lo pasa automáticamente a adultos y muestra un aviso diciendo desde qué edad cuenta como adulto. También lee las reglas que el hotel tiene escritas en las condiciones de su tarifa.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-26', id: '2026-12-26-hospedaje-por-habitacion-sin-tarifa-nino', roles: ROLES_TODOS, emoji: '🛏️', titulo: 'Hospedaje por habitación por noche: ya no pide tarifa del niño', texto: 'En Cotizaciones, cuando el hospedaje se cobra por habitación por noche, al añadir niños ya no aparece el campo «Niño por noche»: el precio es el de la habitación. Si el tarifario del hotel trae una tarifa infantil para esa habitación, se sigue aplicando automáticamente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-24', id: '2026-12-24-ia-promos-hasta-el-final', roles: ['admin'], emoji: '🤖', titulo: 'La IA ofrece las promociones hasta el último día', texto: 'Antes dejaba de ofrecer una promoción o una tarifa cuando le quedaban 7 días o menos. Ahora la ofrece hasta el mismo día en que termina, en Instagram, Facebook y el chat de la web.' },

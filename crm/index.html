@@ -1477,6 +1477,11 @@ td.td-wa .wa-msg{margin-left:4px}
   .tg-nombre{font-size:20px}
   .tg-desde-v{font-size:22px}
   .tg-plan-cab{flex-wrap:wrap}
+  /* Tipo D en móvil: la tabla se vuelve tarjetas (thead oculto) y cada precio lleva
+     delante su data-label («5 personas»); el monto se alinea a la derecha. */
+  .tg-d-scroll tbody td{gap:10px}
+  .tg-d-scroll .tg-d-celda{flex:1 1 auto;width:auto;min-width:0;padding:4px 0;text-align:right}
+  .tg-d-scroll .tg-d-celda small{text-align:right}
   .tg-tabla{--tg-col-min:128px;--tg-temp-ancho:96px;--tg-min-ancho:64px}
   .tg-th{padding:10px 8px 8px}
   .tg-th-temp{font-size:9px;letter-spacing:.06em}
