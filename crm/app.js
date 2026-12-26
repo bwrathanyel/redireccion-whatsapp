@@ -8156,6 +8156,11 @@ function rvTarInit(tipo) {
 const rvTarActual = st => st?.prod ? st.prod.tarifas.find(t => t.id === st.tid) || st.prod.tarifas[0] : null;
 // Traslado: la tarifa sale de los pasajeros (rango pax_min–pax_max); en excursiones y a disposición, la primera hasta que se elija otra.
 function rvTarAuto(tipo, ts) {
+  if (tipo === 'full_day') {
+    const pax = (Number(val('rv-s-adultos')) || 0) + (Number(val('rv-s-ninos')) || 0);
+    const exacto = pax ? ts.find(t => tarPrecioGrupo(t)?.pax === pax) : null;
+    return exacto || ts[0];
+  }
   if (tipo !== 'traslado_terrestre') return ts[0];
   const pax = (Number(val('rv-s-adultos')) || 0) + (Number(val('rv-s-ninos')) || 0);
   return pax && ts[0].precios.modalidad !== 'disposicion' ? ts.find(t => pax >= (t.precios.pax_min ?? 1) && (t.precios.pax_max == null || pax <= t.precios.pax_max)) || ts[0] : ts[0];
@@ -8272,7 +8277,10 @@ function rvTarDesde(p) {
   if (p.tipo === 'excursion') {
     const per = min(ts.filter(t => t.precios.base !== 'grupo').map(t => t.precios.adulto));
     if (per != null) return `desde ${tarMontoFmt(per, mon)} /persona`;
-    const g = min(ts.map(t => t.precios.adulto)); return g != null ? `${tarMontoFmt(g, mon)} por grupo` : '';
+    const gs = ts.filter(t => t.precios.base === 'grupo').map(t => ({ v: Number(t.precios.adulto), n: Number(t.precios.min_pax) })).filter(e => e.v > 0 && Number.isFinite(e.v));
+    const g = gs.reduce((m, e) => (!m || e.v < m.v ? e : m), null);
+    if (!g) return '';
+    return `${gs.length > 1 ? 'desde ' : ''}${tarMontoFmt(g.v, mon)} por grupo${gs.length > 1 && g.n ? ` (${g.n} persona${g.n > 1 ? 's' : ''})` : ''}`;
   }
   const m = min(ts.map(t => t.precios.monto)); if (m == null) return '';
   return `desde ${tarMontoFmt(m, mon)} ${pr.modalidad === 'disposicion' ? 'a disposición' : pr.base === 'persona' ? '/persona por tramo' : 'por tramo'}`;
@@ -8336,7 +8344,11 @@ function rvTarCalc(tipo, t) {
     (p.no_incluye || []).forEach(n => avisos.push(`No incluye: ${n.concepto} ${mf(n.monto)}${n.aplica ? ' ' + n.aplica : ''}`));
     if (p.notas) avisos.push(p.notas);
     if (p.infante === 0) avisos.push('Infantes: gratis.');
-    if (p.base === 'grupo') return { total: Number(p.adulto), datos: 'precio por grupo', avisos };
+    if (p.base === 'grupo') {
+      const n = Number(p.min_pax) || null, pax = A + N;
+      if (n && pax && pax !== n) avisos.unshift(`Esta tarifa es para ${n} persona${n > 1 ? 's' : ''}: elige la que coincide con los pasajeros.`);
+      return { total: Number(p.adulto), datos: `precio por grupo${n ? ` de ${n} persona${n > 1 ? 's' : ''}` : ''}`, avisos };
+    }
     if (!A && !N) return { falta: 'Pon los pasajeros para sacar el precio del tarifario.' };
     const ni = p.nino == null ? Number(p.adulto) : Number(p.nino);
     if (N && p.nino == null) avisos.unshift('Sin precio de niño en el tarifario: se cobra como adulto.');
@@ -28065,7 +28077,7 @@ async function pmtCargar(p) {
   let prod = null;
   const filas = ts.map(t => {
     const mon = t.moneda && t.moneda !== 'USD' ? ' ' + esc(t.moneda) : '';
-    const base = t.precios?.base === 'habitacion' ? 'por habitación' : t.precios?.base ? 'por persona' : '';
+    const base = t.precios?.base === 'habitacion' ? 'por habitación' : t.precios?.base === 'grupo' ? 'por grupo' : t.precios?.base ? 'por persona' : '';
     const vent = (t.ventanas || []).map(w => w.texto).filter(Boolean).join(' · ');
     const sub = [t.plan, base, vent].filter(Boolean).map(esc).join(' · ');
     const cab = multi && t.producto_id !== prod ? `<tr><td colspan="5" style="padding-top:10px"><b>${esc(t.producto)}</b></td></tr>` : '';
@@ -32249,16 +32261,24 @@ function excResumen(x) {
 }
 function excCardHtml(x) {
   const ts = tarTarifasVivas(x);
-  const adultos = ts.map(t => ({ v: Number(t.precios.adulto), mon: t.moneda })).filter(e => e.v > 0);
+  const grupos = ts.map(tarPrecioGrupo);
+  const todoGrupo = ts.length > 0 && grupos.every(Boolean);
+  const adultos = ts.map((t, i) => ({ v: todoGrupo ? grupos[i].monto : Number(t.precios.adulto ?? t.precios.monto), mon: t.moneda })).filter(e => e.v > 0 && Number.isFinite(e.v));
   const menor = adultos.reduce((m, e) => (!m || e.v < m.v ? e : m), null);
-  const precio = menor ? { monto: tarMontoFmt(menor.v, menor.mon), desde: ts.length > 1, unidad: 'p/p', title: `${ts.length > 1 ? 'Desde ' : ''}${tarMontoFmt(menor.v, menor.mon)} por adulto` } : null;
+  const precio = menor
+    ? todoGrupo
+      ? { monto: tarMontoFmt(menor.v, menor.mon), desde: ts.length > 1, unidad: 'por grupo', title: `${ts.length > 1 ? 'Desde ' : ''}${tarMontoFmt(menor.v, menor.mon)} por grupo${ts.length > 1 ? ' según la cantidad de personas' : ''}` }
+      : { monto: tarMontoFmt(menor.v, menor.mon), desde: ts.length > 1, unidad: 'p/p', title: `${ts.length > 1 ? 'Desde ' : ''}${tarMontoFmt(menor.v, menor.mon)} por adulto` }
+    : null;
   const chips = [];
   if (ts.some(t => t.precios.modalidad === 'privado')) chips.push(['user-group', 'Grupo privado']);
   if (ts.some(t => t.precios.incluye_traslado)) chips.push(['van-shuttle', 'Traslado incluido']);
   // Solo si TODAS las variantes piden mínimo: el «grupo de 5» del Nado VIP no es el mínimo de Delfines.
+  // Con varias tarifas de grupo (1, 2, 3… personas) el mínimo de cada fila es su tamaño, no un mínimo general.
   const mins = ts.map(t => Number(t.precios.min_pax));
-  if (mins.length && mins.every(n => n > 0)) chips.push(['users', `Mín. ${Math.min(...mins)} pax`]);
+  if (!(todoGrupo && ts.length > 1) && mins.length && mins.every(n => n > 0)) chips.push(['users', `Mín. ${Math.min(...mins)} pax`]);
   let variantes = '', nota = '';
+  const notasGrupo = [...new Set(ts.map(t => String(t.precios.notas || '').trim()).filter(Boolean))];
   if (ts.length === 1) {
     const p = ts[0].precios, mon = ts[0].moneda;
     if (p.nino != null) chips.push(['child', excNinoTxt(p, mon)]);
@@ -32267,9 +32287,14 @@ function excCardHtml(x) {
     else if (p.infante != null) chips.push(['baby', `Infante ${tarMontoFmt(p.infante, mon)}`]);
     nota = p.notas || '';
   } else if (ts.length > 1) {
-    variantes = `<div class="exc-var">${ts.map(t => {
-      const p = t.precios, sub = [excNinoTxt(p, t.moneda), p.notas].filter(Boolean).join(' · ');
-      return `<div class="exc-var-fila"${p.notas ? ` title="${esc(p.notas)}"` : ''}><span>${esc(t.titulo || p.etiqueta || 'Tarifa')}</span><b>${tarMontoFmt(p.adulto, t.moneda)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
+    if (todoGrupo && notasGrupo.length === 1) nota = notasGrupo[0];
+    variantes = `<div class="exc-var">${ts.map((t, i) => {
+      const p = t.precios, g = grupos[i];
+      const sub = todoGrupo
+        ? (notasGrupo.length > 1 ? String(p.notas || '').trim() : '')
+        : [excNinoTxt(p, t.moneda), p.notas].filter(Boolean).join(' · ');
+      const montoFila = todoGrupo ? g.monto : Number(p.adulto ?? p.monto);
+      return `<div class="exc-var-fila"${p.notas ? ` title="${esc(p.notas)}"` : ''}><span>${esc(t.titulo || p.etiqueta || 'Tarifa')}</span><b>${tarMontoFmt(montoFila, t.moneda)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>`;
     }).join('')}</div>`;
   }
   const tasas = [...new Map(ts.flatMap(t => (t.precios.no_incluye || []).map(n => [n.concepto, `${n.concepto} ${tarMontoFmt(n.monto, t.moneda)}${n.aplica ? ` ${n.aplica}` : ''}`]))).values()];
@@ -34412,13 +34437,26 @@ function tarPrecioPorPersona(t) {
   for (const [k, div] of [['tpl', 3], ['triple', 3], ['cdp', 4], ['qpl', 5]]) { const v = num(k); if (v !== null) return v / div; }
   return null;
 }
+// Excursión de grupo privado con precio total por grupo (convención `base:'grupo'`:
+// `adulto` = total del grupo y `min_pax` = tamaño del grupo). P. ej. Full Day Páramo
+// de Mifafi: 1 persona $150 … 8 personas $544. Devuelve { monto, pax } o null.
+const tarPrecioGrupo = t => {
+  const p = t?.precios;
+  if (!p || typeof p !== 'object' || Array.isArray(p) || p.base !== 'grupo') return null;
+  const monto = Number(p.adulto);
+  if (p.adulto == null || p.adulto === '' || !Number.isFinite(monto) || monto <= 0) return null;
+  const pax = Number(p.min_pax);
+  return { monto, pax: Number.isFinite(pax) && pax > 0 ? pax : null };
+};
 // Respaldo del «desde» cuando la fila no trae SGL/DBL: el menor monto que no sea de niño ni adicional.
 // No sabe si es por persona o por unidad, así que la tarjeta lo muestra sin «p/p» y sin total estimado.
 const TAR_CLAVE_NO_ADULTO = /chd|nin|inf|bebe|adic|extra|edad|min_pax|_eur/i;
 function tarPrecioReferencia(t) {
   const p = t?.precios;
   if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
-  const vals = Object.entries(p).filter(([k, v]) => k !== 'base' && !TAR_CLAVE_NO_ADULTO.test(k) && v !== null && v !== '' && Number(v) > 0).map(([, v]) => Number(v));
+  const grupo = tarPrecioGrupo(t);
+  if (grupo) return grupo.monto;
+  const vals = Object.entries(p).filter(([k, v]) => k !== 'base' && typeof v !== 'boolean' && !TAR_CLAVE_NO_ADULTO.test(k) && v !== null && v !== '' && Number(v) > 0).map(([, v]) => Number(v));
   return vals.length ? Math.min(...vals) : null;
 }
 // Badge compacto de la tarjeta del listado. Con precios estructurados se anuncia
@@ -34428,6 +34466,8 @@ function tarPrecioReferencia(t) {
 // sería cotizar de menos.
 function tarBadgePrecio(t) {
   if (!t) return null;
+  const grupo = tarPrecioGrupo(t);
+  if (grupo) return tarMonto(grupo.monto, t.moneda) + ' por grupo';
   const pp = t.precios ? tarPrecioPorPersona(t) : null;
   if (pp !== null) return 'Desde ' + tarMonto(Math.round(pp * 100) / 100, t.moneda) + ' p/p';
   return tarTextoUsd(t.precio_texto) || null;
@@ -34484,6 +34524,8 @@ function tarPrecioCorto(t, ag) {
     return r;
   }
   if (t.precios) {
+    const g = tarPrecioGrupo(t);
+    if (g) { const r = arma(g.monto, t.moneda, 'por grupo', false); r.title = titulo || `${r.monto} por grupo${g.pax ? ` (${g.pax} persona${g.pax > 1 ? 's' : ''})` : ''}`; return r; }
     const h = tarPrecioDobleHero(t);
     const num = s => parseFloat(String(s).replace(/[^\d.]/g, ''));
     if (h) return arma(num(h.porHab ? h.pp : h.monto), t.moneda, 'p/p · noche', false);
@@ -35121,6 +35163,8 @@ function tarPromoCardHtml(t, destacadaId, delta, hab, grupo, enHistorico = false
     </div>` : ''}
     ${hab ? tarHabHtml(hab) : ''}
     ${(() => {
+      const grupo = tarPrecioGrupo(t);
+      if (grupo) return `<div class="promo-precio-hero"><span class="pph-monto">${esc(tarMonto(grupo.monto, t.moneda))}</span><span class="pph-nota">Total por grupo</span></div>`;
       const hero = precios.length ? tarPrecioDobleHero(t) : null;
       const fila = (lista, cls) => `<div class="promo-precios${cls}">${lista.map(p => `<div class="promo-precio"><span class="promo-pk">${esc(p.etq)}</span><span class="promo-pv">${esc(p.monto)}</span></div>`).join('')}</div>`;
       if (hero) {
@@ -35764,8 +35808,28 @@ function tgCambioHtml(t, k, vivas) {
 }
 // «Para cotizar hoy»: precio con su unidad completa y por persona, qué incluye, niños,
 // cuándo cambia y el total del pedido de la barra (o 2 adultos × 3 noches por defecto).
+function tgGrupoHoyHtml(x, vivas) {
+  const ord = vivas.slice().sort((a, b) => tarPrecioGrupo(a).monto - tarPrecioGrupo(b).monto);
+  const t0 = ord[0], g0 = tarPrecioGrupo(t0);
+  const incluye = [...new Set(vivas.flatMap(t => t.incluye_tags || []))];
+  const notas = [...new Set(vivas.map(t => String(t.precios?.notas || '').trim()).filter(Boolean))];
+  const pax0 = g0.pax || 1;
+  const fila = (dt, dd) => dd ? `<dt>${dt}</dt><dd>${dd}</dd>` : '';
+  const precios = ord.map(t => { const g = tarPrecioGrupo(t); return `${g.pax || '?'} pers. ${tarMonto(g.monto, t.moneda)}`; });
+  return `<section class="tg-hoyb" aria-label="Precio por grupo">
+    <span class="tg-k">Precio por grupo${ord.length > 1 ? ` · ${ord.length} opciones` : ''}</span>
+    <div class="tg-hoyb-precio"><span class="tg-hoyb-v">${esc(tarMonto(g0.monto, t0.moneda))}</span><span class="tg-hoyb-u">total para ${esc(`${pax0} persona${pax0 > 1 ? 's' : ''}`)}</span></div>
+    <dl>
+      ${fila('Precios', esc(precios.join(' · ')))}
+      ${fila('Incluye', esc(incluye.join(' · ')))}
+      ${fila('Notas', esc(notas.join(' · ')))}
+    </dl>
+  </section>`;
+}
 function tgHoyHtml(x) {
-  const vivas = (x?.tarifas || []).filter(tarVendibleHoy), t = tgTarifaHoy(x);
+  const vivas = (x?.tarifas || []).filter(tarVendibleHoy);
+  if (x?.tipo === 'excursion' && vivas.length && vivas.every(t => tarPrecioGrupo(t))) return tgGrupoHoyHtml(x, vivas);
+  const t = tgTarifaHoy(x);
   if (!t) return '';
   const k = tarNumPrecio(t, 'dbl') !== null ? 'dbl' : tarPreciosLista(t).find(p => !/^chd|^pax_adic/.test(p.k))?.k;
   if (!k) return '';
@@ -36187,8 +36251,9 @@ function tarCarpetaHtml(x) {
   const planes = [...grupos.keys()].sort((a, b) =>
     (Number(grupos.get(b).some(t => t.id === destacadaId)) - Number(grupos.get(a).some(t => t.id === destacadaId)))
     || a.localeCompare(b, 'es'));
+  const esGrupoExc = x?.tipo === 'excursion' && vivas.length > 0 && vivas.every(t => tarPrecioGrupo(t));
   const tituloCarpeta = vivas.length
-    ? `${vivas.length} ${vivas.length > 1 ? 'promociones' : 'promoción'}`
+    ? esGrupoExc ? `Precios por grupo · ${vivas.length} opciones` : `${vivas.length} ${vivas.length > 1 ? 'promociones' : 'promoción'}`
     : 'Sin promociones vigentes';
   // Dirección A: el plan que arma tabla se pinta como tabla; el resto, tarjetas.
   // Si todos son tabla, el conteo ya lo dice la cabecera del drawer.
@@ -40854,6 +40919,7 @@ const vcServKey = s => `${s.producto_id || ''}|${s.nombre ? 1 : 0}`;
 function vcPrecioTarifa(t, a, n) {
   const p = t?.precios;
   if (!p || a + n <= 0) return null;
+  if (p.base === 'grupo') return Number(p.adulto) > 0 ? Number(p.adulto) : null;
   if (p.base === 'unidad') return Number(p.monto) > 0 ? Number(p.monto) : null;
   if (p.base !== 'persona') return null;
   const ad = Number(p.adulto ?? p.monto);
@@ -40866,7 +40932,7 @@ function vcServRecalc(s) {
   if (s.tipo === 'hotel') return;
   const prod = vcServProd(s), pax = (Number(s.adultos) || 0) + (Number(s.ninos) || 0);
   if (prod?.tarifas.length && !s.tarifaManual) {
-    const enRango = prod.tarifas.find(x => { const p = x.precios || {}; return pax >= (Number(p.pax_min) || 0) && (p.pax_max == null || pax <= Number(p.pax_max)); });
+    const enRango = prod.tarifas.find(x => { const p = x.precios || {}; return p.base === 'grupo' && p.min_pax != null ? pax === Number(p.min_pax) : pax >= (Number(p.pax_min) || 0) && (p.pax_max == null || pax <= Number(p.pax_max)); });
     s.tarifa_id = (enRango || vcServTarifa(s) || prod.tarifas[0]).id;
   }
   if (!s.montoManual && prod) { const m = vcPrecioTarifa(vcServTarifa(s), Number(s.adultos) || 0, Number(s.ninos) || 0); s.monto = m == null ? '' : m; }
@@ -44354,6 +44420,12 @@ function cbExcTraer(id) {
 function cbExcTarifaDe(it, ts) {
   const elegida = ts.find(t => t.id === Number(it.exc_tarifa_id)); if (elegida) return elegida;
   const f = it.ida, cubre = t => t.precios.vigencia_desde && f && f >= t.precios.vigencia_desde && (!t.precios.vigencia_hasta || f <= t.precios.vigencia_hasta);
+  const pax = (Number(it.adultos) || 0) + (Number(it.ninos) || 0);
+  const grupos = ts.filter(t => t.precios.base === 'grupo' && Number(t.precios.min_pax) > 0);
+  if (grupos.length > 1 && pax) {
+    const exacto = grupos.find(t => Number(t.precios.min_pax) === pax && cubre(t)) || grupos.find(t => Number(t.precios.min_pax) === pax);
+    if (exacto) return exacto;
+  }
   return ts.find(cubre) || ts.find(t => !t.precios.vigencia_desde) || ts[0] || null;
 }
 // true = cambió algo que hay que repintar.
@@ -44373,7 +44445,11 @@ async function cbExcAplicar(it) {
   const t = cbExcTarifaDe(it, ts);
   if (!t) { it._excNota = 'Esta excursión no tiene tarifa vigente: escribe el precio a mano.'; return true; }
   const pr = t.precios, mf = n => tarMontoFmt(n, t.moneda), notas = [];
-  if (pr.base === 'grupo') notas.push(`Precio por grupo: ${mf(pr.adulto)} en total, reparte la tarifa a mano.`);
+  if (pr.base === 'grupo') {
+    const n = Number(pr.min_pax) || null, pax = (Number(it.adultos) || 0) + (Number(it.ninos) || 0);
+    notas.push(`Precio por grupo${n ? ` de ${n} persona${n > 1 ? 's' : ''}` : ''}: ${mf(pr.adulto)} en total, reparte la tarifa a mano.`);
+    if (n && pax && pax !== n) notas.push(`La tarifa elegida es para ${n} persona${n > 1 ? 's' : ''} y hay ${pax} pasajero${pax > 1 ? 's' : ''}.`);
+  }
   else if (!it._excManual) { Object.assign(it, { tarifa: Number(pr.adulto), tarifa_nino: Number(pr.nino ?? pr.adulto), tarifa_infante: Number(pr.infante) || 0, _excAuto: true }); }
   if (pr.min_pax && (Number(it.adultos) || 0) + (Number(it.ninos) || 0) < pr.min_pax) notas.push(`Mínimo ${pr.min_pax} pasajeros.`);
   if (pr.nino == null) notas.push('Sin precio de niño en el tarifario: va como adulto.');
@@ -44409,8 +44485,16 @@ let cbExcListas = null;
 function cbExcPrecioTexto(ts) {
   const t = ts?.[0]; if (!t) return '';
   const p = t.precios, mf = n => tarMontoFmt(n, t.moneda), desde = ts.length > 1 ? 'desde ' : '';
-  if (p.base === 'grupo' || p.modalidad === 'privado') return [`Grupo privado · ${desde}${mf(Math.min(...ts.map(x => x.precios.adulto)))} p/p`, p.min_pax && `mín. ${p.min_pax}`].filter(Boolean).join(' · ');
-  return [`Adulto ${desde}${mf(Math.min(...ts.map(x => x.precios.adulto)))}`, p.nino != null && `Niño ${mf(p.nino)}${p.edad_nino?.length === 2 ? ` (${p.edad_nino[0]}-${p.edad_nino[1]})` : ''}`, p.incluye_traslado && '🚐 traslado incluido'].filter(Boolean).join(' · ');
+  const montos = ts.map(x => Number(x.precios.adulto)).filter(v => Number.isFinite(v));
+  if (p.base === 'grupo') {
+    const conPax = ts.map(x => ({ v: Number(x.precios.adulto), n: Number(x.precios.min_pax) || null })).filter(e => Number.isFinite(e.v) && e.v > 0);
+    const menor = conPax.reduce((m, e) => (!m || e.v < m.v ? e : m), null);
+    if (!menor) return '';
+    const det = ts.length > 1 && menor.n ? ` (${menor.n} persona${menor.n > 1 ? 's' : ''})` : (menor.n && menor.n > 1 ? ` · mín. ${menor.n} pax` : '');
+    return [`Grupo privado · ${desde}${mf(menor.v)} por grupo${det}`, p.incluye_traslado && '🚐 traslado incluido'].filter(Boolean).join(' · ');
+  }
+  if (p.modalidad === 'privado') return [`Grupo privado · ${desde}${mf(Math.min(...montos))} p/p`, p.min_pax && `mín. ${p.min_pax} pax`].filter(Boolean).join(' · ');
+  return [`Adulto ${desde}${mf(Math.min(...montos))}`, p.nino != null && `Niño ${mf(p.nino)}${p.edad_nino?.length === 2 ? ` (${p.edad_nino[0]}-${p.edad_nino[1]})` : ''}`, p.incluye_traslado && '🚐 traslado incluido'].filter(Boolean).join(' · ');
 }
 function cbExcPickerHtml(it, i) {
   const p = it.producto_id && cbHoteles.get(Number(it.producto_id)), foto = ordenarFotos(p?.producto_fotos || [])[0];
@@ -44442,7 +44526,7 @@ function cbExcElegir(card, id) {
 function cbExcHtml(it, i) {
   if (!cbEsExc(it) || !it.producto_id) return '';
   const ts = it._excTarifas || [], t = ts.length > 1 ? cbExcTarifaDe(it, ts) : null;
-  return (t ? `<div class="field cb-full"><label class="fl" for="cb-exc-${i}">${cbEmo('💵')}Tarifa del tarifario</label><select id="cb-exc-${i}" class="ei" data-cb-exc>${ts.map(x => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(`${x.titulo || 'Tarifa general'} · ${tarMontoFmt(x.precios.adulto, x.moneda)}`)}</option>`).join('')}</select></div>` : '')
+  return (t ? `<div class="field cb-full"><label class="fl" for="cb-exc-${i}">${cbEmo('💵')}Tarifa del tarifario</label><select id="cb-exc-${i}" class="ei" data-cb-exc>${ts.map(x => `<option value="${x.id}"${x.id === t.id ? ' selected' : ''}>${esc(`${x.titulo || 'Tarifa general'} · ${tarMontoFmt(x.precios.adulto, x.moneda)}${x.precios.base === 'grupo' ? ' por grupo' : ''}`)}</option>`).join('')}</select></div>` : '')
     + (it._excNota ? `<small class="cb-full cb-condicion">${esc(it._excNota)}</small>` : '');
 }
 // Ferry Gran Cacique (2026-12-07, dueño): ruta → clase → pasajeros → vehículo, casi todo con toques. Las tarifas traen
@@ -52388,6 +52472,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-26', id: '2026-12-26-full-day-paramo-precio-por-grupo', roles: ROLES_TODOS, emoji: '🏔️', titulo: 'Full Day Páramo: precios por grupo claros y sin «Consultar»', texto: 'En el Tarifario, el Full Day Páramo (salida Mérida) ahora muestra en la tarjeta de la foto el precio real «Desde $150 por grupo» y en cada fila su monto según la cantidad de personas (1 persona $150, 2 personas $180… 8 personas $544). En la ficha, el recuadro de arriba dice «Precio por grupo» con el total para 1 persona y la lista completa de precios, y cada tarifa queda simple: solo el monto total por grupo, sin campos técnicos como «incluye traslado $1» ni «pax mín/máx». En Cotizaciones y Reservas el Full Day elige solo la tarifa que corresponde al número de pasajeros.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-tarifario-ninos-adicionales-ocupacion', roles: ROLES_TODOS, emoji: '🏷️', titulo: 'Tarifario: también se ven los precios de niño, persona adicional y ocupaciones con otro nombre', texto: 'En alojamientos con precio por habitación según ocupación (Paradise Adícora, Cala Margarita, Maloka, Faranda Express…), la tabla ahora muestra las columnas de Niño y Persona adicional, reconoce nombres alternos de ocupación (Doble, Sencilla, Cuádruple, Quíntuple, Séptuple…) y completa la unidad cuando la tarifa no la trae declarada. En las listas de un solo precio ya no salen etiquetas crudas como «PAX ADICIONAL» o «Habitación sept».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-tarifario-precio-por-personas', roles: ROLES_TODOS, emoji: '🏷️', titulo: 'Tarifario: cada precio dice para cuántas personas es', texto: 'En hoteles con precio por ocupación (como Paradise Adícora), en el celular cada precio ahora muestra a cuántas personas corresponde (1 persona, 2 personas…), para ver por qué el total cambia al sumar huéspedes. En computadora ya lo decían las columnas de la tabla.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-nino-adulto-por-edad', roles: ROLES_TODOS, emoji: '🧒', titulo: 'Cotizaciones: el niño pasa solo a adulto según la edad del hotel', texto: 'En hospedajes, al escribir la edad de un niño, si el hotel lo considera adulto desde cierta edad, el CRM lo pasa automáticamente a adultos y muestra un aviso diciendo desde qué edad cuenta como adulto. También lee las reglas que el hotel tiene escritas en las condiciones de su tarifa.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
