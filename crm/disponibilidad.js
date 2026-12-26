@@ -236,6 +236,13 @@ const CSS = `
 .dp-apto-est .dp-chip{margin:0}
 .dp-apto-check{position:absolute;top:5px;right:5px;display:grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--accent);color:var(--on-accent);font-size:10px;box-shadow:0 2px 6px rgba(0,0,0,.35)}
 .dp-fechas{display:grid;grid-template-columns:1fr 1fr;gap:9px}
+.dp-fecha{display:flex;align-items:center;gap:8px;width:100%;box-sizing:border-box;min-height:40px;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--txt);font:inherit;font-size:13px;text-align:left;cursor:pointer;transition:border-color .16s,background .16s}
+.dp-fecha>span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-variant-numeric:tabular-nums}
+.dp-fecha>i{flex:none;font-size:12px;color:var(--accent)}
+.dp-fecha.vacia>span{color:var(--muted)}
+.dp-fecha:hover{border-color:var(--accent-ink)}
+.dp-fecha:focus-visible,.dp-fecha[aria-expanded="true"]{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.dp-fecha[aria-expanded="true"]{background:var(--accent-soft)}
 .dp-hab{display:flex;flex-direction:column;gap:2px;padding:7px 11px;border:1px solid var(--line);border-radius:12px}
 .dp-hab-cab{display:flex;align-items:center;justify-content:space-between;font-size:11px;font-weight:800;color:var(--muted)}
 .dp-aco{display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:9px 11px;border:1px solid var(--line);border-radius:12px;background:var(--bg2)}
@@ -609,9 +616,190 @@ const precioTxt = (it, full = false) => it.precio_confirmado != null ? `${it.mon
 const NOTA_BT_SOLICITUD = 'Cupo bajo solicitud en BT Travel.';
 const GREMARY_BT = 283;
 
+// Calendario de Disponibilidad (2026-12-26): en vez del selector nativo de Android usa el mismo
+// calendario del CRM que Cotizaciones (clases cb-cal de index.html), con rango entrada → salida o fecha única.
+const DP_MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+const dpFechaUtc = iso => new Date(`${iso}T00:00:00Z`);
+const dpIsoUtc = d => d.toISOString().slice(0, 10);
+const dpMesDe = iso => iso.slice(0, 7) + '-01';
+const dpLunes = iso => sumarDias(iso, -((dpFechaUtc(iso).getUTCDay() + 6) % 7));
+const dpMoverMes = (iso, n) => { const d = dpFechaUtc(iso), fin = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + n + 1, 0)); return dpIsoUtc(new Date(Date.UTC(fin.getUTCFullYear(), fin.getUTCMonth(), Math.min(d.getUTCDate(), fin.getUTCDate())))); };
+const dpMesLargo = iso => dpFechaUtc(iso).toLocaleDateString('es', { timeZone: 'UTC', month: 'long', year: 'numeric' });
+const dpMesCorto = iso => dpFechaUtc(iso).toLocaleDateString('es', { timeZone: 'UTC', month: 'short' }).replace('.', '');
+const dpFechaLarga = iso => { if (!iso) return ''; const [y, m, d] = iso.slice(0, 10).split('-'); return `${d} ${DP_MESES[+m - 1]} ${y}`; };
+const dpFechaAria = iso => dpFechaUtc(iso).toLocaleDateString('es', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+function pintarBotonesFecha(contenedor) {
+  contenedor.querySelectorAll('[data-dp-fecha]').forEach(b => {
+    const inp = b.closest('.dp-campo')?.querySelector('input'), txt = b.querySelector('[data-dp-fecha-txt]');
+    const v = inp?.value || '';
+    if (txt) txt.textContent = v ? dpFechaLarga(v) : 'Elegir fecha';
+    b.classList.toggle('vacia', !v);
+  });
+}
+function crearCalendarioDp({ esc }) {
+  const doc = document, win = doc.defaultView, SEMANAS = 3;
+  const panel = doc.createElement('div');
+  panel.id = 'dp-calendario'; panel.className = 'cb-cal'; panel.hidden = true;
+  panel.setAttribute('popover', 'manual'); panel.setAttribute('role', 'dialog'); panel.setAttribute('aria-label', 'Elegir fechas de la solicitud');
+  doc.body.append(panel);
+  let estado = null;
+  const hoy = () => hoyISO();
+  const abierto = () => !!estado && estado.boton.isConnected && panel.isConnected;
+  function cerrar(foco = false) {
+    if (!estado) return;
+    const boton = estado.boton;
+    estado = null;
+    try { if (panel.matches(':popover-open')) panel.hidePopover(); } catch { /* sin popover */ }
+    panel.hidden = true; panel.innerHTML = '';
+    boton.setAttribute('aria-expanded', 'false');
+    if (foco) boton.focus({ preventScroll: true });
+  }
+  function escala() { return parseFloat(win.getComputedStyle(doc.body).zoom) || 1; }
+  function colocar() {
+    if (!abierto()) { cerrar(); return; }
+    const z = escala(), movil = win.innerWidth <= 720, vv = win.visualViewport;
+    if (movil) {
+      const margen = 8, ancho = win.innerWidth, alto = (vv?.height || win.innerHeight), arriba = vv?.offsetTop || 0;
+      panel.style.width = `${Math.min(420, (ancho - margen * 2) / z)}px`;
+      panel.style.maxHeight = `${Math.max(240, alto / z - margen * 2)}px`;
+      const r = panel.getBoundingClientRect();
+      const x = Math.max(margen, (ancho - r.width) / 2);
+      const y = arriba + Math.max(margen, (alto - r.height) / 2);
+      panel.style.left = `${x / z}px`; panel.style.top = `${y / z}px`;
+      return;
+    }
+    const b = estado.boton.getBoundingClientRect();
+    const margen = win.innerWidth < 360 ? 0 : 8, ancho = (win.innerWidth - margen * 2) / z;
+    panel.style.width = `${Math.min(380, ancho)}px`;
+    const r = panel.getBoundingClientRect();
+    const x = Math.max(margen, Math.min(b.left, win.innerWidth - r.width - margen));
+    const abajo = b.bottom + 6, arriba = b.top - r.height - 6;
+    const y = abajo + r.height <= win.innerHeight - margen ? abajo : Math.max(margen, arriba);
+    panel.style.left = `${x / z}px`; panel.style.top = `${y / z}px`;
+    panel.style.maxHeight = `${(win.innerHeight - margen * 2) / z}px`;
+  }
+  function diaHtml(iso, etiqueta) {
+    const it = estado.it, unico = estado.unico, pasado = iso < hoy();
+    const inicio = iso === it.ida, fin = !unico && iso === it.vuelta, dentro = !unico && it.ida && it.vuelta && iso > it.ida && iso < it.vuelta;
+    const clase = [inicio && 'inicio', fin && 'fin', dentro && 'rango', pasado && 'pasado'].filter(Boolean).join(' ');
+    const nota = inicio ? ', entrada' : fin ? ', salida' : dentro ? ', en la estancia' : pasado ? ', ya pasó' : '';
+    return `<button type="button" role="gridcell" class="cb-cal-dia ${clase}" data-dp-cal-dia="${iso}" tabindex="${iso === estado.foco ? 0 : -1}" aria-selected="${!!(inicio || fin || dentro)}"${pasado ? ' aria-disabled="true"' : ''} aria-label="${esc(dpFechaAria(iso) + nota)}"${iso === hoy() ? ' aria-current="date"' : ''}>${etiqueta}</button>`;
+  }
+  function gridHtml(titulo, celdas, sube = 0) {
+    const semanas = Array.from({ length: celdas.length / 7 }, (_, j) => `<div role="row" class="cb-cal-semana">${celdas.slice(j * 7, j * 7 + 7).join('')}</div>`).join('');
+    return `<section class="cb-cal-mes"><h4>${esc(titulo)}</h4><div class="cb-cal-dias${sube ? ' sube' : ''}"${sube ? ` style="--cb-cal-filas:${Math.abs(sube)}"` : ''} role="grid" aria-label="${esc(titulo)}"><div role="row" class="cb-cal-semana">${['Lu', 'Ma', 'Mi', 'Ju', 'Vi', 'Sá', 'Do'].map(s => `<span role="columnheader">${s}</span>`).join('')}</div>${semanas}</div></section>`;
+  }
+  function mesHtml(mes) {
+    const d = dpFechaUtc(mes), desfase = (d.getUTCDay() + 6) % 7, dias = (dpFechaUtc(dpMoverMes(mes, 1)).getTime() - d.getTime()) / DIA;
+    const celdas = Array.from({ length: Math.ceil((desfase + dias) / 7) * 7 }, (_, j) => j < desfase || j >= desfase + dias ? '<span role="gridcell"></span>' : diaHtml(sumarDias(mes, j - desfase), j - desfase + 1));
+    return gridHtml(dpMesLargo(mes), celdas);
+  }
+  function ventanaHtml(desde, sube) {
+    const hasta = sumarDias(desde, SEMANAS * 7 - 1), anio = d => d.slice(0, 4);
+    const titulo = dpMesLargo(desde) === dpMesLargo(hasta) ? dpMesLargo(desde) : `${anio(desde) === anio(hasta) ? dpMesCorto(desde) : dpMesLargo(desde)} – ${dpMesLargo(hasta)}`;
+    const celdas = Array.from({ length: SEMANAS * 7 }, (_, j) => { const iso = sumarDias(desde, j), n = Number(iso.slice(8)); return diaHtml(iso, n === 1 ? `${n}<small>${esc(dpMesCorto(iso))}</small>` : n); });
+    return gridHtml(titulo, celdas, sube);
+  }
+  function pintar(enfocar = true) {
+    if (!abierto()) { cerrar(); return; }
+    estado.it = estado.leer() || {};
+    const it = estado.it, cont = !estado.unico && estado.extremo === 'vuelta' && !!it.ida;
+    if (cont && !estado.semana) estado.semana = dpLunes(it.ida);
+    const sube = estado.sube || 0; estado.sube = 0;
+    const alInicio = cont ? estado.semana <= dpLunes(hoy()) : estado.mes <= dpMesDe(hoy());
+    const meses = cont ? ventanaHtml(estado.semana, sube) : mesHtml(estado.mes);
+    const n = !estado.unico && it.ida && it.vuelta && it.vuelta > it.ida ? Math.round((+dpFechaUtc(it.vuelta) - +dpFechaUtc(it.ida)) / DIA) : 0;
+    const titulo = estado.unico ? 'Elige fecha' : estado.extremo === 'ida' ? 'Elige entrada' : 'Elige salida';
+    const extremos = estado.unico ? '' : `<div class="cb-cal-extremos">${[['ida', 'Check-in'], ['vuelta', 'Check-out']].map(([k, s]) => `<button type="button" data-dp-cal-extremo="${k}" aria-pressed="${estado.extremo === k}"><small>${s}</small><span>${esc(dpFechaLarga(it[k]) || 'Elegir fecha')}</span></button>`).join('')}</div>`;
+    const pie = estado.unico
+      ? (it.ida ? `Fecha elegida: ${esc(dpFechaLarga(it.ida))}` : 'Selecciona el día')
+      : (n > 0 ? `${n} ${n === 1 ? 'noche' : 'noches'}` : it.ida ? 'Selecciona una salida posterior a la entrada' : 'Selecciona el día de llegada');
+    panel.innerHTML = `<div class="cb-cal-cab"><button type="button" data-dp-cal-mes="-1" aria-label="${cont ? 'Semana anterior' : 'Mes anterior'}"${alInicio ? ' disabled' : ''}><span aria-hidden="true">‹</span></button><strong aria-live="polite">${titulo}</strong><button type="button" data-dp-cal-mes="1" aria-label="${cont ? 'Semana siguiente' : 'Mes siguiente'}"><span aria-hidden="true">›</span></button><button type="button" data-dp-cal-cerrar aria-label="Cerrar calendario"><span aria-hidden="true">×</span></button></div>${extremos}<div class="cb-cal-meses">${meses}</div><div class="cb-cal-pie" aria-live="polite">${pie}</div>`;
+    colocar();
+    if (enfocar) panel.querySelector(`[data-dp-cal-dia="${estado.foco}"]`)?.focus({ preventScroll: true });
+  }
+  function elegir(iso) {
+    if (!abierto()) { cerrar(); return; }
+    if (iso < hoy()) return;
+    const st = estado, it = st.leer() || {};
+    if (st.unico) { st.aplicar({ ida: iso, vuelta: '' }); cerrar(true); return; }
+    let ida = it.ida || '', vuelta = it.vuelta || '', completo = false;
+    if (st.extremo === 'ida' || !ida || iso < ida) { ida = iso; if (vuelta <= ida) vuelta = ''; }
+    else if (iso > ida) { vuelta = iso; completo = true; }
+    else return;
+    st.aplicar({ ida, vuelta });
+    st.it = st.leer() || {};
+    if (completo) { cerrar(true); return; }
+    st.extremo = 'vuelta';
+    const base = st.it.ida || ida;
+    st.semana = dpLunes(base);
+    st.foco = st.it.vuelta && st.it.vuelta > st.it.ida ? st.it.vuelta : sumarDias(base, 1);
+    st.mes = dpMesDe(base);
+    st.sube = Math.round((+dpFechaUtc(st.semana) - +dpFechaUtc(dpLunes(dpMesDe(base)))) / DIA / 7);
+    pintar();
+  }
+  function abrir({ boton, campo, unico, leer, aplicar }) {
+    const it = leer() || {};
+    const extremo = campo === 'check_out' && it.ida && !unico ? 'vuelta' : 'ida';
+    const foco = unico || extremo === 'ida' ? (it.ida || hoy()) : (it.vuelta && it.vuelta > it.ida ? it.vuelta : sumarDias(it.ida, 1));
+    const inicioSemana = extremo === 'vuelta' && it.ida ? dpLunes(it.ida) : null;
+    if (estado) cerrar();
+    estado = { boton, campo, extremo, unico: !!unico, leer, aplicar, it, foco, mes: dpMesDe(foco), semana: inicioSemana && foco >= sumarDias(inicioSemana, SEMANAS * 7) ? dpLunes(foco) : inicioSemana, sube: 0 };
+    boton.setAttribute('aria-expanded', 'true');
+    panel.hidden = false;
+    try { if (panel.showPopover && !panel.matches(':popover-open')) panel.showPopover(); } catch { /* sin popover: cae a fixed */ }
+    pintar();
+  }
+  panel.addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b || !estado) return;
+    if (b.hasAttribute('data-dp-cal-cerrar')) { cerrar(true); return; }
+    if (b.dataset.dpCalDia) { elegir(b.dataset.dpCalDia); return; }
+    if (b.dataset.dpCalMes) {
+      const paso = Number(b.dataset.dpCalMes);
+      if (!estado.unico && estado.extremo === 'vuelta' && estado.it?.ida) { estado.semana = sumarDias(estado.semana, paso * 7); estado.foco = estado.semana; estado.sube = paso; pintar(false); }
+      else { estado.mes = dpMoverMes(estado.mes, paso); estado.foco = estado.mes; pintar(false); }
+      return;
+    }
+    if (b.dataset.dpCalExtremo) {
+      const quiere = b.dataset.dpCalExtremo === 'vuelta' && estado.it?.ida;
+      estado.extremo = quiere ? 'vuelta' : 'ida';
+      const it = estado.it || {};
+      if (quiere) { estado.semana = dpLunes(it.ida); estado.foco = it.vuelta && it.vuelta > it.ida ? it.vuelta : it.ida; estado.sube = 0; }
+      else { estado.mes = dpMesDe(it.ida || hoy()); estado.foco = it.ida || hoy(); }
+      pintar(false);
+    }
+  });
+  panel.addEventListener('keydown', e => {
+    if (!estado) return;
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(true); return; }
+    const iso = e.target.dataset?.dpCalDia; if (!iso) return;
+    const dia = (dpFechaUtc(iso).getUTCDay() + 6) % 7;
+    const saltos = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -dia, End: 6 - dia };
+    let siguiente;
+    if (Object.hasOwn(saltos, e.key)) siguiente = sumarDias(iso, saltos[e.key]);
+    else if (e.key === 'PageUp' || e.key === 'PageDown') siguiente = dpMoverMes(iso, e.key === 'PageUp' ? -1 : 1);
+    else return;
+    e.preventDefault(); estado.foco = siguiente;
+    if (!estado.unico && estado.extremo === 'vuelta' && estado.it?.ida) {
+      const fin = sumarDias(estado.semana, SEMANAS * 7);
+      if (siguiente < estado.semana) { estado.semana = dpLunes(siguiente); estado.sube = -1; }
+      else if (siguiente >= fin) { estado.semana = sumarDias(dpLunes(siguiente), -7 * (SEMANAS - 1)); estado.sube = 1; }
+    } else if (siguiente < estado.mes || siguiente >= dpMoverMes(estado.mes, 1)) estado.mes = dpMesDe(siguiente);
+    pintar();
+  });
+  doc.addEventListener('pointerdown', e => { if (estado && !panel.contains(e.target) && !e.target.closest?.('[data-dp-fecha]')) cerrar(); });
+  doc.addEventListener('focusin', e => { if (estado && !panel.contains(e.target) && !e.target.closest?.('[data-dp-fecha]')) cerrar(); });
+  doc.addEventListener('keydown', e => { if (estado && e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cerrar(true); } }, true);
+  win.addEventListener('resize', () => { if (estado) pintar(false); });
+  win.addEventListener('scroll', () => { if (estado) colocar(); }, true);
+  return { abrir, cerrar, abiertoEn: boton => !!estado && estado.boton === boton };
+}
+
 export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, cotizarPosadaBt, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
+  let dpCal = null;
+  const calendario = () => (dpCal ||= crearCalendarioDp({ esc }));
   const sel = new Set();
   let rank = [], rankDias = 90, rankAbierto = true;
   try { rankAbierto = localStorage.getItem('disp-rank-abierto') !== '0'; } catch { /* sin storage */ }
@@ -992,7 +1180,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     return v;
   }
   let chatAbierto = null, ultD = null, chatTimer = null;
-  function cerrarPanel() { document.getElementById('dp-velo')?.remove(); abierta = null; abrirTk++; chatAbierto = null; clearInterval(chatTimer); }
+  function cerrarPanel() { dpCal?.cerrar(); document.getElementById('dp-velo')?.remove(); abierta = null; abrirTk++; chatAbierto = null; clearInterval(chatTimer); }
 
   // ---------- Detalle ----------
   async function abrir(id, refresco, pre) {
@@ -1179,11 +1367,28 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       <div class="dp-acc ancho"><button class="btn-acc" type="submit">Guardar respuesta</button><button class="btn-sec" type="button" data-cancelar>Cancelar</button></div></form>`;
     const f = box.querySelector('form'), cont = f.querySelector('[data-alts]');
     const filaAlt = (a = {}) => { const d = document.createElement('div'); d.className = 'dp-fila'; d.innerHTML = `<label class="dp-campo grande"><span>${full ? 'Excursión' : 'Alojamiento'}</span><input data-k="alojamiento" value="${esc(a.alojamiento || '')}" placeholder="${esc(it.alojamiento)}"></label>
-      <label class="dp-campo"><span>${full ? 'Fecha' : 'Entrada'}</span><input data-k="check_in" type="date" value="${a.check_in || ''}"></label>${full ? '' : `<label class="dp-campo"><span>Salida</span><input data-k="check_out" type="date" value="${a.check_out || ''}"></label>`}
+      <div class="dp-campo"><span>${full ? 'Fecha' : 'Entrada'}</span><input type="hidden" data-k="check_in" value="${a.check_in || ''}"><button type="button" class="dp-fecha" data-dp-fecha="check_in" aria-haspopup="dialog" aria-expanded="false" aria-controls="dp-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span data-dp-fecha-txt>Elegir fecha</span></button></div>${full ? '' : `<div class="dp-campo"><span>Salida</span><input type="hidden" data-k="check_out" value="${a.check_out || ''}"><button type="button" class="dp-fecha" data-dp-fecha="check_out" aria-haspopup="dialog" aria-expanded="false" aria-controls="dp-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span data-dp-fecha-txt>Elegir fecha</span></button></div>`}
       <label class="dp-campo"><span>Precio</span><input data-k="precio" type="number" min="0" step="0.01" value="${a.precio ?? ''}"></label><label class="dp-campo grande"><span>Detalle</span><input data-k="texto" value="${esc(a.texto || '')}"></label>
-      <button type="button" class="btn-sm" data-alt-x aria-label="Quitar alternativa">✕</button>`; cont.appendChild(d); };
+      <button type="button" class="btn-sm" data-alt-x aria-label="Quitar alternativa">✕</button>`; cont.appendChild(d); pintarBotonesFecha(d); };
     alts.forEach(filaAlt);
-    f.addEventListener('click', e => { if (e.target.closest('[data-alt-mas]')) filaAlt(); if (e.target.closest('[data-alt-x]')) e.target.closest('.dp-fila').remove(); if (e.target.closest('[data-cancelar]')) box.innerHTML = ''; });
+    f.addEventListener('click', e => {
+      const bf = e.target.closest('[data-dp-fecha]');
+      if (bf) {
+        const fila = bf.closest('.dp-fila'), ci = fila?.querySelector('[data-k="check_in"]'), co = fila?.querySelector('[data-k="check_out"]'), cal = calendario();
+        if (ci) {
+          if (cal.abiertoEn(bf)) cal.cerrar(true);
+          else cal.abrir({ boton: bf, campo: bf.dataset.dpFecha, unico: full,
+            leer: () => ({ ida: ci.value, vuelta: co?.value || '' }),
+            aplicar: ({ ida, vuelta }) => {
+              if (ci.value !== ida) ci.value = ida;
+              if (!full && co && co.value !== (vuelta || '')) co.value = vuelta || '';
+              pintarBotonesFecha(fila);
+            } });
+        }
+        return;
+      }
+      if (e.target.closest('[data-alt-mas]')) filaAlt(); if (e.target.closest('[data-alt-x]')) e.target.closest('.dp-fila').remove(); if (e.target.closest('[data-cancelar]')) box.innerHTML = '';
+    });
     f.addEventListener('submit', async e => {
       e.preventDefault();
       const nuevas = [...cont.querySelectorAll('.dp-fila')].map(r => Object.fromEntries([...r.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.type === 'number' ? (i.value === '' ? null : Number(i.value)) : i.value.trim()]).filter(([, v]) => v !== '' && v != null))).filter(a => Object.keys(a).length);
@@ -1505,8 +1710,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           <div class="dp-linea">Solo con tarifa vigente y sin stop sale en las fechas. Puedes quitar las que no quieras.</div></div>
         <div class="dp-nota" data-cq-res hidden></div>`}</section>
       <section class="dp-paso"><h4><b>${buscarBt ? 1 : 2}</b> Fechas</h4>
-        <div class="dp-fechas"><label class="dp-campo"><span data-fecha-titulo></span><input name="check_in" type="date" required min="${editar ? '' : hoy}" value="${ci}"></label>
-          <label class="dp-campo" data-salida><span>Salida</span><input name="check_out" type="date" required min="${ci ? sumarDias(ci, 1) : hoy}" value="${co}"></label></div>
+        <div class="dp-fechas">
+          <div class="dp-campo"><span data-fecha-titulo></span><input type="hidden" name="check_in" value="${ci}"><button type="button" class="dp-fecha" data-dp-fecha="check_in" aria-haspopup="dialog" aria-expanded="false" aria-controls="dp-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span data-dp-fecha-txt>Elegir fecha</span></button></div>
+          <div class="dp-campo" data-salida><span>Salida</span><input type="hidden" name="check_out" value="${co}"><button type="button" class="dp-fecha" data-dp-fecha="check_out" aria-haspopup="dialog" aria-expanded="false" aria-controls="dp-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span data-dp-fecha-txt>Elegir fecha</span></button></div>
+        </div>
         <div class="dp-ops" data-noches><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div></section>
       <section class="dp-paso"><h4><b>${buscarBt ? 2 : 3}</b> Personas</h4><div class="dp-paso" data-habs></div><button type="button" class="dp-link" data-hab-mas>+ Otra habitación</button></section>
       <div class="dp-paso" data-bt-cupo hidden></div>
@@ -1521,6 +1728,28 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     });
     let opcionesActivas = alos;
     const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
+    const botonFecha = k => f.querySelector(`[data-dp-fecha="${k}"]`);
+    // Fechas con el calendario propio del CRM, no el selector nativo de Android. Los <input type=hidden>
+    // siguen siendo los que leen y escriben todo el formulario (resumir, Stop Sales, BT Travel y envío).
+    function abrirCalendarioFechas(b) {
+      const cal = calendario();
+      if (cal.abiertoEn(b)) { cal.cerrar(true); return; }
+      cal.abrir({
+        boton: b, campo: b.dataset.dpFecha, unico: full,
+        leer: () => ({ ida: f.check_in.value, vuelta: f.check_out.value }),
+        aplicar: ({ ida, vuelta }) => {
+          const ci = f.check_in, co = f.check_out;
+          const cambiaCi = ci.value !== ida, cambiaCo = !full && co.value !== (vuelta || '');
+          if (cambiaCi) ci.value = ida;
+          if (cambiaCo) co.value = vuelta || '';
+          if (cambiaCi) ci.dispatchEvent(new Event('input', { bubbles: true }));
+          if (cambiaCo) co.dispatchEvent(new Event('input', { bubbles: true }));
+          if (cambiaCi) ci.dispatchEvent(new Event('change', { bubbles: true }));
+          if (cambiaCo) co.dispatchEvent(new Event('change', { bubbles: true }));
+          pintarBotonesFecha(f);
+        },
+      });
+    }
     const marcarTocado = () => { tocado = true; };
     f.addEventListener('input', marcarTocado);
     f.addEventListener('change', marcarTocado);
@@ -1858,6 +2087,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (mas) { mas.hidden = full || !acoManual; mas.textContent = '+ Otra ' + uni.min; }
     }
     function resumir() {
+      pintarBotonesFecha(f);
       const n = !full && f.check_in.value && f.check_out.value > f.check_in.value ? Math.round((new Date(f.check_out.value) - new Date(f.check_in.value)) / DIA) : 0;
       const na = opcionesActivas.filter(a => a.alojamiento).length;
       const uni = full ? UNIDAD_HAB : unidadActual();
@@ -1873,10 +2103,26 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     async function elegir(i, p, mover = true) {
       const foco = document.activeElement?.dataset?.buscar;
       asignar(i, p); pintarAlos(); resumir();
-      if (mover && !f.check_in.value) f.check_in.focus();
-      else if (!mover && foco != null && +foco !== i) cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
+      if (!mover && foco != null && +foco !== i) cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
       await infoProductos([p.id]);
-      if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); }
+      if (!v.isConnected) return;
+      reacomodar(); pintarAlos(); pintarHabs(); resumir();
+      if (!mover) return;
+      const tarjeta = cAlos.querySelector(`.dp-elegido[data-prod="${p.id}"]`);
+      const aptos = infoDe(opcionesActivas[i])?.apto ? [...(tarjeta?.querySelectorAll('[data-apto-uni]:not(:disabled)') || [])] : [];
+      if (aptos.length) {
+        // Paikla y demás complejos: primero se elige cuál apartamento; no saltar a las fechas.
+        const cuerpo = tarjeta.closest('.dp-cuerpo');
+        if (cuerpo) {
+          const r = tarjeta.getBoundingClientRect(), cr = cuerpo.getBoundingClientRect();
+          if (r.top < cr.top || r.top > cr.bottom - 120) cuerpo.scrollTo({ top: Math.max(0, cuerpo.scrollTop + r.top - cr.top - 8), behavior: 'smooth' });
+        }
+        (tarjeta.querySelector('[data-apto-uni][aria-pressed="true"]') || aptos[0]).focus({ preventScroll: true });
+      } else if (!f.check_in.value) {
+        botonFecha('check_in')?.focus();
+      } else if (foco != null && +foco !== i) {
+        cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
+      }
     }
     const pintarSug = (sug, i, q, xs, info) => {
       sug.innerHTML = xs.map((p, k) => `<button type="button" data-sug="${i}:${k}"><i class="fas ${full ? 'fa-sun' : 'fa-hotel'}"></i><span>${esc(p.nombre)}${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}</span>${info?.[p.id]?.desde ? `<em>desde $${Math.round(info[p.id].desde)}</em>` : ''}</button>`).join('')
@@ -1960,6 +2206,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     });
     f.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
+      if (b.dataset.dpFecha) { abrirCalendarioFechas(b); return; }
       if (b.dataset.servicio) {
         const siguiente = b.dataset.servicio === 'full_day';
         if (siguiente === full) return;
@@ -1989,7 +2236,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         const u = aptoUnisDe(inf).find(x => Number(x.id) === Number(uid));
         if (!a || !u) return;
         a.habitacion = u.nombre; a.plan = ''; a.habsSel = undefined;
-        reacomodar(); pintarAlos(); pintarHabs(); resumir(); return;
+        reacomodar(); pintarAlos(); pintarHabs(); resumir();
+        if (!f.check_in.value) botonFecha('check_in')?.focus();
+        return;
       }
       if (b.dataset.libre) { const i = +b.dataset.libre, q = cAlos.querySelector(`[data-buscar="${i}"]`)?.value.trim(); if (q) { opcionesActivas[i] = { alojamiento: q.slice(0, 160), tipo: full ? 'full_day' : 'hotel', plan: '', habitacion: '' }; reacomodar(); pintarAlos(); pintarHabs(); resumir(); } return; }
       if (b.dataset.quitar) { const i = +b.dataset.quitar; if (opcionesActivas.length > 1) opcionesActivas.splice(i, 1); else opcionesActivas[0] = {}; reacomodar(); pintarAlos(); pintarHabs(); resumir(); cAlos.querySelector('[data-buscar]')?.focus(); return; }
@@ -2014,7 +2263,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         pintarAlos(); pintarHabs(); resumir(); return;
       }
       if (b.dataset.aloMas !== undefined) { if (opcionesActivas.length >= 10) return error(ERRORES.demasiados_alojamientos); opcionesActivas.push({}); pintarAlos(); cAlos.querySelector(`[data-buscar="${opcionesActivas.length - 1}"]`)?.focus(); return; }
-      if (b.dataset.n) { if (!f.check_in.value) { f.check_in.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +b.dataset.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
+      if (b.dataset.n) { if (!f.check_in.value) { botonFecha('check_in')?.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +b.dataset.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
       if (b.dataset.aco) {
         acoAuto = b.dataset.aco === 'auto';
         if (acoAuto) reacomodar();
@@ -2129,7 +2378,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       for (const [i, q] of pend) { const p = alojClaro(await sugerir(q), q); if (p && !opcionesActivas[i]?.alojamiento) { asignar(i, p); solos++; } }
       if (solos) { pintarAlos(); resumir(); await evaluarStops(); }
       if (!opcionesActivas.some(a => a.alojamiento)) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
-      if (!f.check_in.value || (!full && !f.check_out.value)) { (f.check_in.value ? f.check_out : f.check_in).focus(); return error(ERRORES.faltan_fechas); }
+      if (!f.check_in.value || (!full && !f.check_out.value)) { (f.check_in.value ? botonFecha('check_out') : botonFecha('check_in'))?.focus(); return error(ERRORES.faltan_fechas); }
       if (!full && f.check_out.value <= f.check_in.value) return error(ERRORES.salida_antes_de_entrada);
       if (full && habs[0].adultos + habs[0].ninos.length + habs[0].infantes > 60) return error(ERRORES.personas_invalidas);
       const sinEdad = [...cHabs.querySelectorAll('[data-edad]')].filter(x => x.value === '');
@@ -2180,7 +2429,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (consultarBt && !full) f.querySelector('[data-bt-consultar]')?.click();
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
     if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); } });
-    setTimeout(() => (buscarBt ? f.check_in : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
+    setTimeout(() => (buscarBt ? botonFecha('check_in') : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? botonFecha('check_in') : v.querySelector('[data-enviar]'))?.focus(), 50);
   }
 
   return { cargar, vigilar, pedir, abrir };
