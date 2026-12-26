@@ -520,6 +520,35 @@ const reglaDe = (inf, plan, hab) => {
   if (!pk) for (const [k, v] of inf.reglas) if (k.endsWith(`|${hk}`)) return v;
   return inf.reglas.get(`${pk}|`) || null;
 };
+const autoRepartoBase = n => {
+  n = Math.max(1, Math.min(60, Math.trunc(+n || 1)));
+  if (n <= 3) return [n];
+  if (n === 4) return [2, 2];
+  if (n <= 40) return n % 2 ? [...Array((n - 3) / 2).fill(2), 3] : Array(n / 2).fill(2);
+  const q = Math.floor(n / 4), r = n % 4;
+  return r === 0 ? Array(q).fill(4) : r === 1 ? [...Array(q - 1).fill(4), 3, 2] : r === 2 ? [...Array(q).fill(4), 2] : [...Array(q).fill(4), 3];
+};
+// Reparto automático de adultos entre habitaciones. Sin tarifas cargadas aún (inf null) usa el reparto parejo;
+// con tarifas respeta la capacidad máxima de las habitaciones del plan elegido.
+export function repartoAutomatico(total, { inf = null, plan = '', soloApto = false } = {}) {
+  let objetivo = autoRepartoBase(total);
+  if (soloApto) {
+    const nH = Math.max(1, Math.ceil(total / 12)), base = Math.floor(total / nH), resto = total % nH;
+    return Array.from({ length: nH }, (_, j) => base + (j < resto ? 1 : 0)).filter(x => x > 0);
+  }
+  if (!inf) return objetivo;
+  const rooms = habsDePlan(inf, plan);
+  const caps = (rooms.length ? rooms : inf.habs.size ? [...inf.habs.values()] : ['']).map(r => reglaDe(inf, plan, r)?.cap || 0).filter(n => n > 0);
+  const cap = caps.length ? Math.max(...caps) : 0, minP = Math.max(1, ...[...inf.habs.values()].map(r => reglaDe(inf, '', r)?.minPax || 0));
+  if (cap > 0 && !(minP > 1 && total < minP)) {
+    const nH = Math.min(20, Math.max(1, Math.ceil(total / cap)));
+    if (nH >= Math.max(1, Math.ceil(total / Math.min(cap, total || 1)))) {
+      const base = Math.floor(total / nH), resto = total % nH;
+      objetivo = Array.from({ length: nH }, (_, j) => base + (j < resto ? 1 : 0)).filter(x => x > 0);
+    }
+  }
+  return objetivo;
+}
 const paxTxt = (h, unidad = 'hab.') => {
   const t = (h || []).reduce((a, x) => ({ a: a.a + (+x.adultos || 0), n: a.n + (x.ninos || []).length, i: a.i + (+x.infantes || 0) }), { a: 0, n: 0, i: 0 });
   return [plural(t.a, 'adulto'), t.n && plural(t.n, 'niño'), t.i && plural(t.i, 'infante')].filter(Boolean).join(' + ') + ((h || []).length > 1 ? ` · ${h.length} ${unidad}` : '');
@@ -1785,34 +1814,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       <button type="button" data-paso="${i}:${k}:-1" aria-label="Quitar ${titulo.toLowerCase()}"${val <= mn ? ' disabled' : ''}>−</button><output>${val}</output>
       <button type="button" data-paso="${i}:${k}:1" aria-label="Agregar ${titulo.toLowerCase()}"${val >= mx ? ' disabled' : ''}>+</button></span></div>`;
     const adultosHabs = () => habs.reduce((a, h) => a + Math.max(1, +h.adultos || 1), 0);
-    // Acomodación automática (2026-12-07): dobles y una triple cuando sobra uno; desde 41 adultos, cuádruples
-    // para no pasar de las 20 habitaciones que admite la solicitud. Los niños se reparten a mano.
-    const autoReparto = n => {
-      n = Math.max(1, Math.min(60, Math.trunc(+n || 1)));
-      if (n <= 3) return [n];
-      if (n === 4) return [2, 2];
-      if (n <= 40) return n % 2 ? [...Array((n - 3) / 2).fill(2), 3] : Array(n / 2).fill(2);
-      const q = Math.floor(n / 4), r = n % 4;
-      return r === 0 ? Array(q).fill(4) : r === 1 ? [...Array(q - 1).fill(4), 3, 2] : r === 2 ? [...Array(q).fill(4), 2] : [...Array(q).fill(4), 3];
-    };
+    // Acomodación automática (2026-12-07): el reparto vive en repartoAutomatico; aquí se aplica a las habitaciones actuales.
     function cambiarHabs(total) {
       const inf = opcionesActivas.map(a => infoDe(a)).find(x => x && (x.habs.size || x.habOculta));
-      let objetivo = autoReparto(total);
-      if (soloApto()) {
-        const nH = Math.max(1, Math.ceil(total / 12)), base = Math.floor(total / nH), resto = total % nH;
-        objetivo = Array.from({ length: nH }, (_, j) => base + (j < resto ? 1 : 0)).filter(x => x > 0);
-      } else if (inf) {
-        const rooms = habsDePlan(inf, opcionesActivas.find(a => infoDe(a) === inf)?.plan || '');
-        const caps = (rooms.length ? rooms : inf.habs.size ? [...inf.habs.values()] : ['']).map(r => reglaDe(inf, opcionesActivas.find(a => infoDe(a) === inf)?.plan || '', r)?.cap || 0).filter(n => n > 0);
-        const cap = caps.length ? Math.max(...caps) : 0, minP = Math.max(1, ...[...inf.habs.values()].map(r => reglaDe(inf, '', r)?.minPax || 0));
-        if (cap > 0 && !(minP > 1 && total < minP)) {
-          const nH = Math.min(20, Math.max(1, Math.ceil(total / cap)));
-          if (nH >= Math.max(1, Math.ceil(total / Math.min(cap, total || 1)))) {
-            const base = Math.floor(total / nH), resto = total % nH;
-            objetivo = Array.from({ length: nH }, (_, j) => base + (j < resto ? 1 : 0)).filter(x => x > 0);
-          }
-        }
-      }
+      const plan = opcionesActivas.find(a => infoDe(a) === inf)?.plan || '';
+      const objetivo = repartoAutomatico(total, { inf, plan, soloApto: soloApto() });
       const sobran = habs.slice(objetivo.length);
       const ninos = sobran.flatMap(h => h.ninos || []), infantes = sobran.reduce((a, h) => a + (+h.infantes || 0), 0);
       const nuevos = objetivo.map((adultos, i) => ({ adultos, ninos: [...(habs[i]?.ninos || [])], infantes: +habs[i]?.infantes || 0 }));
@@ -1820,6 +1826,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (ninos.length || infantes) { const fin = nuevos[nuevos.length - 1]; fin.ninos.push(...ninos); fin.infantes += infantes; }
       habs.splice(0, habs.length, ...nuevos);
     }
+    const reacomodar = () => { if (!full && acoAuto) { normalizarAlos(); cambiarHabs(adultosHabs()); } };
     const cantTipo = n => habs.filter(h => n >= 5 ? Math.max(1, +h.adultos || 1) >= 5 : Math.max(1, +h.adultos || 1) === n).length;
     const soloApto = () => !full && opcionesActivas.some(a => a.alojamiento && infoDe(a)?.apto) && opcionesActivas.every(a => !a.alojamiento || infoDe(a)?.apto);
     const estrictoActivo = () => !full && opcionesActivas.some(a => a.alojamiento && infoDe(a)?.estricto && !infoDe(a)?.apto);
@@ -1869,7 +1876,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (mover && !f.check_in.value) f.check_in.focus();
       else if (!mover && foco != null && +foco !== i) cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
       await infoProductos([p.id]);
-      if (v.isConnected) { if (acoAuto && soloApto()) cambiarHabs(adultosHabs()); pintarAlos(); pintarHabs(); resumir(); }
+      if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); }
     }
     const pintarSug = (sug, i, q, xs, info) => {
       sug.innerHTML = xs.map((p, k) => `<button type="button" data-sug="${i}:${k}"><i class="fas ${full ? 'fa-sun' : 'fa-hotel'}"></i><span>${esc(p.nombre)}${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}</span>${info?.[p.id]?.desde ? `<em>desde $${Math.round(info[p.id].desde)}</em>` : ''}</button>`).join('')
@@ -1912,7 +1919,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       rs.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i><span>${r.items.length === 1 ? 'Elegí el más pedido' : `Elegí los ${r.items.length} más pedidos`} de <b>${esc(r.destino)}</b>${r.candidatos > r.items.length ? ` (hay ${r.candidatos} con tarifa vigente)` : ''}. Quita con ✕ los que no quieras.${r.con_stop_sale?.length ? ` Con stop sale en esas fechas, omitidos: ${esc(r.con_stop_sale.join(', '))}.` : ''}</span>`;
       rs.hidden = false; f.querySelector('[data-cq-caja]').hidden = true;
       pintarAlos(); resumir();
-      infoProductos(r.items.map(x => x.producto_id)).then(() => { if (v.isConnected) { if (acoAuto && soloApto()) cambiarHabs(adultosHabs()); pintarAlos(); pintarHabs(); resumir(); } });
+      infoProductos(r.items.map(x => x.producto_id)).then(() => { if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); } });
     }
     f.addEventListener('submit', e => e.preventDefault());
     f.addEventListener('input', async e => {
@@ -1961,7 +1968,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         full = siguiente;
         const tipo = full ? 'full_day' : 'hospedaje';
         opcionesActivas = alosModo[tipo]; habs = grupos[tipo];
-        if (!full && acoAuto) cambiarHabs(adultosHabs());
+        reacomodar();
         f.check_in.value = entradaModo[tipo];
         buscarTk++; ultSug.clear(); ssActivo = false;
         if (!full) {
@@ -1970,7 +1977,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         }
         pintarTipo(); pintarAlos(); pintarHabs(); resumir();
         const ids = opcionesActivas.map(a => a.producto_id).filter(Boolean);
-        if (ids.length) infoProductos(ids).then(() => { if (v.isConnected) { if (acoAuto && soloApto()) cambiarHabs(adultosHabs()); pintarAlos(); pintarHabs(); resumir(); } });
+        if (ids.length) infoProductos(ids).then(() => { if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); } });
         return;
       }
       if (b.dataset.ssVer) { const a = opcionesActivas[+b.dataset.ssVer]; if (a?.producto_id) irStopSale(a); return; }
@@ -1982,10 +1989,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         const u = aptoUnisDe(inf).find(x => Number(x.id) === Number(uid));
         if (!a || !u) return;
         a.habitacion = u.nombre; a.plan = ''; a.habsSel = undefined;
-        pintarAlos(); resumir(); return;
+        reacomodar(); pintarAlos(); pintarHabs(); resumir(); return;
       }
-      if (b.dataset.libre) { const i = +b.dataset.libre, q = cAlos.querySelector(`[data-buscar="${i}"]`)?.value.trim(); if (q) { opcionesActivas[i] = { alojamiento: q.slice(0, 160), tipo: full ? 'full_day' : 'hotel', plan: '', habitacion: '' }; pintarAlos(); resumir(); } return; }
-      if (b.dataset.quitar) { const i = +b.dataset.quitar; if (opcionesActivas.length > 1) opcionesActivas.splice(i, 1); else opcionesActivas[0] = {}; pintarAlos(); resumir(); cAlos.querySelector('[data-buscar]')?.focus(); return; }
+      if (b.dataset.libre) { const i = +b.dataset.libre, q = cAlos.querySelector(`[data-buscar="${i}"]`)?.value.trim(); if (q) { opcionesActivas[i] = { alojamiento: q.slice(0, 160), tipo: full ? 'full_day' : 'hotel', plan: '', habitacion: '' }; reacomodar(); pintarAlos(); pintarHabs(); resumir(); } return; }
+      if (b.dataset.quitar) { const i = +b.dataset.quitar; if (opcionesActivas.length > 1) opcionesActivas.splice(i, 1); else opcionesActivas[0] = {}; reacomodar(); pintarAlos(); pintarHabs(); resumir(); cAlos.querySelector('[data-buscar]')?.focus(); return; }
       if (b.dataset.habsel) {
         const [i, j] = b.dataset.habsel.split(':').map(Number), a = opcionesActivas[i]; if (!a) return;
         if (!Array.isArray(a.habsSel)) a.habsSel = habs.map(() => '');
@@ -2003,14 +2010,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
             else a.habsSel = habs.map((_, j) => cancTar(rooms, a.habsSel?.[j]) || (rooms.length === 1 ? rooms[0] : ''));
           }
         }
-        pintarAlos(); resumir(); return;
+        if (k === 'plan') reacomodar();
+        pintarAlos(); pintarHabs(); resumir(); return;
       }
       if (b.dataset.aloMas !== undefined) { if (opcionesActivas.length >= 10) return error(ERRORES.demasiados_alojamientos); opcionesActivas.push({}); pintarAlos(); cAlos.querySelector(`[data-buscar="${opcionesActivas.length - 1}"]`)?.focus(); return; }
       if (b.dataset.n) { if (!f.check_in.value) { f.check_in.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +b.dataset.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
       if (b.dataset.aco) {
-        const auto = b.dataset.aco === 'auto';
-        if (auto && !acoAuto) { acoAuto = true; cambiarHabs(adultosHabs()); }
-        else acoAuto = auto;
+        acoAuto = b.dataset.aco === 'auto';
+        if (acoAuto) reacomodar();
         pintarHabs(); pintarAlos(); resumir(); return;
       }
       if (b.dataset.acoAd) { cambiarHabs(adultosHabs() + (+b.dataset.acoAd)); pintarHabs(); pintarAlos(); resumir(); return; }
@@ -2172,7 +2179,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
     if (consultarBt && !full) f.querySelector('[data-bt-consultar]')?.click();
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
-    if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) { if (acoAuto && soloApto()) cambiarHabs(adultosHabs()); pintarAlos(); pintarHabs(); resumir(); } });
+    if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); } });
     setTimeout(() => (buscarBt ? f.check_in : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? f.check_in : v.querySelector('[data-enviar]'))?.focus(), 50);
   }
 
