@@ -149,6 +149,9 @@ const CSS = `
 .dp-barra{position:sticky;bottom:calc(11px + env(safe-area-inset-bottom,0px));z-index:5;display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin-top:14px;padding:9px 11px;border:1px solid var(--accent-ink);border-radius:12px;background:var(--panel-solid);box-shadow:0 8px 24px rgba(0,0,0,.25)}
 .dp-barra span{flex:1 1 auto;font-size:12px;font-weight:700}
 .dp-velo{position:fixed;inset:0;z-index:1200;display:flex;justify-content:flex-end;background:rgba(0,0,0,.45)}
+/* Las hojas globales (confirmación al cerrar, etc.) van por encima del panel de disponibilidad. */
+body:has(.dp-velo) #sheet-bg.open{z-index:1240}
+body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-velo.centro{justify-content:center;align-items:center;padding:14px}
 .dp-panel{display:flex;flex-direction:column;width:min(560px,100%);height:100%;background:var(--panel-solid);border-left:1px solid var(--line2);box-shadow:0 20px 60px rgba(0,0,0,.4)}
 .dp-velo.centro .dp-panel{height:auto;max-height:92%;border:1px solid var(--line2);border-radius:14px}
