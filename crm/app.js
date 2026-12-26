@@ -35333,10 +35333,23 @@ function tgArmarGrilla(filas, todas = false) {
   const porOrden = (a, b) => a.orden - b.orden || a.k.localeCompare(b.k);
   return { filas: [...fs.values()].sort(porOrden), cols: [...cs.values()].sort(porOrden), celdas, dias, duplicadas };
 }
+// Ocupación por clave: usa la misma tabla que la capacidad vendible (incluye alias del PDF:
+// sencilla/doble/triple/cdpl/qpl_qui/hab_sgl… y pax_N). Evita que una tabla deje fuera precios reales.
+const TG_OCUP_NOM = { 1: 'Sencilla', 2: 'Doble', 3: 'Triple', 4: 'Cuádruple', 5: 'Quíntuple', 6: 'Séxtuple', 7: 'Séptuple', 8: 'Óctuple' };
+const tgPersonas = k => TAR_OCUPACION.get(k) || Number(/^pax_(\d+)$/.exec(k)?.[1]) || null;
+const tgTieneOcupacion = (t, n) => tarPreciosLista(t).some(p => tgPersonas(p.k) === n);
+const tgEsAdicional = k => TAR_PAX_ADIC.has(k) || /^(?:persona|pax)_adicional(?:_\d+)?$/.test(k);
+const tgEtqNino = k => {
+  const m = /^(?:(\d+)(?:er|do|ra|to)_)?(?:chd|nino)(?:_(\d{1,2})_(\d{1,2}))?(?:_anos)?$/i.exec(k);
+  if (!m) return null;
+  const ord = m[1] ? (m[1] === '1' ? '1er' : m[1] === '2' ? '2.º' : m[1] + '.º') + ' ' : '';
+  return m[2] ? `${ord}Niño ${Number(m[2])}–${Number(m[3])}` : `${ord}Niño`;
+};
 // Se muestra el precio del proveedor sin inferir base ni convertir monedas.
 function tgPrecio(t, modo = 'dbl') {
-  const ps = tarPreciosLista(t);
-  const p = ps.find(p => p.k === modo) || (modo === 'sgl' ? null : ps.find(p => p.k === 'sgl') || ps[0]);
+  const ps = tarPreciosLista(t), n = tgPersonas(modo);
+  const p = ps.find(p => p.k === modo) || (n ? ps.find(p => tgPersonas(p.k) === n) : null)
+    || (modo === 'sgl' ? null : ps.find(p => p.k === 'sgl') || ps[0]);
   if (p) return { txt: tgMonto(t, p.k), etq: tgEtiqueta(p.k), k: p.k };
   if (modo === 'sgl') return { txt: '—', etq: 'Sin tarifa sencilla', k: '' };
   const corto = tarPrecioCorto(t);
@@ -35371,8 +35384,10 @@ function tgNotasPlan(filas) {
 const TG_ETQ = { dbl: 'Doble', sgl: 'Sencilla', tpl: 'Triple', cdp: 'Cuádruple', cpl: 'Cuádruple', cdl: 'Cuádruple', cua: 'Cuádruple', qpl: 'Quíntuple', qui: 'Quíntuple', sex: 'Séxtuple', sep: '7 personas', oct: '8 personas', pax_adic: 'Persona adicional' };
 function tgEtiqueta(k) {
   if (TG_ETQ[k]) return TG_ETQ[k];
-  const m = /^chd_(\d+)_(\d+)$/.exec(k);
-  return m ? `Niño ${m[1]}–${m[2]}` : /^chd/.test(k) ? 'Niño' : tarEtiquetaPrecio(k);
+  if (tgEsAdicional(k)) return 'Persona adicional';
+  const n = tgPersonas(k);
+  if (n) return TG_OCUP_NOM[n] || `${n} personas`;
+  return tgEtqNino(k) || tarEtiquetaPrecio(k);
 }
 // «+€20 DBL vs STANDAR» -> «+€20 DBL vs Standar»: la tabla ya habla en minúscula.
 const tgDeltaTxt = d => d.base ? 'La más económica de la temporada' : String(d.txt).replace(/(vs |que )(.+)$/, (m, p, n) => p + tgOracion(n));
@@ -35451,7 +35466,7 @@ function tgCeldaHtml(t, nomCol, nomFila, c, vs) {
   const dia = tgDiaDe(t);
   return `<button type="button" class="tg-celda${on ? ' on' : ''}${noEntran ? ' tg-apagada' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${nomCol}, ${nomFila}${dia ? `, ${dia.largo}` : ''}: ${v}${precio.etq ? `, ${precio.etq}` : ''}${noEntran ? ` (no entran ${c.grupo})` : ''}`)}">
     ${dia ? `<span class="tg-dia">${esc(dia.etq)}</span>` : ''}<span class="tg-monto">${t.id === c.destacadaId ? '<i class="fas fa-star tg-estrella" title="Mejor precio"></i>' : ''}${esc(v)}</span>
-    ${precio.etq && precio.k !== c.modo ? `<span class="tg-precio-etq">${esc(precio.etq)}</span>` : ''}
+    ${precio.etq && tgPersonas(precio.k) !== tgPersonas(c.modo) ? `<span class="tg-precio-etq">${esc(precio.etq)}</span>` : ''}
     ${hs || nino ? `<span class="tg-marcas">${hs ? '<span class="tg-hs" title="Fijada en Hot Sales"><i class="fas fa-fire"></i><span class="tg-hs-t">Hot Sale</span></span>' : ''}${nino ? `<i class="fas fa-child tg-nino" title="${esc(nino.label)}"></i>` : ''}</span>` : ''}
   </button>`;
 }
@@ -35460,8 +35475,8 @@ function tgPlanHtml(x, plan, filas, g, ctx) {
   const hotel = x.nombre || '';
   const sel = filas.find(t => t.id === x._tgSel?.[plan]) || filas.find(t => t.id === ctx.destacadaId)
     || filas.slice().sort((a, b) => (tarNumPrecio(a, 'dbl') ?? Infinity) - (tarNumPrecio(b, 'dbl') ?? Infinity) || a.id - b.id)[0];
-  const conSgl = filas.some(t => tarNumPrecio(t, 'sgl') !== null);
-  const conDbl = filas.some(t => tarNumPrecio(t, 'dbl') !== null);
+  const conSgl = filas.some(t => tgTieneOcupacion(t, 1));
+  const conDbl = filas.some(t => tgTieneOcupacion(t, 2));
   const modo = conSgl && conDbl && x._tgModo?.[plan] === 'sgl' ? 'sgl' : 'dbl';
   const { lineas, comunes } = tgNotasPlan(filas);
   const minEnFila = new Set();
@@ -35485,9 +35500,16 @@ function tgPlanHtml(x, plan, filas, g, ctx) {
     g.cols.some(c => c.t.habitacion) ? `${g.cols.length} habitaci${g.cols.length > 1 ? 'ones' : 'ón'}` : '', 'toca un precio para ver el detalle'].filter(Boolean).join(' · ');
   // Tipo E (una habitación, una temporada): una tabla de una fila no se lee; va una lista
   // de precios por tipo de huésped y el detalle sin repetir las baldosas.
-  const uPlan = tarUnidad(sel).unidad;
+  // Si la fila no declara unidad y le faltan SGL/DBL, la misma inferencia que usa Cotizaciones
+  // decide si el precio es por habitación (sube o iguala al sumar personas) o por persona.
+  const uPlan = tarUnidad(sel).unidad || cbTarUnidadInferida(sel);
   if (g.filas.length === 1 && g.cols.length === 1 && !g.dias?.size && tarPreciosLista(sel).length) {
-    const nom = p => /^chd|^pax_adic/.test(p.k) ? tgEtiqueta(p.k) : `${uPlan === 'habitacion_noche' ? 'Habitación' : 'Adulto en'} ${tgEtiqueta(p.k).toLowerCase()}`;
+    const nom = p => {
+      const n = tgPersonas(p.k);
+      if (tgEsAdicional(p.k) || tgEtqNino(p.k) || !n) return tgOracion(tgEtiqueta(p.k));
+      const nombre = (TG_OCUP_NOM[n] || `${n} personas`).toLowerCase();
+      return uPlan === 'habitacion_noche' ? `Habitación ${nombre}` : uPlan === 'persona_noche' || uPlan === 'persona' ? `Adulto en ${nombre}` : TG_OCUP_NOM[n] || `${n} personas`;
+    };
     const r = fh[0].r;
     return `<section class="carpeta-plan tg-plan" data-tg-plan="${esc(plan)}">
     <div class="tg-plan-cab"><div class="tg-plan-tit"><h3 class="tg-plan-t">${esc(sinNombre ? 'Todos los precios' : tgOracion(plan))}</h3><div class="tg-plan-s">${esc([uPlan === 'persona' ? 'por paquete' : 'por noche', r.txt].filter(Boolean).join(' · '))}</div></div></div>
@@ -35537,22 +35559,27 @@ function tgNotasHtml({ notas: { lineas, comunes } }) {
 // Tipo D (precio por habitación): habitaciones en filas y personas en columnas;
 // la temporada pasa a un selector (D2, con una sola, no lo lleva). Cada celda
 // dice el precio de la habitación y cuánto sale por persona.
-const TG_PERSONAS = { sgl: 1, dbl: 2, tpl: 3, trpl: 3, cdp: 4, cpl: 4, cdl: 4, cua: 4, cuad: 4, qdpl: 4, cpl_cua: 4, qpl: 5, qui: 5, qtpl: 5, qtp: 5, quint: 5, sex: 6, sext: 6, sep: 7, sept: 7, oct: 8, octpl: 8 };
-const tgPersonas = k => TG_PERSONAS[k] || Number(/^pax_(\d+)$/.exec(k)?.[1]) || null;
 function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
   const temp = fh.find(r => r.f.k === x._tgTemp?.[plan]) || fh.find(r => r.r.hoy)
     || fh.find(r => tarVentanas(r.f.t).some(([, b]) => !b || b >= hoy())) || fh[0];
   // Con precio por día de semana (tipo B) cada día es su propio renglón de la habitación.
   const habs = ch.flatMap(k => { const key = temp.f.k + '|' + k.col.k; return (g.dias?.get(key) || [g.celdas.get(key)]).filter(Boolean).map(t => ({ ...k, t, dia: tgDiaDe(t) })); });
-  const porN = new Map();
+  const porN = new Map(), porExtra = new Map();
   for (const k of habs) for (const p of tarPreciosLista(k.t)) {
     const n = tgPersonas(p.k);
-    if (n && !porN.has(n)) porN.set(n, new Set());
-    if (n) porN.get(n).add(p.k);
+    if (n) { if (!porN.has(n)) porN.set(n, new Set()); porN.get(n).add(p.k); continue; }
+    const nino = tgEtqNino(p.k), adicional = tgEsAdicional(p.k);
+    if (!nino && !adicional) continue;
+    const cat = adicional ? 'adic' : 'nino:' + nino;
+    if (!porExtra.has(cat)) porExtra.set(cat, { cat, etq: adicional ? 'Persona adicional' : nino, keys: new Set(),
+      orden: adicional ? 999 : Number(((/(?:^|_)(?:chd|nino)_0*(\d+)_/i.exec(p.k) || [])[1]) || 0) });
+    porExtra.get(cat).keys.add(p.k);
   }
   if (!habs.length || !porN.size) return null;
   const ns = [...porN.keys()].sort((a, b) => a - b);
+  const extras = [...porExtra.values()].sort((a, b) => a.orden - b.orden || a.etq.localeCompare(b.etq, 'es'));
   const precioN = (t, n) => { for (const k of porN.get(n)) { const v = tarNumPrecio(t, k); if (v !== null) return { k, v }; } return null; };
+  const precioExtra = (t, col) => { for (const k of col.keys) { const v = tarNumPrecio(t, k); if (v !== null) return { k, v }; } return null; };
   const temps = temp && fh.length > 1;
   const enTemp = habs.map(k => k.t);
   const sel = enTemp.find(t => t.id === c.selId) || enTemp.find(t => t.id === x._tgSel?.[plan])
@@ -35574,15 +35601,22 @@ function tgPlanDHtml(x, plan, g, fh, ch, c, sinNombre) {
     const pie = extra ? `por la ${n}.ª persona` : n > 1 ? `${tarMontoCorto(tarRedondea(p.v / n), t.moneda)} c/u` : '';
     return `<td data-label="${etqPersonas(n)}"><button type="button" class="tg-d-celda${on ? ' on' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${k.nom}${k.dia ? `, ${k.dia.largo}` : ''}, ${etqPersonas(n)}: ${monto}${extra ? ' ' + pie : ''}`)}">${esc(monto)}${pie ? `<small>${esc(pie)}</small>` : ''}</button></td>`;
   };
+  // Precio de niño o de persona adicional: es un agregado del hotel, no una ocupación total.
+  const celdaExtraD = (k, col) => {
+    const t = k.t, p = t && precioExtra(t, col);
+    if (!p) return `<td class="tg-d-vacia" data-label="${esc(col.etq)}"><span aria-hidden="true">—</span><span class="sr-only">Sin precio para ${esc(col.etq)}</span></td>`;
+    const on = t.id === cc.selId, monto = tgMonto(t, p.k);
+    return `<td data-label="${esc(col.etq)}"><button type="button" class="tg-d-celda${on ? ' on' : ''}" data-tg-pick="${t.id}" data-tarifa-id="${t.id}" aria-pressed="${on}" aria-label="${esc(`${k.nom}${k.dia ? `, ${k.dia.largo}` : ''}, ${col.etq}: ${monto}`)}">${esc(monto)}</button></td>`;
+  };
   return `<section class="carpeta-plan tg-plan" data-tg-plan="${esc(plan)}">
     <div class="tg-plan-cab">
       <div class="tg-plan-tit"><h3 class="tg-plan-t">${esc(sinNombre ? 'Precio por habitación según cuántos duermen' : tgOracion(plan))}</h3><div class="tg-plan-s">${esc([sinNombre ? '' : 'Por habitación según cuántos duermen', temps ? '' : temp.r.txt].filter(Boolean).join(' · '))}</div></div>
     </div>
     ${temps ? `<div class="tg-modo tg-temps" role="group" aria-label="Temporada">${fh.map(tempBtn).join('')}</div><div class="tg-plan-s">${esc(temp.r.txt)}</div>` : ''}
-    <div class="tg-plan-s tg-modo-expl">Cada precio es la habitación completa por noche según cuántas personas duermen; debajo, cuánto sale por persona. Si el total sube al sumar personas, lo cobra el hotel por esa ocupación. «—» = no se vende para esa cantidad.</div>
-    <div class="tg-d-scroll" tabindex="0" role="region" aria-label="Precio por habitación y personas, tabla desplazable">
-      <table class="tg-d"><thead><tr><th scope="col">Habitación</th>${ns.map((n, i) => `<th scope="col">${n}${i ? '' : ` persona${n > 1 ? 's' : ''}`}</th>`).join('')}</tr></thead>
-      <tbody>${habs.map(k => `<tr><th scope="row" title="${esc(k.col.t.habitacion || '')}">${esc(k.nom)}${k.dia ? `<small>${esc(k.dia.largo)}</small>` : ''}${k.cap ? `<small>hasta ${k.cap} adulto${k.cap > 1 ? 's' : ''}</small>` : ''}</th>${ns.map(n => celdaD(k, n)).join('')}</tr>`).join('')}</tbody></table>
+    <div class="tg-plan-s tg-modo-expl">Cada precio de la habitación es por noche y según cuántas personas duermen; debajo, cuánto sale por persona. Las columnas de niño y persona adicional muestran lo que cobra el hotel por ellos. Si el total sube al sumar personas, lo cobra el hotel por esa ocupación. «—» = no se vende para esa cantidad.</div>
+    <div class="tg-d-scroll" tabindex="0" role="region" aria-label="Precio por habitación, personas y adicionales, tabla desplazable">
+      <table class="tg-d"><thead><tr><th scope="col">Habitación</th>${ns.map((n, i) => `<th scope="col">${n}${i ? '' : ` persona${n > 1 ? 's' : ''}`}</th>`).join('')}${extras.map(col => `<th scope="col">${esc(col.etq)}</th>`).join('')}</tr></thead>
+      <tbody>${habs.map(k => `<tr><th scope="row" title="${esc(k.col.t.habitacion || '')}">${esc(k.nom)}${k.dia ? `<small>${esc(k.dia.largo)}</small>` : ''}${k.cap ? `<small>hasta ${k.cap} adulto${k.cap > 1 ? 's' : ''}</small>` : ''}</th>${ns.map(n => celdaD(k, n)).join('')}${extras.map(col => celdaExtraD(k, col)).join('')}</tr>`).join('')}</tbody></table>
     </div>
     ${esOficina() && g.duplicadas?.length ? `<div class="tg-nota tg-duplicadas">Revisión: ${g.duplicadas.length} tarifa${g.duplicadas.length > 1 ? 's' : ''} con el mismo título, habitación y fechas. Se muestra la de registro más reciente en cada celda.</div>` : ''}
     ${tgDetalleHtml(sel, cc)}
@@ -52354,6 +52388,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-26', id: '2026-12-26-tarifario-ninos-adicionales-ocupacion', roles: ROLES_TODOS, emoji: '🏷️', titulo: 'Tarifario: también se ven los precios de niño, persona adicional y ocupaciones con otro nombre', texto: 'En alojamientos con precio por habitación según ocupación (Paradise Adícora, Cala Margarita, Maloka, Faranda Express…), la tabla ahora muestra las columnas de Niño y Persona adicional, reconoce nombres alternos de ocupación (Doble, Sencilla, Cuádruple, Quíntuple, Séptuple…) y completa la unidad cuando la tarifa no la trae declarada. En las listas de un solo precio ya no salen etiquetas crudas como «PAX ADICIONAL» o «Habitación sept».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-tarifario-precio-por-personas', roles: ROLES_TODOS, emoji: '🏷️', titulo: 'Tarifario: cada precio dice para cuántas personas es', texto: 'En hoteles con precio por ocupación (como Paradise Adícora), en el celular cada precio ahora muestra a cuántas personas corresponde (1 persona, 2 personas…), para ver por qué el total cambia al sumar huéspedes. En computadora ya lo decían las columnas de la tabla.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-nino-adulto-por-edad', roles: ROLES_TODOS, emoji: '🧒', titulo: 'Cotizaciones: el niño pasa solo a adulto según la edad del hotel', texto: 'En hospedajes, al escribir la edad de un niño, si el hotel lo considera adulto desde cierta edad, el CRM lo pasa automáticamente a adultos y muestra un aviso diciendo desde qué edad cuenta como adulto. También lee las reglas que el hotel tiene escritas en las condiciones de su tarifa.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-26', id: '2026-12-26-hospedaje-por-habitacion-sin-tarifa-nino', roles: ROLES_TODOS, emoji: '🛏️', titulo: 'Hospedaje por habitación por noche: ya no pide tarifa del niño', texto: 'En Cotizaciones, cuando el hospedaje se cobra por habitación por noche, al añadir niños ya no aparece el campo «Niño por noche»: el precio es el de la habitación. Si el tarifario del hotel trae una tarifa infantil para esa habitación, se sigue aplicando automáticamente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
