@@ -43342,14 +43342,15 @@ function cbPaxHtml(it, i, tipo) {
   const cuentas = camposPax.map(([c, , lc, , min]) => `<div class="field cb-cuenta"><label class="fl" for="cb-${c}-${i}">${cbEmo(CB_PAX_EMOJI[c])}${lc}${hotel && c === 'infantes' && it.infantes_gratis ? ' <small class="cb-nota" title="Gratis en el hotel">gratis</small>' : ''}</label>${cbStepHtml(i, c, it[c], min, lc.toLowerCase())}</div>`).join('')
     + (hotel && !combo && it.unidad !== 'persona' && !cbEsHotelApto(it) ? `<div class="field cb-cuenta"><label class="fl" for="cb-habitaciones-${i}">${cbEmo('🚪')}Habitaciones</label>${cbStepHtml(i, 'habitaciones', it.habitaciones ?? 1, 1, 'habitaciones')}</div>` : '');
   const precios = CB_PAX_CAMPOS.map(([c, t, lc, lt]) => {
-    if (porHab && (cbEsHotelApto(it) || t !== 'tarifa_nino')) return '';
+    // Por habitación por noche (y apartamento) la tarifa es de la habitación: sin campos de precio por persona.
+    if (porHab) return '';
     if (combo && c === 'adultos' && !porHab) return '';
     const oculto = (c !== 'adultos' && !(Number(it[c]) > 0)) || (hotel && ((t === 'tarifa_infante' && it.infantes_gratis) || ((t === 'tarifa' || t === 'tarifa_nino') && it.tramos?.length > 1)));
     const label = noche ? `${{ adultos: 'Adulto', ninos: 'Niño', infantes: 'Infante' }[c]} por noche` : lt.replace(' (USD)', '');
     const prom = t === 'tarifa_nino' && !oculto && cbNinosEscala(it, it.tramos?.[0]);
     return `<div class="field cb-precio${oculto ? ' cb-oculto' : ''}" data-pax-precio="${c}"><label class="fl" for="cb-${t}-${i}">${cbEmo(CB_PAX_EMOJI[c])}${label}${prom ? ` <small class="cb-nota" title="${esc(cbNinosEscalaTxt(prom))}">promedio</small>` : ''}</label><div class="cb-usd"><span aria-hidden="true">$</span><input id="cb-${t}-${i}" class="ei" data-k="${t}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="${hotel ? cbPlaceholderTarifa(it) : '0.00'}" value="${esc(String(cbValorCampo(it[t])))}"></div></div>`;
   }).join('');
-  return { cuentas: `${CB_SEP}<div class="cb-cuentas cb-full">${cuentas}</div>${hotel ? cbEdadesHtml(it, i) : ''}`, precios: `<div class="cb-precios cb-full">${precios}</div>` };
+  return { cuentas: `${CB_SEP}<div class="cb-cuentas cb-full">${cuentas}</div>${hotel ? cbEdadesHtml(it, i) : ''}`, precios: precios ? `<div class="cb-precios cb-full">${precios}</div>` : '' };
 }
 // Varias habitaciones dentro del mismo hospedaje: cada fila elige tipo y adultos; el plan, fechas y niños son del servicio.
 function cbComboHabitacionesHtml(it, i) {
@@ -52297,6 +52298,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-26', id: '2026-12-26-hospedaje-por-habitacion-sin-tarifa-nino', roles: ROLES_TODOS, emoji: '🛏️', titulo: 'Hospedaje por habitación por noche: ya no pide tarifa del niño', texto: 'En Cotizaciones, cuando el hospedaje se cobra por habitación por noche, al añadir niños ya no aparece el campo «Niño por noche»: el precio es el de la habitación. Si el tarifario del hotel trae una tarifa infantil para esa habitación, se sigue aplicando automáticamente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-24', id: '2026-12-24-ia-promos-hasta-el-final', roles: ['admin'], emoji: '🤖', titulo: 'La IA ofrece las promociones hasta el último día', texto: 'Antes dejaba de ofrecer una promoción o una tarifa cuando le quedaban 7 días o menos. Ahora la ofrece hasta el mismo día en que termina, en Instagram, Facebook y el chat de la web.' },
   { fecha: '2026-12-23', id: '2026-12-23-ficha-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Ficha de la reserva más clara', texto: 'Letra más grande y botones con dibujo. El nombre del cliente y las pestañas quedan siempre a la vista. El botón Guardar cambios aparece abajo solo cuando cambias algo, y te dice qué cambiaste. Si cierras sin guardar, el CRM te avisa antes.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
   { fecha: '2026-12-23', id: '2026-12-23-lead-potencial', roles: ['admin', 'administrativo', 'asesor'], emoji: '🔥', titulo: 'Leads: marca los que prometen con el fueguito', texto: 'Cada tarjeta de Leads tiene un fueguito arriba a la derecha. Tócalo y la ficha queda como «Lead potencial», con llamas suaves; tócalo otra vez para quitarlo. En el teléfono, está en el menú ⋯ de la ficha. La marca la ve todo el que tenga acceso a ese lead.', donde: { sec: 'leads', label: 'Ir a Leads' } },
