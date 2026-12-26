@@ -46107,15 +46107,67 @@ async function cbHotelElegir(card, id) {
     if (it._cargaHotel === carga) { it._cargando = false; if (cbItems.includes(it)) { cbRenderItems(); cbProgramarBorrador(); } }
   }
 }
-// Rango de niño del hotel: primero las filas de la habitación elegida; si alguna difiere se toma el tope mayor (no convertir de más).
+// Política de niños en texto libre (bloque o condiciones): amplía cbTarEdadesPolitica con las
+// frases que dicen que, desde cierta edad, el niño cuenta como adulto, huésped, pax adicional,
+// ocupa plaza o paga tarifa completa. Si solo dice hasta qué edad es gratis, ese es el tope del
+// niño (desde la siguiente cuenta como adulto). Ante la duda devuelve null y no convierte a nadie.
+function cbHotelRangoPolitica(txt) {
+  const base = cbTarEdadesPolitica(txt);
+  const s = cbTarNorm(txt).replace(/(\d)[.,]\d+/g, '$1');
+  if (!s) return base;
+  const noAcepta = /no (?:son |se )?acept|no permit/;
+  const hasta = [];
+  if (base) hasta.push(base.hasta);
+  const sumar = valor => { if (valor >= 1) hasta.push(valor); };
+  for (const re of [
+    /(?:a\s+partir\s+de|desde)\s+(?:los?\s+)?(\d{1,2})\s*(?:anos?)?(?:\s+cumplidos)?\s*(?:en\s+adelante\s+)?[^.;/]{0,80}?(?:adult|adl|tarifa\s+completa|tarifa\s+full|\bfull\b|huesped|ocupa(?:n)?\s+(?:una\s+)?plaza|acomodacion)/g,
+    /(?:cuenta(?:n)?|considera(?:n)?|toma(?:n)?)[^.;/]{0,45}?(?:adult(?:os?)?|pax(?:\s+adicional)?|ocupacion|huesped(?:es)?)[^.;/]{0,30}?(?:a\s+partir\s+de|desde)\s+(?:los?\s+)?(\d{1,2})\s*(?:anos?)?/g,
+    /(?:de|desde)\s+(?:los?\s+)?(\d{1,2})\s*(?:anos?)?\s*(?:en\s+adelante|o\s+mas)[^.;/]{0,70}?(?:adult|adl|pax|ocupacion|acomodacion|tarifa\s+completa|\bfull\b)/g,
+    /(?:a\s+partir\s+de|desde)\s+(?:los?\s+)?(\d{1,2})\s*anos?\s+aplica(?:n)?\s+(?:la\s+)?tarifa\s+indicada/g,
+  ]) {
+    re.lastIndex = 0;
+    let m;
+    while ((m = re.exec(s))) if (!noAcepta.test(m[0])) sumar(Number(m[1]) - 1);
+  }
+  let m;
+  const aceptan = /(?:solo\s+se\s+aceptan?|no\s+se\s+aceptan?)\s+(?:ninos?|infantes?|menores)[^.;/]{0,45}?(?:a\s+partir\s+de\s+(?:los?\s+)?|menores\s+de\s+(?:los?\s+)?)(\d{1,2})\s*anos?/g;
+  while ((m = aceptan.exec(s))) sumar(Number(m[1]) - 1);
+  const mayor = /mayor(?:es)?\s+de\s+(?:los?\s+)?(\d{1,2})\s*anos?[^.;/]{0,60}?(?:adult|adl|tarifa\s+completa|\bfull\b|cancela)/g;
+  while ((m = mayor.exec(s))) sumar(Number(m[1]));
+  const adic = /(?:ninos?|infantes?)\s+(?:de\s+)?(\d{1,2})\s*(?:-|a)\s*(\d{1,2})\s*(?:anos?\s*)?no\s+pagan\s+adicional/.exec(s);
+  if (adic) sumar(Number(adic[2]));
+  if (hasta.length) return { desde: base?.desde ?? null, hasta: Math.max(...hasta) };
+  // Sin frase de adulto: si la política dice hasta qué edad el infante no paga, desde la siguiente cuenta como adulto.
+  const libres = [];
+  const meses = n => n >= 12 ? Math.floor((n - 1) / 12) : 0;
+  const libre = ctx => /gratis|sin costo|exent|free|no pagan|no cobran/.test(ctx);
+  const re1 = /(?:infantes?|ninos?|menores)?[^.;/]{0,30}?hasta\s+(?:los\s+)?(\d{1,2})\s*(anos?|meses)([^.;/]{0,50})/g;
+  while ((m = re1.exec(s))) if (!noAcepta.test(m[0]) && libre(m[3])) libres.push(m[2] === 'meses' ? meses(Number(m[1])) : Number(m[1]));
+  const re2 = /(?:ninos?|infantes?|menores)\s+menores\s+de\s+(?:los\s+)?(\d{1,2})\s*(anos?|meses)([^.;/]{0,50})/g;
+  while ((m = re2.exec(s))) if (!noAcepta.test(m[0]) && libre(m[3])) libres.push(m[2] === 'meses' ? meses(Number(m[1])) : Number(m[1]) - 1);
+  const re3 = /(?:de\s+)?0\s+a\s+(\d{1,2})\s*(anos?|meses)([^.;/]{0,70})/g;
+  while ((m = re3.exec(s))) if (!noAcepta.test(m[0]) && libre(m[3])) libres.push(m[2] === 'meses' ? meses(Number(m[1])) : Number(m[1]));
+  if (libres.length) return { desde: null, hasta: Math.max(...libres) };
+  return base;
+}
+const cbCondicionNinos = txt => { const s = cbTarNorm(txt); return /(?:ninos?|infantes?|menores?|chd)\b/.test(s) && /(?:anos?|meses|edad|gratis|exent|sin costo|no pagan?|adult|ocupaci|acomodaci|plaza|huesped)/.test(s); };
+// Rango de niño del hotel: filas de la habitación elegida (o todas) y tope mayor entre claves de
+// tarifa, política del bloque y condiciones con regla de niños (para no convertir de más).
 function cbHotelRangoNino(it) {
   const filas = cbHotelFilas(it), propias = it.hab ? filas.filter(t => cbTarNorm(t.habitacion) === cbTarNorm(it.hab)) : [];
-  const base = propias.length ? propias : filas;
-  let rs = base.map(t => cbTarEdadesClaves(t.precios)).filter(Boolean), fuente = 'tarifa';
-  if (!rs.length) { rs = [...new Set(base.map(t => cbTarBloque(t).ninos?.politica).filter(Boolean))].map(cbTarEdadesPolitica).filter(Boolean); fuente = 'politica'; }
-  if (!rs.length) return null;
-  const desdes = rs.map(r => r.desde).filter(d => d != null);
-  return { desde: desdes.length ? Math.min(...desdes) : null, hasta: Math.max(...rs.map(r => r.hasta)), fuente };
+  const base = propias.length ? propias : filas, claves = [], politicas = [];
+  for (const t of base) {
+    const c = cbTarEdadesClaves(t.precios); if (c) claves.push(c);
+    const b = cbTarBloque(t), textos = [];
+    if (b.ninos?.politica) textos.push(b.ninos.politica);
+    const conds = Array.isArray(t.condiciones) ? t.condiciones : (t.condiciones ? [t.condiciones] : []);
+    for (const c2 of conds) if (typeof c2 === 'string' && cbCondicionNinos(c2)) textos.push(c2);
+    for (const txt of textos) { const p = cbHotelRangoPolitica(txt); if (p) politicas.push(p); }
+  }
+  const todas = [...claves, ...politicas];
+  if (!todas.length) return null;
+  const ds = (claves.length ? claves : politicas).map(r => r.desde).filter(d => d != null);
+  return { desde: ds.length ? Math.min(...ds) : null, hasta: Math.max(...todas.map(r => r.hasta)), fuente: claves.length ? 'tarifa' : 'politica' };
 }
 const cbAlojamientoTipo = it => /\bposada\b/i.test(it.nombre || cbProductoDe(it)?.nombre || '') ? 'posada' : 'hotel';
 // Niño mayor que el tope del hotel = adulto (dueño 2026-11-25): pasa de «Niños» a «Adultos» y queda en ninos_mayores
@@ -46142,11 +46194,12 @@ function cbEdadesHtml(it, i) {
   const faltan = lista.filter(e => cbEdadNum(e) === null).length;
   const chicos = r?.desde != null ? lista.map(cbEdadNum).filter(e => e !== null && e < r.desde) : [];
   const pl = (n, s, p) => `${n} ${n === 1 ? s : p}`;
+  const adultoTxt = r ? `a partir de los ${r.hasta + 1} años cuenta como adulto` : '';
   const avisos = [
-    ...mayores.map(e => `<div class="cb-edad-aviso" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>El niño de ${e} años será considerado <b>adulto</b> en ${este}${rangoTxt ? ` (niño: ${rangoTxt})` : ''}. Se pasó automáticamente a adultos.</span></div>`),
+    ...mayores.map(e => `<div class="cb-edad-aviso" role="alert"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span>El niño de ${e} años será considerado <b>igual que un adulto</b> en ${este}${adultoTxt ? `: ${adultoTxt}` : ''}${rangoTxt ? ` (niño: ${rangoTxt})` : ''}. Se pasó automáticamente a adultos.</span></div>`),
     mayores.length ? `<small class="cb-edad-nota">Quedan ${pl(Number(it.adultos) || 0, 'adulto', 'adultos')}${lista.length ? ` y ${pl(lista.length, 'niño', 'niños')}` : ''}.</small>` : '',
     chicos.length ? `<small class="cb-edad-nota">${chicos.length === 1 ? `El niño de ${chicos[0]} años está` : `Los niños de ${chicos.join(' y ')} años están`} por debajo de la tarifa de niño (desde ${r.desde} años): en ${este} suele contar como infante. Revisa si va gratis.</small>` : '',
-    faltan ? `<small class="cb-edad-nota cb-edad-falta">Indica la edad de ${faltan === 1 && lista.length === 1 ? 'el niño' : 'cada niño'}${rangoTxt ? `: en ${este} es niño ${rangoTxt}` : ''}.</small>` : (r && !mayores.length ? `<small class="cb-edad-nota">En ${este} es niño ${rangoTxt}.</small>` : '')
+    faltan ? `<small class="cb-edad-nota cb-edad-falta">Indica la edad de ${faltan === 1 && lista.length === 1 ? 'el niño' : 'cada niño'}${rangoTxt ? `: en ${este} es niño ${rangoTxt}` : ''}.</small>` : (r && !mayores.length ? `<small class="cb-edad-nota">En ${este} es niño ${rangoTxt}${adultoTxt ? `; ${adultoTxt}` : ''}.</small>` : '')
   ].filter(Boolean).join('');
   return `<div class="cb-edades cb-full"><div class="cb-edades-campos">${lista.map((v, j) => campo(v, j, false)).join('')}${mayores.map((v, j) => campo(v, j, true)).join('')}</div>${avisos}</div>`;
 }
@@ -52298,6 +52351,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-26', id: '2026-12-26-nino-adulto-por-edad', roles: ROLES_TODOS, emoji: '🧒', titulo: 'Cotizaciones: el niño pasa solo a adulto según la edad del hotel', texto: 'En hospedajes, al escribir la edad de un niño, si el hotel lo considera adulto desde cierta edad, el CRM lo pasa automáticamente a adultos y muestra un aviso diciendo desde qué edad cuenta como adulto. También lee las reglas que el hotel tiene escritas en las condiciones de su tarifa.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-26', id: '2026-12-26-hospedaje-por-habitacion-sin-tarifa-nino', roles: ROLES_TODOS, emoji: '🛏️', titulo: 'Hospedaje por habitación por noche: ya no pide tarifa del niño', texto: 'En Cotizaciones, cuando el hospedaje se cobra por habitación por noche, al añadir niños ya no aparece el campo «Niño por noche»: el precio es el de la habitación. Si el tarifario del hotel trae una tarifa infantil para esa habitación, se sigue aplicando automáticamente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-24', id: '2026-12-24-ia-promos-hasta-el-final', roles: ['admin'], emoji: '🤖', titulo: 'La IA ofrece las promociones hasta el último día', texto: 'Antes dejaba de ofrecer una promoción o una tarifa cuando le quedaban 7 días o menos. Ahora la ofrece hasta el mismo día en que termina, en Instagram, Facebook y el chat de la web.' },
   { fecha: '2026-12-23', id: '2026-12-23-ficha-reserva', roles: ['admin', 'administrativo', 'asesor'], emoji: '🧳', titulo: 'Ficha de la reserva más clara', texto: 'Letra más grande y botones con dibujo. El nombre del cliente y las pestañas quedan siempre a la vista. El botón Guardar cambios aparece abajo solo cuando cambias algo, y te dice qué cambiaste. Si cierras sin guardar, el CRM te avisa antes.', donde: { sec: 'postventa', label: 'Ir a Reservas' } },
