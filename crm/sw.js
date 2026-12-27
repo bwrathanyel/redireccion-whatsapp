@@ -10,12 +10,16 @@
 // apuntando a index.html) siempre pegaba ese camino roto; una pestaña normal
 // del navegador no, porque pedía '/' directo. Se cachea './' en vez de
 // './index.html' para no arrastrar el redirect.
-const CACHE_VERSION = 'lotus-crm-shell-v1174';
+const CACHE_VERSION = 'lotus-crm-shell-v1175';
 // Solo esta versión recarga sola las pestañas abiertas (pedido del dueño 2026-11-06): el resto de deploys sigue con el aviso, que deja elegir cuándo.
 const RECARGA_FORZADA = 'lotus-crm-shell-v689';
 const SHELL_FILES = [
   './',
   './app.js',
+  './libs/supabase-js-2.112.3.js',
+  './libs/chart-4.4.1.umd.js',
+  './libs/jspdf-2.5.1.umd.min.js',
+  './libs/jspdf-autotable-3.8.2.min.js',
   './plan-config.js',
   './documentos-revisiones.js',
   './comisiones-cortes.js',
@@ -71,20 +75,24 @@ const SHELL_FILES = [
   './icons/badge-72.png',
 ];
 
-// Librerías y letras de CDN (supabase-js, Font Awesome, Inter, chart.js, jspdf...).
-// Sin esto el CRM no arrancaba sin red: app.js importa supabase-js de jsdelivr.
+// Librerías y letras de CDN (Font Awesome, Inter, pdf.js, emojis...). Las que hacen falta para
+// arrancar, graficar y sacar PDF viven en ./libs: el 2026-12-27 jsdelivr empezó a responder 403
+// con un desafío de Cloudflare y, como app.js importaba supabase-js de ahí, el CRM quedó en blanco.
 // Caché aparte que no se purga en cada deploy. URL con versión fija = inmutable,
 // cache-first; sin versión (CSS de Google Fonts, @main) = red primero, copia si no hay red.
+// Se pide siempre con CORS: una respuesta opaca esconde el 403 y quedaría guardada como buena.
 const CACHE_LIBS = 'lotus-crm-libs-v1';
 const CDN_LIBS = new Set(['cdn.jsdelivr.net', 'cdnjs.cloudflare.com', 'fonts.googleapis.com', 'fonts.gstatic.com']);
-const SUPABASE_ESM = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/+esm';
 const conVersion = (url) => url.hostname === 'fonts.gstatic.com' || /@\d+\.\d+\.\d+|\/ajax\/libs\/[^/]+\/\d/.test(url.pathname);
 async function desdeCdn(request, url) {
   const cache = await caches.open(CACHE_LIBS);
-  const guardar = (res) => { if (res.ok || res.type === 'opaque') cache.put(request, res.clone()).catch(() => {}); return res; };
-  if (conVersion(url)) return (await cache.match(request)) || fetch(request).then(guardar);
-  try { return guardar(await fetch(request)); }
-  catch (e) { const c = await cache.match(request); if (c) return c; throw e; }
+  const copia = await cache.match(request);
+  if (copia && copia.type !== 'opaque' && conVersion(url)) return copia;
+  try {
+    const res = await fetch(request.url, { mode: 'cors', credentials: 'omit' });
+    if (res.ok) cache.put(request, res.clone()).catch(() => {});
+    return res.ok || !copia ? res : copia;
+  } catch (e) { if (copia) return copia; throw e; }
 }
 
 // Sin red. Caso real 2026-11-16 (celular, «No se puede acceder a este sitio»): `/?accion=...`
@@ -104,8 +112,6 @@ async function sinRed(request) {
 }
 
 self.addEventListener('install', (event) => {
-  // Sin bloquear el install: si el CDN falla, el shell igual se actualiza.
-  event.waitUntil(caches.open(CACHE_LIBS).then((c) => c.match(SUPABASE_ESM).then((h) => h || c.add(SUPABASE_ESM))).catch(() => {}));
   event.waitUntil(
     // `cache: 'reload'` obliga a ir a la red por cada archivo del shell,
     // salteando el caché HTTP del navegador.

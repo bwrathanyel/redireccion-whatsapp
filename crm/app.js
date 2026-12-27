@@ -1,4 +1,4 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.112.3/+esm';
+import { createClient } from './libs/supabase-js-2.112.3.js';
 import { crearDocumentosRevisiones } from './documentos-revisiones.js';
 import { crearAbonos, verificarAbono } from './abonos.js';
 import { crearPropuestas } from './propuestas.js';
@@ -4053,7 +4053,7 @@ function ensureChart() {
   if (chartLoadPromise) return chartLoadPromise;
   chartLoadPromise = new Promise((resolve, reject) => {
     const s = document.createElement('script');
-    s.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+    s.src = 'libs/chart-4.4.1.umd.js';
     s.onload = () => {
       Chart.defaults.color = cssVar('--muted') || '#8b93ad'; Chart.defaults.font.family = cssVar('--font-ui') || 'Inter'; Chart.defaults.font.size = 11;
       // Sin animación: cada rebuild (lead nuevo, cambio de período) redibujaba ~1 s por frame.
@@ -7898,7 +7898,7 @@ function rvAptoReservaPintar(st = RV_FORM?.hotel, avisoExtra = '') {
     const img = u.foto_principal || CB_APTO_FALLBACK?.get(compId) || '';
     const cap = u.capacidad_max ? `Hasta ${u.capacidad_max} personas` : '', amen = (u.amenidades || []).filter(Boolean).slice(0, 2).join(' · ');
     const meta = [cap, amen].filter(Boolean).join(' · ');
-    const precio = cbEsHotelApto(st) && u.precios ? Number(temp === 'alta' ? (u.precios.alta || u.precios.baja_media) : (u.precios.baja_media || u.precios.alta)) || 0 : 0;
+    const precio = cbEsHotelApto(st) && u.precios ? cbAptoPrecioNoche(u, temp, cbTarNoches(st.ida, st.vuelta)) : 0;
     const limp = cbEsHotelApto(st) ? Number((u.limpiezas || {})[temp]) || 0 : 0;
     const estTxt = conDisp ? (ocupada ? (String(u.id) === suyo ? 'Asignado a este servicio' : 'Ocupado en esas fechas') : 'Libre en esas fechas')
       : (hayFechas ? 'Consultando disponibilidad…' : 'Elige llegada y salida para ver disponibilidad');
@@ -35932,7 +35932,7 @@ function tgAptoUnidadesHtml(x, unis, prov) {
   const fallback = (CB_APTO_FALLBACK?.get(prov) || '') || (fotosRotadas(x, 640)[0] || '');
   const cards = unis.map(u => {
     const pr = u.precios || {}, pb = Number(pr.baja_media) || 0, pa = Number(pr.alta) || 0;
-    const precios = pb || pa ? `<em>${pb ? `${tgAptoMonto(pb)} <span>baja/media</span>` : ''}${pb && pa ? ' · ' : ''}${pa ? `${tgAptoMonto(pa)} <span>alta</span>` : ''}</em>` : '';
+    const precios = pb || pa ? `<em>${pb ? `${tgAptoMonto(pb)} <span>baja/media</span>` : ''}${pb && pa ? ' · ' : ''}${pa ? `${tgAptoMonto(pa)} <span>alta</span>` : ''}${cbAptoEspecialesHtml(u)}</em>` : '';
     const lms = u.limpiezas || {}, lb = Number(lms.baja_media) || 0, la = Number(lms.alta) || 0;
     const limTxt = lb || la
       ? `Limpieza obligatoria: ${lb && la && lb !== la ? `${tgAptoMonto(lb)} baja/media · ${tgAptoMonto(la)} alta` : tgAptoMonto(lb || la)}` : '';
@@ -40312,8 +40312,8 @@ function ensureVoucherLibs() {
     s.src = src; s.onload = resolve; s.onerror = reject;
     document.head.appendChild(s);
   });
-  voucherLibsPromise = cargarScript('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js')
-    .then(() => cargarScript('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js'))
+  voucherLibsPromise = cargarScript('libs/jspdf-2.5.1.umd.min.js')
+    .then(() => cargarScript('libs/jspdf-autotable-3.8.2.min.js'))
     // Si un solo intento falla (CDN caído, red cortada), no dejar la promesa
     // rota cacheada para siempre -- el próximo llamado a ensureVoucherLibs()
     // tiene que poder reintentar la carga en vez de heredar el rechazo viejo.
@@ -43867,7 +43867,7 @@ function cbAptoSelectorHtml(it, i) {
     const vals = Object.entries(t.precios || {}).filter(([k, v]) => k !== 'base' && cbTarNum(v) !== null).map(([, v]) => Number(v));
     const precio = vals.length ? Math.min(...vals) : 0, img = u.foto_principal || fallback;
     const pBaja = Number(u.precios?.baja_media) || 0, pAlta = Number(u.precios?.alta) || 0;
-    const precios = hayFechas ? `$${cbMonto(precio)} <span>/ noche · ${temp === 'alta' ? 'alta' : 'baja o media'}</span>` : `$${cbMonto(pBaja || pAlta)} <span>baja/media</span>${pAlta && pAlta !== pBaja ? ` · $${cbMonto(pAlta)} <span>alta</span>` : ''}`;
+    const precios = hayFechas ? `$${cbMonto(precio)} <span>/ noche · ${temp === 'alta' ? 'alta' : 'baja o media'}</span>` : `$${cbMonto(pBaja || pAlta)} <span>baja/media</span>${pAlta && pAlta !== pBaja ? ` · $${cbMonto(pAlta)} <span>alta</span>` : ''}${cbAptoEspecialesHtml(u)}`;
     const lim = u.limpiezas || {}, limBaja = Number(lim.baja_media) || 0, limAlta = Number(lim.alta) || 0, limAhora = Number(lim[temp]) || 0;
     const limTxt = hayFechas ? (limAhora > 0 ? `Limpieza obligatoria: $${cbMonto(limAhora)}` : '')
       : limBaja && limAlta && limBaja !== limAlta ? `Limpieza obligatoria: $${cbMonto(limBaja)} baja/media · $${cbMonto(limAlta)} alta`
@@ -45835,15 +45835,29 @@ function cbTemporadaApto(it) {
   const altas = CB_APTO_TEMPS.get(prov) || [];
   return noches.some(n => altas.some(w => w.desde <= n && n <= w.hasta)) ? 'alta' : 'baja_media';
 }
+// Precio por noche de una casa: el de la temporada, salvo las noches con precio especial por fechas
+// (apto_precios_fechas). Con noches mixtas da el promedio, así noche × noches es el total exacto.
+function cbAptoPrecioNoche(u, temp, noches) {
+  const pr = u?.precios || {}, baja = Number(pr.baja_media) || 0, alta = Number(pr.alta) || 0;
+  const base = temp === 'alta' ? (alta || baja) : (baja || alta), especiales = u?.precios_fechas || [];
+  if (!noches?.length || !especiales.length) return base;
+  const montos = noches.map(n => Number(especiales.find(e => e.desde <= n && n <= e.hasta)?.monto) || base);
+  return montos.every(m => m > 0) ? montos.reduce((a, m) => a + m, 0) / montos.length : 0;
+}
+// « · $250 29 dic al 2 ene»: precios especiales que todavía no pasaron, con la fecha de salida.
+function cbAptoEspecialesHtml(u) {
+  const hoy = cbHoy();
+  return (u?.precios_fechas || []).filter(e => e.hasta >= hoy && Number(e.monto) > 0)
+    .map(e => ` · $${cbMonto(Number(e.monto))} <span>${esc(fechaCorta(e.desde))} al ${esc(fechaCorta(cbTarIso(cbTarFecha(e.hasta) + 864e5)))}</span>`).join('');
+}
 function cbFilasApto(it) {
   if (!cbEsHotelApto(it)) return null;
   const pid = Number(it.producto_id), prov = CB_APTO_CFG.get(pid), unis = CB_APTO_UNIS.get(prov) || [];
   if (!unis.length) return null;
-  const alta = cbTemporadaApto(it) === 'alta', claves = { 1: 'sgl', 2: 'dbl', 3: 'tpl', 4: 'cdp', 5: 'qpl', 6: 'sext', 7: 'sept', 8: 'octpl' };
+  const temp = cbTemporadaApto(it), noches = cbTarNoches(it.ida, it.vuelta), claves = { 1: 'sgl', 2: 'dbl', 3: 'tpl', 4: 'cdp', 5: 'qpl', 6: 'sext', 7: 'sept', 8: 'octpl' };
   const nombre = it.nombre || cbProductoDe(it)?.nombre || '';
   return unis.map((u, idx) => {
-    const pr = u.precios || {}, baja = Number(pr.baja_media) || 0, altaP = Number(pr.alta) || 0;
-    const precio = alta ? (altaP || baja) : (baja || altaP);
+    const precio = cbAptoPrecioNoche(u, temp, noches);
     if (!(precio > 0)) return null;
     const cap = Math.max(1, Math.min(12, Number(u.capacidad_max) || 1)), precios = { base: 'habitacion_noche' };
     for (let n = 1; n <= cap; n++) precios[claves[n] || `pax_${n}`] = precio;
@@ -52472,6 +52486,8 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-27', id: '2026-12-27-casas-precio-por-fechas', roles: ROLES_TODOS, emoji: '🏡', titulo: 'Paikla con piscina (Jordana): el precio de fin de año sale solo', texto: 'Del 29 de diciembre al 2 de enero la casa está a $250 por noche. El CRM ya lo muestra en la ficha y lo pone solo al cotizar esas fechas. Las demás noches siguen con su precio de temporada, y la limpieza de $45 va aparte.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
+  { fecha: '2026-12-27', id: '2026-12-27-crm-en-blanco', roles: ROLES_TODOS, emoji: '🔌', titulo: 'El CRM ya no se queda en blanco al entrar', texto: 'Hoy el CRM podía abrir con las tarjetas vacías y sin menú porque fallaba un servicio externo que usa para arrancar. Ahora esa pieza viene dentro del propio CRM, igual que las gráficas y los PDF. Si todavía lo ves vacío, recarga la página dos veces.' },
   { fecha: '2026-12-26', id: '2026-12-26-full-day-paramo-precio-por-grupo', roles: ROLES_TODOS, emoji: '🏔️', titulo: 'Full Day Páramo: precios por grupo claros y sin «Consultar»', texto: 'En el Tarifario, el Full Day Páramo (salida Mérida) ahora muestra en la tarjeta de la foto el precio real «Desde $150 por grupo» y en cada fila su monto según la cantidad de personas (1 persona $150, 2 personas $180… 8 personas $544). En la ficha, el recuadro de arriba dice «Precio por grupo» con el total para 1 persona y la lista completa de precios, y cada tarifa queda simple: solo el monto total por grupo, sin campos técnicos como «incluye traslado $1» ni «pax mín/máx». En Cotizaciones y Reservas el Full Day elige solo la tarifa que corresponde al número de pasajeros.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-tarifario-ninos-adicionales-ocupacion', roles: ROLES_TODOS, emoji: '🏷️', titulo: 'Tarifario: también se ven los precios de niño, persona adicional y ocupaciones con otro nombre', texto: 'En alojamientos con precio por habitación según ocupación (Paradise Adícora, Cala Margarita, Maloka, Faranda Express…), la tabla ahora muestra las columnas de Niño y Persona adicional, reconoce nombres alternos de ocupación (Doble, Sencilla, Cuádruple, Quíntuple, Séptuple…) y completa la unidad cuando la tarifa no la trae declarada. En las listas de un solo precio ya no salen etiquetas crudas como «PAX ADICIONAL» o «Habitación sept».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-26', id: '2026-12-26-tarifario-precio-por-personas', roles: ROLES_TODOS, emoji: '🏷️', titulo: 'Tarifario: cada precio dice para cuántas personas es', texto: 'En hoteles con precio por ocupación (como Paradise Adícora), en el celular cada precio ahora muestra a cuántas personas corresponde (1 persona, 2 personas…), para ver por qué el total cambia al sumar huéspedes. En computadora ya lo decían las columnas de la tabla.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },

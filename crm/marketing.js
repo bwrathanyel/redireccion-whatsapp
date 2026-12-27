@@ -764,8 +764,8 @@ export function crearMarketing({ sb, esc, ok, error, confirmar, rol = 'admin', r
   // orden: el cargador de vouchers no baja autotable si ya encuentra window.jspdf).
   let libPdf = null;
   const script = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('No se pudo cargar el generador de PDF.')); document.head.appendChild(s); });
-  const cargarPdf = () => (window.jspdf?.jsPDF?.API?.autoTable ? Promise.resolve() : libPdf ||= (window.jspdf ? Promise.resolve() : script('https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js'))
-    .then(() => script('https://cdn.jsdelivr.net/npm/jspdf-autotable@3.8.2/dist/jspdf.plugin.autotable.min.js')).catch(e => { libPdf = null; throw e; }));
+  const cargarPdf = () => (window.jspdf?.jsPDF?.API?.autoTable ? Promise.resolve() : libPdf ||= (window.jspdf ? Promise.resolve() : script('libs/jspdf-2.5.1.umd.min.js'))
+    .then(() => script('libs/jspdf-autotable-3.8.2.min.js')).catch(e => { libPdf = null; throw e; }));
   function mesAnterior() { const [a, m] = hoyCct().slice(0, 7).split('-').map(Number); return m === 1 ? `${a - 1}-12` : `${a}-${String(m - 1).padStart(2, '0')}`; }
   // Fuente estándar del PDF (WinAnsi): fuera emojis y símbolos que saldrían como basura.
   const plano = s => String(s || '').replace(/[^\x20-\x7E\u00A0-\u00FF\u2014]/g, '').replace(/\s+/g, ' ').trim();
