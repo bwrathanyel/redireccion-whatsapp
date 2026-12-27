@@ -20366,7 +20366,6 @@ document.getElementById('post-reanalizar-todas')?.addEventListener('click', rean
    los saca y evalúa el perfil con la misma vara que la entrevista de la web.
    El resultado SIEMPRE pasa por una pantalla de revisión antes de guardarse --
    la IA puede leer mal un teléfono y nadie lo verifica antes de llamar. */
-const PDFJS_VER = '4.7.76';
 const CV_ANALISIS_FN = 'https://begbjhrdbsqftbbleecb.functions.supabase.co/analizar-cv-postulacion';
 let cvAnalizado = null;
 
@@ -20375,8 +20374,8 @@ let cvAnalizado = null;
 let pdfjsLib = null;
 async function cargarPdfjs() {
   if (pdfjsLib) return pdfjsLib;
-  pdfjsLib = await import(`https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VER}/build/pdf.min.mjs`);
-  pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VER}/build/pdf.worker.min.mjs`;
+  pdfjsLib = await import('./libs/pdfjs-4.7.76.min.js');
+  pdfjsLib.GlobalWorkerOptions.workerSrc = new URL('./libs/pdfjs-4.7.76.worker.min.js', import.meta.url).href;
   return pdfjsLib;
 }
 // Un solo worker de pdf.js para el visor y las miniaturas: crear uno por apertura volvía a cargar y
@@ -27004,7 +27003,7 @@ function setupBalance() {
   });
 }
 // Poppins estática (jsPDF no maneja fuentes variables). Se baja una vez por sesión;
-// si el CDN falla, el PDF sale igual en Helvetica.
+// si la descarga falla, el PDF sale igual en Helvetica.
 const PDF_FUENTES = [['Poppins-Regular.ttf', 'normal'], ['Poppins-Medium.ttf', 'medium'], ['Poppins-SemiBold.ttf', 'semibold'], ['Poppins-Bold.ttf', 'bold']];
 let pdfFuentesPromise = null;
 function bytesABase64(bytes) {
@@ -27014,7 +27013,7 @@ function bytesABase64(bytes) {
 }
 function cargarFuentesPdf() {
   if (!pdfFuentesPromise) pdfFuentesPromise = Promise.all(PDF_FUENTES.map(async ([arch, estilo]) => {
-    const r = await fetch('https://cdn.jsdelivr.net/gh/google/fonts@main/ofl/poppins/' + arch);
+    const r = await fetch('libs/poppins/' + arch);
     if (!r.ok) throw new Error(arch);
     return [arch, estilo, bytesABase64(new Uint8Array(await r.arrayBuffer()))];
   })).catch(e => { pdfFuentesPromise = null; throw e; });
@@ -31234,7 +31233,7 @@ function aplicarTabsOcultas() {
 const tarDeBtTravel = t => /— [0-9a-f-]{36} — /.test(t?.fuente_archivo || '');
 const tarBtRecortes = new Map();
 async function recortarPdf(url, desde, hasta) {
-  const { PDFDocument } = await import('https://cdn.jsdelivr.net/npm/pdf-lib@1.17.1/+esm');
+  const { PDFDocument } = await import('./libs/pdf-lib-1.17.1.esm.min.js');
   const res = await fetch(url); if (!res.ok) throw new Error('HTTP ' + res.status);
   const src = await PDFDocument.load(await res.arrayBuffer(), { ignoreEncryption: true });
   const idx = []; for (let i = desde - 1; i < Math.min(hasta, src.getPageCount()); i++) idx.push(i);
@@ -39791,10 +39790,7 @@ async function chatGrabarTerminada(r) {
 /* ----- Emojis y stickers ----- */
 let chatPickerPromesa = null;
 function chatCargarPicker() {
-  chatPickerPromesa ||= (async () => {
-    await import('https://cdn.jsdelivr.net/npm/emoji-picker-element@1.29.1/index.js');
-    return (await import('https://cdn.jsdelivr.net/npm/emoji-picker-element@1.29.1/i18n/es.js')).default;
-  })().catch(e => { chatPickerPromesa = null; throw e; });
+  chatPickerPromesa ||= import('./libs/emoji-picker-1.29.1.js').then(m => m.default).catch(e => { chatPickerPromesa = null; throw e; });
   return chatPickerPromesa;
 }
 async function chatMontarPicker(host, alElegir) {
@@ -39804,7 +39800,7 @@ async function chatMontarPicker(host, alElegir) {
   if (!host.isConnected) return;
   const p = document.createElement('emoji-picker');
   p.i18n = es; p.locale = 'es';
-  p.dataSource = 'https://cdn.jsdelivr.net/npm/emoji-picker-element-data@1.8.0/es/cldr/data.json';
+  p.dataSource = 'libs/emoji-es-1.8.0.json';
   const claro = document.documentElement.dataset.theme === 'light';
   p.classList.add(claro ? 'light' : 'dark');
   p.addEventListener('emoji-click', e => alElegir(e.detail.unicode));
