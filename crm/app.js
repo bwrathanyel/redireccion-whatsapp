@@ -6393,7 +6393,7 @@ const RV_ERR = {
   moneda_invalida: 'Moneda inválida', precio_invalido: 'Precio inválido', falta_tasa: 'Esa moneda no tiene tasa cargada: escríbela a mano',
   total_menor_que_pagado: 'El total quedaría por debajo de lo ya pagado', dato_invalido: 'Algún dato tiene un formato inválido',
   proveedor_invalido: 'Elige un proveedor', costo_invalido: 'El costo no puede ser negativo',
-  porcentaje_invalido: 'El porcentaje va de 0 a 99,99', tarifa_invalida: 'La tarifa no puede ser negativa',
+  porcentaje_invalido: 'El porcentaje va de 0 a 99,99', recargo_invalido: 'Lo que suma Lotus va de 0 hasta el % total', tarifa_invalida: 'La tarifa no puede ser negativa',
   pasajero_no_existe: 'El pasajero ya no existe', nombre_requerido: 'El nombre es obligatorio', tipo_documento_invalido: 'Tipo de documento inválido',
   fecha_nacimiento_invalida: 'La fecha de nacimiento no puede ser futura', dato_demasiado_largo: 'Algún dato es demasiado largo', datos_invalidos: 'Datos inválidos',
   nombre_invalido: 'Nombre de archivo inválido', formato_invalido: 'Solo PDF, JPG, PNG o WEBP',
@@ -6431,7 +6431,7 @@ function rvMargenOrigen(m, prov, producto) {
   if (m.fuente === 'tarifa_base') return `tarifa base${prov ? ' de ' + prov : ''}`;
   if (m.porcentaje == null) return 'sin %';
   const pct = Number(m.porcentaje).toLocaleString('es-VE') + '%';
-  const forma = m.modo === 'recargo' ? `neto + ${pct} de recargo` : `comisión ${pct}`;
+  const forma = m.modo === 'recargo' ? `neto + ${pct} de recargo` : m.modo === 'sobre_proveedor' ? `${pct} sobre el precio del proveedor` : `comisión ${pct}`;
   const de = m.fuente === 'producto' && producto ? `de ${producto}` : RV_MARGEN_FUENTE[m.fuente] || '';
   return de ? `${forma} (${de})` : forma;
 }
@@ -27703,8 +27703,10 @@ function provPintarMargen() {
 }
 /* ---------- % por producto del proveedor (migración 20261130110000) ----------
    Le gana a la tarifa base y al % del proveedor por tipo. comision = la tarifa cargada es rack
-   (neto = venta × (1 − %)); recargo = el proveedor da neto y se le suma % (neto = venta ÷ (1 + %)). */
-// borr = cambios sin guardar por producto ({modo, v}): sobreviven al repintar la lista (buscar, filtrar, guardar otra fila).
+   (neto = venta × (1 − %)); recargo = el proveedor da neto y se le suma % (neto = venta ÷ (1 + %)).
+   sobre_proveedor (20261229120000) = % total sobre el precio del proveedor; `recargo` es la parte que suma
+   Lotus y el resto su comisión: neto = venta ÷ (1 + recargo) × (1 − comisión). */
+// borr = cambios sin guardar por producto ({modo, v, r}): sobreviven al repintar la lista (buscar, filtrar, guardar otra fila).
 const PRP = { prov: null, lista: null, q: '', soloSin: false, borr: {} };
 const PRP_TIPO = { hotel: 'Hoteles', paquete: 'Paquetes', excursion: 'Excursiones', traslado: 'Traslados', destino: 'Destinos' };
 async function prpCargar(p) {
@@ -27715,27 +27717,35 @@ async function prpCargar(p) {
   PRP.lista = error || !r?.ok ? [] : r.productos || [];
   if (PROV_TAB === 'productos') provPintarProductos();
 }
-function prpEjemplo(modo, v) {
+const prpRecOk = (v, r) => String(r ?? '') !== '' && Number(r) >= 0 && Number(r) <= Number(v);
+// % sobre el precio del proveedor si el producto se mide así; si no, sobre la venta.
+const prpMargenReal = (venta, neto, recargo) => Math.round(1000 * (venta - neto) / (venta / (1 + Number(recargo || 0) / 100))) / 10;
+function prpEjemplo(modo, v, r) {
   if (!modo) return '';
   if (!mgPctOk(String(v ?? ''))) return 'Escribe un % entre 0 y 99,99';
   const p = Number(v);
+  if (modo === 'sobre_proveedor') return !prpRecOk(v, r) ? 'Escribe cuánto suma Lotus: de 0 hasta el % total'
+    : `Precio $100 → venta <b>${mgUsd(Math.round(10000 * (1 + r / 100)))}</b>, neto <b>${mgUsd(Math.round(10000 * (1 - (p - r) / 100)))}</b>`;
   return modo === 'recargo' ? `Neto $100 → cliente <b>${mgUsd(Math.round(10000 * (1 + p / 100)))}</b>`
     : `Venta $100 → neto <b>${mgUsd(Math.round(10000 * (1 - p / 100)))}</b>`;
 }
 function prpFila(x) {
   const h = x.heredado || {};
   const her = h.fuente === 'tarifa_base' ? 'tarifa base' : h.porcentaje != null ? `${prvPct(h.porcentaje)} ${h.fuente === 'proveedor' ? 'del proveedor' : h.fuente === 'destino' ? 'del destino' : 'general'}` : 'sin %';
-  const real = Number(x.venta) > 0 ? Math.round(1000 * (x.venta - x.neto) / x.venta) / 10 : null;
+  const real = Number(x.venta) > 0 ? prpMargenReal(x.venta, x.neto, x.recargo) : null;
   const vendido = x.ventas ? `<small>${fmt(x.ventas)} ${x.ventas === 1 ? 'venta' : 'ventas'} · margen real ${prvPct(real)}</small>` : '';
   const b = PRP.borr[x.id], modo = b ? b.modo : x.modo || '', v = b ? b.v : x.porcentaje != null ? String(Number(x.porcentaje)) : '';
+  const r = b ? b.r : x.recargo != null ? String(Number(x.recargo)) : '';
   return `<div class="prp-fila${x.modo ? ' propio' : ''}${b ? ' sucio' : ''}${x.activo ? '' : ' apagado'}" data-prp="${x.id}">
     <div class="prp-nom"><b title="${esc(x.nombre)}">${esc(x.nombre)}</b><small>${esc([x.destino, !x.activo && 'inactivo'].filter(Boolean).join(' · '))}</small></div>
     <select class="ei" data-prp-modo aria-label="Cómo viene el precio de ${esc(x.nombre)}">
       <option value=""${modo ? '' : ' selected'}>Hereda: ${esc(her)}</option>
       <option value="comision"${modo === 'comision' ? ' selected' : ''}>Comisionable (rack)</option>
-      <option value="recargo"${modo === 'recargo' ? ' selected' : ''}>Neto + recargo</option></select>
-    <label class="prp-pct"><input class="ei" data-prp-pct type="number" inputmode="decimal" min="0" max="99.99" step="0.01" value="${esc(v)}"${modo ? '' : ' disabled'} aria-label="% de ${esc(x.nombre)}"><b>%</b></label>
-    <span class="prp-ej"><span data-prp-ej>${prpEjemplo(modo, v)}</span>${vendido}</span>
+      <option value="recargo"${modo === 'recargo' ? ' selected' : ''}>Neto + recargo</option>
+      <option value="sobre_proveedor"${modo === 'sobre_proveedor' ? ' selected' : ''}>Sobre el precio del proveedor</option></select>
+    <div><label class="prp-pct"><input class="ei" data-prp-pct type="number" inputmode="decimal" min="0" max="99.99" step="0.01" value="${esc(v)}"${modo ? '' : ' disabled'} aria-label="% de ${esc(x.nombre)}"><b>%</b></label>
+      <div data-prp-rec-caja${modo === 'sobre_proveedor' ? '' : ' hidden'} style="margin-top:6px;font-size:13px">Lotus suma<label class="prp-pct"><input class="ei" data-prp-rec type="number" inputmode="decimal" min="0" max="99.99" step="0.01" value="${esc(r)}" aria-label="% que suma Lotus en ${esc(x.nombre)}"><b>%</b></label></div></div>
+    <span class="prp-ej"><span data-prp-ej>${prpEjemplo(modo, v, r)}</span>${vendido}</span>
     <button class="btn-sm lt-primario" type="button" data-prp-guardar${b ? '' : ' disabled'}><i class="fas fa-check"></i> Guardar</button>
   </div>`;
 }
@@ -27756,7 +27766,7 @@ function provPintarProductos() {
   if (!PRP.lista || PRP.prov !== PROV_EDITANDO?.id) { cont.innerHTML = '<div class="pv-empty" style="padding:18px">Cargando productos…</div>'; return; }
   if (!PRP.lista.length) { cont.innerHTML = '<div class="pv-empty" style="padding:18px">Este proveedor no tiene productos en el tarifario. Se ligan desde la ficha del producto (proveedor).</div>'; return; }
   cont.innerHTML = `<div class="prv-ficha-m">
-    <div class="mg-intro"><div><b>% por producto.</b> Le gana al % del proveedor y a la tarifa base. <b>Comisionable</b>: lo cargado en el tarifario es el precio rack y el proveedor cobra venta − %. <b>Neto + recargo</b>: el proveedor manda neto y se carga en el tarifario neto + %. Los netos ya guardados en reservas no cambian.</div></div>
+    <div class="mg-intro"><div><b>% por producto.</b> Le gana al % del proveedor y a la tarifa base. <b>Comisionable</b>: lo cargado en el tarifario es el precio rack y el proveedor cobra venta − %. <b>Neto + recargo</b>: el proveedor manda neto y se carga en el tarifario neto + %. <b>Sobre el precio del proveedor</b>: el % total es lo que da el proveedor más lo que suma Lotus (15 % = 10 % + 5 %). Los netos ya guardados en reservas no cambian.</div></div>
     <div class="prp-barra"><input class="ei" type="search" data-prp-q placeholder="Buscar producto o destino" value="${esc(PRP.q)}" aria-label="Buscar producto">
       <label><input type="checkbox" data-prp-sin${PRP.soloSin ? ' checked' : ''}> Solo sin % propio (<span data-prp-sin-n></span>)</label></div>
     <div id="prp-lista" class="prv-ficha-m"></div></div>`;
@@ -27768,33 +27778,38 @@ function provPintarProductos() {
   cont.onchange = e => {
     if (e.target.matches('[data-prp-sin]')) { PRP.soloSin = e.target.checked; prpPintarLista(); return; }
     const f = e.target.closest('[data-prp]'); if (!f || !e.target.matches('[data-prp-modo]')) return;
-    const inp = f.querySelector('[data-prp-pct]'); inp.disabled = !e.target.value;
+    const inp = f.querySelector('[data-prp-pct]'), rec = f.querySelector('[data-prp-rec]'); inp.disabled = !e.target.value;
+    const sobre = e.target.value === 'sobre_proveedor'; f.querySelector('[data-prp-rec-caja]').hidden = !sobre;
+    if (sobre && rec.value === '') { inp.value = '15'; rec.value = '5'; }
     if (e.target.value && inp.value === '') inp.focus();
     prpSucio(f);
   };
-  cont.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('[data-prp-pct]')) { e.preventDefault(); e.target.closest('[data-prp]').querySelector('[data-prp-guardar]').click(); } };
+  cont.onkeydown = e => { if (e.key === 'Enter' && e.target.matches('[data-prp-pct], [data-prp-rec]')) { e.preventDefault(); e.target.closest('[data-prp]').querySelector('[data-prp-guardar]').click(); } };
   cont.onclick = e => { const b = e.target.closest('[data-prp-guardar]'); if (b && !b.disabled) prpGuardar(b.closest('[data-prp]')); };
 }
 function prpSucio(f) {
   const x = PRP.lista.find(y => y.id === Number(f.dataset.prp)); if (!x) return;
-  const modo = f.querySelector('[data-prp-modo]').value, v = f.querySelector('[data-prp-pct]').value;
-  const sucio = modo !== (x.modo || '') || (modo && Number(v) !== Number(x.porcentaje)) || (modo && v === '');
+  const modo = f.querySelector('[data-prp-modo]').value, v = f.querySelector('[data-prp-pct]').value, r = f.querySelector('[data-prp-rec]').value;
+  const sucio = modo !== (x.modo || '') || (modo && Number(v) !== Number(x.porcentaje)) || (modo && v === '')
+    || (modo === 'sobre_proveedor' && (r === '' || Number(r) !== Number(x.recargo)));
   f.classList.toggle('sucio', !!sucio);
-  if (sucio) PRP.borr[x.id] = { modo, v }; else delete PRP.borr[x.id];
+  if (sucio) PRP.borr[x.id] = { modo, v, r }; else delete PRP.borr[x.id];
   f.querySelector('[data-prp-guardar]').disabled = !sucio;
-  f.querySelector('[data-prp-ej]').innerHTML = prpEjemplo(modo, v);
+  f.querySelector('[data-prp-ej]').innerHTML = prpEjemplo(modo, v, r);
 }
 async function prpGuardar(f) {
   const id = Number(f.dataset.prp), x = PRP.lista.find(y => y.id === id); if (!x) return;
   const modo = f.querySelector('[data-prp-modo]').value, v = f.querySelector('[data-prp-pct]').value;
+  const sobre = modo === 'sobre_proveedor', r2 = f.querySelector('[data-prp-rec]').value;
   if (modo && !mgPctOk(v)) { errToast('El % va de 0 a 99,99'); f.querySelector('[data-prp-pct]').focus(); return; }
+  if (sobre && !prpRecOk(v, r2)) { errToast(RV_ERR.recargo_invalido); f.querySelector('[data-prp-rec]').focus(); return; }
   const btn = f.querySelector('[data-prp-guardar]'); btn.disabled = true;
-  const { data: r, error } = await sb.rpc('guardar_margen_producto', { p_producto_id: id, p_proveedor_id: PRP.prov, p_modo: modo || null, p_porcentaje: modo ? Number(v) : null });
+  const { data: r, error } = await sb.rpc('guardar_margen_producto', { p_producto_id: id, p_proveedor_id: PRP.prov, p_modo: modo || null, p_porcentaje: modo ? Number(v) : null, ...(sobre ? { p_recargo: Number(r2) } : {}) });
   if (error || !r?.ok) { errToast('No se pudo guardar: ' + rvErr(error, r)); btn.disabled = false; return; }
-  x.modo = modo || null; x.porcentaje = modo ? Math.round(Number(v) * 100) / 100 : null;
+  x.modo = modo || null; x.porcentaje = modo ? Math.round(Number(v) * 100) / 100 : null; x.recargo = sobre ? Math.round(Number(r2) * 100) / 100 : null;
   delete PRP.borr[id];
   prpPintarLista();
-  okToast(modo ? `${x.nombre}: ${modo === 'recargo' ? 'neto + ' + prvPct(x.porcentaje) + ' de recargo' : 'comisión ' + prvPct(x.porcentaje)}` : `${x.nombre}: vuelve a heredar el %`);
+  okToast(modo ? `${x.nombre}: ${sobre ? prvPct(x.porcentaje) + ' sobre el precio del proveedor' : modo === 'recargo' ? 'neto + ' + prvPct(x.porcentaje) + ' de recargo' : 'comisión ' + prvPct(x.porcentaje)}` : `${x.nombre}: vuelve a heredar el %`);
 }
 // Margen por tipo (neto = venta × (1 − %)) y tarifa base de traslados (migración 20261016230000).
 // Panel pensado para administración: % grande editable, ejemplo en vivo y excepciones por proveedor.
@@ -28092,13 +28107,13 @@ async function pmtCargar(p) {
       const m = l.a - l.b, neg = m < 0;
       return `<tr><td>${i ? '' : `<b>${esc(t.habitacion || t.producto)}</b>${sub ? `<small style="display:block;color:var(--muted)">${sub}</small>` : ''}`}</td>
         <td>${esc(l.ks.join(' / '))}</td><td style="text-align:right">$${pmtNum(l.a)}${mon}</td><td style="text-align:right">$${pmtNum(l.b)}${mon}</td>
-        <td style="text-align:right;font-weight:700;color:var(${neg ? '--red' : '--green'})">${neg ? '−' : '+'}$${pmtNum(Math.abs(m))} · ${prvPct(Math.round(1000 * m / l.a) / 10)}</td></tr>`;
+        <td style="text-align:right;font-weight:700;color:var(${neg ? '--red' : '--green'})">${neg ? '−' : '+'}$${pmtNum(Math.abs(m))} · ${prvPct(prpMargenReal(l.a, l.b, t.recargo))}</td></tr>`;
     }).join('');
   }).join('');
   caja.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
     <thead><tr style="text-align:left;color:var(--muted)"><th>Habitación</th><th>Tarifa</th><th style="text-align:right">Venta (rack)</th><th style="text-align:right">Costo</th><th style="text-align:right">Margen</th></tr></thead>
     <tbody>${filas}</tbody></table></div>
-    <div class="csub" style="margin-top:6px">Margen = venta − costo; el % es sobre la venta. Solo tarifas vigentes con costo cargado.</div>`;
+    <div class="csub" style="margin-top:6px">Margen = venta − costo; el % es ${ts.some(t => t.recargo != null) ? 'sobre el precio del proveedor en los productos con esa forma y sobre la venta en los demás' : 'sobre la venta'}. Solo tarifas vigentes con costo cargado.</div>`;
   wrap.hidden = false;
 }
 // Productos del tarifario con este proveedor (Fase 2.1): de ahí nace la CxP de cada servicio vendido.
