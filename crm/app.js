@@ -35935,13 +35935,37 @@ function tgAptoFotos(u) {
   const propias = CB_APTO_FOTOS.get(Number(u?.id)) || [];
   return propias.length ? propias : [u?.foto_principal].filter(Boolean);
 }
+// Los estilos van acá y no en index.html: si al actualizar queda la página vieja con el app.js nuevo,
+// las fotos salían sin tamaño (2026-12-28).
+const TG_CASA_CSS = `
+.tg-casas{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.tg-casa{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line2);border-radius:14px;overflow:hidden;background:var(--panel)}
+.tg-casa button{font:inherit;cursor:pointer}
+.tg-casa-foto,.tg-casa-mini{position:relative;display:block;width:100%;height:0;margin:0;padding:0;border:0;overflow:hidden;background:var(--bg2)}
+.tg-casa .tg-casa-foto{padding-bottom:62%}
+.tg-casa .tg-casa-mini{padding-bottom:75%;border-radius:6px}
+.tg-casa-foto img,.tg-casa-mini img{position:absolute;top:0;left:0;width:100%;height:100%;max-width:none;object-fit:cover}
+.tg-casa-mas{position:absolute;top:0;left:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.58);color:#fff;font-size:15px;font-weight:800}
+.tg-casa-minis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;padding:6px 6px 0}
+.tg-casa-sinfoto{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;flex:1 0 150px;background:var(--bg2);font-size:14px;color:var(--muted)}
+.tg-casa-sinfoto i{font-size:26px}
+.tg-casa-txt{display:flex;flex-direction:column;gap:5px;padding:12px 14px;line-height:1.35}
+.tg-casa-txt b{font-size:16px;font-weight:800;color:var(--txt)}
+.tg-casa-txt small{font-size:13px;color:var(--muted)}
+.tg-casa-txt em{font-style:normal;font-size:16px;font-weight:800;color:var(--accent-ink)}
+.tg-casa-txt em span{font-size:13px;font-weight:600;color:var(--muted)}
+.tg-casa-txt small.tg-casa-limp{color:var(--amber);font-weight:700}
+.tg-casa-acc{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:auto;padding:0 14px 14px}
+.tg-casa .tg-casa-btn{display:flex;align-items:center;justify-content:center;gap:7px;min-height:44px;padding:0 8px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--txt);font-size:14px;font-weight:700}
+.tg-casa button:focus-visible{outline:2px solid var(--accent-ink);outline-offset:-2px}
+@media (max-width:640px){.tg-casas{grid-template-columns:minmax(0,1fr)}}`;
 function tgAptoGaleriaHtml(u) {
   const fotos = tgAptoFotos(u), n = fotos.length, nombre = esc(u.nombre || 'Apartamento'), MINIS = 4;
-  if (!n) return '<div class="tg-apto-sinfoto"><i class="fas fa-image"></i>Todavía sin fotos propias</div>';
-  const foto = (f, i, ancho, extra = '') => `<button type="button" class="${i ? 'tg-apto-mini' : 'tg-apto-foto'}" data-apto-foto="${u.id}" data-i="${i}" aria-label="Ver foto ${i + 1} de ${n} de ${nombre}"><img src="${esc(fotoMini(f, ancho))}" alt="" loading="lazy">${extra}</button>`;
+  if (!n) return '<div class="tg-casa-sinfoto"><i class="fas fa-image"></i>Todavía sin fotos propias</div>';
+  const foto = (f, i, ancho, extra = '') => `<button type="button" class="${i ? 'tg-casa-mini' : 'tg-casa-foto'}" data-apto-foto="${u.id}" data-i="${i}" aria-label="Ver foto ${i + 1} de ${n} de ${nombre}"><img src="${esc(fotoMini(f, ancho))}" alt="" loading="lazy">${extra}</button>`;
   const resto = n - 1 - MINIS;
   return `${foto(fotos[0], 0, 640)}
-    ${n > 1 ? `<div class="tg-apto-minis">${fotos.slice(1, 1 + MINIS).map((f, i) => foto(f, i + 1, 256, i === MINIS - 1 && resto > 0 ? `<span>+${resto}</span>` : '')).join('')}</div>` : ''}`;
+    ${n > 1 ? `<div class="tg-casa-minis">${fotos.slice(1, 1 + MINIS).map((f, i) => foto(f, i + 1, 256, i === MINIS - 1 && resto > 0 ? `<span class="tg-casa-mas">+${resto}</span>` : '')).join('')}</div>` : ''}`;
 }
 function tgAptoUnidadesHtml(x, unis) {
   const cards = unis.map(u => {
@@ -35952,18 +35976,19 @@ function tgAptoUnidadesHtml(x, unis) {
       ? `Limpieza obligatoria: ${lb && la && lb !== la ? `${tgAptoMonto(lb)} baja/media · ${tgAptoMonto(la)} alta` : tgAptoMonto(lb || la)}` : '';
     const meta = [u.capacidad_max ? `Hasta ${u.capacidad_max} personas` : '', (u.amenidades || []).filter(Boolean).slice(0, 2).join(' · ')].filter(Boolean).join(' · ');
     const n = tgAptoFotos(u).length;
-    return `<article class="tg-apto-card">
-      <div class="tg-apto-txt"><b>${esc(u.nombre || 'Apartamento')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${precios}${limTxt ? `<small class="tg-apto-limp">${esc(limTxt)}</small>` : ''}</div>
+    return `<article class="tg-casa">
       ${tgAptoGaleriaHtml(u)}
-      ${n ? `<div class="tg-apto-acc">
-        <button type="button" class="tg-apto-btn" data-apto-foto="${u.id}" data-i="0"><i class="fas fa-images"></i>Ver ${n} foto${n === 1 ? '' : 's'}</button>
-        <button type="button" class="tg-apto-btn" data-apto-share="${u.id}"><i class="fas fa-share-nodes"></i>Compartir</button>
+      <div class="tg-casa-txt"><b>${esc(u.nombre || 'Apartamento')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${precios}${limTxt ? `<small class="tg-casa-limp">${esc(limTxt)}</small>` : ''}</div>
+      ${n ? `<div class="tg-casa-acc">
+        <button type="button" class="tg-casa-btn" data-apto-foto="${u.id}" data-i="0"><i class="fas fa-images"></i>Ver ${n} foto${n === 1 ? '' : 's'}</button>
+        <button type="button" class="tg-casa-btn" data-apto-share="${u.id}"><i class="fas fa-share-nodes"></i>Compartir</button>
       </div>` : ''}
     </article>`;
   }).join('');
   return `<section class="tg-aptos" aria-label="Apartamentos de ${esc(x.nombre || '')}">
+    <style>${TG_CASA_CSS}</style>
     <div class="tg-aptos-head"><h3>Fotos y precios por apartamento (${unis.length})</h3><small>Precio de venta por noche según temporada · solo hospedaje · limpieza obligatoria aparte</small></div>
-    <div class="tg-aptos-grid">${cards}</div>
+    <div class="tg-casas">${cards}</div>
   </section>`;
 }
 function tgCabeceraHtml(x, nombre, fotos, n) {
