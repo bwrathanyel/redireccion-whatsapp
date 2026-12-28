@@ -30458,7 +30458,7 @@ const TAR_TAB_LABEL = { excursion: 'Excursión', traslado: 'Traslado', hotel: 'H
      `promociones` es una VISTA sobre esas mismas filas. Pedir las dos traía
      cada flyer dos veces (tarjeta de promo + fila de la carpeta) y el conteo de
      promociones del hotel salía inflado. Una sola fuente: `tarifas`. */
-const TAR_SEL_PRODUCTOS = '*, tarifa_destacada_id, tarifas(*, tarifario_bloques(*)), producto_fotos(storage_path,orden,es_principal,activo,credito,credito_url)';
+const TAR_SEL_PRODUCTOS = '*, tarifa_destacada_id, tarifas(*, tarifario_bloques(*)), producto_fotos(storage_path,orden,es_principal,activo,credito,credito_url,habitacion_id)';
 // Filtrar ANTES del límite del embed: sin esto 1000 históricas pueden dejar
 // fuera todas las tarifas actuales de un hotel (Venetur, Aria, Morrocoy).
 const tarConsultaProductos = q => q.eq('tarifas.vigente', true);
@@ -35891,6 +35891,7 @@ function tgAptoProvDe(x) {
 }
 function tgCabeceraAptoHtml(x, nombre, fotos, n, unis) {
   const chip = (ic, txt) => `<span class="tg-dato"><i class="fas ${ic}"></i>${esc(txt)}</span>`;
+  const separadas = (x.producto_fotos || []).some(f => f.habitacion_id != null);
   const maxCap = Math.max(0, ...unis.map(u => Number(u.capacidad_max) || 0));
   const datos = [
     maxCap ? chip('fa-user-group', `Hasta ${maxCap} personas`) : '',
@@ -35903,7 +35904,7 @@ function tgCabeceraAptoHtml(x, nombre, fotos, n, unis) {
     ${fotos.length ? `<div class="tg-mosaico${fotos.length > 1 ? '' : ' tg-mosaico-1'}">
       ${foto(fotos[0], 0, nombre)}
       ${fotos[1] ? foto(fotos[1], 1, '') : ''}
-      ${n > 1 ? `<button type="button" class="tg-verfotos" data-drawer-foto="0"><i class="fas fa-images"></i> Ver ${n} fotos</button>` : ''}
+      ${n > 1 ? `<button type="button" class="tg-verfotos" data-drawer-foto="0"><i class="fas fa-images"></i> Ver ${n} fotos${separadas ? ' del conjunto' : ''}</button>` : ''}
       <button type="button" class="tg-sharefotos" data-compartir-fotos><i class="fas fa-share-nodes"></i> ${n > 1 ? 'Compartir fotos' : 'Compartir foto'}</button>
     </div>` : ''}
     <div class="tg-titular">
@@ -35927,8 +35928,22 @@ function tgAptoResumenHtml(unis) {
     <dl><dt>Incluye</dt><dd>Solo hospedaje por apartamento${conLimpieza ? '; la limpieza se suma como suplemento obligatorio por estadía' : ''}.</dd>${maxCap ? `<dt>Capacidad</dt><dd>Hasta ${maxCap} personas por apartamento.</dd>` : ''}</dl>
   </section>`;
 }
-function tgAptoUnidadesHtml(x, unis, prov) {
-  const fallback = (CB_APTO_FALLBACK?.get(prov) || '') || (fotosRotadas(x, 640)[0] || '');
+// Fotos propias de un apartamento (apto_fotos), la principal primero. Sin fotos se dice: nunca se
+// muestra en su lugar la del conjunto ni la de otro apartamento (dueño 2026-12-28).
+const tgAptoUnidad = id => [...CB_APTO_UNIS.values()].flat().find(u => String(u.id) === String(id));
+function tgAptoFotos(u) {
+  const propias = CB_APTO_FOTOS.get(Number(u?.id)) || [];
+  return propias.length ? propias : [u?.foto_principal].filter(Boolean);
+}
+function tgAptoGaleriaHtml(u) {
+  const fotos = tgAptoFotos(u), n = fotos.length, nombre = esc(u.nombre || 'Apartamento'), MINIS = 4;
+  if (!n) return '<div class="tg-apto-sinfoto"><i class="fas fa-image"></i>Todavía sin fotos propias</div>';
+  const foto = (f, i, ancho, extra = '') => `<button type="button" class="${i ? 'tg-apto-mini' : 'tg-apto-foto'}" data-apto-foto="${u.id}" data-i="${i}" aria-label="Ver foto ${i + 1} de ${n} de ${nombre}"><img src="${esc(fotoMini(f, ancho))}" alt="" loading="lazy">${extra}</button>`;
+  const resto = n - 1 - MINIS;
+  return `${foto(fotos[0], 0, 640)}
+    ${n > 1 ? `<div class="tg-apto-minis">${fotos.slice(1, 1 + MINIS).map((f, i) => foto(f, i + 1, 256, i === MINIS - 1 && resto > 0 ? `<span>+${resto}</span>` : '')).join('')}</div>` : ''}`;
+}
+function tgAptoUnidadesHtml(x, unis) {
   const cards = unis.map(u => {
     const pr = u.precios || {}, pb = Number(pr.baja_media) || 0, pa = Number(pr.alta) || 0;
     const precios = pb || pa ? `<em>${pb ? `${tgAptoMonto(pb)} <span>baja/media</span>` : ''}${pb && pa ? ' · ' : ''}${pa ? `${tgAptoMonto(pa)} <span>alta</span>` : ''}${cbAptoEspecialesHtml(u)}</em>` : '';
@@ -35936,14 +35951,18 @@ function tgAptoUnidadesHtml(x, unis, prov) {
     const limTxt = lb || la
       ? `Limpieza obligatoria: ${lb && la && lb !== la ? `${tgAptoMonto(lb)} baja/media · ${tgAptoMonto(la)} alta` : tgAptoMonto(lb || la)}` : '';
     const meta = [u.capacidad_max ? `Hasta ${u.capacidad_max} personas` : '', (u.amenidades || []).filter(Boolean).slice(0, 2).join(' · ')].filter(Boolean).join(' · ');
-    const img = u.foto_principal || fallback;
-    return `<div class="tg-apto-card">
-      <span class="tg-apto-foto">${img ? `<img src="${esc(fotoMini(img, 384))}" alt="${esc(u.nombre || 'Apartamento')}" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fas fa-house" hidden></i>` : '<i class="fas fa-house"></i>'}</span>
-      <span class="tg-apto-txt"><b>${esc(u.nombre || 'Apartamento')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${precios}${limTxt ? `<small class="tg-apto-limp">${esc(limTxt)}</small>` : ''}</span>
-    </div>`;
+    const n = tgAptoFotos(u).length;
+    return `<article class="tg-apto-card">
+      <div class="tg-apto-txt"><b>${esc(u.nombre || 'Apartamento')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${precios}${limTxt ? `<small class="tg-apto-limp">${esc(limTxt)}</small>` : ''}</div>
+      ${tgAptoGaleriaHtml(u)}
+      ${n ? `<div class="tg-apto-acc">
+        <button type="button" class="tg-apto-btn" data-apto-foto="${u.id}" data-i="0"><i class="fas fa-images"></i>Ver ${n} foto${n === 1 ? '' : 's'}</button>
+        <button type="button" class="tg-apto-btn" data-apto-share="${u.id}"><i class="fas fa-share-nodes"></i>Compartir</button>
+      </div>` : ''}
+    </article>`;
   }).join('');
   return `<section class="tg-aptos" aria-label="Apartamentos de ${esc(x.nombre || '')}">
-    <div class="tg-aptos-head"><h3>Apartamentos (${unis.length})</h3><small>Precio de venta por noche según temporada · solo hospedaje · limpieza obligatoria aparte</small></div>
+    <div class="tg-aptos-head"><h3>Fotos y precios por apartamento (${unis.length})</h3><small>Precio de venta por noche según temporada · solo hospedaje · limpieza obligatoria aparte</small></div>
     <div class="tg-aptos-grid">${cards}</div>
   </section>`;
 }
@@ -36792,20 +36811,22 @@ async function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   // cae a los campos Precio/Vigencia/Adicional por niño de siempre.
   const carpeta = !esPromo && !apto ? tarCarpetaHtml(x) : '';
   const bloques = !esPromo && !apto ? tarBloquesHtml(x) : '';
-  const fotos = fotosRotadas(x, 256);
-  const fotosOrig = fotosRotadas(x);
+  // Complejo de apartamentos: arriba solo las fotos del conjunto; las de cada apartamento van en su tarjeta.
+  const xFotos = apto ? { ...x, producto_fotos: (x.producto_fotos || []).filter(f => f.habitacion_id == null) } : x;
+  const fotos = fotosRotadas(xFotos, 256);
+  const fotosOrig = fotosRotadas(xFotos);
   // Portada grande + tira de miniaturas: con 1 sola fila de 90px las fotos no
   // se veían y el drawer arrancaba directo en texto.
-  const portada = fotos.length ? fotosRotadas(x, 640)[0] : null;
+  const portada = fotos.length ? fotosRotadas(xFotos, 640)[0] : null;
   const subtitulo = esPromo ? [TAR_TAB_LABEL[tarTab], x.productos?.destino].filter(Boolean).join(' · ') : (x.destino || TAR_TAB_LABEL[tarTab]);
   // Hotel con carpeta = dirección A: cabecera con mosaico, descripción suelta y
   // «Políticas del hotel» en caja. Promos y fichas sin tarifas quedan como antes.
   const conTabla = !esPromo && !apto && !!carpeta;
-  const fotosCab = fotos.length ? [fotosRotadas(x, 1280)[0], fotosRotadas(x, 640)[1]].filter(Boolean) : [];
+  const fotosCab = fotos.length ? [fotosRotadas(xFotos, 1280)[0], fotosRotadas(xFotos, 640)[1]].filter(Boolean) : [];
   document.getElementById('drawerContent').innerHTML = `
     ${apto ? tgCabeceraAptoHtml(x, nombre, fotosCab, fotos.length, aptoUnis) : conTabla ? tgCabeceraHtml(x, nombre, fotosCab, fotos.length) :`<div class="dhead dhead-tar">${portada ? '' : `<div class="dava" style="background:${ADV_COLORS[0]}22;color:${ADV_COLORS[0]}"><i class="fas fa-book-open"></i></div>`}<div><div class="dn">${esc(nombre)}</div>
       <div class="dm">${esc(subtitulo)}</div></div></div>`}
-    ${portada && !conTabla ? `<div class="dgaleria">
+    ${portada && !conTabla && !apto ? `<div class="dgaleria">
       <img class="dportada" src="${esc(portada)}" alt="" data-drawer-foto="0">
       ${fotos.length > 1 ? `<div class="dgallery">${fotos.slice(1).map((f, i) => `<img src="${esc(f)}" alt="" loading="lazy" data-drawer-foto="${i + 1}">`).join('')}</div>` : ''}
     </div>
@@ -36836,7 +36857,7 @@ async function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
     ${(conTabla || apto) && x.descripcion ? `<div class="tg-desc">${tarDescClampHtml(formatearTexto(x.descripcion))}</div>` : ''}
     ${conTabla || apto ? tgPoliticasHtml(x) : ''}
     ${conTabla ? '' : bloques}
-    ${apto ? tgAptoUnidadesHtml(x, aptoUnis, aptoProv) : carpeta}
+    ${apto ? tgAptoUnidadesHtml(x, aptoUnis) : carpeta}
     ${conTabla ? bloques : ''}
     ${creditosFotosHtml(x)}
     ${esPromo ? tarIncluyeHtml(x.incluye_tags) : ''}
@@ -36872,6 +36893,8 @@ async function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   document.getElementById('tar-editar-promo')?.addEventListener('click', () => tarAbrirEditorPromo(x.id));
   document.querySelectorAll('[data-drawer-foto]').forEach(el => el.addEventListener('click', () => openLightbox(fotosOrig, +el.dataset.drawerFoto)));
   document.querySelectorAll('#drawerContent [data-compartir-fotos]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); fotosCompartirModal(fotosOrig, null, `Compartir fotos de ${nombre}`); }));
+  document.querySelectorAll('#drawerContent [data-apto-foto]').forEach(b => b.addEventListener('click', () => openLightbox(tgAptoFotos(tgAptoUnidad(b.dataset.aptoFoto)).map(f => fotoGrande(f)), +b.dataset.i)));
+  document.querySelectorAll('#drawerContent [data-apto-share]').forEach(b => b.addEventListener('click', () => { const u = tgAptoUnidad(b.dataset.aptoShare); fotosCompartirModal(tgAptoFotos(u).map(f => fotoGrande(f)), null, `Compartir fotos de ${u?.nombre || nombre}`); }));
   document.querySelectorAll('#drawerContent [data-tar-pdf]').forEach(b => b.addEventListener('click', e => abrirPdfBtTravel(e.currentTarget, x.id, x.nombre)));
   document.querySelectorAll('#drawerContent [data-tar-disp]').forEach(b => b.addEventListener('click', () => disponibilidad().pedir({ producto: x })));
   document.querySelector('#drawerContent [data-tg-cotizar]')?.addEventListener('click', () => trasCerrarDrawer(() => cbDesdeFicha(x.id)));
@@ -45805,7 +45828,19 @@ const cbHotSalesOrden = new Map();
 let cbLeadsRes = [], cbLeadTimer = null, cbLeadTk = 0;
 // Apartamentos propios en Cotizaciones (2026-12-16): productos ligados a Apartamentos sin plan/habitación
 // en sus tarifas vigentes (Paikla) se cotizan por apartamento/noche con los precios de venta de Apartamentos.
-let CB_APTO_P = null, CB_APTO_CFG = new Map(), CB_APTO_UNIS = new Map(), CB_APTO_MODE = new Map(), CB_APTO_FALLBACK = new Map(), CB_APTO_TEMPS = new Map();
+let CB_APTO_P = null, CB_APTO_CFG = new Map(), CB_APTO_UNIS = new Map(), CB_APTO_MODE = new Map(), CB_APTO_FALLBACK = new Map(), CB_APTO_TEMPS = new Map(), CB_APTO_FOTOS = new Map();
+// Todas las fotos por apartamento, para la ficha del complejo. Si falla, la ficha usa la principal.
+async function cbAptoFotosPorUnidad(ids) {
+  const m = new Map();
+  if (!ids.length) return m;
+  try {
+    const { data, error } = await sb.from('apto_fotos').select('apartamento_id,storage_path').eq('activo', true).in('apartamento_id', ids)
+      .order('es_principal', { ascending: false }).order('orden').order('id').limit(2000);
+    if (error) throw error;
+    (data || []).forEach(f => { const k = Number(f.apartamento_id); if (!m.has(k)) m.set(k, []); m.get(k).push(f.storage_path); });
+  } catch (e) { console.warn('fotos por apartamento', e?.message || e); }
+  return m;
+}
 function cbAptoDatos() {
   return CB_APTO_P ||= (async () => {
     try {
@@ -45823,13 +45858,14 @@ function cbAptoDatos() {
         unis.get(pid).push(a);
       });
       unis.forEach(list => list.sort((a, b) => (Number(a.orden) || 0) - (Number(b.orden) || 0) || Number(a.id) - Number(b.id)));
+      const pFotos = cbAptoFotosPorUnidad([...unis.values()].flat().map(a => Number(a.id)));
       const ids = [...cfg.keys()], conPH = new Set();
       if (ids.length) {
         const { data: tars, error: te } = await sb.from('tarifas').select('producto_id,plan,habitacion').in('producto_id', ids).eq('vigente', true).limit(2000);
         if (te) throw te;
         (tars || []).forEach(t => { if (String(t.plan || '').trim() || String(t.habitacion || '').trim()) conPH.add(Number(t.producto_id)); });
       }
-      CB_APTO_CFG = cfg; CB_APTO_UNIS = unis; CB_APTO_FALLBACK = fallback; CB_APTO_TEMPS = temps;
+      CB_APTO_CFG = cfg; CB_APTO_UNIS = unis; CB_APTO_FALLBACK = fallback; CB_APTO_TEMPS = temps; CB_APTO_FOTOS = await pFotos;
       CB_APTO_MODE = new Map(ids.map(id => [id, !conPH.has(id)]));
       return true;
     } catch (e) { console.warn('apartamentos en Cotizaciones', e?.message || e); CB_APTO_P = null; return false; }
@@ -52517,6 +52553,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-28', id: '2026-12-28-paikla-fotos-por-casa', roles: ROLES_TODOS, emoji: '📸', titulo: 'Paikla: las fotos de cada casa, por separado', texto: 'En la ficha de Paikla, arriba salen solo las fotos del conjunto. Más abajo cada casa tiene su propia galería, con botones para ver sus fotos o compartirlas sin mezclarlas con las de otra casa.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-27', id: '2026-12-27-casas-precio-por-fechas', roles: ROLES_TODOS, emoji: '🏡', titulo: 'Paikla con piscina (Jordana): el precio de fin de año sale solo', texto: 'Del 29 de diciembre al 2 de enero la casa está a $250 por noche. El CRM ya lo muestra en la ficha y lo pone solo al cotizar esas fechas. Las demás noches siguen con su precio de temporada, y la limpieza de $45 va aparte.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-27', id: '2026-12-27-crm-en-blanco', roles: ROLES_TODOS, emoji: '🔌', titulo: 'El CRM ya no se queda en blanco al entrar', texto: 'Hoy el CRM podía abrir con las tarjetas vacías y sin menú porque fallaba un servicio externo que usa para arrancar. Ahora esa pieza viene dentro del propio CRM, igual que las gráficas y los PDF. Si todavía lo ves vacío, recarga la página dos veces.' },
   { fecha: '2026-12-26', id: '2026-12-26-full-day-paramo-precio-por-grupo', roles: ROLES_TODOS, emoji: '🏔️', titulo: 'Full Day Páramo: precios por grupo claros y sin «Consultar»', texto: 'En el Tarifario, el Full Day Páramo (salida Mérida) ahora muestra en la tarjeta de la foto el precio real «Desde $150 por grupo» y en cada fila su monto según la cantidad de personas (1 persona $150, 2 personas $180… 8 personas $544). En la ficha, el recuadro de arriba dice «Precio por grupo» con el total para 1 persona y la lista completa de precios, y cada tarifa queda simple: solo el monto total por grupo, sin campos técnicos como «incluye traslado $1» ni «pax mín/máx». En Cotizaciones y Reservas el Full Day elige solo la tarifa que corresponde al número de pasajeros.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
