@@ -43466,7 +43466,7 @@ function cbComboHabitacionesHtml(it, i) {
           <button type="button" id="cb-combo-hab-${i}-${j}" class="ei cb-hab-elegida cb-combo-hab-btn" role="combobox" data-cb-combo-hab-abrir="${j}" aria-haspopup="listbox" aria-expanded="false" aria-controls="cb-combo-hab-menu-${i}-${j}" aria-label="Tipo de habitación ${j + 1}"><span>${esc(cbBonito(actual))}</span><i class="fas fa-chevron-down" aria-hidden="true"></i></button>
           <div id="cb-combo-hab-menu-${i}-${j}" class="cb-picker-lista cb-combo-menu" role="listbox" aria-label="Tipo de habitación ${j + 1}" hidden>${opc.map(o => {
             const f = cbHabitacionFotos(it, o)[0];
-            return `<button type="button" tabindex="-1" role="option" aria-selected="${cbTarNorm(o) === cbTarNorm(actual)}" data-cb-combo-hab-op="${j}" data-hab="${esc(o)}">${f ? `<img src="${esc(fotoMini(f.storage_path, 256))}" width="30" height="30" alt="" loading="lazy" onerror="this.hidden=true">` : ''}<span>${esc(cbBonito(o))}</span></button>`;
+            return `<button type="button" tabindex="-1" role="option" aria-selected="${cbTarNorm(o) === cbTarNorm(actual)}" data-cb-combo-hab-op="${j}" data-hab="${esc(o)}">${f ? `<img src="${esc(fotoMini(f.storage_path, 256))}" width="30" height="30" alt="" loading="lazy" onerror="this.hidden=true">` : ''}<span>${esc(cbBonito(o))}${cbSinCupoHtml(it, o)}</span></button>`;
           }).join('')}</div>
         </div>
         <div class="field cb-combo-adultos"><label class="fl" for="cb-combo-adultos-${i}-${j}">${cbEmo('🧑')}Adultos</label>
@@ -43490,12 +43490,23 @@ async function cbCargarStops() {
   cbStops = data;
   document.querySelectorAll('#cb-items .cb-item').forEach(card => { const it = cbItems[+card.dataset.i]; if (it) cbPintarStop(card, it); });
 }
+// Casas por unidad (2026-12-28, Playa del Sur y Paikla): en los alojamientos de SS_HABITACIONES cada «habitación»
+// es una sola unidad física. No se repite dentro del servicio y la automática prefiere una con cupo en esas noches.
+const cbEsUnidadUnica = it => SS_HABITACIONES.has(Number(it.producto_id));
+const cbUnidadCerrada = (it, hab) => cbEsUnidadUnica(it) && !!cbStopDe({ ...it, hab, habitaciones_lista: null })?.stop.length;
+function cbUnidadRepetida(it) {
+  if (!cbEsUnidadUnica(it) || !it.hab) return '';
+  const lista = cbComboLista(it), vistas = new Set();
+  if (!lista) return cbHabitaciones(it) > 1 ? it.hab : '';
+  return lista.find(r => { const k = cbTarNorm(r.hab), ya = vistas.has(k); vistas.add(k); return k && ya; })?.hab || '';
+}
 function cbStopDe(it) {
   if (it.tipo !== 'hotel' || !cbStops) return null;
   const id = Number(it.producto_id) || Number(cbProductoDe(it)?.id), noches = cbTarNoches(it.ida, it.vuelta);
   if (!id || !noches.length) return null;
-  const habs = SS_HABITACIONES.get(id) || [], hab = it.hab || null;
-  const valeHab = (r) => !habs.length || (hab ? (!r.habitacion || ssHabNorm(r.habitacion) === ssHabNorm(hab)) : !r.habitacion);
+  const habs = SS_HABITACIONES.get(id) || [];
+  const pedidas = (it.habitaciones_lista?.length > 1 ? it.habitaciones_lista : [it]).map(r => r?.hab).filter(Boolean).map(ssHabNorm);
+  const valeHab = (r) => !habs.length || !r.habitacion || pedidas.includes(ssHabNorm(r.habitacion));
   const rangos = cbStops.filter(r => Number(r.producto_id) === id && valeHab(r));
   const de = estado => noches.filter(n => rangos.some(r => r.estado === estado && r.fecha_desde <= n && n <= r.fecha_hasta));
   const stop = de('stop_sale'), rq = de('on_request').filter(n => !stop.includes(n));
@@ -43507,11 +43518,12 @@ function cbStopAlternativas(it, s) {
   const hotel = { rangos: s.rangos, oks: SS_NOCHES.filter(n => Number(n.producto_id) === s.id && n.estado === 'disponible') };
   let ida = cbSumarDias(it.ida, 1);
   if (ida < hoy) ida = hoy;
-  const limite = cbSumarDias(ida, 90);
+  const limite = cbSumarDias(ida, 90), habs = (cbComboLista(it) || [it]).map(r => r.hab || null);
   while (ida <= limite && opciones.length < 3) {
     const vuelta = cbSumarDias(ida, noches);
-    if (ssClasificar(hotel, cbTarNoches(ida, vuelta), true, it.hab || null).tipo === 'ok') {
+    if (habs.every(h => ssClasificar(hotel, cbTarNoches(ida, vuelta), true, h).tipo === 'ok')) {
       const prueba = { ...it, ida, vuelta, auto: undefined, tarifa_manual: false };
+      if (cbEsCombo(it)) prueba.habitaciones_lista = it.habitaciones_lista.map(r => ({ ...r }));
       cbHotelRecalcular(prueba);
       if (prueba._sugerencia?.ok) {
         opciones.push({ ida, vuelta });
@@ -43872,7 +43884,7 @@ function cbAptoSelectorHtml(it, i) {
     return `<button type="button" class="cb-apto-card${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-cb-apto-hab="${esc(t.habitacion)}">
       <span class="cb-apto-foto">${img ? `<img src="${esc(fotoMini(img, 384))}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fas fa-house" hidden></i>` : '<i class="fas fa-house"></i>'}</span>
       ${on ? '<span class="cb-apto-check"><i class="fas fa-check" aria-hidden="true"></i></span>' : ''}
-      <span class="cb-apto-txt"><b>${esc(u.nombre || t.habitacion)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}<em>${precios}</em>${limTxt ? `<small style="color:var(--amber);font-weight:700">${esc(limTxt)}</small>` : ''}</span>
+      <span class="cb-apto-txt"><b>${esc(u.nombre || t.habitacion)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}<em>${precios}</em>${limTxt ? `<small style="color:var(--amber);font-weight:700">${esc(limTxt)}</small>` : ''}${cbSinCupoHtml(it, t.habitacion)}</span>
     </button>`;
   }).join('');
   const conLimpieza = filas.some(t => Object.keys(t._apto?.limpiezas || {}).length);
@@ -46407,12 +46419,12 @@ function cbHotelProbarHabCombo(it, hab, adultos, conNinos, filas, hoy, idx = 0) 
   return { hab, idx, total, cap: datos.cap, minPax: datos.minPax, res };
 }
 // Mejor tipo de habitación para UNA habitación con `adultos` personas (y niños si es la primera fila).
-function cbHotelHabParaOcupacion(it, adultos, conNinos, filas, hoy, opciones) {
-  const opts = opciones || cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+function cbHotelHabParaOcupacion(it, adultos, conNinos, filas, hoy, opciones, usadas = []) {
+  const opts = (opciones || cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion')).filter(h => !usadas.some(u => cbTarNorm(u) === cbTarNorm(h)));
   const validos = [];
-  opts.forEach((h, idx) => { const ev = cbHotelProbarHabCombo(it, h, adultos, conNinos, filas, hoy, idx); if (ev) validos.push(ev); });
+  opts.forEach((h, idx) => { const ev = cbHotelProbarHabCombo(it, h, adultos, conNinos, filas, hoy, idx); if (ev) validos.push({ ...ev, cerrada: Number(cbUnidadCerrada(it, h)) }); });
   if (validos.length) {
-    validos.sort((a, b) => (a.total - b.total) || ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
+    validos.sort((a, b) => (a.cerrada - b.cerrada) || (a.total - b.total) || ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
     return validos[0];
   }
   // Sin fechas o sin tarifa para esas fechas: decidir por capacidad y mínimo de personas.
@@ -46438,16 +46450,19 @@ function cbHotelElegirHabAuto(it, filas, hoy) {
     const cand = opciones.map((h, idx) => {
       const t = filaDe(h), cap = Number(t?._apto?.capacidad_max) || 99;
       const precio = Math.min(...[...TAR_OCUPACION.keys()].map(k => cbTarNum(t?.precios?.[k])).filter(v => v !== null).concat([Infinity]));
-      return { h, idx, cap, precio };
+      return { h, idx, cap, precio, cerrada: Number(cbUnidadCerrada(it, h)) };
     }).filter(x => Number.isFinite(x.precio));
     const cabe = cand.filter(x => x.cap >= personas);
-    const pool = (cabe.length ? cabe : cand).sort((a, b) => a.precio - b.precio || a.cap - b.cap || a.idx - b.idx);
+    const pool = (cabe.length ? cabe : cand).sort((a, b) => a.cerrada - b.cerrada || a.precio - b.precio || a.cap - b.cap || a.idx - b.idx);
     return pool[0]?.h || opciones[0];
   }
   const conFechas = cbTarNoches(it.ida, it.vuelta).length > 0;
   const evaluados = opciones.map((h, idx) => conFechas ? cbHotelProbarHabAuto(it, h, filas, hoy, idx) : null).filter(Boolean);
   if (evaluados.length) {
-    evaluados.sort((a, b) => (a.habs - b.habs) || (a.total - b.total) || ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
+    // Unidad única: primero las que alojan a todos y tienen cupo; dos veces la misma unidad no existe.
+    const rango = x => !cbEsUnidadUnica(it) ? 0 : x.habs > 1 ? 2 : Number(cbUnidadCerrada(it, x.hab));
+    evaluados.forEach(x => { x.rango = rango(x); });
+    evaluados.sort((a, b) => (a.rango - b.rango) || (a.habs - b.habs) || (a.total - b.total) || ((a.cap || 9999) - (b.cap || 9999)) || (a.idx - b.idx));
     return evaluados[0].hab;
   }
   const personas = cbPersonasOcupacion(it);
@@ -46462,9 +46477,15 @@ function cbHotelElegirHabAuto(it, filas, hoy) {
 }
 // Reparte `adultos` en `habsPedidas` habitaciones lo más parejo posible y asigna a cada una el
 // tipo que le corresponde (doble, triple, estudio…). Devuelve filas [{hab, adultos}] o null.
-function cbHotelArmarCombo(it, filas, hoy, habsPedidas) {
+function cbHotelArmarCombo(it, filas, hoy, habsPedidas, vetadas = null) {
   const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
   if (!opciones.length) return null;
+  const unica = cbEsUnidadUnica(it);
+  if (unica && !vetadas) {
+    const cerradas = opciones.filter(h => cbUnidadCerrada(it, h));
+    const libre = cerradas.length ? cbHotelArmarCombo(it, filas, hoy, habsPedidas, cerradas) : null;
+    if (libre) return libre;
+  }
   const total = Math.max(0, Math.floor(Number(it.adultos) || 0));
   if (total < 2) return null;
   const mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
@@ -46473,7 +46494,8 @@ function cbHotelArmarCombo(it, filas, hoy, habsPedidas) {
   for (let h = H0; h >= 2; h--) intentos.push(h);
   for (let h = H0 + 1; h <= Math.min(total, 8); h++) intentos.push(h);
   const memo = new Map();
-  const mejorPara = (adultos, conNinos) => {
+  const mejorPara = (adultos, conNinos, usadas) => {
+    if (unica) return cbHotelHabParaOcupacion(it, adultos, conNinos, filas, hoy, opciones, [...(vetadas || []), ...usadas]);
     const key = `${adultos}|${conNinos ? 1 : 0}`;
     if (!memo.has(key)) memo.set(key, cbHotelHabParaOcupacion(it, adultos, conNinos, filas, hoy, opciones));
     return memo.get(key);
@@ -46501,7 +46523,7 @@ function cbHotelArmarCombo(it, filas, hoy, habsPedidas) {
       const armadas = [];
       let ok = true;
       for (let i = 0; i < h; i++) {
-        const best = mejorPara(parts[i], i === 0 && hasKids);
+        const best = mejorPara(parts[i], i === 0 && hasKids, armadas.map(r => r.hab));
         if (!best) { ok = false; break; }
         // La primera fila guarda los adultos propios; los menores convertidos en adultos los suma el motor.
         armadas.push({ hab: best.hab, adultos: i === 0 ? parts[0] - mayores : parts[i] });
@@ -46520,12 +46542,14 @@ function cbComboNormalizar(it, filas, hoy) {
   const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
   const mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
   const hasKids = Number(it.ninos) > 0 || Number(it.infantes) > 0;
+  const enElPlan = r => opciones.find(o => cbTarNorm(o) === cbTarNorm(r.hab));
+  const usadas = cbEsUnidadUnica(it) ? lista.filter(r => r.manual && enElPlan(r)).map(r => r.hab) : null;
   lista.forEach((r, j) => {
     r.adultos = Math.max(1, Math.min(99, Math.floor(Number(r.adultos) || 1)));
-    const enPlan = opciones.find(o => cbTarNorm(o) === cbTarNorm(r.hab));
+    const enPlan = enElPlan(r);
     if (r.manual && enPlan) return;
-    const best = cbHotelHabParaOcupacion(it, r.adultos + (j === 0 ? mayores : 0), j === 0 && hasKids, filas, hoy, opciones);
-    if (best) r.hab = best.hab;
+    const best = cbHotelHabParaOcupacion(it, r.adultos + (j === 0 ? mayores : 0), j === 0 && hasKids, filas, hoy, opciones, usadas || []);
+    if (best) { r.hab = best.hab; usadas?.push(best.hab); }
     else if (!enPlan && opciones.length) r.hab = opciones[0];
     else if (!r.hab) r.hab = opciones[0] || '';
     if (!enPlan) delete r.manual;
@@ -46608,6 +46632,8 @@ function cbHotelRecalcular(it, aplicar = false) {
     ? { ok: false, texto: 'No hay una tarifa aplicable a este plan y alojamiento. Confirma el precio antes de ingresarlo manualmente.' }
     : cbTarSugerir({ ...it, empate_mayor: true }, filas, cbHoy(), TAR_OCUPACION);
   it._sugerencia = s;
+  const repetida = cbUnidadRepetida(it);
+  if (repetida && s.avisos) s.avisos.unshift(`«${repetida}» es una sola: no se puede cotizar dos veces para las mismas fechas. ${combo ? 'Elige una habitación distinta en cada fila.' : 'Usa «Combinar con otra habitación».'}`);
   if (salidas.length && it._salidaAjustada) {
     if (s.avisos) s.avisos.unshift(`Se ajustó a la salida fija del ${cbFechaLarga(it.ida)} (vuelve el ${cbFechaLarga(it.vuelta)}): este hotel solo vende paquetes con salida fija.`);
     delete it._salidaAjustada;
@@ -46691,14 +46717,16 @@ function cbHabMiniHtml(it, nombre) {
   const foto = cbHabitacionFotos(it, nombre)[0];
   return foto ? `<img src="${esc(fotoMini(foto.storage_path, 256))}" alt="${esc(nombre)}" width="44" height="44" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><small hidden>Sin foto</small>` : '<small class="cb-hab-sin-foto">Sin foto</small>';
 }
+const cbSinCupoHtml = (it, h) => cbUnidadCerrada(it, h) ? '<small style="display:block;font-size:13px;color:var(--danger)">Sin cupo en esas fechas</small>' : '';
 function cbHabitacionHtml(it, i, opciones, etiqueta = 'Habitación', reserva = false, compacto = false) {
   const foto = cbHabitacionFotos(it, it.hab || (opciones.length === 1 ? opciones[0] : ''))[0], tipo = etiqueta.toLowerCase();
   const elegir = it._cargando ? 'Cargando opciones…' : `Elegir ${tipo}`;
   const fichas = reserva ? cbHotelHabitaciones.get(Number(it.producto_id)) || [] : [];
   const mini = h => reserva && !cbHabitacionFotos(it, h).length ? '' : cbHabMiniHtml(it, h);
+  const sinCupo = h => it === cbItems[i] ? cbSinCupoHtml(it, h) : ''; // en reservas y vouchers esas noches son del propio cliente
   const opcion = h => {
     const cupo = fichas.find(f => f.nombre_norm === tarNombreNorm(h))?.capacidad_max;
-    return `<button type="button" tabindex="-1" role="option" aria-selected="${cbTarNorm(it.hab) === cbTarNorm(h)}" data-cb-hab="${esc(h)}">${mini(h)}<span>${esc(h)}${cupo ? `<small>Hasta ${esc(String(cupo))} personas</small>` : ''}</span></button>`;
+    return `<button type="button" tabindex="-1" role="option" aria-selected="${cbTarNorm(it.hab) === cbTarNorm(h)}" data-cb-hab="${esc(h)}">${mini(h)}<span>${esc(h)}${cupo ? `<small>Hasta ${esc(String(cupo))} personas</small>` : ''}${sinCupo(h)}</span></button>`;
   };
   const grupos = reserva && opciones.some(rvEsCabana) && opciones.some(h => !rvEsCabana(h))
     ? [['Habitaciones', opciones.filter(h => !rvEsCabana(h))], ['Cabañas y chalets', opciones.filter(rvEsCabana)]] : [];
