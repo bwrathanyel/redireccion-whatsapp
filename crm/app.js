@@ -37334,6 +37334,58 @@ const fcFotoNombre = (url, i) => {
   const limpio = String(url).split('?')[0].split('/').pop() || `foto-${i + 1}`;
   return `${limpio.replace(/\.(jpe?g|png|webp)$/i, '') || `foto-${i + 1}`}-${i + 1}.jpg`;
 };
+async function fotoAlPortapapeles(file) {
+  if (!window.ClipboardItem) return false;
+  try {
+    const bmp = await createImageBitmap(file), c = document.createElement('canvas');
+    c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
+    const png = await new Promise(r => c.toBlob(r, 'image/png'));
+    await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
+    return true;
+  } catch (e) { console.warn('copiar foto', e); return false; }
+}
+async function fcArchivo(url, i) {
+  const blob = await lbBajarFoto(url.replace('/_d/2048/', '/_d/1280/'));
+  return new File([blob], fcFotoNombre(url, i), { type: blob.type || 'image/jpeg' });
+}
+// Compartir es para el cliente, por WhatsApp (dueño 2026-12-28). La hoja del sistema lleva las fotos como
+// archivos, en el celular y en la PC con WhatsApp instalado. Devuelve false si la persona canceló.
+async function fcWhatsapp(files, texto) {
+  if (!navigator.canShare?.({ files })) return fcWhatsappWeb(files, texto);
+  if (texto) navigator.clipboard?.writeText(texto).catch(() => {});
+  try { await navigator.share({ files, ...(texto ? { text: texto } : {}) }); } catch (e) {
+    return e.name === 'AbortError' ? false : fcWhatsappWeb(files, texto);
+  }
+  if (texto) okToast('Si WhatsApp no trae el texto, pégalo: quedó copiado');
+  return true;
+}
+// Sin hoja del sistema la página no puede meter archivos en WhatsApp: una foto queda copiada para pegar; varias se descargan.
+async function fcWhatsappWeb(files, texto) {
+  const tactil = docTactil(), copiada = !tactil && files.length === 1 && await fotoAlPortapapeles(files[0]);
+  if (!copiada) files.forEach(f => descargarArchivo(f, f.name));
+  okToast(copiada ? 'Foto copiada: en WhatsApp abre el chat y pega con Ctrl+V'
+    : `${files.length > 1 ? `Se descargaron ${files.length} fotos: agrégalas` : 'Se descargó la foto: agrégala'} al chat de WhatsApp`);
+  if (tactil) { cbAbrirWhatsapp('', texto); return true; }
+  const w = window.open(`https://web.whatsapp.com/${texto ? `send?text=${encodeURIComponent(texto)}` : ''}`, 'whatsapp');
+  if (w) w.opener = null;
+  return true;
+}
+const FC_WA_CSS = `
+#foto-compartir .fc-caja label{font-size:13px}
+#foto-compartir .fc-caja textarea{font-size:14px}
+.fc-wa,.fc-waweb{display:flex;flex:none;align-items:center;justify-content:center;gap:9px;width:100%;border-radius:12px;font:inherit;font-weight:800;cursor:pointer}
+.fc-wa{min-height:54px;border:0;background:#128c4b;color:#fff;font-size:16px}
+.fc-wa i{font-size:22px}
+.fc-wa:hover:not(:disabled){background:#0f7a41}
+.fc-wa:disabled{opacity:.6;cursor:default}
+.fc-waweb{min-height:44px;border:1px solid var(--line2);background:transparent;color:var(--txt);font-size:14px}
+.fc-waweb:disabled{opacity:.5;cursor:default}
+.fc-wa:focus-visible,.fc-waweb:focus-visible,.fc-crm summary:focus-visible{outline:2px solid var(--accent-ink);outline-offset:2px}
+.fc-crm{flex:none;border-top:1px solid var(--line2)}
+.fc-crm summary{display:flex;align-items:center;min-height:44px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer}
+.fc-crm[open]{display:flex;flex-direction:column;gap:9px}
+.fc-crm .fc-chats{margin:8px 0}
+.fc-crm .dbtn{width:100%}`;
 const fcMini = u => String(u).replace(/\/_d\/\d+\//, '/_d/256/');
 async function fcEnviarFotos(chat, urls, texto, onProgreso) {
   const errores = [];
@@ -37358,23 +37410,44 @@ function fotosCompartirModal(urls, selInicial = null, titulo = 'Compartir fotos'
   const multi = fotos.length > 1;
   const m = document.createElement('div');
   m.id = 'foto-compartir'; m.setAttribute('role', 'dialog'); m.setAttribute('aria-modal', 'true'); m.setAttribute('aria-labelledby', 'fc-titulo');
-  m.innerHTML = `<div class="fc-caja">
+  m.innerHTML = `<style>${FC_WA_CSS}</style><div class="fc-caja">
     <div class="fc-cab"><h3 id="fc-titulo">${esc(titulo)}</h3><button type="button" class="fc-x" data-fc="cerrar" aria-label="Cerrar"><i class="fas fa-times"></i></button></div>
     ${multi ? `<div class="fc-fotos-cab"><label>Fotos a enviar <b id="fc-cuenta"></b></label><span><button type="button" class="fc-link" data-fc="todas">Todas</button><button type="button" class="fc-link" data-fc="ninguna">Ninguna</button></span></div>
     <div class="fc-fotos" id="fc-fotos">${fotos.map((u, i) => `<button type="button" class="fc-foto-sel${sel.has(i) ? ' on' : ''}" data-foto="${i}" aria-pressed="${sel.has(i)}" aria-label="Foto ${i + 1}"><img src="${esc(fcMini(u))}" alt="" loading="lazy"><span class="fc-chk"><i class="fas fa-check"></i></span></button>`).join('')}</div>` : `<img class="fc-foto" src="${esc(fotos[0])}" alt="Vista previa de la foto que vas a compartir">`}
     <label for="fc-texto">Texto que acompaña ${multi ? 'las fotos' : 'la foto'}</label>
     <textarea id="fc-texto" rows="2" maxlength="1000" placeholder="Escribe un mensaje (opcional)"></textarea>
-    <label for="fc-buscar">Enviar a</label>
-    <input id="fc-buscar" type="search" placeholder="Buscar chat o cliente" autocomplete="off">
-    <div class="fc-chats" id="fc-chats"><div class="fc-vacio">Cargando chats…</div></div>
-    <div class="fc-pie"><button type="button" class="dbtn gh" data-fc="cerrar">Cancelar</button><button type="button" class="dbtn save" data-fc="enviar" disabled><i class="fas fa-paper-plane"></i> <span>Elige un chat</span></button></div>
+    <button type="button" class="fc-wa" data-fc="wa" disabled><i class="fab fa-whatsapp" aria-hidden="true"></i><span>Preparando…</span></button>
+    ${docTactil() ? '' : '<button type="button" class="fc-waweb" data-fc="waweb" disabled><i class="fas fa-desktop" aria-hidden="true"></i>Usar WhatsApp Web</button>'}
+    <details class="fc-crm"><summary>Enviar a un chat del CRM</summary>
+      <input id="fc-buscar" type="search" placeholder="Buscar chat o cliente" aria-label="Buscar chat o cliente" autocomplete="off">
+      <div class="fc-chats" id="fc-chats"><div class="fc-vacio">Cargando chats…</div></div>
+      <button type="button" class="dbtn save" data-fc="enviar" disabled><i class="fas fa-paper-plane"></i> <span>Elige un chat</span></button>
+    </details>
   </div>`;
   let chats = [], elegido = null;
   const enviar = m.querySelector('[data-fc="enviar"]'), lista = m.querySelector('#fc-chats');
   const cuenta = m.querySelector('#fc-cuenta'), grid = m.querySelector('#fc-fotos');
   const elegidas = () => fotos.filter((_, i) => sel.has(i));
+  // Las fotos se bajan al abrir: el navegador solo deja compartir justo después del toque, sin esperas en el medio.
+  const archivos = new Map(), bajando = new Set(), fallidas = new Set();
+  const wa = m.querySelector('[data-fc="wa"]'), waWeb = m.querySelector('[data-fc="waweb"]');
+  const indices = () => fotos.map((_, i) => i).filter(i => sel.has(i));
+  const pintaWa = () => {
+    const idx = indices(), n = idx.length, falta = idx.some(i => bajando.has(i)), fallo = idx.some(i => fallidas.has(i));
+    wa.disabled = !n || falta;
+    if (waWeb) waWeb.disabled = !n || falta || fallo;
+    wa.querySelector('span').textContent = !n ? 'Elige al menos una foto' : falta ? 'Preparando fotos…' : fallo ? 'No cargaron todas. Reintentar' : `Enviar ${n > 1 ? `${n} fotos` : 'la foto'} por WhatsApp`;
+  };
+  const preparar = () => {
+    indices().filter(i => !archivos.has(i) && !bajando.has(i) && !fallidas.has(i)).forEach(i => {
+      bajando.add(i);
+      fcArchivo(fotos[i], i).then(f => archivos.set(i, f), () => fallidas.add(i)).then(() => { bajando.delete(i); if (m.isConnected) pintaWa(); });
+    });
+    pintaWa();
+  };
   const pintaSeleccion = () => {
     if (cuenta) cuenta.textContent = `${sel.size} de ${fotos.length}`;
+    preparar();
     if (grid) grid.querySelectorAll('[data-foto]').forEach(b => { const on = sel.has(Number(b.dataset.foto)); b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
   };
   const pinta = () => {
@@ -37399,6 +37472,13 @@ function fotosCompartirModal(urls, selInicial = null, titulo = 'Compartir fotos'
     if (e.target === m || e.target.closest('[data-fc="cerrar"]')) return fcCerrar();
     const fila = e.target.closest('.fc-chat');
     if (fila) { elegido = chats.find(c => c.clave === fila.dataset.clave) || null; return pinta(); }
+    const porWeb = e.target.closest('[data-fc="waweb"]');
+    if (porWeb || e.target.closest('[data-fc="wa"]')) {
+      if (indices().some(i => fallidas.has(i))) { fallidas.clear(); return preparar(); }
+      const files = indices().map(i => archivos.get(i)).filter(Boolean), texto = m.querySelector('#fc-texto').value.trim();
+      if (files.length && await (porWeb ? fcWhatsappWeb : fcWhatsapp)(files, texto)) fcCerrar();
+      return;
+    }
     if (!e.target.closest('[data-fc="enviar"]') || !elegido) return;
     const listaFotos = elegidas();
     if (!listaFotos.length) return;
@@ -37418,8 +37498,10 @@ function fotosCompartirModal(urls, selInicial = null, titulo = 'Compartir fotos'
   document.body.appendChild(m);
   pintaSeleccion();
   if (!docTactil()) m.querySelector('#fc-texto').focus();
-  fcCargarChats().then(c => { chats = c; if (m.isConnected) pinta(); })
-    .catch(() => { lista.innerHTML = '<div class="fc-vacio">No se pudieron cargar los chats</div>'; });
+  m.querySelector('.fc-crm').addEventListener('toggle', () => {
+    fcCargarChats().then(c => { chats = c; if (m.isConnected) pinta(); })
+      .catch(() => { lista.innerHTML = '<div class="fc-vacio">No se pudieron cargar los chats</div>'; });
+  }, { once: true });
 }
 function lbCompartirFoto() {
   const urls = lbFotos.filter(lbEsTarifario);
@@ -39400,16 +39482,7 @@ async function chatWhatsappAdj(m) {
   if (!m) return;
   if (docTactil()) return chatCompartirAdj(m);
   let file; try { file = await chatArchivoAdj(m); } catch { errToast('No se pudo cargar el archivo. Reintenta.'); return; }
-  let copiada = false;
-  if (m.tipo === 'imagen' && window.ClipboardItem) {
-    try {
-      const bmp = await createImageBitmap(file), c = document.createElement('canvas');
-      c.width = bmp.width; c.height = bmp.height; c.getContext('2d').drawImage(bmp, 0, 0);
-      const png = await new Promise(r => c.toBlob(r, 'image/png'));
-      await navigator.clipboard.write([new ClipboardItem({ 'image/png': png })]);
-      copiada = true;
-    } catch (e) { console.warn('copiar foto', e); }
-  }
+  const copiada = m.tipo === 'imagen' && await fotoAlPortapapeles(file);
   if (!copiada) descargarArchivo(file, file.name);
   const w = window.open('https://web.whatsapp.com/', 'whatsapp');
   if (w) w.opener = null;
@@ -52578,6 +52651,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-28', id: '2026-12-28-compartir-fotos-whatsapp', roles: ROLES_TODOS, emoji: '💬', titulo: 'Compartir fotos: directo por WhatsApp', texto: 'El botón «Compartir» de las fotos del Tarifario ahora es para el cliente: eliges las fotos, escribes el mensaje y tocas «Enviar por WhatsApp». En la computadora también puedes usar WhatsApp Web. El envío a un chat del CRM sigue abajo, en «Enviar a un chat del CRM».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-28', id: '2026-12-28-paikla-fotos-por-casa', roles: ROLES_TODOS, emoji: '📸', titulo: 'Paikla: las fotos de cada casa, por separado', texto: 'En la ficha de Paikla, arriba salen solo las fotos del conjunto. Más abajo cada casa tiene su propia galería, con botones para ver sus fotos o compartirlas sin mezclarlas con las de otra casa.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-27', id: '2026-12-27-casas-precio-por-fechas', roles: ROLES_TODOS, emoji: '🏡', titulo: 'Paikla con piscina (Jordana): el precio de fin de año sale solo', texto: 'Del 29 de diciembre al 2 de enero la casa está a $250 por noche. El CRM ya lo muestra en la ficha y lo pone solo al cotizar esas fechas. Las demás noches siguen con su precio de temporada, y la limpieza de $45 va aparte.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-27', id: '2026-12-27-crm-en-blanco', roles: ROLES_TODOS, emoji: '🔌', titulo: 'El CRM ya no se queda en blanco al entrar', texto: 'Hoy el CRM podía abrir con las tarjetas vacías y sin menú porque fallaba un servicio externo que usa para arrancar. Ahora esa pieza viene dentro del propio CRM, igual que las gráficas y los PDF. Si todavía lo ves vacío, recarga la página dos veces.' },
