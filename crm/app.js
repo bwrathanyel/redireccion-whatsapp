@@ -26,6 +26,7 @@ import { crearCalendarioRango } from './cotizaciones-calendario.js';
 import { crearImportacionServicio } from './reservas-importacion.js';
 import { serviciosDeImportacion, viajerosDeImportacion, sincronizarViajerosImportados, finalizarImportaciones } from './reservas-importacion-borrador.js';
 import { crearDisponibilidad, rankAloj, alojClaro, habDeTarifa, nombreSoloHab } from './disponibilidad.js';
+import { crearMensajeCasas } from './mensaje-casas-panel.js';
 import { crearProspeccion } from './prospeccion.js';
 import { crearFacturasEmpresa } from './facturas-empresa.js';
 import { crearLlamadasWa } from './llamadas-wa.js';
@@ -24600,6 +24601,7 @@ function setupStopSales() {
   document.getElementById('ss-disp-hotel')?.addEventListener('change', () => { ssDispPintarHabs(); ssDispUltima(); ssDispPreview(); });
   document.getElementById('ss-disp-hab')?.addEventListener('change', ssDispPreview);
   document.getElementById('ss-disp-publicar')?.addEventListener('click', ssDispPublicar);
+  mensajeCasas().iniciar();
 
   const ent = document.getElementById('ss-v-entrada');
   const sal = document.getElementById('ss-v-salida');
@@ -25391,7 +25393,10 @@ function ssPintarDetalleDia() {
   </div>`;
 }
 
+let MENSAJE_CASAS = null;
+const mensajeCasas = () => MENSAJE_CASAS ||= crearMensajeCasas({ sb, esc, okToast, errToast, esOficina, alPublicar: () => loadStopSalesVigentes() });
 async function loadStopSalesVigentes() {
+  mensajeCasas().mostrar();
   const pintarEstado = (html) => {
     document.getElementById('ss-v-resultado').innerHTML = html;
     document.getElementById('ss-vigentes').innerHTML = html;
@@ -53231,6 +53236,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-28', id: '2026-12-28-mensaje-casas', roles: ['admin', 'administrativo'], emoji: '📋', titulo: 'Disponibilidad: pega el mensaje completo de las casas', texto: 'En Stop Sales, abre «Pegar mensaje de casas» y pega el mensaje del grupo tal como llegó. El CRM separa cada casa, muestra qué noches se abren y cuáles se cierran, y publica todo junto cuando lo confirmas. Si una casa no está en el CRM, queda visible en «Último mensaje de casas».', donde: { sec: 'stop-sales', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-28', id: '2026-12-28-paquete-merida-cotizar', roles: ROLES_TODOS, emoji: '🎒', titulo: 'Paquetes de Mérida: se cotizan completos', texto: 'En el Refugio Mifafi, al elegir el plan «Paquete» salen solos el precio por persona, las noches y todo lo que incluye, en la pantalla y en el PDF. Ejemplo: Plan Apartadero Mágico de 3 días y 2 noches para 2 adultos, $400. Con otra cantidad de personas o con niños, el CRM te avisa que confirmes el precio con el proveedor.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-28', id: '2026-12-28-casas-noche-por-noche', roles: ROLES_TODOS, emoji: '🏡', titulo: 'Paikla: cada noche se cobra a su precio', texto: 'Si la estadía cruza dos temporadas, el cotizador ya no cobra todas las noches como temporada alta. Ejemplo: Arenara del 16 al 20 de enero son 2 noches a $220 y 2 noches a $160, más $45 de limpieza: $805. La tarjeta de cada casa muestra esa cuenta.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-28', id: '2026-12-28-compartir-fotos-whatsapp', roles: ROLES_TODOS, emoji: '💬', titulo: 'Compartir fotos: directo por WhatsApp', texto: 'El botón «Compartir» de las fotos del Tarifario ahora es para el cliente: eliges las fotos, escribes el mensaje y tocas «Enviar por WhatsApp». En la computadora también puedes usar WhatsApp Web. El envío a un chat del CRM sigue abajo, en «Enviar a un chat del CRM».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },

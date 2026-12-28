@@ -7824,6 +7824,24 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ss-disp-chip small{font-size:11px;font-weight:600;color:var(--muted)}
 .ss-disp-chip.st{border-color:color-mix(in srgb,var(--danger) 50%,transparent);background:color-mix(in srgb,var(--danger) 12%,transparent)}
 .ss-disp-aviso{margin-top:10px;font-size:12px;color:var(--amber)}
+.ss-disp-chip.am{border-color:color-mix(in srgb,var(--amber) 55%,transparent);background:color-mix(in srgb,var(--amber) 14%,transparent)}
+.mc-lista{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:12px;margin-top:12px}
+.mc-casa{border:1px solid var(--line2);border-radius:12px;padding:14px;font-size:14px;min-width:0}
+.mc-casa.falta,.mc-casa.mal{border-color:var(--amber)}
+.mc-casa label{display:block;margin-top:10px}
+.mc-casa select{width:100%}
+.mc-cab{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 8px}
+.mc-cab small{font-size:13px;color:var(--muted)}
+.mc-est{margin-left:auto;font-size:13px;font-weight:700;color:var(--muted)}
+.mc-casa.ok .mc-est{color:var(--green)}
+.mc-casa.falta .mc-est,.mc-casa.mal .mc-est{color:var(--amber)}
+.mc-txt{margin-top:6px;font-size:13px;line-height:1.5;color:var(--muted);white-space:pre-line;overflow-wrap:anywhere}
+.mc-casa .ss-disp-sec h4,.mc-casa .ss-disp-chip,.mc-casa .ss-disp-aviso,#mc-ultimo .ss-disp-aviso,#mc-revision>.ss-disp-aviso{font-size:13px}
+.mc-salida{border:1px solid var(--line2);border-radius:12px;padding:10px 14px;margin:14px 0 0;font-size:14px}
+.mc-salida legend{font-weight:700;padding:0 6px}
+.mc-salida label{display:flex;align-items:center;gap:8px;min-height:36px;cursor:pointer}
+#mc-ultimo[hidden]{display:none}
+.mc-pie{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;font-size:14px}
 .ss-v-tramos{margin-top:9px;font-size:12px;color:var(--muted);line-height:1.7}
 .ss-v-tramos b{color:var(--txt)}
 .ss-rotulo{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);margin-bottom:7px}
@@ -15452,6 +15470,21 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
           </div>
         </div>
         </div>
+      </details>
+
+      <!-- Mensaje completo de las casas (grupo de WhatsApp): mensaje-casas-panel.js -->
+      <details class="dsec ss-admin" id="mc-box" style="margin-top:14px;display:none">
+        <summary><i class="fas fa-paste dsec-ic"></i> Pegar mensaje de casas <i class="fas fa-chevron-down dsec-arrow"></i></summary>
+        <div class="dsec-body">
+        <div class="ce-intro">Pega el mensaje del grupo tal como llegó, con todas las casas. Nada se publica hasta que lo revises y confirmes.</div>
+        <label class="ss-disp-txt"><span class="fl">Mensaje del grupo</span><textarea class="ei" id="mc-texto" rows="9" maxlength="8000" placeholder="Disponible. Ciudad Flamingo&#10;Paikla #6 del 7 al 9 enero y del 12 en adelante"></textarea></label>
+        <div style="margin-top:10px"><button class="dbtn" id="mc-leer" type="button"><i class="fas fa-magnifying-glass"></i> Leer mensaje</button></div>
+        <div id="mc-revision" aria-live="polite"></div>
+        </div>
+      </details>
+      <details class="dsec" id="mc-ultimo" style="margin-top:14px" hidden>
+        <summary><i class="fas fa-message dsec-ic"></i> Último mensaje de casas <span class="ss-admin-meta" id="mc-ultimo-meta"></span><i class="fas fa-chevron-down dsec-arrow"></i></summary>
+        <div class="dsec-body" id="mc-ultimo-cuerpo"></div>
       </details>
 
       <!-- Disponibilidad por texto (Gremary manda «3 a 5 / 1 doble»): oficina, cualquier destino menos Margarita (hoteles del destino). -->
