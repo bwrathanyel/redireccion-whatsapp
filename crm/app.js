@@ -7898,7 +7898,9 @@ function rvAptoReservaPintar(st = RV_FORM?.hotel, avisoExtra = '') {
     const img = u.foto_principal || CB_APTO_FALLBACK?.get(compId) || '';
     const cap = u.capacidad_max ? `Hasta ${u.capacidad_max} personas` : '', amen = (u.amenidades || []).filter(Boolean).slice(0, 2).join(' · ');
     const meta = [cap, amen].filter(Boolean).join(' · ');
-    const precio = cbEsHotelApto(st) && u.precios ? cbAptoPrecioNoche(u, temp, cbTarNoches(st.ida, st.vuelta)) : 0;
+    const nochesSt = cbTarNoches(st.ida, st.vuelta), precioHtml = !cbEsHotelApto(st) || !u.precios ? ''
+      : nochesSt.length ? cbAptoPrecioHtml(u, CB_APTO_TEMPS.get(cbAptoProveedor(st)), nochesSt, false)
+      : Number(u.precios.baja_media) || Number(u.precios.alta) ? `$${cbMonto(Number(u.precios.baja_media) || Number(u.precios.alta))} <span>/ noche</span>` : '';
     const limp = cbEsHotelApto(st) ? Number((u.limpiezas || {})[temp]) || 0 : 0;
     const estTxt = conDisp ? (ocupada ? (String(u.id) === suyo ? 'Asignado a este servicio' : 'Ocupado en esas fechas') : 'Libre en esas fechas')
       : (hayFechas ? 'Consultando disponibilidad…' : 'Elige llegada y salida para ver disponibilidad');
@@ -7907,7 +7909,7 @@ function rvAptoReservaPintar(st = RV_FORM?.hotel, avisoExtra = '') {
       <span class="cb-apto-foto">${img ? `<img src="${esc(fotoMini(img, 384))}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fas fa-house" hidden></i>` : '<i class="fas fa-house"></i>'}</span>
       ${on ? '<span class="cb-apto-check"><i class="fas fa-check" aria-hidden="true"></i></span>' : ''}
       <span class="cb-apto-txt"><b>${esc(u.nombre)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}
-        <small style="color:${estCol};font-weight:700">${esc(estTxt)}</small>${precio > 0 ? `<em>$${cbMonto(precio)} <span>/ noche</span>${limp > 0 ? ` · <span>+ limpieza $${cbMonto(limp)}</span>` : ''}</em>` : ''}</span>
+        <small style="color:${estCol};font-weight:700">${esc(estTxt)}</small>${precioHtml ? `<em>${precioHtml}${limp > 0 ? ` · <span>+ limpieza $${cbMonto(limp)}</span>` : ''}</em>` : ''}</span>
     </button>`;
   }).join('');
   const conLimpieza = cbEsHotelApto(st) && lista.some(u => Object.keys(u.limpiezas || {}).length);
@@ -43990,13 +43992,14 @@ const cbCondsHtml = conds => !conds.length ? '' : cbMovil.matches ? `<details cl
 function cbAptoSelectorHtml(it, i) {
   const filas = cbHotelFilas(it), prov = cbAptoProveedor(it);
   if (!filas.length) return '<div class="field cb-full cb-apto-field"><span class="fl">🏡 Por apartamento por noche</span><div class="cb-condicion">No hay apartamentos con precio cargado en Apartamentos.</div></div>';
-  const fallback = CB_APTO_FALLBACK.get(prov) || '', temp = cbTemporadaApto(it), hayFechas = cbTarNoches(it.ida, it.vuelta).length > 0;
-  const cards = filas.map(t => {
+  const fallback = CB_APTO_FALLBACK.get(prov) || '', temp = cbTemporadaApto(it), noches = cbTarNoches(it.ida, it.vuelta), hayFechas = noches.length > 0;
+  const altas = CB_APTO_TEMPS.get(prov) || [], tempTxt = cbAptoTemporadaTexto(altas, noches);
+  // Una casa puede traer varias filas (una por precio): una sola tarjeta.
+  const cards = filas.filter((t, k) => filas.findIndex(x => x._apto === t._apto) === k).map(t => {
     const u = t._apto || {}, on = cbTarNorm(it.hab) === cbTarNorm(t.habitacion);
-    const vals = Object.entries(t.precios || {}).filter(([k, v]) => k !== 'base' && cbTarNum(v) !== null).map(([, v]) => Number(v));
-    const precio = vals.length ? Math.min(...vals) : 0, img = u.foto_principal || fallback;
+    const img = u.foto_principal || fallback;
     const pBaja = Number(u.precios?.baja_media) || 0, pAlta = Number(u.precios?.alta) || 0;
-    const precios = hayFechas ? `$${cbMonto(precio)} <span>/ noche · ${temp === 'alta' ? 'alta' : 'baja o media'}</span>` : `$${cbMonto(pBaja || pAlta)} <span>baja/media</span>${pAlta && pAlta !== pBaja ? ` · $${cbMonto(pAlta)} <span>alta</span>` : ''}${cbAptoEspecialesHtml(u)}`;
+    const precios = hayFechas ? cbAptoPrecioHtml(u, altas, noches) : `$${cbMonto(pBaja || pAlta)} <span>baja/media</span>${pAlta && pAlta !== pBaja ? ` · $${cbMonto(pAlta)} <span>alta</span>` : ''}${cbAptoEspecialesHtml(u)}`;
     const lim = u.limpiezas || {}, limBaja = Number(lim.baja_media) || 0, limAlta = Number(lim.alta) || 0, limAhora = Number(lim[temp]) || 0;
     const limTxt = hayFechas ? (limAhora > 0 ? `Limpieza obligatoria: $${cbMonto(limAhora)}` : '')
       : limBaja && limAlta && limBaja !== limAlta ? `Limpieza obligatoria: $${cbMonto(limBaja)} baja/media · $${cbMonto(limAlta)} alta`
@@ -44009,7 +44012,7 @@ function cbAptoSelectorHtml(it, i) {
     </button>`;
   }).join('');
   const conLimpieza = filas.some(t => Object.keys(t._apto?.limpiezas || {}).length);
-  return `<div class="field cb-full cb-apto-field" data-campo="hab"><span class="fl" id="cb-apto-l-${i}">🏡 Por apartamento por noche</span><div class="cb-apto-grid" role="radiogroup" aria-labelledby="cb-apto-l-${i}">${cards}</div>${hayFechas ? `<small class="cb-condicion">Precio de venta por apartamento y noche según la temporada (${temp === 'alta' ? 'alta' : 'baja/media'}); solo hospedaje.${conLimpieza ? ' La limpieza del apartamento se suma como suplemento obligatorio una vez por estadía.' : ''}</small>` : `<small class="cb-condicion">Elige fechas para aplicar la temporada alta o baja/media${conLimpieza ? ' y la limpieza obligatoria' : ''}.</small>`}</div>`;
+  return `<div class="field cb-full cb-apto-field" data-campo="hab"><span class="fl" id="cb-apto-l-${i}">🏡 Por apartamento por noche</span><div class="cb-apto-grid" role="radiogroup" aria-labelledby="cb-apto-l-${i}">${cards}</div>${hayFechas ? `<small class="cb-condicion">Precio de venta por apartamento y noche según la temporada (${tempTxt || 'la estadía cruza dos temporadas: cada noche va a su precio'}); solo hospedaje.${conLimpieza ? ' La limpieza del apartamento se suma como suplemento obligatorio una vez por estadía.' : ''}</small>` : `<small class="cb-condicion">Elige fechas para aplicar la temporada alta o baja/media${conLimpieza ? ' y la limpieza obligatoria' : ''}.</small>`}</div>`;
 }
 function cbItemHtml(it, i) {
   const tipo = CB_TIPOS[it.tipo] ? it.tipo : 'boleto', hotel = tipo === 'hotel', apto = hotel && cbEsHotelApto(it), porHab = cbPorHabitacion(it);
@@ -45959,9 +45962,10 @@ function cbAptoDatos() {
       const pFotos = cbAptoFotosPorUnidad([...unis.values()].flat().map(a => Number(a.id)));
       const ids = [...cfg.keys()], conPH = new Set();
       if (ids.length) {
-        const { data: tars, error: te } = await sb.from('tarifas').select('producto_id,plan,habitacion').in('producto_id', ids).eq('vigente', true).limit(2000);
+        const { data: tars, error: te } = await sb.from('tarifas').select('producto_id,plan,habitacion,fuente_archivo').in('producto_id', ids).eq('vigente', true).limit(2000);
         if (te) throw te;
-        (tars || []).forEach(t => { if (String(t.plan || '').trim() || String(t.habitacion || '').trim()) conPH.add(Number(t.producto_id)); });
+        // Las filas «Apartamentos del CRM · …» son la copia de estos mismos precios para la web y la IA: no cuentan.
+        (tars || []).filter(t => !String(t.fuente_archivo || '').startsWith('Apartamentos del CRM')).forEach(t => { if (String(t.plan || '').trim() || String(t.habitacion || '').trim()) conPH.add(Number(t.producto_id)); });
       }
       CB_APTO_CFG = cfg; CB_APTO_UNIS = unis; CB_APTO_FALLBACK = fallback; CB_APTO_TEMPS = temps; CB_APTO_FOTOS = await pFotos;
       CB_APTO_MODE = new Map(ids.map(id => [id, !conPH.has(id)]));
@@ -45977,14 +45981,26 @@ function cbTemporadaApto(it) {
   const altas = CB_APTO_TEMPS.get(prov) || [];
   return noches.some(n => altas.some(w => w.desde <= n && n <= w.hasta)) ? 'alta' : 'baja_media';
 }
-// Precio por noche de una casa: el de la temporada, salvo las noches con precio especial por fechas
-// (apto_precios_fechas). Con noches mixtas da el promedio, así noche × noches es el total exacto.
-function cbAptoPrecioNoche(u, temp, noches) {
-  const pr = u?.precios || {}, baja = Number(pr.baja_media) || 0, alta = Number(pr.alta) || 0;
-  const base = temp === 'alta' ? (alta || baja) : (baja || alta), especiales = u?.precios_fechas || [];
-  if (!noches?.length || !especiales.length) return base;
-  const montos = noches.map(n => Number(especiales.find(e => e.desde <= n && n <= e.hasta)?.monto) || base);
-  return montos.every(m => m > 0) ? montos.reduce((a, m) => a + m, 0) / montos.length : 0;
+const cbAptoNocheAlta = (altas, noche) => (altas || []).some(w => w.desde <= noche && noche <= w.hasta);
+// Precio de una casa en cada noche (dueño 2026-12-28): el especial por fechas (apto_precios_fechas) y, si no hay,
+// el de la temporada de esa noche. Una estadía que cruza dos temporadas paga cada noche a su precio.
+function cbAptoMontos(u, altas, noches) {
+  const pr = u?.precios || {}, baja = Number(pr.baja_media) || 0, alta = Number(pr.alta) || 0, especiales = u?.precios_fechas || [];
+  return noches.map(n => Number(especiales.find(e => e.desde <= n && n <= e.hasta)?.monto) || (cbAptoNocheAlta(altas, n) ? alta || baja : baja || alta));
+}
+// Temporada de la estadía en palabras; vacío si cruza dos.
+function cbAptoTemporadaTexto(altas, noches) {
+  const n = noches.filter(x => cbAptoNocheAlta(altas, x)).length;
+  return n === noches.length ? 'alta' : n ? '' : 'baja o media';
+}
+// «$220 / noche · alta» o, con noches a distinto precio, «$760 por 4 noches (2 × $220 + 2 × $160)».
+function cbAptoPrecioHtml(u, altas, noches, conTemporada = true) {
+  const montos = cbAptoMontos(u, altas, noches);
+  if (!montos.length || montos.some(m => !(m > 0))) return '';
+  const veces = new Map(); montos.forEach(m => veces.set(m, (veces.get(m) || 0) + 1));
+  if (veces.size > 1) return `$${cbMonto(montos.reduce((a, m) => a + cbTarCent(m), 0) / 100)} <span>por ${cbNochesTexto(montos.length)} (${[...veces].map(([m, n]) => `${n} × $${cbMonto(m)}`).join(' + ')})</span>`;
+  const temp = conTemporada ? cbAptoTemporadaTexto(altas, noches) : '';
+  return `$${cbMonto(montos[0])} <span>/ noche${temp ? ' · ' + temp : ''}</span>`;
 }
 // « · $250 29 dic al 2 ene»: precios especiales que todavía no pasaron, con la fecha de salida.
 function cbAptoEspecialesHtml(u) {
@@ -45996,16 +46012,23 @@ function cbFilasApto(it) {
   if (!cbEsHotelApto(it)) return null;
   const pid = Number(it.producto_id), prov = CB_APTO_CFG.get(pid), unis = CB_APTO_UNIS.get(prov) || [];
   if (!unis.length) return null;
-  const temp = cbTemporadaApto(it), noches = cbTarNoches(it.ida, it.vuelta), claves = { 1: 'sgl', 2: 'dbl', 3: 'tpl', 4: 'cdp', 5: 'qpl', 6: 'sext', 7: 'sept', 8: 'octpl' };
+  const altas = CB_APTO_TEMPS.get(prov) || [], noches = cbTarNoches(it.ida, it.vuelta), claves = { 1: 'sgl', 2: 'dbl', 3: 'tpl', 4: 'cdp' }; // de 5 en adelante, pax_N: es lo que lee cbTarCupo
   const nombre = it.nombre || cbProductoDe(it)?.nombre || '';
-  return unis.map((u, idx) => {
-    const precio = cbAptoPrecioNoche(u, temp, noches);
-    if (!(precio > 0)) return null;
-    const cap = Math.max(1, Math.min(12, Number(u.capacidad_max) || 1)), precios = { base: 'habitacion_noche' };
-    for (let n = 1; n <= cap; n++) precios[claves[n] || `pax_${n}`] = precio;
-    return { id: 800000000 + Number(u.id), producto_id: pid, plan: '', habitacion: u.nombre, titulo: `${nombre} · ${u.nombre}`,
-      precios, vigente: true, necesita_revision: false, moneda: 'USD', orden_pdf: idx + 1, fuente_archivo: 'apartamentos', _unidad: 'habitacion_noche', _apto: u, condiciones: [] };
-  }).filter(Boolean);
+  // Una fila por casa y precio, con sus noches como ventanas: cbTarSugerir arma los tramos y el total sale exacto.
+  // El día de salida entra porque el late check-out cobra la tarifa de ese día.
+  const fechas = noches.length ? [...noches, it.vuelta] : [];
+  return unis.flatMap((u, idx) => {
+    const montos = fechas.length ? cbAptoMontos(u, altas, fechas) : [Number(u.precios?.baja_media) || Number(u.precios?.alta) || 0];
+    if (montos.some(m => !(m > 0))) return [];
+    const cap = Math.max(1, Math.min(12, Number(u.capacidad_max) || 1)), distintos = [...new Set(montos)];
+    return distintos.map((precio, k) => {
+      const precios = { base: 'habitacion_noche' };
+      for (let n = 1; n <= cap; n++) precios[claves[n] || `pax_${n}`] = precio;
+      return { id: k ? 810000000 + Number(u.id) * 100 + k : 800000000 + Number(u.id), producto_id: pid, plan: '', habitacion: u.nombre, titulo: `${nombre} · ${u.nombre}`,
+        ...(distintos.length > 1 ? { ventanas: fechas.filter((_, i) => montos[i] === precio).map(f => ({ desde: f, hasta: f })) } : {}),
+        precios, vigente: true, necesita_revision: false, moneda: 'USD', orden_pdf: idx + 1, fuente_archivo: 'apartamentos', _unidad: 'habitacion_noche', _apto: u, condiciones: [] };
+    });
+  });
 }
 function cbHotelFilas(it) {
   const deApto = cbFilasApto(it);
@@ -46583,7 +46606,8 @@ function cbHotelElegirHabAuto(it, filas, hoy) {
     const filaDe = h => cbTarDelPlan(filas, it.plan).find(t => cbTarNorm(t.habitacion) === cbTarNorm(h));
     const cand = opciones.map((h, idx) => {
       const t = filaDe(h), cap = Number(t?._apto?.capacidad_max) || 99;
-      const precio = Math.min(...[...TAR_OCUPACION.keys()].map(k => cbTarNum(t?.precios?.[k])).filter(v => v !== null).concat([Infinity]));
+      const montos = cbAptoMontos(t?._apto, CB_APTO_TEMPS.get(cbAptoProveedor(it)), cbTarNoches(it.ida, it.vuelta));
+      const precio = montos.length ? montos.reduce((a, m) => a + m, 0) : Math.min(...[...TAR_OCUPACION.keys()].map(k => cbTarNum(t?.precios?.[k])).filter(v => v !== null).concat([Infinity]));
       return { h, idx, cap, precio, cerrada: Number(cbUnidadCerrada(it, h)) };
     }).filter(x => Number.isFinite(x.precio));
     const cabe = cand.filter(x => x.cap >= personas);
@@ -52651,6 +52675,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-28', id: '2026-12-28-casas-noche-por-noche', roles: ROLES_TODOS, emoji: '🏡', titulo: 'Paikla: cada noche se cobra a su precio', texto: 'Si la estadía cruza dos temporadas, el cotizador ya no cobra todas las noches como temporada alta. Ejemplo: Arenara del 16 al 20 de enero son 2 noches a $220 y 2 noches a $160, más $45 de limpieza: $805. La tarjeta de cada casa muestra esa cuenta.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-28', id: '2026-12-28-compartir-fotos-whatsapp', roles: ROLES_TODOS, emoji: '💬', titulo: 'Compartir fotos: directo por WhatsApp', texto: 'El botón «Compartir» de las fotos del Tarifario ahora es para el cliente: eliges las fotos, escribes el mensaje y tocas «Enviar por WhatsApp». En la computadora también puedes usar WhatsApp Web. El envío a un chat del CRM sigue abajo, en «Enviar a un chat del CRM».', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-28', id: '2026-12-28-paikla-fotos-por-casa', roles: ROLES_TODOS, emoji: '📸', titulo: 'Paikla: las fotos de cada casa, por separado', texto: 'En la ficha de Paikla, arriba salen solo las fotos del conjunto. Más abajo cada casa tiene su propia galería, con botones para ver sus fotos o compartirlas sin mezclarlas con las de otra casa.', donde: { sec: 'tarifario', label: 'Ir al Tarifario' } },
   { fecha: '2026-12-27', id: '2026-12-27-casas-precio-por-fechas', roles: ROLES_TODOS, emoji: '🏡', titulo: 'Paikla con piscina (Jordana): el precio de fin de año sale solo', texto: 'Del 29 de diciembre al 2 de enero la casa está a $250 por noche. El CRM ya lo muestra en la ficha y lo pone solo al cotizar esas fechas. Las demás noches siguen con su precio de temporada, y la limpieza de $45 va aparte.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
