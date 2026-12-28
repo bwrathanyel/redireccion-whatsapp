@@ -47110,10 +47110,7 @@ function cbRestaurarBorrador(b, sel) {
   const selPlanDB = document.getElementById('cb-plan-dia'); if (selPlanDB) selPlanDB.value = String(Math.min(31, Math.max(1, Number(b.plan_dia) || 1)));
   cbPlanPagoRefrescar();
   cbCambiarMoneda(b.moneda_pago === 'VES' ? 'VES' : 'USD');
-  // Un borrador de días atrás trae la fecha y la vigencia de entonces: la fecha vuelve a hoy y la vigencia cuenta desde ella.
-  const bFecha = document.getElementById('cb-fecha'), bVence = document.getElementById('cb-vence');
-  if (bFecha.value && bFecha.value < cbHoy()) bFecha.value = cbHoy();
-  if (bVence.value && bVence.value < cbHoy()) bVence.value = cbVenceDe(bFecha.value || cbHoy());
+  cbFechasAlDia();
   if (b.asesor && [...sel.options].some(o => o.value === b.asesor)) sel.value = b.asesor;
   cbResumenCliente();
 }
@@ -47156,6 +47153,16 @@ async function cbResolverSolicitud(solId, cot) {
 }
 // Vigencia: 2 días calendario desde la fecha de la cotización (pedido del dueño 2026-11-06).
 const cbVenceDe = fecha => cbSumarDias(fecha, 2);
+// Fecha y vigencia no se ven en el formulario: si la pantalla quedó abierta de un día para otro, se ponen al día solas.
+function cbFechasAlDia() {
+  if (DR?.edicion('cotizacion')) return;
+  const hoy = cbHoy(), fecha = document.getElementById('cb-fecha'), vence = document.getElementById('cb-vence');
+  fecha.min = vence.min = hoy;
+  const vieja = !!fecha.value && fecha.value < hoy;
+  if (vieja) fecha.value = hoy;
+  if (vieja || (vence.value && vence.value < hoy)) vence.value = cbVenceDe(fecha.value || hoy);
+  if (vieja) cbResumenCliente();
+}
 function cbResetForm() {
   DR?.cancelar('cotizacion');
   cbUltima = null; cbPintarGenerada();
@@ -47191,7 +47198,7 @@ async function cbCargarSeccion() {
   cbCargarProductos();
   cbAptoDatos().then(() => { if (cbItems.some(it => cbEsHotelApto(it))) cbAutoSincronizar(); });
   bolAsegurarCatalogo().then(() => { cbAutoSincronizar(); cbRefrescarRutas(); });
-  ['cb-fecha', 'cb-vence'].forEach(id => { document.getElementById(id).min = cbHoy(); });
+  cbFechasAlDia();
   if (!cbListo) {
     cbListo = true;
     const leadInput = document.getElementById('cb-lead-q'), leadBox = document.getElementById('cb-lead-res');
@@ -47587,7 +47594,7 @@ async function cbCargarSeccion() {
       if (camposBorrador.includes(e.target.id)) { cbResumenCliente(); cbMiniProgramar(); }
     }));
     new IntersectionObserver(es => { if (es.some(x => x.isIntersecting)) cbMiniProgramar(); }).observe(document.getElementById('cb-mini'));
-    document.addEventListener('visibilitychange', () => { if (document.hidden) cbGuardarBorrador(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) cbGuardarBorrador(); else cbFechasAlDia(); });
   }
   const staff = await cargarUsuariosStaff();
   const sel = document.getElementById('cb-asesor'), previo = sel.value;
@@ -47736,7 +47743,7 @@ window.cbGuardar = async function cbGuardar(accion) {
   if (cbComparar && cbOpciones(items).length < 2) { cbAviso('Opciones para elegir: arma al menos dos opciones (por ejemplo, dos hoteles) o desactívalo.'); docEnfocar('cb-opciones'); return; }
   const pasada = items.find(it => [it.ida, it.vuelta].some(d => d && d < cbHoy()));
   if (pasada && !DR?.edicion('cotizacion')) { cbAviso(`${cbTipo(pasada).nombre}: hay una fecha anterior a hoy`); cbEnfocarServicio(registros[items.indexOf(pasada)].original, pasada.ida && pasada.ida < cbHoy() ? 'ida' : 'vuelta'); return; }
-  if (!DR?.edicion('cotizacion') && [val('cb-fecha'), val('cb-vence')].some(d => d && d < cbHoy())) { cbAviso('La fecha y la vigencia no pueden ser anteriores a hoy'); docEnfocar(val('cb-fecha') && val('cb-fecha') < cbHoy() ? 'cb-fecha' : 'cb-vence'); return; }
+  cbFechasAlDia();
   const asesorId = val('cb-asesor');
   if (enviar && !asesorId) { cbAviso('Elige a qué asesor mandarla'); docEnfocar('cb-asesor'); return; }
   // Sin lead la cotización no pasa el lead a COTIZACIÓN ENVIADA ni deja seguimiento.
