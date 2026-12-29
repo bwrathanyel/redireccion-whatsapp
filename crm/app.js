@@ -43564,7 +43564,8 @@ function cbTarSalidas(filas) {
     const noches = cbTarPaqueteNoches(t);
     if (!noches) continue;
     for (const [desde, hasta] of cbTarVentanas(t)) {
-      if (!desde || (hasta && hasta !== desde)) continue;
+      // Salida fija = un solo día; una temporada con rango o sin cierre (Cocorelax) deja elegir fechas dentro de ella.
+      if (!desde || hasta !== desde) continue;
       const clave = `${desde}|${noches}`, previa = salidas.get(clave);
       if (!previa || (t.orden_pdf ?? 1e9) < (previa.tarifa.orden_pdf ?? 1e9)) salidas.set(clave, { clave, desde, hasta: cbTarIso(cbTarFecha(desde) + noches * 864e5), noches, tarifa: t });
     }
