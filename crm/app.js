@@ -25173,10 +25173,13 @@ function ssArmarDestinos(hoteles) {
 // Un «no disponible» de un alojamiento fuera del tarifario (o enlazado por nombre
 // después) no tiene fila en stop_sales: se pinta igual como sin cupo.
 function ssArmarRangos(bloqueos, noches) {
-  const tapa = (n) => bloqueos.some(b => (n.producto_id ? String(b.producto_id) === String(n.producto_id) : b.nombre === n.nombre)
+  // Un «a confirmar» del hotel no tapa la habitación que el proveedor cerró: esa sigue sin cupo.
+  const tapa = (n) => bloqueos.some(b => (!n.habitacion || b.estado === 'stop_sale') && (n.producto_id ? String(b.producto_id) === String(n.producto_id) : b.nombre === n.nombre)
     && (n.habitacion ? (!b.habitacion || ssHabNorm(b.habitacion) === ssHabNorm(n.habitacion)) : !b.habitacion)
     && b.fecha_desde <= n.noche && n.noche <= b.fecha_hasta);
-  const sueltas = noches.filter(n => n.estado === 'no_disponible' && !tapa(n)).sort((a, b) => a.nombre.localeCompare(b.nombre) || a.noche.localeCompare(b.noche));
+  // Si después alguien confirmó cupo esa misma noche, gana la respuesta más nueva.
+  const reabierta = (n) => noches.some(o => o.estado === 'disponible' && o.noche === n.noche && o.nombre === n.nombre && (o.habitacion || '') === (n.habitacion || '') && o.confirmado_en > n.confirmado_en);
+  const sueltas = noches.filter(n => n.estado === 'no_disponible' && !tapa(n) && !reabierta(n)).sort((a, b) => a.nombre.localeCompare(b.nombre) || a.noche.localeCompare(b.noche));
   const extra = [];
   for (const n of sueltas) {
     const ult = extra.at(-1), sig = ult && ssISO(new Date(ssFecha(ult.fecha_hasta).getTime() + 864e5));
@@ -25244,7 +25247,7 @@ function ssProcedencia(nombre, iso, r) {
   const que = r.origen === 'bt_pdf' ? 'PDF de BT del' : r.origen === 'manual' ? 'Carga manual del' : 'Confirmado el';
   return `${que} ${ssCuando(r.creado_en)} (${ssHace(r.creado_en)})`;
 }
-const ssBloqueada = (nombre, iso) => (SS_VIGENTES_DATA || []).some(r => r.nombre === nombre && r.fecha_desde <= iso && iso <= r.fecha_hasta);
+const ssBloqueada = (nombre, iso) => (SS_VIGENTES_DATA || []).some(r => r.nombre === nombre && !r.habitacion && r.fecha_desde <= iso && iso <= r.fecha_hasta);
 const ssEtiqFuera = nombre => SS_FUERA.has(nombre) ? '<span class="ss-fuera">Fuera del tarifario</span>' : '';
 let ssHotelSel = null; // nombre exacto del hotel elegido en «¿Puedo vender?», o null = todos
 let SS_MES = null;       // 'YYYY-MM' que se está mostrando
@@ -28465,8 +28468,8 @@ async function loadBtTravel() {
   const hoteles = (rh.data || []).map(p => {
     const vend = p.tarifas.filter(tarVendibleHoy);
     const fines = vend.map(btFinTarifa).filter(Boolean).sort();
-    const ss = stops.filter(s => s.producto_id === p.id);
-    const hoySS = ss.find(s => s.fecha_desde <= h && s.fecha_hasta >= h);
+    const ss = stops.filter(s => s.producto_id === p.id && !s.habitacion);
+    const deHoy = ss.filter(s => s.fecha_desde <= h && s.fecha_hasta >= h), hoySS = deHoy.find(s => s.estado === 'stop_sale') || deHoy[0];
     const prox = ss.filter(s => s.fecha_desde > h && s.fecha_desde <= limBloqueo).sort((a, b) => a.fecha_desde.localeCompare(b.fecha_desde))[0];
     const n = btNorm(p.nombre);
     const reservas = new Set(servicios.filter(s => {
@@ -43843,11 +43846,20 @@ function cbComboHabitacionesHtml(it, i) {
   </div>`;
 }
 // Stop Sales en Cotizaciones: el precio se calcula igual. El bloqueo impide emitir la cotización, no consultar el precio.
-let cbStops = null;
+let cbStops = null, cbStopsFallo = false;
+// Cierres del alojamiento más las habitaciones que un proveedor cerró en hoteles sin habitaciones declaradas (2026-12-29).
+async function ssTraerVigentes() {
+  const [v, c] = await Promise.all([sb.rpc('stop_sales_vigentes'), sb.rpc('stop_sales_habitaciones_cerradas')]);
+  if (v.error || !Array.isArray(v.data)) return null;
+  return [...v.data, ...(Array.isArray(c?.data) ? c.data : []).map(r => ({ ...r, estado: 'stop_sale' }))];
+}
+// En hoteles sin habitaciones declaradas el texto de la tarifa trae días («SUPERIOR (Todos los días)»): se compara el nombre solo.
+const ssClaveHab = (id, hab) => ssHabNorm((SS_HABITACIONES.get(Number(id)) || []).length ? hab : nombreSoloHab(hab) || hab);
+const ssCubre = (r, noche) => r.fecha_desde <= noche && noche <= r.fecha_hasta;
 async function cbCargarStops() {
-  const [{ data, error }] = await Promise.all([sb.rpc('stop_sales_vigentes'), ssCargarHabitaciones()]);
-  if (error || !Array.isArray(data)) return;
-  cbStops = data;
+  const [data] = await Promise.all([ssTraerVigentes(), ssCargarHabitaciones()]);
+  cbStopsFallo = !data;
+  if (data) { cbStops = data; cbAlternos.clear(); }
   document.querySelectorAll('#cb-items .cb-item').forEach(card => { const it = cbItems[+card.dataset.i]; if (it) cbPintarStop(card, it); });
 }
 // Casas por unidad (2026-12-28, Playa del Sur y Paikla): en los alojamientos de SS_HABITACIONES cada «habitación»
@@ -43864,13 +43876,16 @@ function cbStopDe(it) {
   if (it.tipo !== 'hotel' || !cbStops) return null;
   const id = Number(it.producto_id) || Number(cbProductoDe(it)?.id), noches = cbTarNoches(it.ida, it.vuelta);
   if (!id || !noches.length) return null;
-  const habs = SS_HABITACIONES.get(id) || [];
-  const pedidas = (it.habitaciones_lista?.length > 1 ? it.habitaciones_lista : [it]).map(r => r?.hab).filter(Boolean).map(ssHabNorm);
-  const valeHab = (r) => !habs.length || !r.habitacion || pedidas.includes(ssHabNorm(r.habitacion));
-  const rangos = cbStops.filter(r => Number(r.producto_id) === id && valeHab(r));
-  const de = estado => noches.filter(n => rangos.some(r => r.estado === estado && r.fecha_desde <= n && n <= r.fecha_hasta));
+  // El cierre de una habitación solo vale para esa habitación, tenga o no el hotel habitaciones declaradas.
+  const pedidas = (it.habitaciones_lista?.length > 1 ? it.habitaciones_lista : [it]).map(r => r?.hab).filter(Boolean).map(h => ssClaveHab(id, h));
+  const propios = cbStops.filter(r => Number(r.producto_id) === id);
+  const rangos = propios.filter(r => !r.habitacion || pedidas.includes(ssClaveHab(id, r.habitacion)));
+  const de = estado => noches.filter(n => rangos.some(r => r.estado === estado && ssCubre(r, n)));
   const stop = de('stop_sale'), rq = de('on_request').filter(n => !stop.includes(n));
-  return stop.length || rq.length ? { id, rangos, noches, stop, rq } : null;
+  if (!stop.length && !rq.length) return null;
+  const delHotel = rangos.some(r => !r.habitacion && r.estado === 'stop_sale' && noches.some(n => ssCubre(r, n)));
+  const cerradas = [...new Set(propios.filter(r => r.habitacion && r.estado === 'stop_sale' && noches.some(n => ssCubre(r, n))).map(r => r.habitacion))];
+  return { id, rangos, noches, stop, rq, soloHab: !!stop.length && !delHotel, cerradas };
 }
 function cbStopAlternativas(it, s) {
   if (it._cargando) return [];
@@ -43915,15 +43930,20 @@ function cbStopHtml(it) {
   const roques = destino === 'los roques' && !!cbProductoDe(it)?.id && cbTarNoches(it.ida, it.vuelta).length;
   const stop = !!s?.stop.length, lista = xs => xs.map(fmtDiaCorto).join(', ');
   const cupoBt = stop ? null : cbCupoBtVigente(it);
+  if (!cbStops && cbStopsFallo && it.tipo === 'hotel' && it.producto_id && cbTarNoches(it.ida, it.vuelta).length && !cupoBt) {
+    return '<div class="cb-ss cb-full"><div class="ss-veredicto" role="status" style="--c:var(--amber)"><i class="fas fa-clock" aria-hidden="true"></i><div><div class="ss-veredicto-t">Cupo por confirmar</div><p>No se pudo consultar Stop Sales. Confirma el cupo antes de cobrar.</p><button type="button" class="btn-sm" data-cb-ss-reintentar><i class="fas fa-rotate-right" aria-hidden="true"></i> Reintentar</button></div></div></div>';
+  }
   if (!s && !roques && !cupoBt) return '<div class="cb-ss cb-full" hidden></div>';
   const margarita = destino === 'margarita';
   const alternativas = s && margarita ? cbStopAlternativas(it, s) : [];
   const libre = stop && !margarita && !roques ? ssLibreDesde(s.rangos, s.stop[0]) : null;
-  const bloqueo = stop ? `Sin cupo ${s.stop.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.stop)}.`
-    : s?.rq.length ? `A confirmar ${s.rq.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.rq)}.` : '';
+  const cerradas = s?.cerradas?.map(h => cbBonito(nombreSoloHab(h) || h)).join(', ');
+  const bloqueo = stop ? `Sin cupo ${s.soloHab ? `en ${cerradas} ` : ''}${s.stop.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.stop)}.`
+    : s?.rq.length ? `${cerradas ? `El proveedor cerró ${cerradas}; las demás habitaciones están por confirmar` : 'A confirmar'} ${s.rq.length === 1 ? 'la noche del' : 'las noches del'} ${lista(s.rq)}.` : '';
   const recomendacion = roques ? 'Verifica el cupo para estas fechas antes de confirmarlo al cliente o cobrar.'
     : alternativas.length ? 'Estas fechas tienen tarifa y figuran sin bloqueo para el mismo alojamiento.'
     : margarita ? 'No encontré una estadía completa con tarifa y sin bloqueo en los próximos 90 días.'
+    : s?.soloHab ? 'Otra habitación de este hotel puede tener cupo: confírmala antes de cobrar.'
     : stop ? `Propón otras fechas u otro hotel del mismo destino.${libre ? ` Sin bloqueo registrado desde el ${ssFechaCompleta(libre)}.` : ''}`
     : 'Pide confirmación de cupo antes de cobrar.';
   const fechas = alternativas.map(({ ida, vuelta }) => `<button type="button" class="btn-sm" data-cb-ss-ida="${esc(ida)}" data-cb-ss-vuelta="${esc(vuelta)}">Usar ${esc(fmtDiaCorto(ida))} → ${esc(fmtDiaCorto(vuelta))}</button>`).join(' ');
@@ -43937,7 +43957,67 @@ function cbStopHtml(it) {
     const renovar = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-bt-cupo>Volver a consultar cupo</button>' : '';
     return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="status" style="--c:var(--green)"><i class="fas fa-circle-check" aria-hidden="true"></i><div><div class="ss-veredicto-t">Disponibilidad confirmada</div><p>${esc(detalle)}</p>${renovar} ${ver}</div></div></div>`;
   }
-  return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="${stop ? 'alert' : 'status'}" style="--c:${stop ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${stop ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><div><div class="ss-veredicto-t">${stop ? 'Stop sale · No vender' : 'Consultar disponibilidad'}</div><p>${esc([bloqueo, recomendacion].filter(Boolean).join(' '))}</p>${fechas} ${pedir} ${ver}</div></div></div>`;
+  return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="${stop ? 'alert' : 'status'}" style="--c:${stop ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${stop ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><div><div class="ss-veredicto-t">${stop ? 'Stop sale · No vender' : 'Consultar disponibilidad'}</div><p>${esc([bloqueo, recomendacion].filter(Boolean).join(' '))}</p>${fechas} ${pedir} ${ver}${stop ? cbAlternosHtml(it) : ''}</div></div></div>`;
+}
+// Otro alojamiento parecido con cupo (dueño, 2026-12-28): mismo destino, sin cierres esas noches y con tarifa que se
+// calcula para los mismos viajeros. Orden: sin aviso antes que «a confirmar», luego precio total, plan y servicios.
+const cbAlternos = new Map();
+const cbAlternosClave = it => JSON.stringify([it.producto_id, it.ida, it.vuelta, Number(it.adultos), cbEdadesLista(it), Number(it.infantes || 0), it.plan || '', it.hab || '', cbImporte(it) || 0]);
+const cbPlanGrupo = plan => { const n = cbTarNorm(plan); return /todo incluido|all inclusive/.test(n) ? 'todo' : /full|completa|almuerzo y cena/.test(n) ? 'full' : /media|cena/.test(n) ? 'media' : /desayuno/.test(n) ? 'desayuno' : 'solo'; };
+const cbAlternoPuntos = (a, b) => Math.abs(a.total - b.total) / Math.max(b.total, 1) + (cbPlanGrupo(a.plan) === cbPlanGrupo(b.plan) ? 0 : 0.15)
+  + 0.1 * (1 - (b.tags.size ? [...b.tags].filter(x => a.tags.has(x)).length / new Set([...a.tags, ...b.tags]).size : 1));
+const cbSinCierres = (id, noches) => !cbStops.some(r => Number(r.producto_id) === Number(id) && !r.habitacion && r.estado === 'stop_sale' && noches.some(n => ssCubre(r, n)));
+function cbHotelDePrueba(it, p) {
+  const x = Object.assign(JSON.parse(JSON.stringify(it)), cbHotelEnBlanco(p));
+  CB_HOTEL_PROPIO.forEach(k => delete x[k]);
+  delete x._cupoBt; delete x._sugerencia;
+  x.plan = cbTarOpciones(cbHotelFilas(x), 'plan')[0] || '';
+  cbHotelRecalcular(x);
+  return x;
+}
+async function cbAlternosBuscar(it) {
+  const actual = cbProductoDe(it), destino = ssDestinoClave(actual?.destino), noches = cbTarNoches(it.ida, it.vuelta);
+  const otros = [...cbHoteles.values()].filter(p => p.tipo === 'hotel' && Number(p.id) !== Number(actual.id) && ssDestinoClave(p.destino) === destino && cbSinCierres(p.id, noches));
+  if (!otros.length) return [];
+  const { data, error } = await sb.from('tarifas').select('producto_id,precio_desde_usd,incluye_tags').in('producto_id', [actual, ...otros].map(p => p.id)).eq('vigente', true).limit(1000);
+  if (error) throw error;
+  const info = new Map();
+  for (const t of data || []) {
+    const x = info.get(Number(t.producto_id)) || { desde: Infinity, tags: new Set() }, precio = Number(t.precio_desde_usd);
+    if (precio > 0) x.desde = Math.min(x.desde, precio);
+    (t.incluye_tags || []).forEach(g => x.tags.add(g));
+    info.set(Number(t.producto_id), x);
+  }
+  const ref = info.get(Number(actual.id)) || { desde: Infinity, tags: new Set() }, total = cbImporte(it) || 0;
+  const lejos = p => { const d = info.get(Number(p.id)).desde; return Number.isFinite(d) && Number.isFinite(ref.desde) ? Math.abs(Math.log(d / ref.desde)) : 9; };
+  // La tarifa completa solo se pide de los más cercanos en precio base.
+  const cerca = otros.filter(p => info.has(Number(p.id))).sort((a, b) => lejos(a) - lejos(b)).slice(0, 12);
+  await Promise.all([cbAptoDatos(), ...cerca.map(p => cbTraerTarifas(p.id).catch(() => null))]);
+  const base = { total, plan: it.plan, tags: ref.tags };
+  return cerca.filter(p => cbHotelTarifas.has(Number(p.id))).map(p => {
+    const x = cbHotelDePrueba(it, p), s = cbStopDe(x), monto = cbImporte(x) || 0;
+    if (!x._sugerencia?.ok || !(monto > 0) || s?.stop.length) return null;
+    const y = { total: monto, plan: x.plan, tags: info.get(Number(p.id)).tags };
+    return { id: p.id, nombre: p.nombre, total: monto, dif: total ? monto - total : 0, plan: x.plan, hab: x.hab, confirmar: !!s?.rq.length || !['margarita', 'coche'].includes(destino), rq: !!s?.rq.length,
+      puntos: total ? cbAlternoPuntos(y, base) : lejos(p) };
+  }).filter(Boolean).sort((a, b) => a.rq - b.rq || a.puntos - b.puntos).slice(0, 3);
+}
+function cbAlternosHtml(it) {
+  if (it._cargando || !cbProductoDe(it)?.id || it.ida < cbHoy()) return '';
+  const clave = cbAlternosClave(it);
+  if (!cbAlternos.has(clave)) {
+    cbAlternos.set(clave, null);
+    const pintar = xs => { cbAlternos.set(clave, xs); document.querySelectorAll('#cb-items .cb-item').forEach(card => { if (cbItems[+card.dataset.i] === it) cbPintarStop(card, it); }); };
+    cbAlternosBuscar(it).then(pintar).catch(e => { console.warn('alternativas de alojamiento', e); pintar(undefined); });
+  }
+  const xs = cbAlternos.get(clave), destino = esc(cbProductoDe(it).destino || 'este destino');
+  if (xs === null) return '<p role="status" style="margin-top:10px;font-size:13px">Buscando alojamientos parecidos con cupo…</p>';
+  if (!xs) return '<p style="margin-top:10px;font-size:13px">No se pudieron buscar otros alojamientos. Intenta de nuevo cambiando las fechas.</p>';
+  if (!xs.length) return `<p style="margin-top:10px;font-size:13px">No encontré otro alojamiento de ${destino} con tarifa y sin bloqueo para estas fechas y viajeros.</p>`;
+  const dif = d => Math.abs(d) < 1 ? 'mismo precio' : `$${cbMonto(Math.abs(d))} ${d > 0 ? 'más' : 'menos'}`;
+  return `<div role="group" aria-label="Alojamientos parecidos" style="margin-top:12px;display:grid;gap:8px"><b style="font-size:13px">Parecidos en ${destino}, mismas fechas y viajeros</b>${xs.map(x => `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:10px 12px;border:1px solid var(--border);border-radius:10px;background:var(--card)">
+    <div style="flex:1 1 200px;min-width:0"><b style="font-size:14px">${esc(x.nombre)}</b><div style="font-size:13px">$${cbMonto(x.total)} en total${x.dif || cbImporte(it) ? ` · ${dif(x.dif)}` : ''}</div><div style="font-size:13px">${esc([x.plan, x.hab].filter(Boolean).map(cbBonito).join(' · '))}</div><div style="font-size:13px;font-weight:600;color:${x.confirmar ? 'var(--amber)' : 'var(--green)'}">${x.confirmar ? 'Por confirmar con el proveedor' : 'Sin bloqueo en Stop Sales'}</div></div>
+    <button type="button" class="btn-sm" data-cb-alterno="${x.id}"><i class="fas fa-check" aria-hidden="true"></i> Usar este</button></div>`).join('')}</div>`;
 }
 function cbPintarStop(card, it) { const n = card.querySelector('.cb-ss'); if (n) n.outerHTML = cbStopHtml(it); cbPintarTarjeta(card, it); }
 function cbVerStopSales(it) {
@@ -43959,9 +44039,9 @@ async function ssVeredictoNoches({ producto_id, destino, check_in, check_out, ha
   await Promise.all([ssStopsListos(fresco), ssProductosHotel(), ssCargarHabitaciones()]);
   if (!cbStops) return null; // sin la lista no se afirma nada: sigue el flujo normal
   const prod = (SS_PRODUCTOS_CACHE || []).find(p => Number(p.id) === id);
-  const habs = SS_HABITACIONES.get(id) || [], hab = habitacion || null;
-  // En un apartamento, sin habitación solo bloquean los resúmenes (todas sin cupo).
-  const valeHab = (r) => !habs.length || (hab ? (!r.habitacion || ssHabNorm(r.habitacion) === ssHabNorm(hab)) : !r.habitacion);
+  const hab = habitacion || null;
+  // Sin habitación elegida solo cuentan los cierres del alojamiento; con ella, también el suyo.
+  const valeHab = (r) => !r.habitacion || (!!hab && ssClaveHab(id, r.habitacion) === ssClaveHab(id, hab));
   const rangos = cbStops.filter(r => Number(r.producto_id) === id && valeHab(r));
   const de = estado => noches.filter(n => rangos.some(r => r.estado === estado && r.fecha_desde <= n && n <= r.fecha_hasta));
   const stop = de('stop_sale'), pendientes = new Set(de('on_request'));
@@ -45779,8 +45859,8 @@ async function cotRapidaInvoke(messages, filtros) {
   } finally { clearTimeout(reloj); }
 }
 async function cotRapidaStops() {
-  const { data, error } = await sb.rpc('stop_sales_vigentes');
-  if (error || !Array.isArray(data)) throw Object.assign(new Error('stop_sales_no_disponible'), { aviso: 'No se pudieron consultar los Stop Sales. Intenta de nuevo en un momento.' });
+  const [data] = await Promise.all([ssTraerVigentes(), ssCargarHabitaciones()]);
+  if (!data) throw Object.assign(new Error('stop_sales_no_disponible'), { aviso: 'No se pudieron consultar los Stop Sales. Intenta de nuevo en un momento.' });
   return data;
 }
 function cotRapidaNochesDe(ida, vuelta) {
@@ -45790,11 +45870,15 @@ function cotRapidaNochesDe(ida, vuelta) {
   return out;
 }
 // Noches de esta opción que caen en un stop_sale del alojamiento. Como el cotizador rápido no devuelve la
-// habitación exacta, cualquier stop_sale del hotel en esas noches excluye la opción (no se ofrece un bloqueado).
+// habitación exacta, excluye el cierre del alojamiento completo; por casas, solo si ninguna queda libre todas las noches.
 function cotRapidaStopNoches(info, stops) {
   const noches = cotRapidaNochesDe(info.ida, info.vuelta);
   if (!info.producto_id || !noches.length) return [];
-  return noches.filter(n => stops.some(r => Number(r.producto_id) === Number(info.producto_id) && r.estado === 'stop_sale' && String(r.fecha_desde) <= n && n <= String(r.fecha_hasta)));
+  const cierres = stops.filter(r => Number(r.producto_id) === Number(info.producto_id) && r.estado === 'stop_sale');
+  const general = noches.filter(n => cierres.some(r => !r.habitacion && ssCubre(r, n)));
+  if (general.length) return general;
+  const casas = SS_HABITACIONES.get(Number(info.producto_id)) || [];
+  return casas.length && casas.every(h => cierres.some(r => r.habitacion && ssHabNorm(r.habitacion) === ssHabNorm(h) && noches.some(n => ssCubre(r, n)))) ? noches : [];
 }
 function cotRapidaOpcionesTexto(data) {
   const sinPres = String(data?.respuesta || '').replace(/^[\s*]*PRESUPUESTO\b[\s\S]*$/m, '');
@@ -46741,12 +46825,14 @@ function cbTragarClickFantasma() {
   document.addEventListener('click', tragar, { capture: true, once: true });
   setTimeout(() => document.removeEventListener('click', tragar, true), 600);
 }
+// Hotel nuevo = cotización nueva: no arrastrar habitaciones/variante/reparto del hotel anterior.
+const cbHotelEnBlanco = p => ({ nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', variante_auto: false, habitacion_manual: false, habitaciones: 1, habitaciones_auto: false, plan_libre: false, hab_libre: false, _tarifaError: false, _aviso: '', garantia: '', incluye_tarifa: [], plan_auto: true });
+const CB_HOTEL_PROPIO = ['habitaciones_antes', 'reparto_adultos', 'habitaciones_lista', 'habitaciones_fijas', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches', 'paq'];
 async function cbHotelElegir(card, id) {
   const i = +card.dataset.i, it = cbItems[i], p = cbHoteles.get(Number(id)); if (!it || !p) return;
   const carga = (it._cargaHotel || 0) + 1;
-  Object.assign(it, { nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', variante_auto: false, habitacion_manual: false, habitaciones: 1, habitaciones_auto: false, plan_libre: false, hab_libre: false, _cargando: true, _cargaHotel: carga, _tarifaError: false, _aviso: '', garantia: '', incluye_tarifa: [], plan_auto: true });
-  // Hotel nuevo = cotización nueva: no arrastrar habitaciones/variante/reparto del hotel anterior.
-  ['habitaciones_antes', 'reparto_adultos', 'habitaciones_lista', 'habitaciones_fijas', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches', 'paq'].forEach(k => delete it[k]);
+  Object.assign(it, cbHotelEnBlanco(p), { _cargando: true, _cargaHotel: carga });
+  CB_HOTEL_PROPIO.forEach(k => delete it[k]);
   try {
     cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
     const [, , garantia] = await Promise.all([cbTraerTarifas(p.id), cbTraerHabitaciones(p.id), cbTraerGarantia(p.id).catch(() => ''), cbAptoDatos()]);
@@ -47958,6 +48044,8 @@ async function cbCargarSeccion() {
         document.querySelector(`#cb-items .cb-item[data-i="${card.dataset.i}"] [data-cb-fecha="ida"]`)?.focus({ preventScroll: true });
         return;
       }
+      const alterno = e.target.closest('[data-cb-alterno]'); if (alterno) { cbHotelElegir(card, alterno.dataset.cbAlterno); return; }
+      if (e.target.closest('[data-cb-ss-reintentar]')) { cbCargarStops(); return; }
       if (e.target.closest('[data-cb-ss]')) { cbVerStopSales(it); return; }
       const sug = e.target.closest('[data-cb-sugerido]'); if (sug) { cbSugeridoAgregar(Number(sug.dataset.cbSugerido)); return; }
       const sup = e.target.closest('[data-cb-sup]');
