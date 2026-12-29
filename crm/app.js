@@ -6967,7 +6967,7 @@ function rvSeccionesHtml(ss, vista) {
 }
 const rvFechaHoraTramo = iso => { if (!iso) return ''; const [d, h] = String(iso).split('T'); const [y, m, dd] = String(d).split('-'); return dd ? `${dd}/${m}/${y}${h ? ' ' + h.slice(0, 5) : ''}` : ''; };
 function rvDetalleTexto(s) {  return (RV_DETALLE[s.tipo] || []).filter(([k]) => s.detalle?.[k] != null && s.detalle[k] !== '')
-    .map(([k, l, t]) => `${l}: ${t === 'bool' ? (s.detalle[k] ? 'sí' : 'no') : s.detalle[k]}`).join(' · ');
+    .map(([k, l, t]) => `${l}: ${t === 'bool' ? (s.detalle[k] ? 'sí' : 'no') : cbHabVisible(s.detalle[k])}`).join(' · ');
 }
 // Voucher de una reserva que ya existe: se arma con la reserva + sus servicios y pasajeros, sin crear
 // venta ni tocar facturación. Se muestra en el visor del CRM y queda adjunto a la ficha del servicio.
@@ -7013,7 +7013,7 @@ async function rvGenerarVoucher(servicioId, btn) {
     destino_hospedaje: hosp ? (hosp.detalle?.hotel || hosp.descripcion || '') : (s0.destino || (RV_DESTINOS || []).find(d => Number(d.id) === Number(s0.destino_id))?.nombre || r.destino || c.destino || ''),
     fecha_entrada: fecha(fv.entrada), fecha_salida: fecha(fv.salida),
     etiqueta_entrada: fv.etqEntrada, etiqueta_salida: fv.etqSalida, check_in: '', check_out: '',
-    modalidad: hosp?.detalle?.plan || (RV_TIPOS[s0.tipo] || [])[0] || '', habitaciones: hosp?.detalle?.habitacion || '',
+    modalidad: hosp?.detalle?.plan || (RV_TIPOS[s0.tipo] || [])[0] || '', habitaciones: cbHabVisible(hosp?.detalle?.habitacion || ''),
     total_dias: hosp?.detalle?.noches ? `${hosp.detalle.noches} noches` : '',
     adultos: s0.pax_adultos || r.pax_adultos || null,
     ninos: String(s0.pax_ninos || r.pax_ninos || ''),
@@ -7121,7 +7121,7 @@ function rvArmarVoucherPaquete(datos, det = RV_DET || {}, c = PV_ACTUAL) {
     destino_hospedaje: destino,
     fecha_entrada: rvVoucherFechaIso(entrada), fecha_salida: rvVoucherFechaIso(salida),
     etiqueta_entrada: fv.etqEntrada, etiqueta_salida: fv.etqSalida, check_in: '', check_out: '',
-    modalidad: hosp?.detalle?.plan || (servs.length === 1 ? (RV_TIPOS[servs[0].tipo] || [])[0] : 'Paquete turístico') || '', habitaciones: hosp?.detalle?.habitacion || '',
+    modalidad: hosp?.detalle?.plan || (servs.length === 1 ? (RV_TIPOS[servs[0].tipo] || [])[0] : 'Paquete turístico') || '', habitaciones: cbHabVisible(hosp?.detalle?.habitacion || ''),
     total_dias: noches ? `${noches} noches` : dias > 0 ? `${dias} noches` : '',
     adultos, ninos,
     status_reserva: servs.every(s => ['confirmado', 'emitido'].includes(s.estado)) ? 'CONFIRMADO' : 'PENDIENTE',
@@ -7466,7 +7466,7 @@ function rvServicioTitulo(s) {
   return s.descripcion || (RV_TIPOS[s.tipo] || [s.tipo])[0];
 }
 // «Lunes a Jueves» o «Todo incluido» guardados como habitación son la tarifa: en la lista no se muestran.
-const rvHabitacionVisible = d => { const h = rvAlojamientoGuardado(d.habitacion); return nombreSoloHab(h.nombre, d.plan) ? h.original : h.cantidad > 1 ? `${h.cantidad} habitaciones` : ''; };
+const rvHabitacionVisible = d => { const h = rvAlojamientoGuardado(d.habitacion); return nombreSoloHab(h.nombre, d.plan) ? cbHabVisible(h.original) : h.cantidad > 1 ? `${h.cantidad} habitaciones` : ''; };
 function rvServicioSub(s) {
   const d = s.detalle || {}, adultos = Number(s.pax_adultos || 0), ninos = Number(s.pax_ninos || 0), loc = s.localizador ? 'Loc. ' + s.localizador : '';
   const pax = [adultos ? rvPlural(adultos, 'adulto', 'adultos') : '', ninos ? rvPlural(ninos, 'niño', 'niños') : ''].filter(Boolean).join(', ');
@@ -8585,7 +8585,7 @@ function rvAlojamientoCoincide(nombre, opciones) {
   return coincidencias.length === 1 ? coincidencias[0] : '';
 }
 function rvAlojamientoTexto(nombre, cantidad) {
-  const texto = String(nombre || '').trim();
+  const texto = cbHabVisible(String(nombre || '').trim());
   return texto && cantidad > 1 ? `${cantidad} × ${texto}`.slice(0, 200) : texto;
 }
 function rvHotelOpciones(st) {
