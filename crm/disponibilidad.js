@@ -4,8 +4,7 @@
 const CSS = `
 #dp-f [hidden]{display:none!important}
 #dp-f .dp-fechas.un-dia{grid-template-columns:minmax(0,1fr)}
-#dp-f .dp-servicio{margin-bottom:8px}
-#dp-f .dp-servicio .dp-op{min-height:40px;padding:0 16px}
+#dp-f .dp-servicio .dp-op{min-height:40px;padding:0 13px}
 
 .dp-top{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin:0 0 14px}
 .dp-tit{flex:1 1 auto;min-width:0}
@@ -178,10 +177,6 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-precio{font-size:14px;font-weight:800;color:var(--green)}
 .dp-alt{display:flex;align-items:center;gap:7px;padding:7px 9px;border:1px dashed var(--line2);border-radius:9px;font-size:12px}
 .dp-alt span{flex:1}
-.dp-bt-oferta{flex-wrap:wrap}
-.dp-bt-oferta .dp-bt-datos{flex:1 1 13em}
-.dp-bt-oferta .dp-chip{flex:none}
-.dp-bt-oferta .dp-acc{align-items:center}
 .dp-form{display:grid;grid-template-columns:1fr 1fr;gap:9px}
 .dp-form .ancho{grid-column:1/-1}
 .dp-campo{display:flex;flex-direction:column;gap:4px;min-width:0}
@@ -369,6 +364,107 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-ct-nada>i{font-size:24px;color:var(--accent-ink)}
 .dp-ct-nada p{max-width:340px;margin:0}
 .dp-ct-panel{padding:0;gap:0}
+#dp-f{font-size:13px;gap:14px}
+#dp-f .dp-paso{gap:9px}
+.dp-cols,.dp-izq,.dp-der{display:flex;flex-direction:column;gap:18px;min-width:0}
+.dp-cabz{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:7px;min-height:40px}
+.dp-cabz .dp-acc{gap:6px}
+#dp-f .dp-cabz h4{display:flex;align-items:center;gap:7px;margin:0;font-size:15px;font-weight:800;letter-spacing:-.01em;color:var(--txt)}
+#dp-f .dp-cabz h4 b{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;background:var(--accent-soft);color:var(--accent-ink);font-size:13px}
+.dp-cabz .dp-bt{padding:4px 10px}
+.dp-fin{display:flex;flex-wrap:wrap;align-items:flex-start;gap:7px 18px}
+.dp-fin .dp-mas-op{flex:1 1 250px}
+.dp-fin .dp-mas-op[open]{flex-basis:100%}
+#dp-f .dp-campo>span:first-child,#dp-f .dp-ops>span,#dp-f .dp-et{font-size:13px;font-weight:700;letter-spacing:0;text-transform:none;color:var(--muted)}
+#dp-f .dp-campo input,#dp-f .dp-campo textarea,#dp-f .dp-campo select,#dp-f .dp-busca input,#dp-f .dp-fecha{min-height:46px;font-size:14px}
+#dp-f .dp-campo>.dp-busca{font-size:14px;font-weight:400;letter-spacing:0;text-transform:none;color:var(--txt)}
+#dp-f .dp-linea,#dp-f .dp-nota,#dp-f .dp-check,#dp-f .dp-mas-op summary,#dp-f .dp-hab-cab,#dp-f .dp-step small,#dp-f .dp-ss-v b,#dp-f .dp-ss-v p,#dp-f .dp-link,#dp-f .dp-apto-nom,#dp-f .dp-apto-meta,#dp-f .dp-apto-est small,#dp-f .dp-chip,#dp-f .btn-sm{font-size:13px;letter-spacing:0}
+#dp-f .dp-linea>i{margin-right:4px;color:var(--accent-ink)}
+#dp-f .dp-ops{gap:7px}
+#dp-f .dp-op{min-height:44px;min-width:44px;padding:4px 14px;border-radius:10px;font-size:13px;font-weight:600}
+#dp-f .dp-op small{display:block;font-size:13px;font-weight:400}
+#dp-f .dp-op:disabled{cursor:not-allowed;border-style:dashed;color:var(--muted)}
+#dp-f .dp-op:disabled:hover{border-color:var(--line2)}
+#dp-f .dp-step{flex-direction:column;align-items:stretch;gap:6px;min-height:0}
+#dp-f .dp-step>span:first-child{font-size:14px;line-height:1.3}
+#dp-f .dp-step small{display:block}
+#dp-f .dp-step-c{display:flex;align-items:center}
+#dp-f .dp-step-c button{flex:1 1 0;width:auto;min-width:0;height:44px;font-size:18px}
+#dp-f .dp-step-c output{flex:none;min-width:30px;font-size:16px}
+#dp-f .dp-hab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:9px 11px 11px}
+#dp-f .dp-hab-cab,.dp-eds{grid-column:1/-1}
+.dp-eds{display:flex;flex-wrap:wrap;gap:7px 14px}
+#dp-f .dp-x{width:44px;height:44px}
+#dp-f .btn-acc,#dp-f .btn-sm,#dp-f .dp-link{min-height:44px}
+.dp-gru{display:grid;gap:7px}
+.dp-ed{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
+.dp-ed[data-abierta]{display:grid;flex:1 1 100%}
+#dp-f .dp-ed[data-abierta] .dp-ops{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px}
+#dp-f .dp-ed[data-abierta] .dp-op{min-width:0;padding:0}
+.dp-ed.falta>span{color:var(--danger);font-weight:700}
+.dp-fil{padding-top:7px;border-top:1px solid var(--line);font-size:13px}
+.dp-bt{display:inline-flex;align-items:center;justify-content:center;gap:7px;justify-self:start;align-self:flex-start;min-height:44px;padding:4px 14px;border:1px solid var(--line2);border-radius:10px;background:transparent;color:var(--accent-ink);font:inherit;font-size:13px;font-weight:700;text-align:left;cursor:pointer;transition:border-color .16s,background .16s}
+.dp-bt:hover:not(:disabled){border-color:var(--accent-ink);background:var(--accent-soft)}
+.dp-bt:disabled{opacity:.5;cursor:default}
+.dp-foto{position:relative;flex:none;display:grid;place-items:center;width:52px;height:52px;border-radius:10px;overflow:hidden;background:var(--accent-soft);color:var(--accent-ink);font-size:16px}
+.dp-foto img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#dp-f .dp-ta{gap:9px;padding:11px;border-radius:14px;background:var(--panel)}
+.dp-ta .dp-elegido-cab{flex-wrap:wrap;align-items:center;gap:7px 11px}
+.dp-ta .dp-elegido-cab>div{flex:1 1 0;min-width:120px}
+.dp-ta .dp-elegido-cab .dp-foto{width:56px;height:56px;font-size:18px}
+.dp-ta .dp-elegido-cab .dp-ta-est{order:8;flex:1 1 0;min-width:170px}
+.dp-ta .dp-elegido-cab .dp-bt[data-abrir]{order:9;align-self:center}
+.dp-ta.plegada .dp-elegido-cab .dp-foto{width:48px;height:48px}
+.dp-ta .dp-elegido-cab b{font-size:15px;line-height:1.25;overflow-wrap:anywhere}
+.dp-ta .dp-elegido-cab small{font-size:13px}
+.dp-ta-est{--c:var(--muted);display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.dp-ta[data-e="listo"] .dp-ta-est{--c:var(--green)}.dp-ta[data-e="falta"] .dp-ta-est{--c:var(--amber)}.dp-ta[data-e="no"] .dp-ta-est{--c:var(--danger)}.dp-ta[data-e="marg"] .dp-ta-est{--c:var(--blue)}
+.dp-ta-chip{padding:4px 11px;border-radius:10px;background:color-mix(in srgb,var(--c) 14%,transparent);color:var(--txt);font-size:13px;font-weight:700;line-height:1.4}
+.dp-ta-chip i{color:var(--c)}
+#dp-f .dp-ta[data-e="falta"]{border-color:var(--amber)}
+#dp-f .dp-ta[data-e="no"]{border-color:var(--danger)}
+.dp-rep{display:flex;flex-wrap:wrap;align-items:baseline;gap:9px;padding:9px 11px;border-radius:10px;background:var(--bg2);font-size:13px;line-height:1.45;color:var(--txt)}
+.dp-rep>i{color:var(--accent-ink)}
+.dp-rep>span{flex:1;min-width:0}
+#dp-f .dp-busca{display:flex;align-items:center;gap:7px}
+#dp-f .dp-busca>i{position:absolute;left:14px;color:var(--muted);pointer-events:none}
+#dp-f .dp-busca>i+input{padding-left:38px}
+.dp-bl{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:4;display:block;max-height:340px;overflow:auto;border:1px solid var(--line2);border-radius:12px;background:var(--panel-solid);box-shadow:0 12px 30px rgba(0,0,0,.35)}
+#dp-f .dp-bl>.dp-et{display:block;padding:11px 14px 4px}
+.dp-bl button{display:flex;align-items:center;gap:11px;width:100%;min-height:48px;padding:7px 11px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--txt);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.dp-bl button:last-child{border-bottom:0}
+.dp-bl button:hover,.dp-bl button[aria-selected="true"]{background:var(--accent-soft)}
+.dp-bl button>span:not(.dp-foto){flex:1;min-width:0;font-weight:700}
+.dp-bl small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
+.dp-bl em{flex:none;font-style:normal;font-size:13px;font-weight:800;color:var(--green)}
+.dp-bl button>i{color:var(--accent-ink)}
+.dp-ppie:has(#dp-res) .dp-resumen{flex:1 1 100%;font-size:13px}
+.dp-ppie:has(#dp-res) .btn-acc,.dp-ppie:has(#dp-res) .btn-sec{min-height:44px;font-size:14px}
+#dp-res b{display:block;color:var(--txt)}
+#dp-res [data-aviso-env] span{display:block;margin-top:4px}
+#dp-res .ambar i{color:var(--amber)}
+@media (min-width:900px){
+  .dp-panel:has(#dp-f){width:min(1160px,100%)}
+  .dp-cuerpo:has(>#dp-f){padding:0;overflow:hidden}
+  #dp-f{flex:1;min-height:0;gap:0}
+  #dp-f>.dp-nota{margin:11px 18px 0}
+  .dp-cols{flex:1;min-height:0;display:grid;grid-template-columns:minmax(0,430px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:0}
+  .dp-izq,.dp-der{overflow:auto;overscroll-behavior:contain;padding:14px 18px}
+  .dp-der{border-left:1px solid var(--line)}
+  #dp-f .dp-op,#dp-f .dp-bt,#dp-f .dp-ta .dp-x{min-height:40px}
+  #dp-f .dp-ta .dp-x{width:40px;height:40px}
+  .dp-ta .dp-elegido-cab{flex-wrap:nowrap}
+  .dp-ta .dp-elegido-cab .dp-ta-est{order:0;flex:0 1 auto;min-width:0;max-width:46%;justify-content:flex-end}
+  .dp-ta .dp-elegido-cab .dp-bt[data-abrir]{order:0;flex:none}
+  .dp-ta>.dp-gru:not(:has(>.dp-fil)),.dp-ta .dp-fil{grid-template-columns:96px minmax(0,1fr);align-items:start}
+  .dp-ta>.dp-gru:not(:has(>.dp-fil))>.dp-et,.dp-ta .dp-fil>span{padding-top:10px}
+  .dp-ta>.dp-gru:not(:has(>.dp-fil))>.dp-bt{grid-column:2}
+  #dp-f .dp-apto-grid{grid-template-columns:repeat(auto-fill,minmax(134px,1fr))}
+  .dp-der .dp-bl{max-height:300px}
+  .dp-cq:not([hidden]){grid-template-columns:minmax(0,1fr) auto;align-items:end}
+  .dp-cq>.dp-linea{grid-column:1/-1}
+  .dp-ppie:has(#dp-res) .dp-resumen{flex:1 1 0}
+}
 @media (min-width:821px){
   .dp-col-l{max-height:68vh;overflow:auto;overscroll-behavior:contain}
 }
@@ -624,6 +720,68 @@ export function repartoAutomatico(total, { inf = null, plan = '', soloApto = fal
   }
   return objetivo;
 }
+// Reparto propio de cada alojamiento (2026-12-29): el asesor carga un solo grupo y cada hotel lo acomoda según lo que cabe
+// en sus habitaciones. Los niños ocupan plaza (los infantes no); con tarifa de niño, una doble admite además un niño.
+const edadesDe = ninos => (ninos || []).map(v => v === '' || v == null ? null : Number(v));
+const reglasPosibles = (inf, plan, hab) => {
+  if (!inf) return [];
+  if (hab) return [reglaDe(inf, plan, hab)].filter(Boolean);
+  const rooms = habsDePlan(inf, plan);
+  return (rooms.length ? rooms : ['']).map(r => reglaDe(inf, plan, r)).filter(Boolean);
+};
+const pasaEdad = (edad, regla) => edad !== null && regla?.childMax != null && edad > regla.childMax;
+const topeDe = r => !r?.cap ? 0 : r.childMax != null ? Math.max(r.cap, 3) : r.cap;
+export function repartoGrupo(grupo, { inf = null, plan = '', hab = '', tipos = null, soloApto = false } = {}) {
+  const adultos = Math.max(1, Math.trunc(+grupo?.adultos || 1)), edades = edadesDe(grupo?.ninos), infantes = Math.max(0, Math.trunc(+grupo?.infantes || 0));
+  const total = adultos + edades.length, ocup = adultos + edades.filter(e => e === null || e >= 5).length;
+  let reglas, base = null;
+  if (tipos?.length) {
+    const mayor = reglasPosibles(inf, plan, '').sort((a, b) => b.cap - a.cap)[0];
+    reglas = tipos.map(t => (t && reglaDe(inf, plan, t)) || mayor || null);
+  } else if (soloApto) reglas = repartoAutomatico(adultos, { soloApto }).map(() => null);
+  else {
+    const xs = reglasPosibles(inf, plan, hab).sort((a, b) => b.cap - a.cap), r = xs.find(x => x.minPax <= ocup) || xs[0] || null;
+    if (r?.cap) {
+      const pesan = adultos + edades.filter(e => pasaEdad(e, r)).length;
+      reglas = Array(Math.max(Math.ceil(pesan / r.cap), Math.ceil(total / topeDe(r)))).fill(r);
+    } else { base = autoRepartoBase(adultos); reglas = base.map(() => r); }
+  }
+  reglas = reglas.slice(0, Math.min(20, adultos));
+  const habs = reglas.map((_, j) => ({ adultos: base?.[j] || 1, ninos: [], infantes: 0 })), peso = habs.map(h => h.adultos), gente = [...peso];
+  // Va a la que esté más vacía en proporción a lo que admite; primero las que todavía no llegan a su mínimo.
+  const elegir = (carga, tope) => habs.map((_, j) => ({ j, falta: gente[j] < (reglas[j]?.minPax || 0), llena: tope(j) > 0 && carga[j] >= tope(j), uso: carga[j] / (tope(j) || 1) }))
+    .sort((a, b) => a.llena - b.llena || b.falta - a.falta || a.uso - b.uso || a.j - b.j)[0].j;
+  const cap = j => reglas[j]?.cap || 0, tope = j => topeDe(reglas[j]);
+  for (let n = peso.reduce((a, b) => a + b, 0); n < adultos; n++) { const j = elegir(peso, cap); habs[j].adultos++; peso[j]++; gente[j]++; }
+  const orden = edades.map((e, k) => ({ e, k, grande: reglas.some(r => pasaEdad(e, r)) })).sort((a, b) => b.grande - a.grande || a.k - b.k), destino = [];
+  orden.forEach(({ e, k, grande }) => { const j = grande ? elegir(peso, cap) : elegir(gente, tope); if (grande) peso[j]++; gente[j]++; destino[k] = j; });
+  edades.forEach((e, k) => habs[destino[k]].ninos.push(e));
+  for (let n = 0; n < infantes; n++) habs.reduce((a, b) => b.infantes < a.infantes ? b : a).infantes++;
+  return habs;
+}
+// Mismas reglas que _disp_validar_items: mínimo de personas y tope de adultos por habitación. '' = se puede pedir.
+export function problemaReparto(habs, { inf = null, plan = '', tipos = [], uni = UNIDAD_HAB, nombre = '' } = {}) {
+  if (!inf) return '';
+  for (let j = 0; j < habs.length; j++) {
+    const h = habs[j], hab = tipos[j] || '', reg = hab ? reglaDe(inf, plan, hab) : reglasPosibles(inf, plan, '').sort((a, b) => b.cap - a.cap)[0];
+    if (!reg) continue;
+    const edades = edadesDe(h.ninos), ocup = (+h.adultos || 0) + edades.filter(e => e === null || e >= 5).length, en = habs.length > 1 ? ` En la ${uni.abbr} ${j + 1} hay ${ocup}.` : '';
+    if (hab && reg.minPax > 1 && ocup < reg.minPax) return `${hab} es solo para ${reg.minPax} personas o más (mínimo ${reg.minPax}, contando niños desde 5 años).${en}`;
+    const mayores = edades.filter(e => pasaEdad(e, reg)).length, ad = (+h.adultos || 0) + mayores;
+    if (reg.cap && ad > reg.cap) return `${hab || nombre || 'Este alojamiento'} admite hasta ${reg.cap} adultos por ${uni.min}${mayores ? ' (los niños mayores al rango del hotel cuentan como adultos)' : ''}${habs.length > 1 ? `: en la ${uni.abbr} ${j + 1} hay ${ad}` : ` y hay ${ad}`}.`;
+  }
+  return '';
+}
+// Dentro de una solicitud todos los alojamientos comparten reparto (disp_crear y el mensaje de Lyra): se envía una por reparto.
+export function agruparEnvio(entradas) {
+  const grupos = new Map();
+  (entradas || []).forEach(x => {
+    const k = JSON.stringify(x.habs.map(h => [h.adultos, h.ninos, h.infantes]));
+    if (!grupos.has(k)) grupos.set(k, { habitaciones: x.habs, entradas: [] });
+    grupos.get(k).entradas.push(x);
+  });
+  return [...grupos.values()];
+}
 const paxTxt = (h, unidad = 'hab.') => {
   const t = (h || []).reduce((a, x) => ({ a: a.a + (+x.adultos || 0), n: a.n + (x.ninos || []).length, i: a.i + (+x.infantes || 0) }), { a: 0, n: 0, i: 0 });
   return [plural(t.a, 'adulto'), t.n && plural(t.n, 'niño'), t.i && plural(t.i, 'infante')].filter(Boolean).join(' + ') + ((h || []).length > 1 ? ` · ${h.length} ${unidad}` : '');
@@ -682,7 +840,6 @@ export function alojClaro(rank, q) {
 const precioTxt = (it, full = false) => it.precio_confirmado != null ? `${it.moneda === 'EUR' ? '€' : it.moneda === 'VES' ? 'Bs ' : '$'}${Number(it.precio_confirmado).toLocaleString('es-VE', { maximumFractionDigits: 2 })} ${(full ? UNIDAD_FULL_DAY : UNIDAD)[it.precio_unidad] || ''}` : '';
 
 const NOTA_BT_SOLICITUD = 'Cupo bajo solicitud en BT Travel.';
-const GREMARY_BT = 283;
 
 // Calendario de Disponibilidad (2026-12-26): en vez del selector nativo de Android usa el mismo
 // calendario del CRM que Cotizaciones (clases cb-cal de index.html), con rango entrada → salida o fecha única.
@@ -863,7 +1020,7 @@ function crearCalendarioDp({ esc }) {
   return { abrir, cerrar, abiertoEn: boton => !!estado && estado.boton === boton };
 }
 
-export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, cotizarPosadaBt, veredictoStop, abrirStopSale }) {
+export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
   let dpCal = null;
@@ -894,161 +1051,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     badge();
   }
   function ocupado(b) { if (!b) return () => {}; b.disabled = true; b.classList.add('dp-cargando'); return () => { b.disabled = false; b.classList.remove('dp-cargando'); }; }
-  function consultaBt(caja, datos, buscarPosadas = false, alPedirConfirmacion = null) {
-    let clave, consultaPendiente = false;
-    let opcionesBt = [];
-    const crearBoton = (oferta, estado, consultadoEn) => {
-      const pedir = estado === 'onrequest' && alPedirConfirmacion;
-      const cotizar = estado === 'disponible' && cotizarPosadaBt;
-      if (!pedir && !cotizar) return '';
-      const confirmacion_bt = cotizar ? { consultado_en: consultadoEn, habitacion: oferta.habitacion, regimen: oferta.regimen } : null;
-      const i = opcionesBt.push({ ...oferta, confirmacion_bt }) - 1;
-      return `<button type="button" class="btn-sm" ${pedir ? 'data-bt-confirmar' : 'data-bt-cotizar'}="${i}">${pedir ? 'Pedir confirmación' : 'Cotizar'}</button>`;
-    };
-    const porProducto = (items) => new Map(items.filter(i => i.producto_id).map(i => [+i.producto_id, i.alojamiento]));
-    const actualizar = () => {
-      if (!caja) return;
-      const { entrada, salida, habs, items } = datos();
-      const hoteles = porProducto(items);
-      const nueva = JSON.stringify([entrada, salida, habs, [...hoteles]]);
-      if (clave === nueva) return;
-      const anterior = +caja.querySelector('[data-bt-producto]')?.value;
-      clave = nueva;
-      opcionesBt = [];
-      caja.hidden = !buscarPosadas && !hoteles.size;
-      caja.innerHTML = caja.hidden ? '' : `
-        ${hoteles.size > 1 ? `<label class="dp-campo"><span>Alojamiento para consultar en BT Travel</span>
-          <select data-bt-producto>${[...hoteles].map(([id, nombre]) => `<option value="${id}"${id === anterior ? ' selected' : ''}>${esc(nombre)}</option>`).join('')}</select></label>` : ''}
-        <div class="dp-acc"><button type="button" class="${buscarPosadas ? 'btn-acc' : 'btn-sm'}" data-bt-consultar${consultaPendiente ? ' disabled' : ''}><i class="fas fa-calendar-check"></i> ${buscarPosadas ? 'Ver posadas con cupo' : 'Consultar cupo en BT Travel'}</button></div>
-        <div class="dp-linea" data-bt-resultado role="status" aria-live="polite"></div>`;
-    };
-    caja?.addEventListener('change', e => {
-      if (e.target.matches('[data-bt-producto]')) caja.querySelector('[data-bt-resultado]').textContent = '';
-    });
-    caja?.addEventListener('click', async e => {
-      const confirmarBt = e.target.closest('[data-bt-confirmar]');
-      if (confirmarBt) {
-        const oferta = opcionesBt[Number(confirmarBt.dataset.btConfirmar)];
-        if (oferta && !consultaPendiente) alPedirConfirmacion?.(oferta, datos());
-        return;
-      }
-      const cotizarBt = e.target.closest('[data-bt-cotizar]');
-      if (cotizarBt) {
-        const oferta = opcionesBt[Number(cotizarBt.dataset.btCotizar)];
-        if (!cotizarPosadaBt || !oferta || consultaPendiente || cotizarBt.disabled) return;
-        const { entrada, salida, habs, cliente } = datos();
-        const listo = ocupado(cotizarBt);
-        try {
-          const ir = await cotizarPosadaBt(
-            { check_in: entrada, check_out: salida, habitaciones: habs, cliente_nombre: cliente },
-            { producto_id: oferta.producto_id, alojamiento: oferta.nombre, confirmacion_bt: oferta.confirmacion_bt },
-          );
-          if (ir && caja.isConnected) cerrarPanel();
-        } catch {
-          if (caja.isConnected) error('No se pudo cargar la posada en Cotizaciones.');
-        } finally {
-          listo();
-        }
-        return;
-      }
-      const b = e.target.closest('[data-bt-consultar]');
-      if (!b || consultaPendiente) return;
-      const resultado = caja.querySelector('[data-bt-resultado]');
-      const { entrada, salida, habs, items } = datos();
-      const producto_id = +caja.querySelector('[data-bt-producto]')?.value || porProducto(items).keys().next().value;
-      if (!buscarPosadas && !producto_id) return;
-      if (!entrada || entrada < hoyISO() || salida <= entrada) {
-        resultado.textContent = 'Elige fechas de entrada y salida vigentes.';
-        return;
-      }
-      const hab = habs[0];
-      if (habs.length !== 1 || +hab.infantes > 0 || !Number.isInteger(+hab.adultos) || +hab.adultos < 1 || +hab.adultos > 6 || (hab.ninos || []).length > 4) {
-        resultado.textContent = 'BT Travel en vivo está habilitado para una habitación, hasta 6 adultos y 4 niños. Para grupos o infantes, usa la consulta al proveedor.';
-        return;
-      }
-      const edades = hab.ninos || [];
-      if (edades.some(edad => edad == null || edad === '' || !Number.isInteger(+edad) || +edad < 0 || +edad > 17)) {
-        resultado.textContent = 'Completa la edad de cada niño para verificar el cupo.';
-        return;
-      }
-
-      const clavePedida = clave;
-      consultaPendiente = true;
-      const listo = ocupado(b), selector = caja.querySelector('[data-bt-producto]');
-      if (selector) selector.disabled = true;
-      opcionesBt = [];
-      resultado.textContent = 'Consultando cupo en BT Travel…';
-      try {
-        const { data, error: e } = await sb.functions.invoke('bt-portal-consultar', {
-          body: {
-            ...(buscarPosadas ? { buscar_posadas: true } : { producto_id }),
-            entrada, salida, habitaciones: [{ adultos: +hab.adultos, edades: edades.map(Number) }], solo_cupo: true,
-          },
-        });
-        if (!caja.isConnected || clave !== clavePedida) return;
-        if (!data?.ok) {
-          const motivo = e?.context?.json ? await e.context.json().catch(() => null) : data;
-          const mensajes = {
-            sin_zona: 'BT Travel no cubre este alojamiento desde el CRM. Consulta al proveedor.',
-            portal_inactivo: 'La consulta en vivo de BT Travel está desactivada. Consulta al proveedor.',
-          };
-          resultado.textContent = mensajes[motivo?.error] || 'No se pudo verificar el cupo. Reintenta o consulta al proveedor.';
-          return;
-        }
-        const estados = {
-          disponible: ['Cupo confirmado', 'verde'],
-          onrequest: ['Bajo solicitud', 'ambar'],
-          sin_cupo: ['Sin cupo', 'rojo'],
-        };
-        const explicarConfirmacion = '<p><b>Pedir confirmación</b> abre una solicitud con la posada, las fechas y los viajeros. Al enviarla, el equipo recibe el pedido para verificar el cupo.</p>';
-        const filaPosada = (o, estado) => {
-          const [texto, color] = estados[estado];
-          const detalle = [o.habitacion, o.regimen].filter(Boolean).map(esc).join(' · ');
-          const precio = Number.isFinite(o.precio_total) && o.moneda
-            ? `${esc(o.moneda)} ${o.precio_total.toLocaleString('es-VE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} total BT Travel`
-            : 'Precio por consultar';
-          return `<div class="dp-alt dp-bt-oferta"><span class="dp-bt-datos"><b>${esc(o.nombre || 'Alojamiento')}</b>${detalle ? ` · ${detalle}` : ''}${
-            estado === 'sin_cupo' ? '' : `<br><strong>${precio}</strong>`
-          }</span><div class="dp-acc"><span class="dp-chip ${color}">${texto}${estado === 'disponible' && Number.isInteger(o.cupo) ? ` · ${o.cupo}` : ''}</span>${crearBoton(o, estado, data.consultado_en)}</div></div>`;
-        };
-        const listaPosadas = (posadas, estado = 'disponible') => posadas.map(o => filaPosada(o, estado)).join('');
-        const fuente = `<p>BT Travel · consultado ${esc(hora(data.consultado_en))}</p>`;
-        if (buscarPosadas) {
-          const posadas = data.posadas || [];
-          const pendientes = data.bajo_solicitud || [];
-          const agotadas = data.sin_cupo || [];
-          const tituloBloque = texto => `<p class="dp-linea"><strong>${texto}</strong></p>`;
-          const bloques = [
-            posadas.length && tituloBloque(`Con cupo confirmado (${posadas.length})`) + listaPosadas(posadas),
-            pendientes.length && tituloBloque(`Bajo solicitud (${pendientes.length})`) + (alPedirConfirmacion ? explicarConfirmacion : '<p>Estas posadas requieren confirmación del proveedor.</p>') + listaPosadas(pendientes, 'onrequest'),
-            agotadas.length && tituloBloque(`Sin cupo para estas fechas (${agotadas.length})`) + '<p>BT Travel las conoce, pero no devolvió cupo ni tarifa para estas fechas.</p>' + listaPosadas(agotadas, 'sin_cupo'),
-          ].filter(Boolean).join('');
-          resultado.innerHTML = fuente + (bloques || '<p>BT Travel no devolvió posadas para estas fechas y viajeros.</p>');
-          return;
-        }
-
-        const ofertas = (data.ofertas || []).filter(o => Object.hasOwn(estados, o.estado));
-        const nombre = porProducto(items).get(producto_id);
-        const opciones = ofertas.map(o => filaPosada({ ...o, producto_id, nombre }, o.estado)).join('');
-        const ayudaConfirmacion = alPedirConfirmacion && ofertas.some(o => o.estado === 'onrequest') ? explicarConfirmacion : '';
-        const alternativas = data.alternativas || [];
-        const sugerencias = alternativas.length ? `<p><b>Otras posadas con cupo</b>${
-          alternativas.some(o => o.precio_comparable) ? ' · primero las más cercanas en precio de BT Travel' : ''
-        }</p>${listaPosadas(alternativas)}` : '';
-        resultado.innerHTML = fuente + ayudaConfirmacion + (opciones || '<p>BT Travel no devolvió una oferta para este alojamiento. Puedes consultar al proveedor.</p>') + sugerencias;
-      } catch {
-        if (caja.isConnected && clave === clavePedida) resultado.textContent = 'No se pudo verificar el cupo. Reintenta o consulta al proveedor.';
-      } finally {
-        consultaPendiente = false;
-        listo();
-        if (selector) selector.disabled = false;
-        const siguiente = caja.querySelector('[data-bt-consultar]');
-        if (siguiente) siguiente.disabled = false;
-      }
-    });
-    return actualizar;
-  }
-
   // Tras una acción propia refrescamos al toque (lista y detalle en paralelo) y callamos el eco de realtime de esa misma acción.
   let silencio = 0, abrirTk = 0;
   async function refrescar(id, eco) {
@@ -1169,7 +1171,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${sub}</p></div>
       ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="chats" aria-pressed="${vista === 'chats'}">Chats con proveedores</button><button data-vista="proveedores" aria-pressed="${vista === 'proveedores'}">Proveedores</button></div>`
       : puedeCrear ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="chats" aria-pressed="${vista === 'chats'}">Chats con proveedores</button></div>` : ''}
-      ${puedeCrear ? '<button class="btn-acc" data-buscar-bt><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button class="btn-sm" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
+      ${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
       ${admin && vista === 'tablero' ? '<div id="dp-met"></div><div id="dp-rank-mini"></div>' : ''}`;
     if (vista === 'chats') { if (!raiz.querySelector('.dp-chats')) raiz.innerHTML = cab + ESQUELETO_CHATS; pintarListaChats(); return; }
     if (vista === 'proveedores') { raiz.innerHTML = cab + vistaRanking(); return; }
@@ -1217,7 +1219,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (t.dataset.abrirSol) return abrir(+t.dataset.abrirSol);
     if (t.dataset.archivo) return abrirArchivo(t);
     if (t.dataset.col) { colMovil = t.dataset.col; return pintar(); }
-    if (t.dataset.buscarBt !== undefined) return pedir({ buscarBt: true, destino: 'Los Roques' });
     if (t.dataset.nueva !== undefined) return pedir({});
     if (t.dataset.masResp !== undefined) { verResp = !verResp; return pintar(); }
     if (t.dataset.sel) { const id = +t.dataset.sel; t.checked ? sel.add(id) : sel.delete(id); const b = document.getElementById('dp-barra'); if (b) { b.hidden = !sel.size; b.querySelector('span').textContent = `${sel.size} alojamiento${sel.size === 1 ? '' : 's'} elegido${sel.size === 1 ? '' : 's'}`; } return; }
@@ -1323,13 +1324,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         ${s.estado === 'en_cola' && s.fuera_horario ? '<div class="dp-nota"><i class="fas fa-moon"></i> Llegó fuera de horario: se atenderá desde las 7:00.</div>' : ''}
         ${s.notas ? `<div class="dp-nota"><i class="fas fa-note-sticky"></i> ${esc(s.notas)}</div>` : ''}
         <div class="dp-acc">${accs}</div></div>
-      <div class="dp-bloque"><h4>${full ? 'Excursiones' : 'Alojamientos'}</h4>${items}${puedeCrear && !full && s.estado !== 'cancelada' ? '<div data-bt-cupo hidden></div>' : ''}</div>
+      <div class="dp-bloque"><h4>${full ? 'Excursiones' : 'Alojamientos'}</h4>${items}</div>
       ${bloqueLyra(d)}${admin ? '' : '<div class="dp-bloque" data-chats-sol hidden></div>'}
       <div class="dp-bloque dp-chat"><h4>Chat</h4><div class="dp-msgs" id="dp-msgs"></div>
         ${s.estado !== 'cancelada' ? '<form id="dp-chat-f"><textarea rows="1" placeholder="Escribe al ' + (admin && !mia ? 'asesor' : 'admin') + '…" aria-label="Mensaje"></textarea><button class="btn-acc" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></form>' : ''}</div>
       <div class="dp-bloque"><h4>Historial</h4><ul class="dp-tl">${(d.eventos || []).map(ev => `<li>${hora(ev.creado_en)} · <b>${esc(ev.usuario_nombre || 'Sistema')}</b> ${esc(accionTxt(ev, s))}</li>`).join('')}</ul></div>`);
     abierta = id;
-    consultaBt(v.querySelector('[data-bt-cupo]'), () => ({ entrada: s.check_in, salida: s.check_out, habs: s.habitaciones || [], items: s.items, cliente: s.cliente_nombre }))();
     if (scroll) v.querySelector('.dp-cuerpo').scrollTop = scroll;
     for (const { item, caja } of respAbiertos) {
       const destino = v.querySelector(`.dp-item[data-item="${item}"] [data-resp-form]`);
@@ -1892,7 +1892,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   // Lo mínimo es alojamiento + fechas + personas (decisión del dueño 2026-11-25). Plan y habitación salen
   // de las tarifas vigentes del producto; cliente, destino y notas quedan plegados.
   let buscarTk = 0;
-  const infoProd = new Map();
+  const infoProd = new Map(), fotos = new Map();
   // Complejos de Apartamentos ligados a un producto del tarifario (ej. Paikla 1030): sus unidades se
   // eligen por apartamento con foto en vez de plan/habitación cuando las tarifas no traen esas columnas.
   let APTO_CFG = null, APTO_CFG_P = null, APTO_UNIS = null, APTO_UNIS_P = null, APTO_FALLBACK = new Map();
@@ -1940,15 +1940,18 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     pedir({ destino: r.destino || '', items: [{ producto_id: r.producto_id || undefined, alojamiento: r.producto_nombre || r.nombre, tipo: TIPOS.includes(r.tipo) ? r.tipo : 'posada', destino: r.destino || '' }] });
   }
 
-  function pedir({ editar, lead, cotizacion, producto, buscarBt = false, consultarBt = false, confirmarBt = false, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
+  function pedir({ editar, lead, cotizacion, producto, items: pre, canal: canalIn, habitaciones, check_in, check_out, cliente, destino, tipo_servicio, excursiones, fechaExcursion, reconfirmarRoques } = {}) {
     if (!puedeCrear) return error('Tu rol no pide disponibilidad');
     const s = editar || {}, hoy = hoyISO();
     let full = editar ? esFullDay(s) : tipo_servicio === 'full_day' || producto?.tipo === 'excursion';
     const inicial = full ? 'full_day' : 'hospedaje';
     const leadSel = editar ? (s.lead_id ? { id: s.lead_id } : null) : lead || null;
     const habBase = (s.habitaciones || habitaciones || [{ adultos: lead ? paxDeLead(lead.personas) : 2, ninos: [], infantes: 0 }])
-      .map(h => ({ adultos: Math.max(1, +h.adultos || 1), ninos: [...(h.ninos || [])], infantes: +h.infantes || 0 }));
-    const conSel = a => ({ ...a, plan: a.plan || '', habitacion: a.habitacion || '', habsSel: Array.isArray(a.habitaciones_lista) ? a.habitaciones_lista.map(r => r?.hab || '') : undefined });
+      .map(h => ({ adultos: Math.max(1, +h.adultos || 1), ninos: edadesDe(h.ninos), infantes: +h.infantes || 0 }));
+    const conSel = a => {
+      const xs = Array.isArray(a.habitaciones_lista) ? a.habitaciones_lista.map(r => r?.hab || '') : [], mixto = new Set(xs.map(normTar)).size > 1;
+      return { ...a, plan: a.plan || '', habitacion: mixto ? '' : xs[0] || a.habitacion || '', mixto, habsSel: mixto ? xs : undefined };
+    };
     const alos = editar ? s.items.map(i => conSel({ id: i.id, producto_id: i.producto_id, alojamiento: i.alojamiento, tipo: i.tipo, plan: i.plan || '', habitacion: i.habitacion || '', habitaciones_lista: i.habitaciones_lista, cotizacion_item_idx: i.cotizacion_item_idx }))
       : producto ? [{ producto_id: producto.id, alojamiento: producto.nombre, tipo: full ? 'full_day' : TIPOS.includes(producto.tipo) ? producto.tipo : 'otro', lugar: lugarDe(producto), destino: producto.destino || '', plan: '', habitacion: '' }]
       : pre?.length ? pre.map(conSel) : [{}];
@@ -1956,39 +1959,36 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const ci = s.check_in || check_in || (full && pre?.length ? '' : leadCi), co = s.check_out || check_out || (leadCi && lead.fecha_viaje_hasta > leadCi ? lead.fecha_viaje_hasta : '');
     const alosModo = { [inicial]: alos, [full ? 'hospedaje' : 'full_day']: excursiones?.length ? excursiones.map(a => ({ ...a })) : [{}] };
     const entradaModo = { [inicial]: ci, [full ? 'hospedaje' : 'full_day']: full ? leadCi : fechaExcursion || '' };
-    const grupos = { hospedaje: habBase, full_day: [habBase.reduce((a, h) => ({ adultos: a.adultos + h.adultos, ninos: [...a.ninos, ...h.ninos], infantes: a.infantes + h.infantes }), { adultos: 0, ninos: [], infantes: 0 })] };
-    let habs = grupos[inicial];
-    let acoAuto = !editar && (consultarBt || buscarBt || !habitaciones?.length);
+    // Un solo grupo para toda la solicitud (2026-12-29): cada alojamiento lo reparte según sus habitaciones (repartoGrupo).
+    // «A mano» (y al editar) es un reparto común, el de `habs`; `a.auto` deja a un alojamiento con el suyo propio.
+    const sumar = hs => hs.reduce((a, h) => ({ adultos: a.adultos + h.adultos, ninos: [...a.ninos, ...h.ninos], infantes: a.infantes + h.infantes }), { adultos: 0, ninos: [], infantes: 0 });
+    const grupos = { hospedaje: sumar(habBase), full_day: sumar(habBase) };
+    let grupo = grupos[inicial], habs = habBase, manual = !!editar || !!habitaciones?.length, edadAbierta = '';
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
-    const modoBloqueado = buscarBt || !!editar || !!producto || !!pre?.length && !excursiones?.length;
+    const modoBloqueado = !!editar || !!producto || !!pre?.length && !excursiones?.length;
     let tocado = false;
-    const v = panel(confirmarBt ? 'Pedir confirmación de cupo' : buscarBt ? 'Posadas con cupo en Los Roques' : editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
+    const v = panel(editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
       ${editar && s.estado === 'consultando' ? '<div class="dp-nota"><i class="fas fa-circle-info"></i> Ya se consultó al proveedor: si cambias fechas o personas, el admin recibe aviso y vuelve a consultar.</div>' : ''}
-      ${confirmarBt ? `<div class="dp-nota"><i class="fas fa-clock"></i><span>${Number(alos[0]?.producto_id) === GREMARY_BT
-        ? 'Al enviar, el CRM intenta consultar el cupo a Gremary por WhatsApp con estas fechas y viajeros.'
-        : 'BT Travel ofrece este alojamiento bajo solicitud. El equipo tramitará la confirmación.'}</span></div>` : ''}
       ${leadSel ? `<div class="dp-nota"><i class="fas fa-user"></i><span>Para el lead <b>${esc(leadSel.nombre || '#' + leadSel.id)}</b></span></div>` : ''}
-      ${modoBloqueado ? '' : `<div class="dp-ops dp-servicio" role="group" aria-label="Tipo de servicio"><button type="button" class="dp-op" data-servicio="hospedaje">Hospedaje</button><button type="button" class="dp-op" data-servicio="full_day">Full Day</button></div>`}
-      <section class="dp-paso"${buscarBt ? ' hidden' : ''}><h4><b>1</b> <span data-servicio-titulo></span></h4><div class="dp-paso" data-alos></div><button type="button" class="dp-link" data-alo-mas></button>
-        ${editar ? '' : `<button type="button" class="dp-link" data-cq><i class="fas fa-wand-magic-sparkles"></i> Sin posada específica: cualquiera del destino</button>
-        <div class="dp-cq" data-cq-caja hidden><label class="dp-campo"><span>Destino</span><input data-cq-dest maxlength="120" placeholder="Los Roques" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"></label>
-          <div class="dp-acc"><button type="button" class="btn-acc" data-cq-n="3">Las 3 más pedidas</button><button type="button" class="btn-sm" data-cq-n="10">Todas las que haya (hasta 10)</button></div>
-          <div class="dp-linea">Solo con tarifa vigente y sin stop sale en las fechas. Puedes quitar las que no quieras.</div></div>
-        <div class="dp-nota" data-cq-res hidden></div>`}</section>
-      <section class="dp-paso"><h4><b>${buscarBt ? 1 : 2}</b> Fechas</h4>
+      <div class="dp-cols"><div class="dp-izq">
+      <section class="dp-paso"><div class="dp-cabz"><h4><b>1</b> Fechas</h4>${modoBloqueado ? '' : `<div class="dp-ops dp-servicio" role="group" aria-label="Tipo de servicio"><button type="button" class="dp-op" data-servicio="hospedaje"><i class="fas fa-bed"></i> Hospedaje</button><button type="button" class="dp-op" data-servicio="full_day"><i class="fas fa-sun"></i> Full Day</button></div>`}</div>
         <div class="dp-fechas">
           <div class="dp-campo"><span data-fecha-titulo></span><input type="hidden" name="check_in" value="${ci}"><button type="button" class="dp-fecha" data-dp-fecha="check_in" aria-haspopup="dialog" aria-expanded="false" aria-controls="dp-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span data-dp-fecha-txt>Elegir fecha</span></button></div>
           <div class="dp-campo" data-salida><span>Salida</span><input type="hidden" name="check_out" value="${co}"><button type="button" class="dp-fecha" data-dp-fecha="check_out" aria-haspopup="dialog" aria-expanded="false" aria-controls="dp-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span data-dp-fecha-txt>Elegir fecha</span></button></div>
         </div>
-        <div class="dp-ops" data-noches><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-pressed="false">${n}</button>`).join('')}</div></section>
-      <section class="dp-paso"><h4><b>${buscarBt ? 2 : 3}</b> Personas</h4><div class="dp-paso" data-habs></div><button type="button" class="dp-link" data-hab-mas>+ Otra habitación</button></section>
-      <div class="dp-paso" data-bt-cupo hidden></div>
-      <label class="dp-check"${buscarBt ? ' hidden' : ''}><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}> Urgente: el cliente está en línea esperando</label>
-      <details class="dp-mas-op"${buscarBt ? ' hidden' : ''}${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Más datos (opcional): cliente, destino, notas</summary><div class="dp-form">
+        <div class="dp-ops" data-noches><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-label="${n} ${n === 1 ? 'noche' : 'noches'}" aria-pressed="false">${n}</button>`).join('')}</div></section>
+      <section class="dp-paso" data-habs></section></div><div class="dp-der">
+      <section class="dp-paso"><div class="dp-cabz"><h4><b>3</b> <span data-servicio-titulo></span></h4><div class="dp-acc"><button type="button" class="dp-bt" data-alo-mas><i class="fas fa-plus"></i> <span data-alo-mas-txt></span></button>${editar ? '' : '<button type="button" class="dp-bt" data-cq aria-expanded="false"><i class="fas fa-wand-magic-sparkles"></i> Cualquiera del destino</button>'}</div></div>
+        ${editar ? '' : `<div class="dp-cq" data-cq-caja hidden><label class="dp-campo"><span>Destino</span><span class="dp-busca"><input data-cq-dest data-dest maxlength="120" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Los Roques" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"><span class="dp-bl" role="listbox" hidden></span></span></label>
+          <div class="dp-acc"><button type="button" class="btn-acc" data-cq-n="3">Las 3 más pedidas</button><button type="button" class="dp-bt" data-cq-n="10">Todas las que haya (hasta 10)</button></div>
+          <div class="dp-linea">Solo con tarifa vigente y sin stop sale en las fechas. Puedes quitar las que no quieras.</div></div>
+        <div class="dp-nota" data-cq-res hidden></div>`}<div class="dp-paso" data-alos></div></section>
+      <div class="dp-fin"><label class="dp-check"><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}><i class="fas fa-bolt"></i> Urgente: cliente en línea</label>
+      <details class="dp-mas-op"${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Cliente, destino y notas</summary><div class="dp-form">
         <label class="dp-campo"><span>Cliente</span><input name="cliente" maxlength="120" value="${esc(s.cliente_nombre || cliente || leadSel?.nombre || '')}"></label>
-        <label class="dp-campo"><span>Destino</span><input name="destino" maxlength="120" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"></label>
-        <label class="dp-campo ancho"><span>Notas para el admin</span><textarea name="notas" maxlength="1000" placeholder="Vista al mar, cama matrimonial, llegada tarde…">${esc(s.notas || '')}</textarea></label></div></details>
-    </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>${buscarBt ? 'Cerrar' : 'Cancelar'}</button><button class="btn-acc" data-enviar${buscarBt ? ' style="display:none"' : ''}>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`, false, async () => {
+        <label class="dp-campo"><span>Destino</span><span class="dp-busca"><input name="destino" data-dest maxlength="120" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"><span class="dp-bl" role="listbox" hidden></span></span></label>
+        <label class="dp-campo ancho"><span>Notas para el admin</span><textarea name="notas" maxlength="1000" placeholder="Vista al mar, cama matrimonial, llegada tarde…">${esc(s.notas || '')}</textarea></label></div></details></div></div></div>
+    </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>Cancelar</button><button class="btn-acc" data-enviar>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`, false, async () => {
       if (!tocado) return true;
       return confirmar({ titulo: '¿Cerrar sin enviar?', detalle: 'Se perderá lo escrito en la solicitud.', textoOk: 'Cerrar sin enviar', destructivo: true });
     });
@@ -2020,23 +2020,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     f.addEventListener('input', marcarTocado);
     f.addEventListener('change', marcarTocado);
     f.addEventListener('click', e => { if (e.target.closest('button')) tocado = true; });
-    const actualizarBt = consultaBt(f.querySelector('[data-bt-cupo]'), () => ({
-      entrada: f.check_in.value, salida: f.check_out.value, habs, items: full || confirmarBt ? [] : opcionesActivas,
-      cliente: f.cliente.value.trim(),
-    }), buscarBt, editar || confirmarBt ? null : (oferta, { entrada, salida, habs: viajeros }) => {
-      const anterior = opcionesActivas.find(a => a.producto_id && Number(a.producto_id) === oferta.producto_id);
-      const destinoBt = anterior?.destino || f.destino.value.trim() || (buscarBt ? 'Los Roques' : '');
-      pedir({
-        confirmarBt: true, lead: leadSel, cotizacion, canal: canalIn,
-        cliente: f.cliente.value.trim(), destino: destinoBt, check_in: entrada, check_out: salida, habitaciones: viajeros,
-        items: [{
-          producto_id: oferta.producto_id || undefined, alojamiento: oferta.nombre, tipo: anterior?.tipo || 'posada',
-          destino: destinoBt, plan: oferta.regimen || anterior?.plan || '', habitacion: oferta.habitacion || anterior?.habitacion || '',
-          cotizacion_item_idx: anterior?.cotizacion_item_idx,
-        }],
-        reconfirmarRoques,
-      });
-    });
 
     // ---------- Stop Sales (2026-11-30) ----------
     // Misma regla que Cotizaciones, para todos los roles: noches en stop sale no se piden. Margarita (PDF de BT) no se
@@ -2057,55 +2040,41 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return unidadDeHabitaciones(nombres);
     };
     const cancTar = (vals, actual) => { const k = normTar(actual); return k ? ((vals || []).find(x => normTar(x) === k) || '') : ''; };
+    const uniDe = inf => inf?.habs?.size ? unidadDeHabitaciones([...inf.habs.values()]) : UNIDAD_HAB;
+    const conManual = a => manual && !a?.auto;
+    const repartoDe = a => {
+      if (full) return [grupo];
+      if (conManual(a)) return habs;
+      const inf = infoDe(a);
+      return repartoGrupo(grupo, { inf, plan: a?.plan, soloApto: !!inf?.apto, hab: a?.mixto ? '' : cancTar(habsDePlan(inf, a?.plan), a?.habitacion), tipos: a?.mixto ? a.habsSel : null });
+    };
+    const tiposDe = (a, rep = repartoDe(a)) => {
+      const inf = infoDe(a), rooms = habsDePlan(inf, a.plan);
+      return rep.map((_, j) => a.mixto ? a.habsSel?.[j] || '' : cancTar(rooms, a.habitacion) || (rooms.length === 1 ? rooms[0] : inf?.estricto ? '' : String(a.habitacion || '').trim()));
+    };
     function normalizarAlos() {
+      const gk = JSON.stringify(manual ? habs : grupo);
       opcionesActivas.forEach(a => {
         const inf = infoDe(a); if (!inf || full) return;
         if (inf.apto) {
           const cur = aptoUnisDe(inf).find(u => normTar(u.nombre) === normTar(a.habitacion));
-          a.plan = '';
-          a.habitacion = cur ? cur.nombre : '';
-          a.habsSel = undefined;
+          Object.assign(a, { plan: '', habitacion: cur ? cur.nombre : '', mixto: false, habsSel: undefined });
           return;
         }
         if (!inf.literal && a.tipo !== 'paquete') Object.assign(a, limpiarSeleccion(a));
         const planes = planesDe(inf);
-        if (planes.length) {
-          const cp = cancTar(planes, a.plan);
-          if (cp) a.plan = cp;
-          else if (planes.length === 1) a.plan = planes[0];
-          else if (!a.plan || inf.estricto) a.plan = '';
-        }
-        if (!inf.habs.size) { a.habsSel = undefined; return; }
+        if (planes.length) a.plan = cancTar(planes, a.plan) || (planes.length === 1 ? planes[0] : inf.estricto ? '' : a.plan || '');
         const rooms = habsDePlan(inf, a.plan);
-        if (habs.length <= 1) {
-          const prevHab = a.habitacion || (Array.isArray(a.habsSel) ? a.habsSel[0] || '' : '');
-          const cr = cancTar(rooms, prevHab);
-          if (cr) a.habitacion = cr;
-          else if (rooms.length === 1) a.habitacion = rooms[0];
-          else if (!prevHab || inf.estricto) a.habitacion = '';
-          else a.habitacion = prevHab;
-          a.habsSel = undefined;
-        } else {
-          const prev = Array.isArray(a.habsSel) ? a.habsSel : (Array.isArray(a.habitaciones_lista) ? a.habitaciones_lista.map(r => r?.hab || '') : []);
-          const seed0 = !Array.isArray(a.habsSel) && a.habitacion && !prev.length ? cancTar(rooms, a.habitacion) : '';
-          a.habsSel = habs.map((_, j) => {
-            const cur = cancTar(rooms, prev[j] || '');
-            if (cur) return cur;
-            if (rooms.length === 1) return rooms[0];
-            return j === 0 ? seed0 : '';
-          });
-        }
+        if (a.mixto && rooms.length > 1) {
+          const n = conManual(a) ? habs.length : a.gk && a.gk !== gk ? repartoGrupo(grupo, { inf, plan: a.plan }).length : Math.min(grupo.adultos, a.habsSel?.length || 1);
+          a.habsSel = Array.from({ length: n }, (_, j) => cancTar(rooms, a.habsSel?.[j]));
+          if (n < 2) Object.assign(a, { mixto: false, habitacion: a.habsSel[0], habsSel: undefined });
+        } else { a.mixto = false; a.habsSel = undefined; }
+        if (!a.mixto && inf.habs.size) a.habitacion = cancTar(rooms, a.habitacion) || (rooms.length === 1 ? rooms[0] : inf.estricto ? '' : a.habitacion || '');
+        a.gk = gk;
       });
     }
-    const roomsSel = a => {
-      const inf = infoDe(a);
-      if (inf && inf.habs.size) {
-        const rooms = habsDePlan(inf, a.plan);
-        if (habs.length <= 1) return a.habitacion ? [cancTar(rooms, a.habitacion) || a.habitacion] : [];
-        return [...new Set(habs.map((_, j) => cancTar(rooms, a.habsSel?.[j]) || (rooms.length === 1 ? rooms[0] : '')).filter(Boolean))];
-      }
-      return a.habitacion ? [a.habitacion] : [];
-    };
+    const roomsSel = a => infoDe(a)?.habs.size ? [...new Set(tiposDe(a).filter(Boolean))] : a.habitacion ? [a.habitacion] : [];
     const claveSs = a => `${a.producto_id}|${f.check_in.value}|${f.check_out.value}|${roomsSel(a).map(normTar).join('+')}`;
     const claveSsUni = (pid, hab) => `${pid}|${f.check_in.value}|${f.check_out.value}|${normTar(hab)}`;
     const verDe = a => (ssActivo && a?.producto_id && vers.get(claveSs(a))) || null;
@@ -2146,20 +2115,54 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return n < min ? `<div class="dp-ss-v ambar" role="alert"><i class="fas fa-moon"></i><div><b>Estadía mínima ${min} noches</b><p>${esc(`${txt} La solicitud tiene ${plural(n, 'noche')}: ajusta las fechas.`)}</p></div></div>`
         : `<div class="dp-ss-v"><i class="fas fa-moon"></i><div><b>Estadía mínima ${min} noches</b><p>${esc(txt)}</p></div></div>`;
     }
-    function calcModo() {
-      const xs = opcionesActivas.filter(a => a.alojamiento).map(a => ({ a, x: verDe(a) }));
-      const stop = xs.find(o => o.x?.stop && !o.x.margarita && !reconfirmar(o.a, o.x));
-      const marg = xs.filter(o => o.x?.margarita && (o.x.stop || !o.x.rq)); // Margarita ya resuelta por Stop Sale
-      const hb = stop ? (stop.x?.habStop || stop.x?.hab || '') : '';
-      const aptoB = opcionesActivas.map(a => ({ a, inf: infoDe(a) })).filter(o => o.inf?.apto).map(o => ({ ...o, u: aptoUniDe(o.a, o.inf) })).find(o => o.u && aptoEstadoDe(o.a, o.u)?.bloqueada);
-      modo = stop ? { t: 'bloqueado', a: stop.a, msg: `${stop.a.alojamiento}${hb ? ` (${hb})` : ''}: sin cupo en esas fechas según Stop Sale. Cambia las fechas, la ${unidadActual().min} o el alojamiento.` }
-        : marg.length && marg.length === xs.length ? { t: 'margarita', a: marg[0].a }
-        : marg.length ? { t: 'bloqueado', a: marg[0].a, msg: `Quita ${marg[0].a.alojamiento}: su disponibilidad ya está en Stop Sale (Margarita). Pide los demás aparte.` }
-        : aptoB ? { t: 'bloqueado', a: aptoB.a, msg: `${aptoB.u.nombre} no está libre en esas fechas. Elige otro apartamento o cambia las fechas.` }
-        : { t: 'enviar' };
-      btnEnv.innerHTML = modo.t === 'margarita' ? '<i class="fas fa-calendar-days"></i> Disponibilidad Margarita' : etiqEnv;
-      btnEnv.classList.toggle('dp-env-bloq', modo.t === 'bloqueado');
-      btnEnv.title = modo.t === 'bloqueado' ? modo.msg : modo.t === 'margarita' ? 'Abre Stop Sales con el hotel y las noches pedidas resaltadas' : '';
+    // Cada alojamiento tiene su propio estado: uno con problema no frena a los demás (dueño, 2026-12-29).
+    function estadoDe(a) {
+      if (a.fallo) return { t: 'no', msg: a.fallo, reintenta: true };
+      const ci = f.check_in.value, co = f.check_out.value, inf = infoDe(a), x = verDe(a);
+      if (!full && inf) {
+        if (x?.margarita && (x.stop || !x.rq)) return { t: 'marg', msg: x.stop ? 'Sin cupo: ya lo dice Stop Sale' : 'Libre: no hace falta pedirla' };
+        if (x?.stop && !reconfirmar(a, x)) return { t: 'no', msg: 'Sin cupo en esas fechas' };
+        const uni = uniDe(inf), mx = inf.apto || inf.habs.size || inf.habOculta ? minInfoDe(a, ci, co) : null;
+        if (inf.apto) {
+          const u = aptoUniDe(a, inf);
+          if (!u) return { t: 'falta', msg: 'Elige el apartamento' };
+          if (aptoEstadoDe(a, u)?.bloqueada) return { t: 'no', msg: `${u.nombre} no está libre en esas fechas` };
+        }
+        if (mx && noches({ check_in: ci, check_out: co }) < mx.min) return { t: 'no', msg: `Pide mínimo ${mx.min} noches` };
+        if (!inf.apto) {
+          if (inf.estricto && planesDe(inf).length && !cancTar(planesDe(inf), a.plan)) return { t: 'falta', msg: 'Elige el plan' };
+          if (inf.habs.size || inf.habOculta) {
+            const rooms = habsDePlan(inf, a.plan), rep = repartoDe(a), tipos = tiposDe(a, rep), vacio = tipos.indexOf('');
+            if (inf.habs.size && !rooms.length) return { t: 'no', msg: `Sin ${uni.minPlural} vigentes con ese plan` };
+            if (inf.habs.size && vacio >= 0 && (inf.estricto || a.mixto && tipos.some(Boolean))) return { t: 'falta', msg: a.mixto ? `Elige el tipo de la ${uni.abbr} ${vacio + 1}` : `Elige la ${uni.min}` };
+            const p = problemaReparto(rep, { inf, plan: a.plan, tipos, uni, nombre: a.alojamiento });
+            if (p) return { t: 'no', msg: p, reparto: true };
+          }
+        }
+      }
+      if (!ci || (!full && !(co > ci))) return { t: 'espera', msg: full ? 'Falta la fecha' : 'Faltan las fechas' };
+      return { t: 'listo', msg: a.producto_id && !inf && !full ? 'Buscando sus planes…' : 'Listo para pedir' };
+    }
+    const sePide = e => e.t === 'listo' || e.t === 'espera';
+    const ICONO_EST = { listo: 'fa-circle-check', espera: 'fa-calendar', falta: 'fa-hand-pointer', no: 'fa-ban', marg: 'fa-circle-info' };
+    function pintarEstados() {
+      const es = opcionesActivas.map(a => a.alojamiento ? estadoDe(a) : null), xs = es.filter(Boolean), van = opcionesActivas.filter((a, i) => es[i] && sePide(es[i]));
+      cAlos.querySelectorAll('[data-est-i]').forEach(n => {
+        const i = +n.dataset.estI, e = es[i], a = opcionesActivas[i]; if (!e) return;
+        n.closest('.dp-ta').dataset.e = e.t;
+        n.innerHTML = `<span class="dp-ta-chip"><i class="fas ${ICONO_EST[e.t]}"></i> ${esc(e.t === 'listo' && plegada(a) ? 'Listo' : e.msg)}</span>${e.reparto && manual && !editar && !a.auto ? `<button type="button" class="dp-bt" data-auto="${i}"><i class="fas fa-wand-magic-sparkles"></i> Acomodar solo este alojamiento</button>` : ''}`;
+      });
+      modo = xs.length && xs.every(e => e.t === 'marg') ? { t: 'margarita', a: opcionesActivas.find(a => a.alojamiento) } : { t: 'enviar' };
+      const fuera = xs.length - van.length, nSol = editar || full ? 1 : agruparEnvio(van.map(a => ({ habs: repartoDe(a) }))).length;
+      btnEnv.innerHTML = modo.t === 'margarita' ? '<i class="fas fa-calendar-days"></i> Disponibilidad Margarita' : !editar && van.length && fuera ? `<i class="fas fa-paper-plane"></i> Enviar ${van.length} de ${xs.length}` : nSol > 1 ? `<i class="fas fa-paper-plane"></i> Enviar ${nSol} solicitudes` : etiqEnv;
+      btnEnv.classList.toggle('dp-env-bloq', !!xs.length && !van.length && modo.t !== 'margarita');
+      btnEnv.title = modo.t === 'margarita' ? 'Abre Stop Sales con el hotel y las noches pedidas resaltadas' : '';
+      const av = v.querySelector('[data-aviso-env]');
+      if (av) {
+        const linea = (ts, txt) => { const xs = opcionesActivas.filter((a, i) => es[i] && ts.includes(es[i].t)); return modo.t !== 'margarita' && xs.length ? `<span class="ambar"><i class="fas fa-triangle-exclamation"></i> ${txt}: ${esc(xs.map(a => a.alojamiento).join(', '))}</span>` : ''; };
+        av.innerHTML = [linea(['falta'], 'Falta elegir en'), linea(['no', 'marg'], van.length && !editar ? 'Queda fuera' : 'Revisa'),
+          nSol > 1 ? `<span><i class="fas fa-layer-group"></i> Se enviarán ${nSol} solicitudes: no todos reparten igual las habitaciones</span>` : ''].filter(Boolean).join('');
+      }
     }
     async function veredictoDe(a, fresco) {
       const list = [...new Set(roomsSel(a))];
@@ -2213,9 +2216,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       }
       if (tk !== ssTk || !v.isConnected) return;
       ssActivo = activo;
-      if (opcionesActivas.some(a => a.alojamiento && infoDe(a)?.apto)) pintarAlos();
+      if (opcionesActivas.some(a => a.alojamiento && infoDe(a)?.apto)) conFoco(pintarAlos);
       else cAlos.querySelectorAll('[data-ss-i]').forEach(n => { n.innerHTML = ssHtml(opcionesActivas[+n.dataset.ssI], +n.dataset.ssI) + minHtml(opcionesActivas[+n.dataset.ssI]); });
-      calcModo();
+      pintarEstados();
     }
     const irStopSale = async a => {
       if (tocado && !(await confirmar({ titulo: '¿Cerrar sin enviar?', detalle: 'Se perderá lo escrito en la solicitud.', textoOk: 'Cerrar sin enviar', destructivo: true }))) return;
@@ -2223,25 +2226,36 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       cerrarPanel(); abrirStopSale?.(datos);
     };
 
-    const opsBtns = (k, i, titulo, vals, actual, permitirActual = true) => {
-      let xs = [...new Set((vals || []).filter(Boolean))];
-      if (permitirActual && actual && !cancTar(xs, actual)) xs = [actual, ...xs];
-      if (!xs.length) return '';
-      if (xs.length === 1) return `<div class="dp-ops"><span>${titulo}</span><button type="button" class="dp-op" data-op="${i}:${k}" data-v="${esc(xs[0])}" aria-pressed="true" title="Única opción vigente">${esc(xs[0])}</button></div>`;
-      return `<div class="dp-ops"><span>${titulo}</span>${xs.map(x => `<button type="button" class="dp-op" data-op="${i}:${k}" data-v="${esc(x)}" aria-pressed="${!!actual && normTar(actual) === normTar(x)}">${esc(x)}</button>`).join('')}</div>`;
+    const chipHtml = (attr, val, txt, on, motivo = '') => `<button type="button" class="dp-op" ${attr} data-v="${esc(val)}" aria-pressed="${!!on}"${motivo && !on ? ' disabled' : ''}>${on ? '<i class="fas fa-check" aria-hidden="true"></i> ' : ''}${esc(txt)}${motivo ? `<small>${esc(motivo)}</small>` : ''}</button>`;
+    // Un tipo que no admite al grupo se ve, con el motivo, pero no se puede elegir.
+    const motivoTipo = (a, inf, hab, rep = conManual(a) ? habs : repartoGrupo(grupo, { inf, plan: a.plan, hab })) => {
+      if (!problemaReparto(rep, { inf, plan: a.plan, tipos: rep.map(() => hab) })) return '';
+      const r = reglaDe(inf, a.plan, hab), pocos = rep.some(h => h.adultos + h.ninos.filter(e => e == null || e >= 5).length < (r?.minPax || 0));
+      return pocos ? `mínimo ${r.minPax} personas` : `hasta ${r.cap} adultos`;
     };
-    const distBloqueHtml = (a, i, inf) => {
-      if (full || !inf || !inf.habs.size || habs.length <= 1) return '';
-      const uni = unidadDeHabitaciones([...inf.habs.values()]), rooms = habsDePlan(inf, a.plan);
-      if (rooms.length <= 1) return rooms.length === 1 ? `<div class="dp-linea">${uni.plural}: todas <b>${esc(rooms[0])}</b></div>` : '';
-      const filas = habs.map((_, j) => {
-        const cur = a.habsSel?.[j] || '';
-        let xs = [...new Set(rooms)];
-        if (!inf.estricto && cur && !cancTar(xs, cur)) xs = [cur, ...xs];
-        return `<div class="dp-dist-fila"><span>${uni.abbr} ${j + 1}</span><div class="dp-ops">${xs.map(x => `<button type="button" class="dp-op" data-habsel="${i}:${j}" data-v="${esc(x)}" aria-pressed="${!!cur && normTar(cur) === normTar(x)}">${esc(x)}</button>`).join('')}</div></div>`;
-      }).join('');
-      return `<div class="dp-dist"><div class="dp-linea"><b>Distribución por ${uni.min}</b> · elige el tipo de cada ${uni.min}</div>${filas}</div>`;
+    const planHtml = (a, i, inf) => {
+      const planes = planesDe(inf);
+      if (!planes.length) return '';
+      const xs = [...(a.plan && !cancTar(planes, a.plan) ? [a.plan] : []), ...planes];
+      return `<div class="dp-gru" role="group" aria-label="Plan"><span class="dp-et">Plan</span><div class="dp-ops">${!inf.estricto && planes.length > 1 ? chipHtml(`data-op="${i}:plan"`, '', 'Cualquier plan', !a.plan) : ''}${xs.map(x => chipHtml(`data-op="${i}:plan"`, x, x, normTar(a.plan) === normTar(x))).join('')}</div></div>`;
     };
+    const tiposHtml = (a, i, inf) => {
+      const uni = uniDe(inf), rooms = [...new Set(habsDePlan(inf, a.plan))], rep = repartoDe(a);
+      if (!rooms.length) return '';
+      const libre = !inf.estricto && rooms.length > 1, cual = 'La que tenga disponible';
+      if (a.mixto) return `<div class="dp-gru"><span class="dp-et">Tipo de cada ${uni.min}</span>${rep.map((h, j) => `<div class="dp-gru dp-fil" role="group" aria-label="${uni.singular} ${j + 1}"><span>${uni.singular} ${j + 1} · ${esc(habOcupTxt(h))}</span><div class="dp-ops">${rooms.map(r => chipHtml(`data-habsel="${i}:${j}"`, r, r, normTar(a.habsSel?.[j]) === normTar(r))).join('')}</div></div>`).join('')}
+        <button type="button" class="dp-bt" data-mixto="${i}"><i class="fas fa-equals"></i> El mismo tipo en todas</button></div>`;
+      const xs = [...(!inf.estricto && a.habitacion && !cancTar(rooms, a.habitacion) ? [a.habitacion] : []), ...rooms];
+      return `<div class="dp-gru" role="group" aria-label="Tipo de ${uni.min}"><span class="dp-et">${uni.singular}</span><div class="dp-ops">${libre ? chipHtml(`data-op="${i}:habitacion"`, '', cual, !a.habitacion) : ''}${xs.map(r => chipHtml(`data-op="${i}:habitacion"`, r, r, normTar(a.habitacion) === normTar(r), motivoTipo(a, inf, r))).join('')}</div>
+        ${rep.length > 1 && rooms.length > 1 ? `<button type="button" class="dp-bt" data-mixto="${i}"><i class="fas fa-list-ul"></i> Elegir un tipo para cada ${uni.min}</button>` : ''}</div>`;
+    };
+    const repartoHtml = (a, i, inf) => {
+      if (full) return '';
+      const rep = repartoDe(a), uni = uniDe(inf);
+      const cab = inf?.apto ? (rep.length > 1 ? `${rep.length} grupos` : 'Grupo') : plural(rep.length, uni.min, uni.minPlural);
+      return `<div class="dp-rep"><i class="fas ${inf?.apto ? 'fa-users' : 'fa-bed'}"></i><span><b>${cab}</b>: ${rep.map(h => esc(habOcupTxt(h))).join(' · ')}</span>${a.auto && manual ? `<button type="button" class="dp-bt" data-auto-x="${i}">Usar el reparto a mano</button>` : ''}</div>`;
+    };
+    const campoHtml = (i, k, titulo, val, ayuda = 'Opcional') => `<label class="dp-campo"><span>${titulo}</span><input data-campo="${i}:${k}" maxlength="120" value="${esc(val)}" placeholder="${ayuda}"></label>`;
     const aptoUnisDe = inf => (inf?.apto && APTO_UNIS?.get(Number(inf.apto))) || [];
     const aptoUniDe = (a, inf) => { const k = normTar(a?.habitacion); return k ? (aptoUnisDe(inf).find(u => normTar(u.nombre) === k) || null) : null; };
     const aptoFotoUrl = ruta => ruta ? `https://fotos.destinoyeventoslotus360.com/_d/384/${ruta}.jpg?v=2` : '';
@@ -2275,95 +2289,84 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const todasBloq = hayFechas && unis.every(u => aptoEstadoDe(a, u)?.bloqueada);
       return `<div class="dp-apto-caja"><div class="dp-linea"><b>Apartamento</b> · elige cuál quieres consultar</div><div class="dp-apto-grid">${cards}</div>${todasBloq ? '<div class="dp-linea">Ningún apartamento de este complejo está libre en esas fechas.</div>' : ''}</div>`;
     };
+    const fotoHtml = (id, ic) => { const p = fotos.get(Number(id)); return `<span class="dp-foto" data-foto="${id || ''}"><i class="fas ${ic}"></i>${p ? `<img src="${esc(fotoUrl(p))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`; };
+    let abierto = null;
+    const variosAlos = () => !full && opcionesActivas.length > 1, plegada = a => variosAlos() && a !== abierto;
+    const resumenAlo = (a, inf) => {
+      if (a.producto_id && !inf) return 'Buscando sus planes…';
+      const uni = uniDe(inf), n = repartoDe(a).length, libre = inf && !inf.estricto && !inf.apto;
+      const plan = a.plan || (libre && planesDe(inf).length ? 'Cualquier plan' : '');
+      const hab = a.mixto ? [...new Set(a.habsSel.filter(Boolean))].join(' + ') : a.habitacion || (libre && inf.habs.size ? `Cualquier ${uni.min}` : '');
+      const elegido = !a.plan && !a.mixto && !a.habitacion && plan && hab ? [`Cualquier plan y ${uni.min}`] : [plan, hab];
+      return [...elegido, inf?.apto ? '' : plural(n, uni.min, uni.minPlural)].filter(Boolean).join(' · ');
+    };
     function pintarAlos() {
       normalizarAlos();
+      f.querySelector('[data-alo-mas]').hidden = opcionesActivas.some(a => !a.alojamiento);
       cAlos.innerHTML = opcionesActivas.map((a, i) => {
-        if (!a.alojamiento) return `<div class="dp-busca"><input data-buscar="${i}" autocomplete="off" placeholder="${full ? 'Busca una excursión o Full Day…' : 'Escribe el hotel, posada, apartamento o paquete…'}" aria-label="${full ? 'Buscar excursión' : 'Buscar alojamiento'} en el tarifario"><div class="dp-sug" hidden></div></div>`;
-        const inf = a.producto_id ? infoProd.get(a.producto_id) : null, libre = !a.producto_id, paq = a.tipo === 'paquete';
-        const sub = libre ? (a.id ? '' : 'Fuera del tarifario') : [a.lugar, inf?.desde ? `desde $${Math.round(inf.desde)} en el tarifario` : ''].filter(Boolean).join(' · ');
+        if (!a.alojamiento) return `<div class="dp-busca"><i class="fas fa-magnifying-glass" aria-hidden="true"></i><input data-buscar="${i}" value="${esc(a.q || '')}" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dp-bl-${i}" placeholder="${full ? 'Busca una excursión o Full Day…' : 'Escribe el hotel, posada, apartamento o paquete…'}" aria-label="${full ? 'Buscar excursión' : 'Buscar alojamiento'} en el tarifario">${opcionesActivas.length > 1 ? `<button type="button" class="dp-x" data-quitar="${i}" aria-label="Quitar este buscador">✕</button>` : ''}<div class="dp-bl" id="dp-bl-${i}" role="listbox" hidden></div></div>`;
+        const inf = infoDe(a), libre = !a.producto_id, paq = a.tipo === 'paquete';
+        const sub = libre ? (a.id ? '' : 'Fuera del tarifario') : [a.lugar, inf?.desde ? `desde $${Math.round(inf.desde)}` : ''].filter(Boolean).join(' · ');
+        const cerrada = plegada(a), pide = cerrada && estadoDe(a).t === 'falta';
         let cuerpo = '';
-        if (!full) {
-          if (libre) cuerpo = `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label><label class="dp-campo"><span>Habitación</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`;
-          else if (inf) {
-            if (inf.apto) cuerpo += aptoSelectorHtml(a, i, inf);
-            else {
-              const uni = unidadDeHabitaciones(inf.habs.size ? [...inf.habs.values()] : []);
-              const planes = planesDe(inf), rooms = inf.habs.size ? habsDePlan(inf, a.plan) : [];
-              if (planes.length) cuerpo += opsBtns('plan', i, 'Plan', planes, a.plan, !inf.estricto);
-              else cuerpo += `<div class="dp-form"><label class="dp-campo"><span>Plan</span><input data-campo="${i}:plan" maxlength="120" value="${esc(a.plan)}" placeholder="Opcional"></label></div>`;
-              if (inf.habs.size) {
-                if (habs.length <= 1) cuerpo += opsBtns('habitacion', i, uni.singular, rooms, a.habitacion, !inf.estricto);
-                else cuerpo += distBloqueHtml(a, i, inf);
-              } else if (paq) cuerpo += `<div class="dp-form"><label class="dp-campo"><span>Categoría o variante</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional: categoría del paquete"></label></div>`;
-              else if (!planes.length && !paq) cuerpo += `<div class="dp-form"><label class="dp-campo"><span>${uni.singular}</span><input data-campo="${i}:habitacion" maxlength="120" value="${esc(a.habitacion)}" placeholder="Opcional"></label></div>`;
-              if (inf.estricto) {
-                const minP = [...inf.reglas.values()].some(r => r.minPax > 1);
-                cuerpo += `<div class="dp-linea"><i class="fas fa-list-check"></i> ${[inf.stopHab ? 'Stop sale por ' + uni.min : '', minP ? 'mínimo de personas por ' + uni.min : ''].filter(Boolean).join(' · ')}: elige plan y ${uni.min}${habs.length > 1 ? ' de cada fila' : ''}.</div>`;
-              }
-            }
-          } else cuerpo = '<div class="dp-linea">Buscando planes en el tarifario…</div>';
+        if (!full && !cerrada) {
+          if (libre) cuerpo = `<div class="dp-form">${campoHtml(i, 'plan', 'Plan', a.plan)}${campoHtml(i, 'habitacion', 'Habitación', a.habitacion)}</div>`;
+          else if (!inf) cuerpo = '<div class="dp-linea"><i class="fas fa-spinner fa-spin"></i> Buscando planes en el tarifario…</div>';
+          else if (inf.apto) cuerpo = aptoSelectorHtml(a, i, inf);
+          else {
+            const hayPlan = planesDe(inf).length > 0;
+            cuerpo = planHtml(a, i, inf) + tiposHtml(a, i, inf);
+            const campos = (hayPlan ? '' : campoHtml(i, 'plan', 'Plan', a.plan)) + (inf.habs.size ? '' : paq ? campoHtml(i, 'habitacion', 'Categoría o variante', a.habitacion, 'Opcional: categoría del paquete') : hayPlan ? '' : campoHtml(i, 'habitacion', uniDe(inf).singular, a.habitacion));
+            if (campos) cuerpo += `<div class="dp-form">${campos}</div>`;
+          }
         }
-        return `<div class="dp-elegido" data-prod="${a.producto_id || ''}" data-idx="${a.cotizacion_item_idx ?? ''}"><div class="dp-elegido-cab"><i class="fas ${full ? 'fa-sun' : paq ? 'fa-suitcase-rolling' : 'fa-hotel'}"></i><div><b>${esc(a.alojamiento)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div>
+        return `<article class="dp-elegido dp-ta${cerrada ? ' plegada' : ''}" data-prod="${a.producto_id || ''}" data-idx="${a.cotizacion_item_idx ?? ''}" aria-label="${esc(a.alojamiento)}"><div class="dp-elegido-cab">${fotoHtml(a.producto_id, full ? 'fa-sun' : paq ? 'fa-suitcase-rolling' : 'fa-hotel')}<div><b>${esc(a.alojamiento)}</b>${cerrada || sub ? `<small>${esc(cerrada ? resumenAlo(a, inf) : sub)}</small>` : ''}</div>
+            <span class="dp-ta-est" data-est-i="${i}" role="status"></span>
+            ${variosAlos() ? `<button type="button" class="dp-bt" data-abrir="${i}" aria-expanded="${!cerrada}" aria-label="${cerrada ? pide ? 'Elegir en' : 'Cambiar' : 'Plegar'} ${esc(a.alojamiento)}">${cerrada ? pide ? '<i class="fas fa-hand-pointer"></i> Elegir' : '<i class="fas fa-pen"></i> Cambiar' : '<i class="fas fa-check"></i> Listo'}</button>` : ''}
             ${opcionesActivas.length > 1 || !a.id ? `<button type="button" class="dp-x" data-quitar="${i}" aria-label="Quitar ${esc(a.alojamiento)}">✕</button>` : ''}</div>
-          ${cuerpo}
-          ${libre || full ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}${minHtml(a)}</div>`}</div>`;
+          ${cuerpo}${cerrada ? '' : repartoHtml(a, i, inf)}
+          ${libre || full || cerrada ? '' : `<div class="dp-ss" data-ss-i="${i}">${ssHtml(a, i)}${minHtml(a)}</div>`}</article>`;
       }).join('');
+      pintarEstados();
+      cargarFotos(opcionesActivas.map(a => a.producto_id));
     }
     const paso = (i, k, titulo, sub, val, mn, mx) => `<div class="dp-step"><span>${titulo}${sub ? ` <small>${sub}</small>` : ''}</span><span class="dp-step-c">
-      <button type="button" data-paso="${i}:${k}:-1" aria-label="Quitar ${titulo.toLowerCase()}"${val <= mn ? ' disabled' : ''}>−</button><output>${val}</output>
+      <button type="button" data-paso="${i}:${k}:-1" aria-label="Quitar ${titulo.toLowerCase()}"${val <= mn ? ' disabled' : ''}>−</button><output aria-label="${titulo}">${val}</output>
       <button type="button" data-paso="${i}:${k}:1" aria-label="Agregar ${titulo.toLowerCase()}"${val >= mx ? ' disabled' : ''}>+</button></span></div>`;
-    const adultosHabs = () => habs.reduce((a, h) => a + Math.max(1, +h.adultos || 1), 0);
-    // Acomodación automática (2026-12-07): el reparto vive en repartoAutomatico; aquí se aplica a las habitaciones actuales.
-    function cambiarHabs(total) {
-      const inf = opcionesActivas.map(a => infoDe(a)).find(x => x && (x.habs.size || x.habOculta));
-      const plan = opcionesActivas.find(a => infoDe(a) === inf)?.plan || '';
-      const objetivo = repartoAutomatico(total, { inf, plan, soloApto: soloApto() });
-      const sobran = habs.slice(objetivo.length);
-      const ninos = sobran.flatMap(h => h.ninos || []), infantes = sobran.reduce((a, h) => a + (+h.infantes || 0), 0);
-      const nuevos = objetivo.map((adultos, i) => ({ adultos, ninos: [...(habs[i]?.ninos || [])], infantes: +habs[i]?.infantes || 0 }));
-      if (!nuevos.length) nuevos.push({ adultos: 1, ninos: [], infantes: 0 });
-      if (ninos.length || infantes) { const fin = nuevos[nuevos.length - 1]; fin.ninos.push(...ninos); fin.infantes += infantes; }
-      habs.splice(0, habs.length, ...nuevos);
-    }
-    const reacomodar = () => { if (!full && acoAuto) { normalizarAlos(); cambiarHabs(adultosHabs()); } };
-    const cantTipo = n => habs.filter(h => n >= 5 ? Math.max(1, +h.adultos || 1) >= 5 : Math.max(1, +h.adultos || 1) === n).length;
-    const soloApto = () => !full && opcionesActivas.some(a => a.alojamiento && infoDe(a)?.apto) && opcionesActivas.every(a => !a.alojamiento || infoDe(a)?.apto);
-    const estrictoActivo = () => !full && opcionesActivas.some(a => a.alojamiento && infoDe(a)?.estricto && !infoDe(a)?.apto);
+    const personasEn = i => i === 'g' ? grupo : habs[+i];
+    const anios = e => `${e} ${e === 1 ? 'año' : 'años'}`;
+    const edadesHtml = (i, ninos) => ninos.map((e, j) => {
+      const tit = `Edad del niño${ninos.length > 1 ? ' ' + (j + 1) : ''}`, abierta = e == null || e === '' || edadAbierta === `${i}:${j}`;
+      return `<div class="dp-gru dp-ed" role="group" aria-label="${tit}" data-ed="${i}:${j}"${abierta ? ' data-abierta' : ''}><span>${abierta ? tit : `Niño${ninos.length > 1 ? ' ' + (j + 1) : ''}`}</span>${abierta ? `<div class="dp-ops">${Array.from({ length: 16 }, (_, k) => k + 2).map(n => `<button type="button" class="dp-op" data-edad="${i}:${j}:${n}" aria-label="${n} años" aria-pressed="${e === n}">${n}</button>`).join('')}</div>`
+        : `<button type="button" class="dp-op" data-edad-abrir="${i}:${j}" aria-pressed="true" aria-label="${tit}: ${anios(e)}. Cambiar">${anios(e)} <i class="fas fa-pen"></i></button>`}</div>`;
+    }).join('');
+    const pasosDe = (i, h, tope) => paso(i, 'adultos', 'Adultos', '18 años o más', h.adultos, 1, tope[0]) + paso(i, 'ninos', 'Niños', '2 a 17 años', h.ninos.length, 0, tope[1]) + paso(i, 'infantes', 'Infantes', 'menores de 2', h.infantes, 0, tope[2]) + (h.ninos.length ? `<div class="dp-eds">${edadesHtml(i, h.ninos)}</div>` : '');
     function pintarHabs() {
-      const total = adultosHabs(), estricto = estrictoActivo(), solo = soloApto(), acoManual = !solo && (!acoAuto || estricto), uni = unidadActual();
-      const pasoAd = `<div class="dp-step"><span>Adultos <small>total del grupo</small></span><span class="dp-step-c">
-          <button type="button" data-aco-ad="-1" aria-label="Quitar un adulto"${total <= 1 ? ' disabled' : ''}>−</button><output>${total}</output>
-          <button type="button" data-aco-ad="1" aria-label="Agregar un adulto"${total >= 60 ? ' disabled' : ''}>+</button></span></div>`;
-      const aco = full ? '' : estricto ? `<div class="dp-aco"><div class="dp-linea"><b>${uni.plural} y personas</b> · esta solicitud exige ${uni.min} y distribución: ajusta cada ${uni.min} y elige su tipo en el alojamiento.</div></div>`
-        : solo ? `<div class="dp-aco"><div class="dp-linea"><b>Personas en el apartamento</b> · indica cuántos viajan en total.</div>${pasoAd}</div>`
-        : `<div class="dp-aco">
-        <div class="dp-ops" role="group" aria-label="Acomodación"><span>${uni.plural}</span>
-          <button type="button" class="dp-op" data-aco="auto" aria-pressed="${acoAuto}">Automática</button>
-          <button type="button" class="dp-op" data-aco="manual" aria-pressed="${!acoAuto}">A mano</button></div>
-        ${acoAuto ? `${pasoAd}
-          <div class="dp-tipos">${cuentaTipos(habs).map(([t, n]) => `<span class="dp-tipo">${tipoPlural(t, n)}</span>`).join('')}</div>
-          <div class="dp-linea">Los niños e infantes se reparten en cada ${uni.min}.</div>`
-        : `<div class="dp-tipos-grid">${TIPOS_HAB.map(([n, t]) => `<div class="dp-tipo-step"><span>${t}${n === 5 ? ' <small>5+</small>' : ''}</span><span class="dp-step-c">
-          <button type="button" data-tipo="${n}:-1" aria-label="Quitar ${t.toLowerCase()}"${!cantTipo(n) || habs.length <= 1 ? ' disabled' : ''}>−</button><output>${cantTipo(n)}</output>
-          <button type="button" data-tipo="${n}:1" aria-label="Agregar ${t.toLowerCase()}"${habs.length >= 20 ? ' disabled' : ''}>+</button></span></div>`).join('')}</div>
-          <div class="dp-linea">${plural(total, 'adulto')} en ${plural(habs.length, uni.min, uni.minPlural)}</div>`}
-      </div>`;
-      const etqHab = (i, h) => full ? 'Grupo' : solo ? (habs.length > 1 ? `Grupo ${i + 1}` : 'Grupo') : `${uni.singular} ${i + 1}${estricto ? '' : ' · ' + tipoHab(h.adultos)}`;
-      cHabs.innerHTML = aco + habs.map((h, i) => `<div class="dp-hab"><div class="dp-hab-cab"><span>${etqHab(i, h)}</span>${!full && acoManual && habs.length > 1 ? `<button type="button" class="dp-link" data-hab-x="${i}">Quitar</button>` : ''}</div>
-        ${full || acoManual ? paso(i, 'adultos', 'Adultos', '', h.adultos, 1, full ? 60 : 12) : ''}${paso(i, 'ninos', 'Niños', '', h.ninos.length, 0, full ? 59 : 8)}
-        ${h.ninos.length ? `<div class="dp-edades">${h.ninos.map((e, j) => `<label>Edad ${h.ninos.length > 1 ? 'niño ' + (j + 1) : 'del niño'}<input data-edad="${i}:${j}" type="number" inputmode="numeric" min="0" max="17" value="${e ?? ''}" placeholder="años"></label>`).join('')}</div>` : ''}
-        ${paso(i, 'infantes', 'Infantes', 'bebés', h.infantes, 0, full ? 59 : 6)}</div>`).join('');
-      const mas = f.querySelector('[data-hab-mas]');
-      if (mas) { mas.hidden = full || !acoManual; mas.textContent = '+ Otra ' + uni.min; }
+      const uni = full ? UNIDAD_HAB : unidadActual(), apto = !full && opcionesActivas.some(a => a.alojamiento) && opcionesActivas.every(a => !a.alojamiento || infoDe(a)?.apto);
+      const cab = b => `<div class="dp-cabz"><h4><b>2</b> Personas</h4>${b}</div>`;
+      if (full || !manual) {
+        cHabs.innerHTML = `${cab(full || apto ? '' : `<button type="button" class="dp-bt" data-aco="manual"><i class="fas fa-sliders"></i> Ajustar ${uni.minPlural} a mano</button>`)}<div class="dp-hab">${pasosDe('g', grupo, full ? [60, 59, 59] : [60, 30, 6 * repartoGrupo(grupo).length])}</div>
+          ${full ? '' : `<div class="dp-linea"><i class="fas fa-wand-magic-sparkles"></i> ${apto ? 'Indica cuántos viajan en total.' : 'Cada alojamiento muestra su reparto.'}</div>`}`;
+        return;
+      }
+      cHabs.innerHTML = `${cab(`<button type="button" class="dp-bt" data-aco="auto"><i class="fas fa-wand-magic-sparkles"></i> Repartir solo</button>`)}<div class="dp-linea"><b>${paxTxt([grupo])}</b> en ${plural(habs.length, uni.min, uni.minPlural)} · el mismo reparto para todos los alojamientos</div>
+        ${habs.map((h, i) => `<div class="dp-hab"><div class="dp-hab-cab"><span>${apto ? `Grupo${habs.length > 1 ? ' ' + (i + 1) : ''}` : `${uni.singular} ${i + 1}`}</span>${habs.length > 1 ? `<button type="button" class="dp-bt" data-hab-x="${i}"><i class="fas fa-trash-can"></i> Quitar</button>` : ''}</div>${pasosDe(i, h, [12, 8, 6])}</div>`).join('')}
+        <div class="dp-acc"><button type="button" class="dp-bt" data-hab-mas${habs.length >= 20 ? ' disabled' : ''}><i class="fas fa-plus"></i> Otra ${uni.min}</button></div>`;
     }
+    // Repinta sin perder el foco del botón que se acaba de tocar.
+    const conFoco = pinta => {
+      const el = document.activeElement, clave = el && f.contains(el) ? [...el.attributes].filter(x => x.name.startsWith('data-') && x.value).map(x => `[${x.name}="${x.value.replace(/["\\]/g, '\\$&')}"]`).join('') : '';
+      pinta();
+      if (clave && !f.contains(document.activeElement)) f.querySelector(clave)?.focus({ preventScroll: true });
+    };
+    const repintar = () => conFoco(() => { normalizarAlos(); pintarHabs(); pintarAlos(); resumir(); });
     function resumir() {
       pintarBotonesFecha(f);
-      const n = !full && f.check_in.value && f.check_out.value > f.check_in.value ? Math.round((new Date(f.check_out.value) - new Date(f.check_in.value)) / DIA) : 0;
+      const n = !full && f.check_in.value && f.check_out.value > f.check_in.value ? noches({ check_in: f.check_in.value, check_out: f.check_out.value }) : 0;
       const na = opcionesActivas.filter(a => a.alojamiento).length;
-      const uni = full ? UNIDAD_HAB : unidadActual();
-      res.textContent = [full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), !full && habs.length && !soloApto() ? tiposHabTxt(habs) : '', paxTxt(habs, uni.pax), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · ');
+      res.innerHTML = `<b>${esc([full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), paxTxt([grupo]), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · '))}</b><span data-aviso-env></span>`;
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
-      actualizarBt();
+      pintarEstados();
       evaluarStops();
     }
     const asignar = (i, p) => {
@@ -2372,33 +2375,38 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     };
     async function elegir(i, p, mover = true) {
       const foco = document.activeElement?.dataset?.buscar;
-      asignar(i, p); pintarAlos(); resumir();
+      asignar(i, p); abierto = opcionesActivas[i]; repintar();
       if (!mover && foco != null && +foco !== i) cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
       await infoProductos([p.id]);
       if (!v.isConnected) return;
-      reacomodar(); pintarAlos(); pintarHabs(); resumir();
+      repintar();
       if (!mover) return;
-      const tarjeta = cAlos.querySelector(`.dp-elegido[data-prod="${p.id}"]`);
-      const aptos = infoDe(opcionesActivas[i])?.apto ? [...(tarjeta?.querySelectorAll('[data-apto-uni]:not(:disabled)') || [])] : [];
-      if (aptos.length) {
-        // Paikla y demás complejos: primero se elige cuál apartamento; no saltar a las fechas.
-        const cuerpo = tarjeta.closest('.dp-cuerpo');
-        if (cuerpo) {
-          const r = tarjeta.getBoundingClientRect(), cr = cuerpo.getBoundingClientRect();
-          if (r.top < cr.top || r.top > cr.bottom - 120) cuerpo.scrollTo({ top: Math.max(0, cuerpo.scrollTop + r.top - cr.top - 8), behavior: 'smooth' });
-        }
-        (tarjeta.querySelector('[data-apto-uni][aria-pressed="true"]') || aptos[0]).focus({ preventScroll: true });
-      } else if (!f.check_in.value) {
-        botonFecha('check_in')?.focus();
-      } else if (foco != null && +foco !== i) {
-        cAlos.querySelector(`[data-buscar="${foco}"]`)?.focus();
-      }
+      const k = opcionesActivas.findIndex(a => a.producto_id === p.id), tarjeta = cAlos.querySelector(`[data-est-i="${k}"]`)?.closest('.dp-ta');
+      if (!tarjeta || f.contains(document.activeElement)) return;
+      tarjeta.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+      (tarjeta.querySelector('[data-apto-uni]:not(:disabled),.dp-op:not(:disabled)') || tarjeta.querySelector('[data-quitar]') || f.querySelector('[data-alo-mas]'))?.focus({ preventScroll: true });
     }
-    const pintarSug = (sug, i, q, xs, info) => {
-      sug.innerHTML = xs.map((p, k) => `<button type="button" data-sug="${i}:${k}"><i class="fas ${full ? 'fa-sun' : 'fa-hotel'}"></i><span>${esc(p.nombre)}${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}</span>${info?.[p.id]?.desde ? `<em>desde $${Math.round(info[p.id].desde)}</em>` : ''}</button>`).join('')
-        + `<button type="button" data-libre="${i}"><i class="fas fa-pen"></i><span>Usar «${esc(q)}»<small>No está en el tarifario: el admin lo busca igual</small></span></button>`;
-      sug.hidden = false;
-    };
+    // Fotos de todos a la vez; '' = no tiene. Solo existen los anchos 256, 384, 640, 1280 y 2048 (Worker de fotos).
+    const fotoUrl = p => `https://fotos.destinoyeventoslotus360.com/_d/256/${p}.jpg?v=2`;
+    async function cargarFotos(ids) {
+      const faltan = [...new Set(ids.filter(Boolean).map(Number))].filter(id => !fotos.has(id));
+      if (faltan.length) {
+        faltan.forEach(id => fotos.set(id, ''));
+        const { data, error: e } = await sb.from('producto_fotos').select('producto_id,storage_path').in('producto_id', faltan).eq('activo', true).is('reemplazada_en', null).is('habitacion_id', null)
+          .order('es_principal', { ascending: false }).order('orden').limit(400);
+        if (e) faltan.forEach(id => fotos.delete(id));
+        (data || []).forEach(x => { if (!fotos.get(Number(x.producto_id))) fotos.set(Number(x.producto_id), x.storage_path); });
+      }
+      if (!v.isConnected) return;
+      f.querySelectorAll('[data-foto]').forEach(n => {
+        const p = fotos.get(Number(n.dataset.foto)); if (!p || n.querySelector('img')) return;
+        const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.onerror = () => im.remove(); im.src = fotoUrl(p); n.append(im);
+      });
+    }
+    const abrirLista = (inp, html) => { const l = inp.parentElement.querySelector('.dp-bl'); l.innerHTML = html; l.hidden = !html; inp.setAttribute('aria-expanded', String(!!html)); inp.removeAttribute('aria-activedescendant'); };
+    const cerrarLista = inp => abrirLista(inp, '');
+    const pintarSug = (inp, i, q, xs, info) => abrirLista(inp, `${q ? '' : `<span class="dp-et">${full ? 'Pedidas hace poco' : 'Los que más se piden'}</span>`}${xs.map((p, k) => `<button type="button" role="option" id="dp-o-${i}-${k}" tabindex="-1" data-sug="${i}:${k}">${fotoHtml(p.id, full ? 'fa-sun' : 'fa-hotel')}<span>${esc(p.nombre)}${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}</span>${info?.[p.id]?.desde ? `<em>desde $${Math.round(info[p.id].desde)}</em>` : ''}</button>`).join('')}${
+      q ? `<button type="button" role="option" id="dp-o-${i}-x" tabindex="-1" data-libre="${i}"><span class="dp-foto"><i class="fas fa-pen"></i></span><span>Usar «${esc(q)}»<small>No está en el tarifario: el admin lo busca igual</small></span></button>` : ''}`);
     // El catálogo (≈200 alojamientos) se trae una vez y se filtra aquí: sin espera entre teclas y con errores de tipeo.
     const catalogos = {};
     const catalogo = () => {
@@ -2406,9 +2414,36 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return catalogos[k] ??= sb.from('productos').select('id,nombre,destino,localidad,tipo').in('tipo', full ? ['excursion'] : TIPOS).eq('activo', true).order('nombre').limit(2000)
         .then(({ data, error: e }) => { if (e) { delete catalogos[k]; return []; } return data || []; });
     };
+    const cercaDe = p => !!f.destino.value.trim() && normAloj(p.destino) === normAloj(f.destino.value);
     async function sugerir(q) {
-      const dl = normAloj(f.destino.value), cerca = p => !!dl && normAloj(p.destino) === dl;
-      return rankAloj(await catalogo(), q).sort((a, b) => b.s - a.s || cerca(b.p) - cerca(a.p) || (velProd(a.p) - velProd(b.p)) || a.k - b.k).slice(0, 8);
+      return rankAloj(await catalogo(), q).sort((a, b) => b.s - a.s || cercaDe(b.p) - cercaDe(a.p) || (velProd(a.p) - velProd(b.p)) || a.k - b.k).slice(0, 8);
+    }
+    // Campo vacío: primero los del destino del cliente y, dentro de ellos, los que más aparecen en las solicitudes cargadas.
+    async function frecuentes() {
+      const veces = new Map(), ya = new Set(opcionesActivas.map(a => Number(a.producto_id)));
+      lista.forEach(x => (x.items || []).forEach(it => { if (it.producto_id) veces.set(Number(it.producto_id), (veces.get(Number(it.producto_id)) || 0) + 1); }));
+      return (await catalogo()).filter(p => !ya.has(Number(p.id)) && (veces.has(Number(p.id)) || cercaDe(p)))
+        .sort((a, b) => cercaDe(b) - cercaDe(a) || (veces.get(Number(b.id)) || 0) - (veces.get(Number(a.id)) || 0)).slice(0, 6);
+    }
+    async function buscarEn(t) {
+      const i = +t.dataset.buscar, q = t.value.trim(), tk = ++buscarTk;
+      const xs = q.length < 2 ? (q ? [] : await frecuentes()) : (await sugerir(q)).map(x => x.p);
+      if (tk !== buscarTk || !t.isConnected || document.activeElement !== t) return;
+      ultSug.set(i, xs);
+      if (!xs.length && q.length < 2) return cerrarLista(t);
+      pintarSug(t, i, q, xs); cargarFotos(xs.map(p => p.id));
+      if (xs.length) setTimeout(() => { if (tk === buscarTk) infoProductos(xs.map(p => p.id)).then(info => {
+        if (tk !== buscarTk || t.getAttribute('aria-expanded') !== 'true' || t.getAttribute('aria-activedescendant')) return;
+        pintarSug(t, i, q, xs, info);
+      }); }, 250);
+    }
+    async function buscarDestino(t) {
+      const q = normAloj(t.value), n = new Map(), tk = ++buscarTk;
+      (await catalogo()).forEach(p => { if (p.destino) n.set(p.destino, (n.get(p.destino) || 0) + 1); });
+      if (tk !== buscarTk || !t.isConnected || document.activeElement !== t) return;
+      const xs = [...n].filter(([d]) => !q || normAloj(d).split(' ').some(w => w.startsWith(q)) || normAloj(d).includes(q)).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 7);
+      if (xs.length === 1 && normAloj(xs[0][0]) === q) return cerrarLista(t);
+      abrirLista(t, xs.map(([d, c], k) => `<button type="button" role="option" id="dp-d-${t.name || 'cq'}-${k}" tabindex="-1" data-dest-op="${esc(d)}"><i class="fas fa-location-dot"></i><span>${esc(d)}</span><small>${plural(c, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')}</small></button>`).join(''));
     }
     // Al salir del campo (o enviar) con texto escrito y sin elegir: se toma el alojamiento si el match es claro.
     async function autoElegir(inp) {
@@ -2434,23 +2469,20 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const rs = f.querySelector('[data-cq-res]');
       rs.innerHTML = `<i class="fas fa-wand-magic-sparkles"></i><span>${r.items.length === 1 ? 'Elegí el más pedido' : `Elegí los ${r.items.length} más pedidos`} de <b>${esc(r.destino)}</b>${r.candidatos > r.items.length ? ` (hay ${r.candidatos} con tarifa vigente)` : ''}. Quita con ✕ los que no quieras.${r.con_stop_sale?.length ? ` Con stop sale en esas fechas, omitidos: ${esc(r.con_stop_sale.join(', '))}.` : ''}</span>`;
       rs.hidden = false; f.querySelector('[data-cq-caja]').hidden = true;
-      pintarAlos(); resumir();
-      infoProductos(r.items.map(x => x.producto_id)).then(() => { if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); } });
+      repintar();
+      infoProductos(r.items.map(x => x.producto_id)).then(() => { if (v.isConnected) repintar(); });
     }
     f.addEventListener('submit', e => e.preventDefault());
-    f.addEventListener('input', async e => {
+    f.addEventListener('input', e => {
       const t = e.target;
-      if (t.name === 'destino') { destAuto = false; return; }
+      if (t.name === 'destino') destAuto = false;
+      if (t.dataset.dest !== undefined) { buscarDestino(t); return; }
       if (t.dataset.campo) { const [i, k] = t.dataset.campo.split(':'); opcionesActivas[+i][k] = t.value; return; }
-      if (t.name === 'check_in' || t.name === 'check_out') actualizarBt();
-      if (t.dataset.edad) { const [i, j] = t.dataset.edad.split(':').map(Number); habs[i].ninos[j] = t.value === '' ? null : Math.max(0, Math.min(17, Math.trunc(+t.value))); t.classList.remove('falta'); actualizarBt(); return; }
-      if (t.dataset.buscar === undefined) return;
-      const i = +t.dataset.buscar, sug = t.parentElement.querySelector('.dp-sug'), q = t.value.trim(), tk = ++buscarTk;
-      if (q.length < 2) { sug.hidden = true; ultSug.delete(i); return; }
-      const xs = (await sugerir(q)).map(x => x.p);
-      if (tk !== buscarTk || !t.isConnected) return;
-      ultSug.set(i, xs); pintarSug(sug, i, q, xs);
-      if (xs.length) setTimeout(() => { if (tk === buscarTk) infoProductos(xs.map(p => p.id)).then(info => { if (tk === buscarTk && !sug.hidden) pintarSug(sug, i, q, xs, info); }); }, 250);
+      if (t.dataset.buscar !== undefined) { opcionesActivas[+t.dataset.buscar].q = t.value; buscarEn(t); }
+    });
+    f.addEventListener('focusin', e => {
+      const t = e.target;
+      if (t.dataset?.buscar !== undefined) buscarEn(t); else if (t.dataset?.dest !== undefined) buscarDestino(t);
     });
     f.addEventListener('change', e => {
       if (!full && e.target.name === 'check_in' && f.check_in.value) {
@@ -2460,246 +2492,188 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       resumir();
     });
     f.addEventListener('keydown', e => {
-      if (e.target.dataset?.buscar === undefined) return;
-      const sug = e.target.parentElement.querySelector('.dp-sug');
-      if (e.key === 'Enter') {
+      const t = e.target; if (t.dataset?.buscar === undefined && t.dataset?.dest === undefined) return;
+      const l = t.parentElement.querySelector('.dp-bl'), ops = l.hidden ? [] : [...l.querySelectorAll('[role=option]')], act = ops.findIndex(o => o.id === t.getAttribute('aria-activedescendant'));
+      if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ops.length) {
         e.preventDefault();
-        const inp = e.target, q = inp.value.trim(), i = +inp.dataset.buscar;
-        if (q.length >= 2) sugerir(q).then(r => { if (inp.isConnected && inp.value.trim() === q && !opcionesActivas[i]?.alojamiento) { if (r.length) elegir(i, r[0].p); else inp.parentElement.querySelector('[data-libre]')?.click(); } });
+        const o = ops[(act + (e.key === 'ArrowDown' ? 1 : act < 0 ? 0 : -1) + ops.length) % ops.length];
+        ops.forEach(x => x.setAttribute('aria-selected', String(x === o))); t.setAttribute('aria-activedescendant', o.id); o.scrollIntoView({ block: 'nearest' });
+      } else if (e.key === 'Escape' && ops.length) { e.stopPropagation(); buscarTk++; cerrarLista(t); }
+      else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (act >= 0) return ops[act].click();
+        if (t.dataset.dest !== undefined) return cerrarLista(t);
+        const q = t.value.trim(), i = +t.dataset.buscar;
+        if (q.length >= 2) sugerir(q).then(r => { if (t.isConnected && t.value.trim() === q && !opcionesActivas[i]?.alojamiento) { if (r.length) elegir(i, r[0].p); else usarLibre(i, q); } });
       }
-      else if (e.key === 'ArrowDown' && !sug.hidden) { e.preventDefault(); sug.querySelector('button')?.focus(); }
-      else if (e.key === 'Escape' && !sug.hidden) { e.stopPropagation(); sug.hidden = true; }
     });
     f.addEventListener('focusout', e => {
       const caja = e.target.closest?.('.dp-busca'); if (!caja || caja.contains(e.relatedTarget)) return;
-      setTimeout(() => { if (!caja.contains(document.activeElement)) { const sg = caja.querySelector('.dp-sug'); if (sg) sg.hidden = true; autoElegir(caja.querySelector('[data-buscar]')); } }, 180);
+      setTimeout(() => { if (caja.contains(document.activeElement)) return; const inp = caja.querySelector('input'); if (!inp) return; cerrarLista(inp); if (inp.dataset.buscar !== undefined) autoElegir(inp); }, 180);
     });
+    // En móvil tocar una opción quita el foco del campo antes del clic: sin esto la lista se cierra sola.
+    f.addEventListener('pointerdown', e => { if (e.target.closest?.('[role=option]')) e.preventDefault(); });
+    const usarLibre = (i, q) => { if (q) { opcionesActivas[i] = { alojamiento: q.slice(0, 160), tipo: full ? 'full_day' : 'hotel', plan: '', habitacion: '' }; abierto = opcionesActivas[i]; repintar(); } };
+    const alCambiar = a => { if (a) a.fallo = ''; };
+    const sincronizar = () => { if (manual && !full) Object.assign(grupo, sumar(habs)); opcionesActivas.forEach(alCambiar); };
     f.addEventListener('click', e => {
       const b = e.target.closest('button'); if (!b) return;
-      if (b.dataset.dpFecha) { abrirCalendarioFechas(b); return; }
-      if (b.dataset.servicio) {
-        const siguiente = b.dataset.servicio === 'full_day';
+      const d = b.dataset;
+      if (d.dpFecha) { abrirCalendarioFechas(b); return; }
+      if (d.servicio) {
+        const siguiente = d.servicio === 'full_day';
         if (siguiente === full) return;
         if (!full) salidaHotel = f.check_out.value;
         entradaModo[full ? 'full_day' : 'hospedaje'] = f.check_in.value;
         full = siguiente;
         const tipo = full ? 'full_day' : 'hospedaje';
-        opcionesActivas = alosModo[tipo]; habs = grupos[tipo];
-        reacomodar();
+        opcionesActivas = alosModo[tipo]; grupo = grupos[tipo]; edadAbierta = '';
         f.check_in.value = entradaModo[tipo];
         buscarTk++; ultSug.clear(); ssActivo = false;
         if (!full) {
           f.check_out.min = sumarDias(f.check_in.value || hoy, 1);
           f.check_out.value = salidaHotel >= f.check_out.min ? salidaHotel : '';
         }
-        pintarTipo(); pintarAlos(); pintarHabs(); resumir();
+        pintarTipo(); repintar();
         const ids = opcionesActivas.map(a => a.producto_id).filter(Boolean);
-        if (ids.length) infoProductos(ids).then(() => { if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); } });
+        if (ids.length) infoProductos(ids).then(() => { if (v.isConnected) repintar(); });
         return;
       }
-      if (b.dataset.ssVer) { const a = opcionesActivas[+b.dataset.ssVer]; if (a?.producto_id) irStopSale(a); return; }
-      if (b.dataset.cq !== undefined) { const c = f.querySelector('[data-cq-caja]'); c.hidden = !c.hidden; if (!c.hidden) c.querySelector('input').focus(); return; }
-      if (b.dataset.cqN) { cualquiera(+b.dataset.cqN, b); return; }
-      if (b.dataset.sug) { const [i, k] = b.dataset.sug.split(':').map(Number), p = ultSug.get(i)?.[k]; if (p) elegir(i, p); return; }
-      if (b.dataset.aptoUni) {
-        const [i, uid] = b.dataset.aptoUni.split(':'), a = opcionesActivas[+i], inf = infoDe(a);
-        const u = aptoUnisDe(inf).find(x => Number(x.id) === Number(uid));
+      if (d.ssVer) { const a = opcionesActivas[+d.ssVer]; if (a?.producto_id) irStopSale(a); return; }
+      if (d.cq !== undefined) { const c = f.querySelector('[data-cq-caja]'); c.hidden = !c.hidden; b.setAttribute('aria-expanded', String(!c.hidden)); if (!c.hidden) c.querySelector('input').focus(); return; }
+      if (d.cqN) { cualquiera(+d.cqN, b); return; }
+      if (d.destOp) { const inp = b.closest('.dp-busca').querySelector('input'); inp.value = d.destOp; if (inp.name === 'destino') destAuto = false; buscarTk++; cerrarLista(inp); return; }
+      if (d.sug) { const [i, k] = d.sug.split(':').map(Number), p = ultSug.get(i)?.[k]; buscarTk++; if (p) elegir(i, p); return; }
+      if (d.libre) { buscarTk++; usarLibre(+d.libre, cAlos.querySelector(`[data-buscar="${d.libre}"]`)?.value.trim()); return; }
+      if (d.aptoUni) {
+        const [i, uid] = d.aptoUni.split(':'), a = opcionesActivas[+i], u = aptoUnisDe(infoDe(a)).find(x => Number(x.id) === Number(uid));
         if (!a || !u) return;
-        a.habitacion = u.nombre; a.plan = ''; a.habsSel = undefined;
-        reacomodar(); pintarAlos(); pintarHabs(); resumir();
-        if (!f.check_in.value) botonFecha('check_in')?.focus();
-        return;
+        a.habitacion = u.nombre; a.plan = ''; alCambiar(a); repintar(); return;
       }
-      if (b.dataset.libre) { const i = +b.dataset.libre, q = cAlos.querySelector(`[data-buscar="${i}"]`)?.value.trim(); if (q) { opcionesActivas[i] = { alojamiento: q.slice(0, 160), tipo: full ? 'full_day' : 'hotel', plan: '', habitacion: '' }; reacomodar(); pintarAlos(); pintarHabs(); resumir(); } return; }
-      if (b.dataset.quitar) { const i = +b.dataset.quitar; if (opcionesActivas.length > 1) opcionesActivas.splice(i, 1); else opcionesActivas[0] = {}; reacomodar(); pintarAlos(); pintarHabs(); resumir(); cAlos.querySelector('[data-buscar]')?.focus(); return; }
-      if (b.dataset.habsel) {
-        const [i, j] = b.dataset.habsel.split(':').map(Number), a = opcionesActivas[i]; if (!a) return;
-        if (!Array.isArray(a.habsSel)) a.habsSel = habs.map(() => '');
-        a.habsSel[j] = b.dataset.v; if (j === 0) a.habitacion = b.dataset.v;
-        pintarAlos(); resumir(); return;
+      if (d.abrir) {
+        const a = opcionesActivas[+d.abrir]; abierto = abierto === a ? null : a; conFoco(pintarAlos);
+        cAlos.querySelector(`[data-abrir="${d.abrir}"]`)?.closest('.dp-ta').scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return;
       }
-      if (b.dataset.op) {
-        const [i, k] = b.dataset.op.split(':'), a = opcionesActivas[+i]; if (!a) return;
-        a[k] = b.dataset.v;
-        if (k === 'plan') {
-          const inf = infoDe(a);
-          if (inf && inf.habs.size) {
-            const rooms = habsDePlan(inf, a.plan);
-            if (habs.length <= 1) { const h = cancTar(rooms, a.habitacion); a.habitacion = h || (rooms.length === 1 ? rooms[0] : (inf.estricto ? '' : a.habitacion)); }
-            else a.habsSel = habs.map((_, j) => cancTar(rooms, a.habsSel?.[j]) || (rooms.length === 1 ? rooms[0] : ''));
-          }
-        }
-        if (k === 'plan') reacomodar();
-        pintarAlos(); pintarHabs(); resumir(); return;
+      if (d.quitar) { const i = +d.quitar; if (opcionesActivas.length > 1) opcionesActivas.splice(i, 1); else opcionesActivas[0] = {}; repintar(); (cAlos.querySelector('[data-buscar]') || f.querySelector('[data-alo-mas]'))?.focus(); return; }
+      if (d.habsel) { const [i, j] = d.habsel.split(':').map(Number), a = opcionesActivas[i]; if (!a) return; a.habsSel[j] = d.v; alCambiar(a); repintar(); return; }
+      if (d.mixto) {
+        const a = opcionesActivas[+d.mixto]; if (!a) return;
+        if (a.mixto) Object.assign(a, { mixto: false, habitacion: a.habsSel?.find(Boolean) || '', habsSel: undefined });
+        else { const t = tiposDe(a); Object.assign(a, { habsSel: t, mixto: true, gk: '' }); }
+        alCambiar(a); repintar(); return;
       }
-      if (b.dataset.aloMas !== undefined) { if (opcionesActivas.length >= 10) return error(ERRORES.demasiados_alojamientos); opcionesActivas.push({}); pintarAlos(); cAlos.querySelector(`[data-buscar="${opcionesActivas.length - 1}"]`)?.focus(); return; }
-      if (b.dataset.n) { if (!f.check_in.value) { botonFecha('check_in')?.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +b.dataset.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
-      if (b.dataset.aco) {
-        acoAuto = b.dataset.aco === 'auto';
-        if (acoAuto) reacomodar();
-        pintarHabs(); pintarAlos(); resumir(); return;
+      if (d.op) { const [i, k] = d.op.split(':'), a = opcionesActivas[+i]; if (!a) return; a[k] = d.v; alCambiar(a); repintar(); return; }
+      if (d.auto || d.autoX) { const a = opcionesActivas[+(d.auto || d.autoX)]; if (a) { a.auto = !!d.auto; alCambiar(a); repintar(); } return; }
+      if (d.aloMas !== undefined) {
+        const libre = cAlos.querySelector('[data-buscar]'); if (libre) return libre.focus();
+        if (opcionesActivas.length >= 10) return error(ERRORES.demasiados_alojamientos);
+        opcionesActivas.push({}); abierto = null; repintar(); cAlos.querySelector(`[data-buscar="${opcionesActivas.length - 1}"]`)?.focus(); return;
       }
-      if (b.dataset.acoAd) { cambiarHabs(adultosHabs() + (+b.dataset.acoAd)); pintarHabs(); pintarAlos(); resumir(); return; }
-      if (b.dataset.tipo) {
-        const [n, d] = b.dataset.tipo.split(':').map(Number);
-        if (d > 0) {
-          if (habs.length >= 20) return error('Máximo 20 ' + (full ? UNIDAD_HAB : unidadActual()).minPlural);
-          habs.push({ adultos: n, ninos: [], infantes: 0 });
-        } else {
-          let i = -1;
-          habs.forEach((h, j) => { const x = Math.max(1, +h.adultos || 1); if (n >= 5 ? x >= 5 : x === n) i = j; });
-          if (i < 0 || habs.length <= 1) return;
-          const [x] = habs.splice(i, 1);
-          if ((x.ninos || []).length || x.infantes) { const fin = habs[0]; fin.ninos.push(...(x.ninos || [])); fin.infantes = (+fin.infantes || 0) + (+x.infantes || 0); }
-        }
-        acoAuto = false; pintarHabs(); pintarAlos(); resumir(); return;
+      if (d.n) { if (!f.check_in.value) { botonFecha('check_in')?.focus(); return error('Elige primero la fecha de entrada'); } ultNoches = +d.n; f.check_out.value = sumarDias(f.check_in.value, ultNoches); resumir(); return; }
+      if (d.aco) {
+        const a = opcionesActivas.find(x => x.alojamiento && infoDe(x)), inf = infoDe(a);
+        // Al editar la solicitud ya tiene un solo reparto: «Repartir solo» lo recalcula y sigue siendo común.
+        if (d.aco === 'manual') { habs = structuredClone(a ? repartoDe(a) : repartoGrupo(grupo)); manual = true; }
+        else if (editar) habs = repartoGrupo(grupo, { inf, plan: a?.plan, soloApto: !!inf?.apto });
+        else manual = false;
+        opcionesActivas.forEach(x => { x.auto = false; }); edadAbierta = '';
+        sincronizar(); repintar(); return;
       }
-      if (b.dataset.paso) {
-        const [i, k, d] = b.dataset.paso.split(':'), h = habs[+i], dd = +d;
+      if (d.edadAbrir) { edadAbierta = d.edadAbrir; pintarHabs(); cHabs.querySelector(`[data-ed="${d.edadAbrir}"] [aria-pressed="true"],[data-ed="${d.edadAbrir}"] button`)?.focus(); return; }
+      if (d.edad) {
+        const [i, j, n] = d.edad.split(':'); personasEn(i).ninos[+j] = +n; edadAbierta = '';
+        sincronizar(); repintar();
+        (cHabs.querySelector('[data-edad]') || cHabs.querySelector(`[data-edad-abrir="${i}:${j}"]`))?.focus({ preventScroll: true }); return;
+      }
+      if (d.paso) {
+        const [i, k, x] = d.paso.split(':'), h = personasEn(i), dd = +x;
         if (k === 'ninos') { if (dd > 0) h.ninos.push(null); else h.ninos.pop(); }
-        else h[k] = Math.max(k === 'adultos' ? 1 : 0, Math.min(full ? (k === 'adultos' ? 60 : 59) : k === 'adultos' ? 12 : 6, h[k] + dd));
-        pintarHabs(); resumir();
-        if (k === 'ninos' && dd > 0) cHabs.querySelector(`[data-edad="${i}:${h.ninos.length - 1}"]`)?.focus();
-        else cHabs.querySelector(`[data-paso="${b.dataset.paso}"]:not(:disabled)`)?.focus();
+        else h[k] = Math.max(k === 'adultos' ? 1 : 0, h[k] + dd);
+        edadAbierta = ''; sincronizar(); repintar();
+        if (!cHabs.contains(document.activeElement)) cHabs.querySelector(`[data-paso^="${i}:${k}:"]:not(:disabled)`)?.focus();
         return;
       }
-      if (b.dataset.habMas !== undefined) { habs.push({ adultos: 2, ninos: [], infantes: 0 }); pintarHabs(); pintarAlos(); resumir(); return; }
-      if (b.dataset.habX) {
-        const [x] = habs.splice(+b.dataset.habX, 1);
-        if (habs.length && ((x.ninos || []).length || x.infantes)) { const fin = habs[0]; fin.ninos.push(...(x.ninos || [])); fin.infantes = (+fin.infantes || 0) + (+x.infantes || 0); }
-        pintarHabs(); pintarAlos(); resumir();
+      if (d.habMas !== undefined) { habs.push({ adultos: 2, ninos: [], infantes: 0 }); sincronizar(); repintar(); return; }
+      if (d.habX) {
+        const [x] = habs.splice(+d.habX, 1);
+        habs[0].ninos.push(...x.ninos); habs[0].infantes += x.infantes; edadAbierta = '';
+        sincronizar(); repintar();
       }
     });
-    function validarReglas() {
-      const ci = f.check_in.value, co = f.check_out.value;
-      for (const a of opcionesActivas) {
-        if (!a.alojamiento) continue;
-        const inf = infoDe(a); if (!inf || full) continue;
-        const uni = inf.habs.size ? unidadDeHabitaciones([...inf.habs.values()]) : UNIDAD_HAB;
-        if (inf.apto) {
-          const u = aptoUniDe(a, inf);
-          if (!u) return `Elige el apartamento de ${a.alojamiento}`;
-          const e = aptoEstadoDe(a, u);
-          if (e?.bloqueada) return `${u.nombre} no está libre en esas fechas`;
-          const mx = minInfoDe(a, ci, co);
-          if (mx && Math.round((new Date(co) - new Date(ci)) / DIA) < mx.min) return `Estadía mínima ${mx.min} noches para ${a.alojamiento}: ajusta las fechas.`;
-          continue;
-        }
-        const planes = planesDe(inf);
-        if (planes.length) {
-          const cp = cancTar(planes, a.plan);
-          if (cp) a.plan = cp;
-          else if (planes.length > 1 || inf.estricto) return `Elige el plan de ${a.alojamiento}`;
-        }
-        if (!inf.habs.size && !inf.habOculta) continue;
-        const rooms = habsDePlan(inf, a.plan);
-        if (inf.habs.size && !rooms.length) return `No hay ${uni.minPlural} vigentes para ${a.alojamiento} con ese plan`;
-        if (inf.habs.size && habs.length <= 1) {
-          const h = cancTar(rooms, a.habitacion);
-          if (h) a.habitacion = h;
-          else if (inf.estricto || !String(a.habitacion || '').trim()) return `Elige la ${uni.min} de ${a.alojamiento}`;
-        } else if (rooms.length > 1) {
-          if (!Array.isArray(a.habsSel)) a.habsSel = [];
-          for (let j = 0; j < habs.length; j++) {
-            const h = cancTar(rooms, a.habsSel[j]);
-            if (h) a.habsSel[j] = h;
-            else if (inf.estricto || !String(a.habsSel[j] || '').trim()) return `Elige la ${uni.min} de la ${uni.abbr} ${j + 1} en ${a.alojamiento}`;
-          }
-          a.habsSel.length = habs.length;
-        }
-        const roomDe = j => habs.length <= 1 ? a.habitacion : (rooms.length === 1 ? rooms[0] : (a.habsSel?.[j] || ''));
-        for (let j = 0; j < habs.length; j++) {
-          const h = habs[j], hab = roomDe(j), reg = reglaDe(inf, a.plan, hab);
-          if (!reg) continue;
-          const edades = (h.ninos || []).map(v => v === '' || v == null ? null : Number(v));
-          const ocup = (+h.adultos || 0) + edades.filter(e => e === null || e >= 5).length;
-          if (reg.minPax > 1 && ocup < reg.minPax) return `${hab} es solo para ${reg.minPax} personas o más (mínimo ${reg.minPax}): en la ${uni.abbr} ${j + 1} hay ${ocup} persona${ocup === 1 ? '' : 's'} contando niños desde 5 años. Elige otra ${uni.min} o ajusta las personas.`;
-          const mayores = reg.childMax == null ? 0 : edades.filter(e => e !== null && e > reg.childMax).length;
-          const adultosEf = (+h.adultos || 0) + mayores;
-          if (reg.cap && adultosEf > reg.cap) return `${hab || a.alojamiento} admite hasta ${reg.cap} adultos por ${uni.min}${mayores ? ' (los niños mayores al rango del hotel cuentan como adultos)' : ''}: en la ${uni.abbr} ${j + 1} hay ${adultosEf}.`;
-        }
-        const mx = minInfoDe(a, ci, co);
-        if (mx && Math.round((new Date(co) - new Date(ci)) / DIA) < mx.min) return `Estadía mínima ${mx.min} noches para ${a.alojamiento}: ajusta las fechas.`;
-      }
-      return null;
-    }
-    const distribucionDe = a => {
-      const inf = infoDe(a); if (!inf || full || !inf.habs.size) return null;
-      const rooms = habsDePlan(inf, a.plan); if (!rooms.length) return null;
-      const habDe = raw => cancTar(rooms, raw) || (inf.estricto ? '' : String(raw || '').trim());
-      const rows = habs.map((h, j) => ({
-        hab: habs.length <= 1 ? habDe(a.habitacion) : habDe(rooms.length === 1 ? rooms[0] : (a.habsSel?.[j] || '')),
-        adultos: Math.max(1, +h.adultos || 1),
-        ninos: (h.ninos || []).map(Number),
-        infantes: Math.max(0, +h.infantes || 0),
-      }));
-      return rows.every(r => r.hab) ? rows : null;
+    const distribucionDe = (a, rep) => {
+      const inf = infoDe(a); if (!inf?.habs.size || full) return null;
+      const tipos = tiposDe(a, rep);
+      return tipos.every(Boolean) ? rep.map((h, j) => ({ hab: tipos[j], adultos: h.adultos, ninos: h.ninos.map(Number), infantes: h.infantes })) : null;
     };
-    const itemsParaEnviar = () => opcionesActivas.filter(a => a.alojamiento).map(a => {
-      const dist = full ? null : distribucionDe(a);
-      const hab = dist && dist.length ? [...new Set(dist.map(r => r.hab))].join(' + ') : (a.habitacion || '').trim();
-      return { id: a.id, producto_id: a.producto_id || undefined, alojamiento: a.alojamiento, tipo: a.tipo || 'hotel',
-        plan: (a.plan || '').trim(), habitacion: hab, habitaciones_lista: dist, cotizacion_item_idx: a.cotizacion_item_idx ?? undefined };
-    });
-    v.querySelector('[data-enviar]').addEventListener('click', async e => {
-      const b = e.currentTarget;
+    const itemDe = (a, rep) => {
+      const dist = distribucionDe(a, rep);
+      return { id: a.id, producto_id: a.producto_id || undefined, alojamiento: a.alojamiento, tipo: a.tipo || 'hotel', plan: (a.plan || '').trim(),
+        habitacion: dist ? [...new Set(dist.map(r => r.hab))].join(' + ') : a.mixto ? '' : (a.habitacion || '').trim(), habitaciones_lista: dist, cotizacion_item_idx: a.cotizacion_item_idx ?? undefined };
+    };
+    const irA = a => { if (plegada(a)) { abierto = a; pintarAlos(); } const n = cAlos.querySelector(`[data-est-i="${opcionesActivas.indexOf(a)}"]`)?.closest('.dp-ta'); n?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); n?.querySelector('.dp-op:not(:disabled),[data-apto-uni]:not(:disabled),[data-auto],[data-quitar]')?.focus({ preventScroll: true }); };
+    btnEnv.addEventListener('click', async () => {
       const pend = [...cAlos.querySelectorAll('[data-buscar]')].map(x => [+x.dataset.buscar, x.value.trim()]).filter(([i, q]) => q.length >= 3 && !opcionesActivas[i]?.alojamiento);
-      let solos = 0;
-      for (const [i, q] of pend) { const p = alojClaro(await sugerir(q), q); if (p && !opcionesActivas[i]?.alojamiento) { asignar(i, p); solos++; } }
-      if (solos) { pintarAlos(); resumir(); await evaluarStops(); }
+      for (const [i, q] of pend) { const p = alojClaro(await sugerir(q), q); if (p && !opcionesActivas[i]?.alojamiento) asignar(i, p); }
       if (!opcionesActivas.some(a => a.alojamiento)) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
       if (!f.check_in.value || (!full && !f.check_out.value)) { (f.check_in.value ? botonFecha('check_out') : botonFecha('check_in'))?.focus(); return error(ERRORES.faltan_fechas); }
       if (!full && f.check_out.value <= f.check_in.value) return error(ERRORES.salida_antes_de_entrada);
-      if (full && habs[0].adultos + habs[0].ninos.length + habs[0].infantes > 60) return error(ERRORES.personas_invalidas);
-      const sinEdad = [...cHabs.querySelectorAll('[data-edad]')].filter(x => x.value === '');
-      if (sinEdad.length) { sinEdad.forEach(x => x.classList.add('falta')); sinEdad[0].focus(); return error(sinEdad.length > 1 ? 'Escribe la edad de cada niño' : 'Escribe la edad del niño'); }
-      const errReglas = validarReglas();
-      if (errReglas) return error(errReglas);
-      const itemsN = itemsParaEnviar();
-      if (!itemsN.length) { cAlos.querySelector('[data-buscar]')?.focus(); return error(full ? 'Elige la excursión' : 'Elige el alojamiento'); }
-      { const listo0 = ocupado(b); await evaluarStops(true); listo0(); } // lista fresca al enviar, como cotizaciones al generar
-      if (modo.t === 'margarita') return irStopSale(modo.a);
-      if (modo.t === 'bloqueado') { error(modo.msg); cAlos.querySelector(`[data-ss-i="${opcionesActivas.indexOf(modo.a)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
-      const nAuto = auto ? itemsN.filter(i => auto.ids.has(i.producto_id)).length : 0;
-      const notaAuto = nAuto ? `Sin alojamiento específico: se consultaron ${nAuto === 1 ? 'el más pedido' : `los ${nAuto} más pedidos`} de ${auto.destino}. El cliente acepta cualquiera con cupo.` : '';
-      const p = { cliente_nombre: f.cliente.value.trim(), destino: f.destino.value.trim(), tipo_servicio: full ? 'full_day' : 'hospedaje', check_in: f.check_in.value, check_out: full ? f.check_in.value : f.check_out.value,
-        habitaciones: habs.map(h => ({ adultos: h.adultos, ninos: h.ninos.map(Number), infantes: h.infantes })), urgente: f.urgente.checked, notas: [confirmarBt ? NOTA_BT_SOLICITUD : '', notaAuto, f.notas.value.trim()].filter(Boolean).join(' ').slice(0, 1000), items: itemsN };
-      const listo = ocupado(b);
-      let r;
-      if (editar) r = await rpc('disp_editar', { p_id: s.id, p });
-      else r = await rpc('disp_crear', { p: { ...p, canal: canalIn || (cotizacion ? 'cotizacion' : lead ? 'lead' : 'crm'), lead_id: leadSel?.id || null, cotizacion_id: cotizacion || null } });
-      if (!r) return listo();
-      if (editar) ok(r.reabiertos ? 'Guardado: el admin vuelve a consultar' : 'Guardado');
-      else if (confirmarBt && p.items.length === 1 && Number(p.items[0].producto_id) === GREMARY_BT) {
-        const piloto = await lyra({ modo: 'bt_gremary', solicitud_id: r.solicitud_id }, true).catch(() => null);
-        if (piloto?.enviado) ok('Consulta enviada a Gremary por WhatsApp');
-        else if (!piloto || piloto.motivo === 'en_revision') ok('Solicitud recibida. El equipo puede revisar el estado del WhatsApp.');
-        else ok('Solicitud en cola para confirmación por el equipo');
-      }
-      else ok(r.fuera_horario && !p.urgente ? 'Enviada. Llegó fuera de horario: se atenderá desde las 7:00' : `Enviada · puesto ${r.puesto} en la cola`);
-      if (confirmarBt && prepararCotizacionBt?.({ ...p, id: r.solicitud_id }, p.items[0])) {
-        cerrarPanel();
-        await refrescar();
-      } else {
-        await refrescar(editar ? s.id : r.solicitud_id);
-      }
-      listo();
+      if (grupo.adultos + grupo.ninos.length + grupo.infantes > 60) return error(ERRORES.personas_invalidas);
+      if (grupo.ninos.some(e => e == null)) { const x = cHabs.querySelector('[data-edad]'); x?.closest('.dp-ed').classList.add('falta'); x?.focus(); return error('Toca la edad de cada niño'); }
+      opcionesActivas.forEach(alCambiar);
+      const listo = ocupado(btnEnv);
+      try {
+        await infoProductos(opcionesActivas.map(a => a.producto_id).filter(Boolean));
+        await evaluarStops(true); // lista fresca al enviar, como cotizaciones al generar
+        repintar();
+        if (modo.t === 'margarita') return void irStopSale(modo.a);
+        const elegidos = opcionesActivas.filter(a => a.alojamiento), van = elegidos.filter(a => sePide(estadoDe(a))), fuera = elegidos.filter(a => !van.includes(a));
+        if (!van.length || (editar && fuera.length)) { irA(fuera[0]); return void error(`${fuera[0].alojamiento}: ${estadoDe(fuera[0]).msg}`); }
+        if (fuera.length && !(await confirmar({ titulo: `¿Enviar ${van.length} de ${elegidos.length}?`, detalle: `Quedan fuera: ${fuera.map(a => `${a.alojamiento} (${estadoDe(a).msg})`).join('; ')}.`, textoOk: `Enviar ${van.length}` }))) { irA(fuera[0]); return; }
+        const nAuto = auto ? van.filter(a => auto.ids.has(a.producto_id)).length : 0;
+        const notaAuto = nAuto ? `Sin alojamiento específico: se consultaron ${nAuto === 1 ? 'el más pedido' : `los ${nAuto} más pedidos`} de ${auto.destino}. El cliente acepta cualquiera con cupo.` : '';
+        const base = { cliente_nombre: f.cliente.value.trim(), destino: f.destino.value.trim(), tipo_servicio: full ? 'full_day' : 'hospedaje', check_in: f.check_in.value, check_out: full ? f.check_in.value : f.check_out.value,
+          urgente: f.urgente.checked, notas: [notaAuto, f.notas.value.trim()].filter(Boolean).join(' ').slice(0, 1000) };
+        const paquetes = agruparEnvio(van.map(a => ({ a, habs: editar && !full ? habs : repartoDe(a) }))).map(g => ({ alos: g.entradas.map(x => x.a),
+          p: { ...base, habitaciones: g.habitaciones.map(h => ({ adultos: h.adultos, ninos: h.ninos.map(Number), infantes: h.infantes })), items: g.entradas.map(x => itemDe(x.a, x.habs)) } }));
+        if (editar) {
+          const r = await rpc('disp_editar', { p_id: s.id, p: paquetes[0].p });
+          if (!r) return;
+          ok(r.reabiertos ? 'Guardado: el admin vuelve a consultar' : 'Guardado');
+          return void await refrescar(s.id);
+        }
+        const hechas = [];
+        for (const { p, alos: suyos } of paquetes) {
+          const r = await rpc('disp_crear', { p: { ...p, canal: canalIn || (cotizacion ? 'cotizacion' : lead ? 'lead' : 'crm'), lead_id: leadSel?.id || null, cotizacion_id: cotizacion || null } });
+          if (r) hechas.push({ r, p, suyos }); else suyos.forEach(a => { a.fallo = 'No se envió: revisa y vuelve a intentar'; });
+        }
+        if (!hechas.length) { pintarEstados(); return; }
+        const enviados = new Set(hechas.flatMap(h => h.suyos));
+        if (hechas.length < paquetes.length) {
+          // Lo enviado sale del formulario para que un segundo intento no lo repita.
+          opcionesActivas.splice(0, opcionesActivas.length, ...opcionesActivas.filter(a => !enviados.has(a)));
+          repintar(); refrescar();
+          return void error(`Se enviaron ${enviados.size}. No salieron: ${opcionesActivas.filter(a => a.fallo).map(a => a.alojamiento).join(', ')}`);
+        }
+        const [{ r, p }] = hechas;
+        if (r.fuera_horario && !p.urgente) ok(`${hechas.length > 1 ? `${hechas.length} solicitudes enviadas` : 'Enviada'}. Llegó fuera de horario: se atenderá desde las 7:00`);
+        else ok(hechas.length > 1 ? `${hechas.length} solicitudes enviadas · desde el puesto ${r.puesto} en la cola` : `Enviada · puesto ${r.puesto} en la cola`);
+        if (hechas.length > 1) { cerrarPanel(); await refrescar(); }
+        else await refrescar(r.solicitud_id);
+      } finally { listo(); }
     });
     function pintarTipo() {
-      f.querySelector('[data-servicio-titulo]').textContent = full ? 'Excursión' : 'Alojamiento';
-      f.querySelector('[data-alo-mas]').textContent = full ? '+ Otra excursión' : '+ Otro alojamiento';
+      f.querySelector('[data-servicio-titulo]').textContent = full ? 'Excursiones' : 'Alojamientos';
+      f.querySelector('[data-alo-mas-txt]').textContent = full ? 'Otra excursión' : 'Otro alojamiento';
       f.querySelector('[data-fecha-titulo]').textContent = full ? 'Fecha del Full Day' : 'Entrada';
       f.querySelector('.dp-fechas').classList.toggle('un-dia', full);
-      f.querySelectorAll('[data-salida],[data-noches],[data-hab-mas],[data-cq]').forEach(x => { x.hidden = full; });
+      f.querySelectorAll('[data-salida],[data-noches],[data-cq]').forEach(x => { x.hidden = full; });
       if (full) f.querySelectorAll('[data-cq-caja],[data-cq-res]').forEach(x => { x.hidden = true; });
       f.querySelectorAll('[data-servicio]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.servicio === 'full_day') === full)));
     }
-    if (acoAuto && !full && !habitaciones?.length) cambiarHabs(adultosHabs());
-    pintarTipo(); pintarAlos(); pintarHabs(); resumir(); evaluarStops(true);
-    if (consultarBt && !full) f.querySelector('[data-bt-consultar]')?.click();
+    pintarTipo(); repintar(); evaluarStops(true);
     const conProd = opcionesActivas.map(a => a.producto_id).filter(Boolean);
-    if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) { reacomodar(); pintarAlos(); pintarHabs(); resumir(); } });
-    setTimeout(() => (buscarBt ? botonFecha('check_in') : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : !f.check_in.value ? botonFecha('check_in') : v.querySelector('[data-enviar]'))?.focus(), 50);
+    if (conProd.length) infoProductos(conProd).then(() => { if (v.isConnected) repintar(); });
+    setTimeout(() => (!f.check_in.value ? botonFecha('check_in') : opcionesActivas.some(a => !a.alojamiento) ? cAlos.querySelector('[data-buscar]') : btnEnv)?.focus({ preventScroll: true }), 50);
   }
 
   return { cargar, vigilar, pedir, abrir };

@@ -4614,7 +4614,7 @@ const mpInsertarEn = idTexto => t => {
 let DISPONIBILIDAD = null;
 const disponibilidad = () => DISPONIBILIDAD ||= crearDisponibilidad({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, rol: ROL, uid: () => MI_USUARIO_ID,
   raiz: document.getElementById('disponibilidad-root'), abrirLead: id => window.abrirLeadPorId(id), aplicarCotizacion: (s, d) => cbDesdeDisponibilidad(s, d),
-  prepararCotizacionBt: cbAbrirConfirmacionBt, cotizarPosadaBt: cbCotizarPosadaBt, veredictoStop: ssVeredictoNoches, abrirStopSale: ssAbrirPedido });
+  prepararCotizacionBt: cbAbrirConfirmacionBt, veredictoStop: ssVeredictoNoches, abrirStopSale: ssAbrirPedido });
 function setupSolicitudesDisp() { if (['admin', 'asesor', 'administrativo'].includes(ROL)) disponibilidad().vigilar(); }
 let PROSPECCION = null;
 const prospeccion = () => PROSPECCION ||= crearProspeccion({ sb, esc, ok: okToast, error: errToast, confirmar: confirmarSheet, raiz: document.getElementById('prospeccion-root') });
@@ -44131,15 +44131,14 @@ function cbStopHtml(it) {
     : stop ? `Propón otras fechas u otro hotel del mismo destino.${libre ? ` Sin bloqueo registrado desde el ${ssFechaCompleta(libre)}.` : ''}`
     : 'Pide confirmación de cupo antes de cobrar.';
   const fechas = alternativas.map(({ ida, vuelta }) => `<button type="button" class="btn-sm" data-cb-ss-ida="${esc(ida)}" data-cb-ss-vuelta="${esc(vuelta)}">Usar ${esc(fmtDiaCorto(ida))} → ${esc(fmtDiaCorto(vuelta))}</button>`).join(' ');
-  const pedir = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-bt-cupo>Consultar cupo en BT Travel</button> <button type="button" class="btn-sm" data-cb-ss-pedir>Pedir disponibilidad</button>' : '';
+  const pedir = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-ss-pedir>Pedir disponibilidad</button>' : '';
   const ver = s ? '<button type="button" class="cb-link" data-cb-ss>Ver en Stop Sales</button>' : '';
   if (cupoBt) {
     const fecha = new Date(cupoBt.consultado_en).toLocaleString('es-VE', {
       dateStyle: 'short', timeStyle: 'short', timeZone: 'America/Caracas',
     });
     const detalle = [`BT Travel · consultado ${fecha}`, cupoBt.habitacion, cupoBt.regimen].filter(Boolean).join(' · ');
-    const renovar = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-bt-cupo>Volver a consultar cupo</button>' : '';
-    return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="status" style="--c:var(--green)"><i class="fas fa-circle-check" aria-hidden="true"></i><div><div class="ss-veredicto-t">Disponibilidad confirmada</div><p>${esc(detalle)}</p>${renovar} ${ver}</div></div></div>`;
+    return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="status" style="--c:var(--green)"><i class="fas fa-circle-check" aria-hidden="true"></i><div><div class="ss-veredicto-t">Disponibilidad confirmada</div><p>${esc(detalle)}</p>${ver}</div></div></div>`;
   }
   return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="${stop ? 'alert' : 'status'}" style="--c:${stop ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${stop ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><div><div class="ss-veredicto-t">${stop ? 'Stop sale · No vender' : 'Consultar disponibilidad'}</div><p>${esc([bloqueo, recomendacion].filter(Boolean).join(' '))}</p>${fechas} ${pedir} ${ver}${stop ? cbAlternosHtml(it) : ''}</div></div></div>`;
 }
@@ -45381,11 +45380,6 @@ async function cbDesdeLead(l) {
   cbLeadPendiente = { ...l, nombre: l.nombre || l.telefono || `Lead #${l.id}` }; currentSec === 'cotizacion-boletos' ? cbCargarSeccion() : activateSection('cotizacion-boletos'); }
 // Disponibilidad (disponibilidad.js, 2026-11-18): «Pedir disponibilidad» manda todos los hoteles de la cotización en
 // una solicitud; «Aplicar a la cotización» pone el precio confirmado como tarifa manual del ítem. Nada cambia solo.
-const cbViajerosDisponibilidad = it => ({
-  adultos: Math.max(1, Number(it.adultos) || 2),
-  ninos: cbEdadesLista(it).map(v => String(v).trim() === '' ? null : Number(v)),
-  infantes: Number(it.infantes) || 0,
-});
 const cbHabitacionesDisponibilidad = it => {
   const ninos = cbEdadesLista(it).map(v => String(v).trim() === '' ? null : Number(v)), inf = Math.max(0, Number(it.infantes) || 0);
   const combo = cbComboLista(it);
@@ -45395,41 +45389,19 @@ const cbHabitacionesDisponibilidad = it => {
   const rep = cbReparto(it), cola = ninos.slice();
   return rep.map((r, j) => ({ adultos: Math.max(1, Number(r.adultos) || 1), ninos: r.ninos && cola.length ? cola.splice(0, r.ninos) : [], infantes: j === 0 ? inf : 0 }));
 };
-const cbConsultaBtUnaHabitacion = () => errToast('BT Travel consulta una habitación a la vez. Usa Pedir disponibilidad para este grupo.');
-
-window.cbBuscarPosadasBt = () => {
-  if (!ssPuedePedir()) return;
-  const hoteles = cbItems.filter(it => it.tipo === 'hotel' && (cbTitulo(it) || it.ida || it.vuelta));
-  const roques = hoteles.filter(it => ssDestinoClave(cbProductoDe(it)?.destino || it.destino) === 'los roques');
-  const opciones = (roques.length ? roques : hoteles).map(it => ({
-    check_in: it.ida || '', check_out: it.vuelta || '', viajeros: cbViajerosDisponibilidad(it), cuartos: cbHabitaciones(it),
-  }));
-  const primera = opciones[0];
-  const modelo = JSON.stringify(primera);
-  const comun = primera && opciones.every(x => JSON.stringify(x) === modelo) ? primera : null;
-  if (comun && comun.cuartos !== 1) return cbConsultaBtUnaHabitacion();
-  disponibilidad().pedir({
-    buscarBt: true, destino: 'Los Roques',
-    check_in: comun?.check_in, check_out: comun?.check_out,
-    habitaciones: comun ? [comun.viajeros] : undefined,
-  });
-};
-
 window.cbPedirDisponibilidad = () => cbPedirDisponibilidad();
-function cbPedirDisponibilidad(indice, consultarBt = false) {
+function cbPedirDisponibilidad(indice) {
   const soloHotel = Number.isInteger(indice);
   const hoteles = cbItems.map((it, i) => ({ it, i })).filter(({ it, i }) => ['hotel', 'paquete'].includes(it.tipo) && cbTitulo(it) && (!soloHotel || i === indice));
   const excursiones = soloHotel ? [] : cbItems.map((it, i) => ({ it, i })).filter(({ it }) => it.tipo === 'fullday' && cbTitulo(it));
   if (!hoteles.length && !excursiones.length) return errToast('Agrega un alojamiento, un paquete o un Full Day a la cotización');
   const full = !hoteles.length;
   const f = (full ? excursiones.find(({ it }) => it.ida) : hoteles.find(({ it }) => it.ida && it.vuelta))?.it || {};
-  if (consultarBt && (!ssPuedePedir() || !hoteles.length)) return;
-  if (consultarBt && cbHabitaciones(hoteles[0].it) !== 1) return cbConsultaBtUnaHabitacion();
   const fechasFull = [...new Set(excursiones.map(({ it }) => it.ida).filter(Boolean))];
   const fechaExcursion = fechasFull.length === 1 ? fechasFull[0] : '';
   const item = tipo => ({ it, i }) => {
     const combo = cbEsCombo(it);
-    return { producto_id: Number(it.producto_id || (consultarBt ? cbProductoDe(it)?.id : 0)) || undefined,
+    return { producto_id: Number(it.producto_id) || undefined,
       destino: cbProductoDe(it)?.destino || '', alojamiento: cbTitulo(it), tipo: tipo === 'full_day' ? 'full_day' : (it.tipo === 'paquete' ? 'paquete' : tipo),
       plan: it.plan || '', habitacion: combo ? [...new Set(it.habitaciones_lista.map(r => String(r.hab || '').trim()).filter(Boolean))].join(' + ') : (it.hab || ''),
       habitaciones_lista: combo ? it.habitaciones_lista.map(r => ({ hab: String(r.hab || '').trim(), adultos: Math.max(1, Math.floor(Number(r.adultos) || 1)) })) : undefined,
@@ -45441,7 +45413,7 @@ function cbPedirDisponibilidad(indice, consultarBt = false) {
   disponibilidad().pedir({ lead: cbLead || null, cliente: document.getElementById('cb-cliente')?.value.trim() || cbLead?.nombre || '',
     destino: producto?.destino, reconfirmarRoques,
     check_in: full ? fechaExcursion : f.ida || '', check_out: full ? '' : f.vuelta || '',
-    habitaciones: cbHabitacionesDisponibilidad(f), canal: 'cotizacion', tipo_servicio: full ? 'full_day' : 'hospedaje', consultarBt,
+    habitaciones: cbHabitacionesDisponibilidad(f), canal: 'cotizacion', tipo_servicio: full ? 'full_day' : 'hospedaje',
     items: full ? excursiones.map(item('full_day')) : hoteles.map(item('hotel')),
     excursiones: full ? [] : excursiones.map(item('full_day')), fechaExcursion });
 }
@@ -45533,21 +45505,6 @@ function cbAbrirConfirmacionBt(solicitud, alojamiento, desdeDetalle = false) {
   if (currentSec === 'cotizacion-boletos') return true;
   cbConfirmacionBtPendiente = null;
   return false;
-}
-
-async function cbCotizarPosadaBt(solicitud, alojamiento) {
-  if (currentSec !== 'cotizacion-boletos') return cbAbrirConfirmacionBt(solicitud, alojamiento, true);
-  if (cbGenerando || DR?.edicion('cotizacion') || cbConfirmacionBtPendiente) {
-    errToast('Guarda o cierra la edición actual antes de agregar esta posada.');
-    return false;
-  }
-  try {
-    await cbRellenarConfirmacionBt({ solicitud, alojamiento, agregar: true });
-    return true;
-  } catch {
-    errToast('No se pudo cargar esta posada en la cotización.');
-    return false;
-  }
 }
 
 async function cbRellenarConfirmacionBt({ solicitud: s, alojamiento, agregar = false }) {
@@ -48027,8 +47984,6 @@ async function cbCargarSeccion() {
   if (cambio && !primera) await cbGuardarBorrador();
   cbModo = modo;
   document.getElementById('sec-cotizacion-boletos').classList.toggle('cb-modo-ventas', modo === 'ventas');
-  const buscarPosadas = document.getElementById('cb-buscar-posadas-bt');
-  if (buscarPosadas) buscarPosadas.hidden = !ssPuedePedir();
   if (primera || cambio) document.getElementById('cb-origen').value = modo;
   if (cambio && !primera) cbResetForm();
   cbCargarProductos();
@@ -48228,7 +48183,6 @@ async function cbCargarSeccion() {
       if (e.target.closest('[data-cb-hab-fotos]')) { const fotos = cbHabitacionFotos(it, it.hab); if (fotos.length) openLightbox(fotos.map(f => fotoGrande(f.storage_path)), 0); return; }
       if (e.target.closest('[data-cb-fotos-reintentar]')) { cbTraerHabitaciones(it.producto_id).then(() => { if (cbItems.includes(it)) cbRenderItems(); }); return; }
       if (e.target.closest('[data-cb-reintentar]')) { cbHotelElegir(card, it.producto_id); return; }
-      if (e.target.closest('[data-cb-bt-cupo]')) { cbPedirDisponibilidad(+card.dataset.i, true); return; }
       if (e.target.closest('[data-cb-ss-pedir]')) { cbPedirDisponibilidad(+card.dataset.i); return; }
       const fechaAlternativa = e.target.closest('[data-cb-ss-ida]');
       if (fechaAlternativa) {
@@ -53779,6 +53733,7 @@ function setupTutoriales() {
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
   { fecha: '2026-12-29', id: '2026-12-29-paquetes-mifafi-itinerario', roles: ROLES_TODOS, emoji: '🏔️', titulo: 'Paquetes de Mifafi: itinerario y todo lo que incluyen', texto: 'El Plan Apartadero Mágico (3 días / 2 noches) y el Tour Apartaderos Mágico (4 días / 3 noches) ahora muestran el recorrido de cada día, lo que incluyen y lo que se paga aparte con su precio. Sale igual en la ficha, en Cotizaciones y en el PDF que recibe el cliente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
+  { fecha: '2026-12-29', id: '2026-12-29-pedir-disponibilidad-una-pantalla', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pedir disponibilidad ahora cabe en una pantalla', texto: 'Pones las fechas y las personas una sola vez, y cada alojamiento muestra cómo reparte las habitaciones. Si uno no tiene cupo o le falta un dato, los demás se envían igual y el botón te dice cuántos van. Con varios alojamientos, toca «Cambiar» para abrir el que quieras. El botón para consultar cupo en BT Travel ya no está: usa «Pedir disponibilidad».', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-29', id: '2026-12-29-escribir-a-proveedor', roles: ['admin'], emoji: '✍️', titulo: 'Ya puedes escribirle al proveedor desde el CRM', texto: 'En Disponibilidad, «Chats con proveedores», hay una caja para escribirle a la posada u hotel por el mismo WhatsApp de Lyra. Cuando escribes, Lyra deja de contestar en esa conversación hasta que toques «Devolver a Lyra». Si el proveedor lleva más de 24 horas sin escribir, WhatsApp no deja mandarle mensajes y la pantalla te lo avisa. Solo para administradores.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-29', id: '2026-12-29-cotizacion-plan-una-hoja', roles: ROLES_TODOS, emoji: '📄', titulo: 'La cotización con plan de pagos cabe en una sola hoja', texto: 'Al añadir el plan de pagos, el PDF acomoda la foto, los servicios y las cuotas para que todo quede en una hoja. Las cuotas salen en recuadros con su fecha y su monto. Si la cotización trae varios alojamientos u opciones, o un texto muy largo, sigue en dos hojas o más.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-paikla-piscina-del-conjunto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏊', titulo: 'Paikla: las casas sin piscina propia muestran la del conjunto', texto: 'En Cotizaciones, Paikla #8 y Paikla Sencillo ahora dicen «Sin Piscina Privada, con Piscina Residencial del Conjunto». La foto de esa piscina sale entre las fotos de la casa y en el PDF que recibe el cliente. Precios y cupo no cambian.' },
@@ -53868,7 +53823,6 @@ const ACTUALIZACIONES_LOG = [
   { fecha: '2026-12-10', id: '2026-12-10-aviso-cupo-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad confirmada en la cotización', texto: 'Al cotizar una posada con cupo confirmado en BT Travel, ves el aviso con la hora, la habitación y el plan consultados. El aviso vuelve a pedir verificación si cambian los datos de la estadía. La consulta de cupo abre con la distribución de habitaciones en Automática.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-10', id: '2026-12-10-posadas-precio-cotizar', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Precio y Cotizar en la búsqueda de posadas', texto: 'Mira el total de BT Travel para la estadía y toca «Cotizar» cuando haya cupo confirmado. Si ya tienes un alojamiento en la cotización, la nueva posada queda como opción aparte.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-10', id: '2026-12-10-pedir-confirmacion-bt', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Pide confirmación desde el resultado de BT Travel', texto: 'Cuando una posada aparece bajo solicitud, toca «Pedir confirmación». Ya van cargadas las fechas y los viajeros. Al enviar, se prepara Cotizaciones si estabas en otra sección y tienes el editor libre.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
-  { fecha: '2026-12-10', id: '2026-12-10-cotizaciones-cupo-posadas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Cupo de posadas desde Cotizaciones', texto: 'En Cotizaciones toca «Buscar posadas con cupo» para ver opciones de Los Roques. Si ya elegiste un alojamiento, toca «Consultar cupo en BT Travel» en su ficha para verificarlo con las fechas y los viajeros de ese servicio.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-09', id: '2026-12-09-libro-visor-pdf', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'El PDF del Libro de tarifas se ve dentro del CRM', texto: 'En Libro de tarifas toca «Ver PDF»: se abre ahí mismo, a la medida de tu pantalla y nítido en el celular. Pellizca o usa + y − para acercar, «Ir a» salta a un destino u hotel, y el índice del PDF se puede tocar. Desde ahí mismo lo descargas o, en el celular, lo compartes por WhatsApp.', donde: { sec: 'libro-tarifas', label: 'Ir al Libro de tarifas' } },
   { fecha: '2026-12-09', id: '2026-12-09-libro-tarifas', roles: ['admin', 'administrativo', 'asesor'], emoji: '📖', titulo: 'Nuevo: Libro de tarifas', texto: 'En Tarifario › Libro de tarifas está todo lo vendible (hoteles, paquetes, excursiones y traslados) con precios de venta al día. Buscá, saltá por destino y bajalo en PDF con fotos, políticas, habitaciones y condiciones. Además, los globitos de ayuda que salen al pasar el mouse (o mantener presionado en el celular) ahora tienen el estilo del CRM.', donde: { sec: 'libro-tarifas', label: 'Abrir el Libro de tarifas' } },
   { fecha: '2026-12-09', id: '2026-12-09-stop-sales-fechas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🛑', titulo: 'Stop Sales abre en «Fechas primero»', texto: 'Al entrar a Stop Sales ves directo los próximos 45 días de cada hotel. Pasa el mouse o desliza el dedo por la tira para ver el día exacto y si hay cupo. El calendario del mes sigue en «Calendario».', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
