@@ -43132,8 +43132,11 @@ function cbHotelUnidad(it, filas) {
     const v = cbVarianteAuto(aplican, cbRepartoGrupos(it)[0]?.adultos || 1);
     if (v) { it.tarifa_variante = v; it.variante_auto = true; } else if (it.variante_auto) { it.tarifa_variante = ''; }
   }
-  // Paquete cerrado: la salida fija el regreso.
-  const nPaquete = it.unidad === 'persona' ? Math.max(0, ...(aplican.length ? aplican : candidatas).map(cbTarPaqueteNoches)) : 0;
+  // Paquete cerrado: la salida fija el regreso. Las promociones por duración con noche adicional (La Quigua)
+  // no se recortan: la estadía puede ser más larga que el paquete y las noches de más se cobran aparte.
+  const basePaq = aplican.length ? aplican : candidatas;
+  const promoConAdicional = basePaq.some(t => t._promo && (t._adicionales || []).length);
+  const nPaquete = it.unidad === 'persona' && !promoConAdicional ? Math.max(0, ...basePaq.map(cbTarPaqueteNoches)) : 0;
   if (nPaquete && Number.isFinite(cbTarFecha(it.ida))) it.vuelta = cbTarIso(cbTarFecha(it.ida) + nPaquete * 864e5);
 }
 // Otra habitación que aloja al grupo (2026-11-17, dueño): 3 adultos en la Matrimonial de Mifafi salían como
