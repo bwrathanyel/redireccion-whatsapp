@@ -317,7 +317,22 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-ch-pie textarea{flex:1;min-height:40px;max-height:120px;resize:none}
 .dp-sug{display:flex;flex-wrap:wrap;gap:7px}
 .dp-escribe{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
-.dp-chats{display:grid;grid-template-columns:minmax(250px,340px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);height:70vh;min-height:440px;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+.dp-chats{display:grid;grid-template-columns:minmax(250px,340px) minmax(0,1fr);grid-template-rows:minmax(0,1fr);flex:1;min-height:0}
+.dp-dock{display:flex;flex-direction:column;min-width:0;border:1px solid var(--line);border-radius:14px;background:var(--panel-solid);overflow:hidden}
+.dp-dk-cab{flex:none;display:flex;align-items:center;gap:7px;min-height:48px;padding:2px 7px 2px 14px;border-bottom:1px solid var(--line)}
+.dp-dk-cab>i{color:var(--accent-ink)}
+.dp-dk-cab b{flex:1;min-width:0;font-size:14px;font-weight:800;color:var(--txt)}
+.dp-dk-cab .dp-chip:empty,.dp-dk-rail .dp-chip:empty{display:none}
+.dp-dk-b{flex:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;min-width:40px;min-height:40px;padding:0 9px;border:0;border-radius:10px;background:transparent;color:var(--accent-ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer;transition:background .16s}
+.dp-dk-b:hover{background:var(--accent-soft)}
+.dp-dk-b:focus-visible,.dp-dk-rail:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dp-dk-rail{display:none;flex:1;flex-direction:column;align-items:center;gap:11px;width:100%;padding:14px 0;border:0;background:transparent;color:var(--txt);font:inherit;font-size:14px;font-weight:800;cursor:pointer;transition:background .16s}
+.dp-dk-rail:hover{background:var(--accent-soft)}
+.dp-dk-rail i{color:var(--accent-ink)}
+.dp-dk-rail b{writing-mode:vertical-rl;transform:rotate(180deg)}
+.dp-ver-chat{display:inline-flex;align-items:center;gap:4px;min-height:28px;padding:2px 9px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--accent-ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.dp-ver-chat:hover{background:var(--accent-soft)}
+.dp-ver-chat:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .dp-cl{display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line)}
 .dp-cl-b{display:flex;align-items:center;gap:9px;margin:11px 11px 7px;padding:0 11px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--muted)}
 .dp-cl-b:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
@@ -496,37 +511,66 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
   .dp-cq>.dp-linea{grid-column:1/-1}
   .dp-ppie:has(#dp-res) .dp-resumen{flex:1 1 0}
 }
-/* Chats y tablero llegan hasta abajo de la ventana. Como en Correo: .main mide la ventana (entre --zoom) y la sección llena lo que
-   sobra. Las clases dp-en-* las pone marcarVista() en <body>: el pie y los botones flotantes viven fuera de la sección. */
+/* La sección llega hasta abajo de la ventana. Como en Correo: .main mide la ventana (entre --zoom) y la sección llena lo que
+   sobra. Las clases dp-* de <body> las pone marcarVista(): el pie y los botones flotantes viven fuera de la sección. */
 @media (min-width:761px){
   body.dp-en-chats .foot-note{display:none}
   body.dp-en-chats .main{display:flex;flex-direction:column;height:calc(100vh / var(--zoom,1));height:calc(100dvh / var(--zoom,1))}
-  body.dp-en-chats :is(#sec-disponibilidad,#disponibilidad-root){flex:1;min-height:0;display:flex;flex-direction:column}
-  body.dp-en-chats .dp-top{margin-bottom:9px}
-  body.dp-en-chats .dp-chats{flex:1;height:auto;min-height:0}
-  /* A la derecha queda la franja de los botones flotantes: ni «Enviar» ni los mensajes pasan por debajo. */
-  .dp-chats .dp-ct{--dp-izq:max(18px,calc((100% - 900px) / 2));--dp-der:max(92px,calc((100% - 900px) / 2))}
+  body.dp-en-chats :is(#sec-disponibilidad,#disponibilidad-root,.dp-marco){flex:1;min-height:0;display:flex;flex-direction:column}
+  body.dp-en-chats .dp-dock{flex:1;min-height:0}
+  .dp-top{margin-bottom:9px}
+  /* En grande, a la derecha queda la franja de los botones flotantes: ni «Enviar» ni los mensajes pasan por debajo. */
+  .dp-dock[data-modo="grande"] .dp-ct{--dp-izq:max(18px,calc((100% - 900px) / 2));--dp-der:max(92px,calc((100% - 900px) / 2))}
   .dp-barra{margin-right:78px}
 }
+/* Computadora: los chats van fijos a la izquierda y el tablero corre a su lado. En grande, los chats tapan el tablero sin moverlo:
+   la lista queda en el mismo sitio y con el mismo ancho, y no hay que volver a acomodar las tarjetas. */
 @media (min-width:821px){
-  body.dp-en-tablero .foot-note{display:none}
-  body.dp-en-tablero .main{display:flex;flex-direction:column;height:calc(100vh / var(--zoom,1));height:calc(100dvh / var(--zoom,1))}
-  body.dp-en-tablero :is(#sec-disponibilidad,#disponibilidad-root){flex:1 0 auto;display:flex;flex-direction:column}
-  body.dp-en-tablero .dp-kanban{flex:1 0 360px;min-height:360px;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  .dp-solo-tel{display:none}
+  body.dp-activa .foot-note{display:none}
+  body.dp-activa .main{display:flex;flex-direction:column;height:calc(100vh / var(--zoom,1));height:calc(100dvh / var(--zoom,1))}
+  body.dp-activa :is(#sec-disponibilidad,#disponibilidad-root){flex:1;min-height:0;display:flex;flex-direction:column}
+  body.dp-activa .dp-marco{--dp-dock:clamp(300px,28%,380px);display:block;position:relative;flex:1;min-height:0}
+  .dp-vista{position:absolute;inset:0 0 0 calc(var(--dp-dock) + 11px);display:flex;flex-direction:column;overflow:auto;overscroll-behavior:contain;container:dp-vista / inline-size}
+  .dp-marco:not(:has(.dp-dock)) .dp-vista{left:0}
+  .dp-marco[data-dock="rail"] .dp-vista{left:59px}
+  .dp-vista>*{flex:none}
+  .dp-vista>.dp-grupo:last-child,.dp-vista>.dp-rank{padding-bottom:92px}
+  .dp-vista>.dp-kanban{flex:1 0 360px;min-height:360px;grid-template-rows:minmax(0,1fr);align-items:stretch}
+  .dp-dock{position:absolute;inset:0 auto 0 0;z-index:6;width:var(--dp-dock)}
+  .dp-dock[data-modo="rail"]{width:48px}
+  .dp-dock[data-modo="rail"]>:not(.dp-dk-rail){display:none}
+  .dp-dock[data-modo="rail"]>.dp-dk-rail{display:flex}
+  .dp-dock[data-modo="grande"]{width:100%}
+  .dp-dock[data-modo="grande"] .dp-chats{grid-template-columns:var(--dp-dock) minmax(0,1fr)}
+  .dp-dock[data-modo="grande"] [data-chats-modo="rail"]{display:none}
+  .dp-dock[data-modo="lado"] .dp-chats{grid-template-columns:minmax(0,1fr)}
+  .dp-dock[data-modo="lado"] .dp-cl{border-right:0}
+  .dp-dock[data-modo="lado"] .dp-chats:not(.con-hilo) .dp-ct,.dp-dock[data-modo="lado"] .dp-chats.con-hilo .dp-cl{display:none}
+  .dp-dock[data-modo="lado"] .dp-ct-volver{display:block}
+  .dp-dock[data-modo="lado"] .dp-ct-cuerpo .dp-msg{max-width:90%}
+  .dp-dock[data-modo="lado"] .dp-ct-est{flex-wrap:wrap}
   .dp-col{min-height:0}
   .dp-col-l{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
   .dp-col:last-child .dp-col-l{padding-bottom:130px}
 }
+@container dp-vista (max-width:860px){
+  .dp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .dp-mini-n small{display:none}
+}
+@container dp-vista (max-width:680px){
+  .dp-kanban{grid-template-columns:repeat(4,minmax(200px,1fr));overflow-x:auto}
+}
 /* Teléfono: la lista corre con la página; un chat abierto ocupa toda la pantalla, también con el teclado (--dp-alto, medirAlto()). */
 @media (max-width:760px){
-  .dp-chats:not(.con-hilo){height:auto;min-height:0}
-  .dp-chats:not(.con-hilo) .dp-cl-l{overflow:visible}
+    .dp-chats:not(.con-hilo) .dp-cl-l{overflow:visible}
   body.dp-en-hilo :is(.chat-fab,.calc-fab,.lyra-fab,.chat-globo,.lyra-globo,.mobile-brand,.nav-tabs-sec,.foot-note,#recordatorios-banner-m,#disponibilidad-root .dp-top){display:none!important}
   body.dp-en-hilo .main{padding:0!important}
-  body.dp-en-hilo .dp-chats{height:calc(var(--dp-alto,100dvh) - var(--chat-pie,0px));min-height:0;padding-top:env(safe-area-inset-top,0px);border:0;border-radius:0}
+  body.dp-en-hilo .dp-dock{border:0;border-radius:0}
+  body.dp-en-hilo .dp-chats{flex:none;height:calc(var(--dp-alto,100dvh) - var(--chat-pie,0px));padding-top:env(safe-area-inset-top,0px)}
   body.con-vp.dp-en-hilo .dp-chats{height:calc(var(--dp-alto,100dvh) - var(--vp-h,56px) - var(--chat-pie,0px));padding-top:0}
   .dp-chats .dp-ct-cab{padding:9px 11px}
-  .dp-chats .dp-ct{--dp-izq:11px;--dp-der:11px}
+  .dp-dock .dp-ct{--dp-izq:11px;--dp-der:11px}
   .dp-chats .dp-ct-pie{padding-bottom:calc(11px + var(--safe-b,0px))}
   body.bi-on:not(.teclado) .dp-chats .dp-ct-pie{padding-bottom:11px}
   body.teclado .dp-chats .dp-ct-est:not(.cerrada){display:none}
@@ -541,7 +585,9 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 @media (max-width:820px){
   .dp-top .dp-seg{width:100%;overflow-x:auto}
   .dp-top .dp-seg button{flex:1 0 auto;min-height:40px;white-space:nowrap}
+  .dp-dock:not([data-modo="grande"]),.dp-dk-cab,.dp-marco[data-grande] .dp-vista{display:none}
   .dp-chats{grid-template-columns:minmax(0,1fr)}
+  .dp-ver-chat{min-height:44px;padding:2px 14px}
   .dp-chats .dp-cl{border-right:0}
   .dp-chats:not(.con-hilo) .dp-ct,.dp-chats.con-hilo .dp-cl{display:none}
   .dp-chats .dp-ct-volver{display:block}
@@ -1120,16 +1166,25 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
 
   function badge() {
-    const n = admin ? lista.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)).length : lista.reduce((a, s) => a + (s.no_leidos || 0), 0);
+    const todas = admin ? listas.tablero || [] : lista, n = admin ? todas.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)).length : lista.reduce((a, s) => a + (s.no_leidos || 0), 0);
     const b = document.getElementById('nav-disp-count'); if (b) { b.textContent = n; b.hidden = !n; b.style.display = n ? '' : 'none'; }
     if (admin) {
-      const sinTomar = lista.some(s => s.estado === 'en_cola'), li = document.querySelector('#sidebar-nav > .nav-item[data-sec="disponibilidad"]');
+      const sinTomar = todas.some(s => s.estado === 'en_cola'), li = document.querySelector('#sidebar-nav > .nav-item[data-sec="disponibilidad"]');
       li?.classList.toggle('pendientes', sinTomar); li?.classList.toggle('atendiendo', n > 0 && !sinTomar);
     }
   }
+  // Cada lista queda guardada: al cambiar de pestaña se pinta la que ya está y se actualiza por detrás.
+  const listas = {}, turnoLista = {};
+  const claveLista = () => admin && vista !== 'mias' ? 'tablero' : 'mias';
+  async function traerLista(k) {
+    const tk = turnoLista[k] = (turnoLista[k] || 0) + 1, d = await rpc('disp_listar', { p_vista: k, p_dias: 7 }, true);
+    if (tk !== turnoLista[k] || !d) return;
+    listas[k] = Array.isArray(d) ? d : [];
+    if (k === claveLista()) lista = listas[k];
+  }
   async function traer() {
-    const d = await rpc('disp_listar', { p_vista: vista === 'mias' || !admin ? 'mias' : 'tablero', p_dias: 7 }, true);
-    if (d) lista = Array.isArray(d) ? d : [];
+    const k = claveLista();
+    await Promise.all([traerLista(k), admin && k === 'mias' ? traerLista('tablero') : null]);
     badge();
   }
   function ocupado(b) { if (!b) return () => {}; b.disabled = true; b.classList.add('dp-cargando'); return () => { b.disabled = false; b.classList.remove('dp-cargando'); }; }
@@ -1154,15 +1209,30 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     traer();
   }
 
+  const aLaVista = () => !!raiz?.offsetParent;
+  let extrasEn = 0;
+  function traerExtras() {
+    if (!admin || Date.now() - extrasEn < 60000) return; extrasEn = Date.now();
+    metricas(); cargarRanking().then(() => { if (aLaVista() && vista !== 'mias') pintar(); });
+  }
   async function cargar() {
-    vigilar();
-    raiz.innerHTML = '<div class="dp-vacio">Cargando…</div>';
-    await Promise.all([traer(), vista === 'chats' ? cargarChats() : null]); pintar();
-    if (vista === 'chats') return entrarChats();
-    if (admin) {
-      metricas();
-      cargarRanking().then(() => { if (raiz?.offsetParent) pintar(); });
-    }
+    vigilar(); armar();
+    if (movil()) { grande = false; hilo = null; caja('.dp-chats')?.classList.remove('con-hilo'); }
+    ponerDock(); pintar(); pintarListaChats(); if (!hilo) pintarHilo(null);
+    if (!latidoChats) latidoChats = setInterval(latirChats, 8000);
+    if (hilo) traerHilo(hilo);
+    traerExtras();
+    const primera = !chats;
+    await Promise.all([traer().then(() => { if (aLaVista()) pintar(); }), cargarChats().then(() => { pintarListaChats(); if (primera && listas[claveLista()]) pintar(); })]);
+    if (admin && !listas.mias) traerLista('mias');
+  }
+  function cambiarVista(v) {
+    if (grande) modoChats(dock);
+    if (v === vista) return;
+    vista = v; sel.clear(); lista = listas[claveLista()] || [];
+    pintar(); caja('.dp-vista').scrollTop = 0;
+    traerExtras();
+    return traer().then(() => { if (vista === v && aLaVista()) pintar(); });
   }
   async function cargarRanking() {
     const r = await rpc('disp_ranking_proveedores', { p_dias: rankDias }, true);
@@ -1200,7 +1270,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const txt = `<span class="dp-punto ${it.estado}" title="${ESTADO_ITEM[it.estado]}"></span><span>${esc(it.alojamiento)}</span>`;
       return `<li>${marcable ? `<label data-no-abrir><input type="checkbox" data-sel="${it.id}"${sel.has(it.id) ? ' checked' : ''} aria-label="Elegir ${esc(it.alojamiento)}">${txt}</label>` : txt}${der}</li>`;
     }).join('');
-    const ch = chips(s);
+    const conChat = chatsDe(s.id).length, ch = chips(s) + (conChat ? `<button type="button" class="dp-ver-chat" data-ver-chat="${s.id}" data-no-abrir><i class="fas fa-comments"></i> Ver chat${conChat > 1 ? `s · ${conChat}` : ''}</button>` : '');
     const quien = admin ? `${ava(s.creado_por_nombre)}<span class="dp-quien">${esc(s.creado_por_nombre || '')}${s.tomada_por_nombre && s.estado !== 'en_cola' ? ` <i class="fas fa-arrow-right"></i> ${esc(s.tomada_por_nombre)}` : ''}</span>`
       : s.estado === 'en_cola' ? `<span class="dp-chip">Puesto ${s.puesto || '—'} en la cola</span>`
       : `${ava(s.tomada_por_nombre)}<span class="dp-chip ${s.estado === 'respondida' ? 'verde' : s.estado === 'cancelada' ? 'rojo' : 'azul'}">${ESTADO_SOL[s.estado]}</span>`;
@@ -1214,6 +1284,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     </article>`;
   }
 
+  // Marco fijo: cabecera, vista y chats. Cambiar de pestaña solo reemplaza la vista; el chat sigue donde estaba.
+  const caja = q => raiz.querySelector(q);
+  function armar() {
+    if (caja('.dp-marco')) return;
+    raiz.innerHTML = `<div class="dp-cabeza"></div><div class="dp-marco"><div class="dp-vista"></div>${puedeCrear ? ESQUELETO_CHATS : ''}</div>`;
+  }
   let verResp = false;
   const COL_PUNTO = { en_cola: '', tomada: 'tomada', consultando: 'consultando', respondida: 'disponible' };
   const GRUPOS = [['Esperando al admin', s => ['en_cola', 'tomada'].includes(s.estado)], ['Consultando al proveedor', s => s.estado === 'consultando'],
@@ -1247,17 +1323,24 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Las 8 que responden más rápido · ${rankDias} días</b><button type="button" class="btn-sm" data-vista="proveedores">Ver ranking</button><button type="button" class="dp-mini-tog${rankAbierto ? ' open' : ''}" data-rank-toggle aria-expanded="${rankAbierto}" aria-controls="dp-mini-l" aria-label="${rankAbierto ? 'Ocultar' : 'Mostrar'} ranking rápido" title="${rankAbierto ? 'Ocultar' : 'Mostrar'}"><i class="fas fa-chevron-down"></i></button></div>
       ${rankAbierto ? `<ol class="dp-mini-l" id="dp-mini-l">${ocho.map(fila).join('')}</ol>` : ''}</div>`;
   }
-  function pintar() {
+  function pintar(soloCabeza) {
     const abiertas = lista.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)), urg = abiertas.filter(s => s.urgente).length;
     const sub = (abiertas.length ? plural(abiertas.length, 'abierta') + (urg ? ` · ${plural(urg, 'urgente')}` : '') : 'Nada pendiente') + ' · últimos 7 días';
-    const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${sub}</p></div>
-      ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="chats" aria-pressed="${vista === 'chats'}">Chats con proveedores</button><button data-vista="proveedores" aria-pressed="${vista === 'proveedores'}">Proveedores</button></div>`
-      : puedeCrear ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="chats" aria-pressed="${vista === 'chats'}">Chats con proveedores</button></div>` : ''}
-      ${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
-      ${admin && vista === 'tablero' ? '<div id="dp-met"></div><div id="dp-rank-mini"></div>' : ''}`;
-    marcarVista();
-    if (vista === 'chats') { if (!raiz.querySelector('.dp-chats')) raiz.innerHTML = cab + ESQUELETO_CHATS; pintarListaChats(); return; }
-    if (vista === 'proveedores') { raiz.innerHTML = cab + vistaRanking(); return; }
+    const pesta = (v, t, c = '') => `<button data-vista="${v}"${c} aria-pressed="${v === 'chats' ? grande : !grande && vista === v}">${t}</button>`, chatsTel = pesta('chats', 'Chats', ' class="dp-solo-tel"');
+    const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${listas[claveLista()] ? sub : 'Cargando…'}</p></div>
+      ${admin ? `<div class="dp-seg" role="group" aria-label="Vista">${pesta('tablero', 'Tablero')}${pesta('mias', 'Mis solicitudes')}${chatsTel}${pesta('proveedores', 'Proveedores')}</div>`
+      : puedeCrear ? `<div class="dp-seg dp-solo-tel" role="group" aria-label="Vista">${pesta('mias', 'Mis solicitudes')}${chatsTel}</div>` : ''}
+      ${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>`;
+    armar();
+    const cz = caja('.dp-cabeza'), vis = caja('.dp-vista'), alto = vis.scrollTop;
+    if (cz.dpHtml !== cab) {
+      const foco = cz.contains(document.activeElement) ? document.activeElement.dataset.vista : null;
+      cz.dpHtml = cab; cz.innerHTML = cab;
+      if (foco) cz.querySelector(`[data-vista="${foco}"]`)?.focus({ preventScroll: true });
+    }
+    marcarVista(); if (soloCabeza === true) return;
+    if (vista === 'proveedores') { vis.innerHTML = vistaRanking(); vis.scrollTop = alto; return; }
+    if (!listas[claveLista()]) { vis.innerHTML = '<div class="dp-vacio">Cargando…</div>'; return; }
     if (vista === 'tablero') {
       const por = Object.fromEntries(COLS.map(([k]) => [k, lista.filter(s => s.estado === k)]));
       por.respondida.sort((a, b) => String(b.respondida_en || '').localeCompare(String(a.respondida_en || '')));
@@ -1270,7 +1353,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       // Las columnas vacías se angostan (siguen ahí para soltar una tarjeta) y cada una conserva por dónde iba.
       const llenas = COLS.filter(([k]) => por[k].length).length, cols = COLS.map(([k]) => llenas && !por[k].length ? 'minmax(120px,.35fr)' : 'minmax(0,1fr)').join(' ');
       const alturas = Object.fromEntries([...raiz.querySelectorAll('.dp-col')].map(c => [c.dataset.columna, c.querySelector('.dp-col-l').scrollTop]));
-      raiz.innerHTML = cab + `<div class="dp-tabs" role="group">${COLS.map(([k, t]) => `<button data-col="${k}" aria-pressed="${colMovil === k}">${t} ${por[k].length}</button>`).join('')}</div>
+      vis.innerHTML = `${admin ? '<div id="dp-met"></div><div id="dp-rank-mini"></div>' : ''}<div class="dp-tabs" role="group">${COLS.map(([k, t]) => `<button data-col="${k}" aria-pressed="${colMovil === k}">${t} ${por[k].length}</button>`).join('')}</div>
         <div class="dp-kanban" style="--dp-cols:${cols}">${COLS.map(([k, t]) => col(k, t)).join('')}</div>
         <div class="dp-barra" id="dp-barra"${sel.size ? '' : ' hidden'}><span>${sel.size} alojamiento${sel.size === 1 ? '' : 's'} elegido${sel.size === 1 ? '' : 's'}</span>
           <button class="btn-sec" data-limpiar>Quitar selección</button><button class="btn-acc" data-juntas><i class="fa-brands fa-whatsapp"></i> Consultar juntas</button></div>`;
@@ -1278,17 +1361,18 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       metricasPintar();
       rankMini();
     } else {
-      raiz.innerHTML = cab + (lista.length ? GRUPOS.map(([t, f]) => { const xs = lista.filter(f); return xs.length ? `<section class="dp-grupo"><h3>${t}<span>${xs.length}</span></h3><div class="dp-lista">${xs.map(s => tarjeta(s, false)).join('')}</div></section>` : ''; }).join('')
+      vis.innerHTML = (lista.length ? GRUPOS.map(([t, f]) => { const xs = lista.filter(f); return xs.length ? `<section class="dp-grupo"><h3>${t}<span>${xs.length}</span></h3><div class="dp-lista">${xs.map(s => tarjeta(s, false)).join('')}</div></section>` : ''; }).join('')
         : nada('No tienes solicitudes en los últimos 7 días. Puedes pedir desde aquí, desde una cotización, desde el lead, desde la ficha del Tarifario o escribiéndole a Lyra por WhatsApp.'));
     }
+    vis.scrollTop = alto;
   }
 
   const seccion = raiz?.closest('.section');
   function marcarVista() {
-    const activa = !!seccion?.classList.contains('active'), en = v => activa && vista === v, b = document.body.classList;
-    b.toggle('dp-en-chats', en('chats')); b.toggle('dp-en-hilo', en('chats') && !!hilo);
-    b.toggle('dp-en-tablero', en('tablero')); b.toggle('dp-con-barra', en('tablero') && sel.size > 0);
-    if (!en('chats') && !hiloPanel) pararVoz();
+    const activa = !!seccion?.classList.contains('active'), tab = activa && !grande && vista === 'tablero', b = document.body.classList;
+    b.toggle('dp-activa', activa); b.toggle('dp-en-chats', activa && grande); b.toggle('dp-en-hilo', activa && grande && !!hilo);
+    b.toggle('dp-con-barra', tab && sel.size > 0);
+    if (!(activa && chatsVisibles()) && !hiloPanel) pararVoz();
     medirAlto();
   }
   if (seccion) new MutationObserver(marcarVista).observe(seccion, { attributes: true, attributeFilter: ['class'] });
@@ -1299,6 +1383,63 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     caja.style.setProperty('--dp-alto', Math.round((vv?.height || window.innerHeight) / (parseFloat(getComputedStyle(document.body).zoom) || 1)) + 'px');
   }
   (window.visualViewport || window).addEventListener('resize', medirAlto);
+
+  // Los chats: a un lado del tablero, recogidos en una franja o en grande. En el teléfono solo hay «en grande», desde su pestaña.
+  const movil = () => !matchMedia('(min-width:821px)').matches;
+  let grande = false, dock = null, animDock = null;
+  try { dock = localStorage.getItem('disp-chats-dock'); } catch { /* sin storage */ }
+  if (!['lado', 'rail'].includes(dock)) dock = matchMedia('(min-width:1280px)').matches ? 'lado' : 'rail';
+  const chatsVisibles = () => grande || (dock === 'lado' && !movil());
+  const suave = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const CURVA = 'cubic-bezier(.22,1,.36,1)';
+  const entrar = el => { if (el?.animate && suave()) el.animate([{ opacity: 0, transform: 'translateX(11px)' }, { opacity: 1, transform: 'none' }], { duration: 160, easing: CURVA }); };
+  function ponerDock() {
+    const d = caja('.dp-dock'), m = caja('.dp-marco'); if (!d) return;
+    d.dataset.modo = grande ? 'grande' : dock; m.dataset.dock = dock; m.toggleAttribute('data-grande', grande);
+    caja('.dp-vista').inert = grande;
+    const b = d.querySelector('[data-chats-tam]'), txt = grande ? 'Volver al tablero' : 'Ver en grande';
+    b.dataset.chatsModo = grande ? dock : 'grande'; b.title = txt; b.setAttribute('aria-label', txt);
+    b.innerHTML = `<i class="fas ${grande ? 'fa-compress' : 'fa-expand'}"></i>${grande ? ' ' + (vista === 'tablero' ? txt : 'Reducir') : ''}`;
+  }
+  // La animación recorta la caja con clip-path: el tablero no se vuelve a acomodar en cada cuadro.
+  function modoChats(m) {
+    const d = caja('.dp-dock'); if (!d) return;
+    const antes = d.offsetWidth, eraGrande = grande, tel = movil();
+    animDock?.cancel(); animDock = null;
+    grande = m === 'grande';
+    if (!grande && dock !== m) { dock = m; try { localStorage.setItem('disp-chats-dock', m); } catch { /* sin storage */ } }
+    if (tel && !grande) { hilo = null; caja('.dp-chats').classList.remove('con-hilo'); }
+    const anima = !tel && eraGrande !== grande && d.animate && suave();
+    const recorte = w => `inset(0 ${Math.max(0, w)}px 0 0 round 14px)`;
+    const fin = () => {
+      ponerDock();
+      if (!grande && hilo?.solo) { hilo = null; pararVoz(); caja('.dp-chats').classList.remove('con-hilo'); pintarListaChats(); }
+      marcarVista();
+    };
+    if (grande) {
+      fin();
+      if (!tel && !hilo && chats?.[0]) abrirHilo(chats[0], true);
+      if (anima) animDock = d.animate([{ clipPath: recorte(d.offsetWidth - antes) }, { clipPath: recorte(0) }], { duration: 260, easing: CURVA });
+      else if (tel) irA(0);
+    } else if (anima) {
+      caja('.dp-vista').inert = false;
+      const w = dock === 'rail' ? 48 : caja('.dp-vista').offsetLeft - 11;
+      animDock = d.animate([{ clipPath: recorte(0) }, { clipPath: recorte(antes - w) }], { duration: 200, easing: CURVA, fill: 'forwards' });
+      const a = animDock; a.onfinish = () => { animDock = null; fin(); a.cancel(); if (hilo) entrar(caja('.dp-ct')); };
+    } else { fin(); if (dock === 'lado') entrar(d); }
+    pintar(true);
+    if (chatsVisibles() && Date.now() - chatsEn > 30000) cargarChats().then(pintarListaChats);
+  }
+  // Desde la tarjeta: abre ahí mismo el chat de esa solicitud; si son varios, la lista queda filtrada por ella.
+  const chatsDe = id => (chats || []).filter(c => c.solicitudes.some(s => s.id === id));
+  function verChatDe(id) {
+    const xs = chatsDe(id); if (!xs.length) return;
+    if (movil()) modoChats('grande'); else if (!grande && dock !== 'lado') modoChats('lado');
+    if (xs.length === 1) return abrirHilo(xs[0]);
+    if (hilo) cerrarHilo();
+    chatFiltro = ''; chatQ = '#' + id; caja('[data-chat-q]').value = chatQ; pintarListaChats();
+  }
+  function cerrarHilo() { hilo = null; pararVoz(); caja('.dp-chats').classList.remove('con-hilo'); marcarVista(); pintarListaChats(); }
 
   let ultMet = null;
   async function metricas() { ultMet = await rpc('disp_metricas', {}, true); metricasPintar(); }
@@ -1311,14 +1452,16 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
 
   raiz.addEventListener('click', async e => {
     const t = e.target.closest('button,[data-abrir],input'); if (!t) return;
-    if (t.dataset.vista) { vista = t.dataset.vista; sel.clear(); pararVoz(); return cargar(); }
+    if (t.dataset.vista) return t.dataset.vista === 'chats' ? modoChats('grande') : cambiarVista(t.dataset.vista);
+    if (t.dataset.chatsModo) { const m = t.dataset.chatsModo; modoChats(m); return caja(m === 'rail' ? '.dp-dk-rail' : '[data-chats-tam]')?.focus({ preventScroll: true }); }
+    if (t.dataset.verChat) return verChatDe(+t.dataset.verChat);
     if (t.dataset.rankDias) { rankDias = +t.dataset.rankDias; return cargarRanking().then(pintar); }
     if (t.dataset.rankToggle !== undefined) { rankAbierto = !rankAbierto; try { localStorage.setItem('disp-rank-abierto', rankAbierto ? '1' : '0'); } catch { /* sin storage */ } return rankMini(); }
     if (t.dataset.pedirRank !== undefined) { const r = rank.find(x => String(x.clave) === t.dataset.pedirRank); if (r) pedirDesdeRank(r); return; }
     if (t.dataset.chat) { const c = chats?.find(x => claveChat(x) === t.dataset.chat); return c && abrirHilo(c); }
     if (t.dataset.chatFiltro !== undefined) { chatFiltro = t.dataset.chatFiltro; return pintarListaChats(); }
-    if (t.dataset.chatVolver !== undefined) { hilo = null; pararVoz(); raiz.querySelector('.dp-chats')?.classList.remove('con-hilo'); marcarVista(); pintarListaChats(); return irA(iba); }
-    if (t.dataset.chatReintentar !== undefined) return cargar();
+    if (t.dataset.chatVolver !== undefined) { cerrarHilo(); entrar(caja('.dp-cl')); return movil() ? irA(iba) : undefined; }
+    if (t.dataset.chatReintentar !== undefined) return cargarChats().then(pintarListaChats);
     if (t.dataset.chatSoltar !== undefined) return soltarChat(t);
     if (t.dataset.abrirSol) return abrir(+t.dataset.abrirSol);
     if (t.dataset.archivo) return abrirArchivo(t);
@@ -1337,7 +1480,16 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (hilo && e.target.closest?.('[data-chat-f]')) borradores.set(claveChat(hilo), e.target.value);
   });
   raiz.addEventListener('submit', e => { const f = e.target.closest('[data-chat-f]'); if (f) { e.preventDefault(); enviarAlProveedor(f); } });
-  raiz.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.abrir) abrir(+e.target.dataset.abrir); });
+  raiz.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && e.target.dataset?.abrir) abrir(+e.target.dataset.abrir);
+    if (e.key === 'Escape' && grande && !movil() && !e.target.matches('input,textarea')) modoChats(dock);
+  });
+  // Al pasar por un chat se va trayendo: cuando se toca, ya está.
+  let asomo = null;
+  raiz.addEventListener('pointerover', e => {
+    const b = e.target.closest?.('[data-chat]'); clearTimeout(asomo); if (!b || hilos.has(b.dataset.chat)) return;
+    asomo = setTimeout(() => { const c = chats?.find(x => claveChat(x) === b.dataset.chat); if (c && !hilos.has(b.dataset.chat)) traerHilo(hiloDe(c)); }, 90);
+  });
   // Arrastrar entre columnas: En cola → Tomada toma; Tomada → En cola suelta. El resto se hace en el detalle.
   raiz.addEventListener('dragstart', e => { const c = e.target.closest?.('[data-abrir]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.abrir); });
   raiz.addEventListener('dragover', e => { const col = e.target.closest?.('.dp-col'); if (col) { e.preventDefault(); col.classList.add('sobre'); } });
@@ -1815,10 +1967,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
 
   // ---------- Chats de Lyra con proveedores ----------
   // El admin ve todas las conversaciones; el asesor, solo lo hablado por sus solicitudes. Lo decide la base (disp_chats, disp_chat).
-  const ESQUELETO_CHATS = `<div class="dp-chats"><aside class="dp-cl"><label class="dp-cl-b"><i class="fas fa-magnifying-glass"></i><input type="search" data-chat-q placeholder="Buscar proveedor o solicitud" aria-label="Buscar proveedor o solicitud"></label>
-    <div class="dp-cl-f" id="dp-cl-f"></div><div class="dp-cl-l" id="dp-cl-l"></div></aside><section class="dp-ct" id="dp-ct"></section></div>`;
-  let chats = null, chatsEn = 0, chatQ = '', chatFiltro = '', hilo = null, hiloPanel = null, latidoChats = null;
-  const chatsSol = new Map(), borradores = new Map();
+  const ESQUELETO_CHATS = `<aside class="dp-dock" data-modo="rail" aria-label="Chats con proveedores"><button type="button" class="dp-dk-rail" data-chats-modo="lado" title="Mostrar los chats con proveedores"><i class="fas fa-comments"></i><span class="dp-chip ambar" data-chats-n></span><b>Chats con proveedores</b></button>
+    <header class="dp-dk-cab"><i class="fas fa-comments"></i><b>Chats con proveedores</b><span class="dp-chip ambar" data-chats-n></span><button type="button" class="dp-dk-b" data-chats-tam data-chats-modo="grande"></button><button type="button" class="dp-dk-b" data-chats-modo="rail" title="Ocultar los chats" aria-label="Ocultar los chats"><i class="fas fa-chevron-left"></i></button></header>
+    <div class="dp-chats"><aside class="dp-cl"><label class="dp-cl-b"><i class="fas fa-magnifying-glass"></i><input type="search" data-chat-q placeholder="Buscar proveedor o solicitud" aria-label="Buscar proveedor o solicitud"></label>
+    <div class="dp-cl-f" id="dp-cl-f"></div><div class="dp-cl-l" id="dp-cl-l"></div></aside><section class="dp-ct" id="dp-ct"></section></div></aside>`;
+  let chats = null, chatsEn = 0, chatQ = '', chatFiltro = '', hilo = null, hiloPanel = null, latidoChats = null, chatsFallo = false;
+  const chatsSol = new Map(), borradores = new Map(), hilos = new Map();
   const claveChat = c => c.canal + '|' + c.destino;
   const contactoTxt = c => c.canal === 'correo' ? 'Correo · ' + c.destino : 'WhatsApp · +' + c.destino;
   const vistaPrevia = m => MARCA_VOZ.test(m.texto || '') ? '🎤 Nota de voz' : esc((m.texto || '').replace(/\*([^*\n]+)\*/g, '$1'));
@@ -1832,29 +1986,26 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   async function cargarChats() {
     const d = await rpc('disp_chats', {}, true);
     if (d) { chats = d.chats || []; chatsEn = Date.now(); }
+    chatsFallo = !d;
   }
-  function entrarChats() {
-    const sigue = hilo && chats?.find(c => claveChat(c) === claveChat(hilo));
-    hilo = null;
-    const c = matchMedia('(min-width:821px)').matches && (sigue || chats?.[0]);
-    if (c) abrirHilo(c); else { marcarVista(); pintarHilo(null); }
-    clearInterval(latidoChats); latidoChats = setInterval(latirChats, 8000);
-  }
-  // Mientras se mira: lo nuevo del chat abierto cada 8 s y la lista cada 30 s.
+  // Mientras se mira: lo nuevo del chat abierto cada 8 s; la lista, cada 30 s (cada minuto si está recogida).
   async function latirChats() {
     if (document.hidden) return;
     if (hiloPanel) traerHilo(hiloPanel);
-    if (vista !== 'chats' || !raiz?.offsetParent) return;
-    if (hilo) traerHilo(hilo);
-    if (Date.now() - chatsEn > 30000) { chatsEn = Date.now(); await cargarChats(); pintarListaChats(); }
+    if (!aLaVista() || (movil() && !grande)) return;
+    if (hilo && chatsVisibles()) traerHilo(hilo);
+    if (Date.now() - chatsEn > (chatsVisibles() ? 30000 : 60000)) { chatsEn = Date.now(); await cargarChats(); pintarListaChats(); }
   }
   function pintarListaChats() {
     const box = document.getElementById('dp-cl-l'), fil = document.getElementById('dp-cl-f'); if (!box) return;
+    if (!chats && !chatsFallo) { box.innerHTML = '<div class="dp-ct-nada"><p>Cargando chats…</p></div>'; return; }
     if (!chats) { box.innerHTML = '<div class="dp-ct-nada"><p>No se pudieron cargar los chats.</p><button type="button" class="btn-sm" data-chat-reintentar>Volver a intentar</button></div>'; return; }
     const aten = admin ? chats.filter(c => c.atencion) : [], q = normAloj(chatQ);
+    raiz.querySelectorAll('[data-chats-n]').forEach(n => { n.textContent = aten.length || ''; n.title = aten.length ? plural(aten.length, 'chat necesita', 'chats necesitan') + ' a una persona' : ''; });
     if (!aten.length) chatFiltro = '';
     fil.innerHTML = aten.length ? `<button type="button" class="dp-op" data-chat-filtro="" aria-pressed="${!chatFiltro}">Todos · ${chats.length}</button><button type="button" class="dp-op" data-chat-filtro="atencion" aria-pressed="${!!chatFiltro}">Necesitan a una persona · ${aten.length}</button>` : '';
-    const xs = (chatFiltro ? aten : chats).filter(c => !q || normAloj([c.nombre, c.destino, ...c.solicitudes.map(s => `${s.id} ${s.titulo || ''} ${s.pidio || ''}`)].join(' ')).includes(q));
+    const deSol = /^#(\d+)$/.exec(chatQ.trim())?.[1];
+    const xs = (chatFiltro ? aten : chats).filter(c => deSol ? c.solicitudes.some(s => String(s.id) === deSol) : !q || normAloj([c.nombre, c.destino, ...c.solicitudes.map(s => `${s.id} ${s.titulo || ''} ${s.pidio || ''}`)].join(' ')).includes(q));
     const pos = box.scrollTop, foco = box.contains(document.activeElement) ? document.activeElement.dataset.chat : null;
     box.innerHTML = xs.map(c => {
       const sols = c.solicitudes.slice(0, 3).map(s => '#' + s.id).join(' ') + (c.solicitudes.length > 3 ? ' y más' : '');
@@ -1868,12 +2019,18 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   // En el teléfono el chat tapa la lista: al volver, la página queda donde estaba.
   let iba = 0;
   const irA = y => { window.scrollTo(0, y); document.body.scrollTop = y; };
-  function abrirHilo(c) {
+  // Un chat ya visto se abre al instante con lo guardado y solo se pide lo nuevo. `solo`: lo abrió la pantalla grande, no una persona.
+  function hiloDe(c) {
+    const k = claveChat(c), h = hilos.get(k) || nuevoHilo(c, null);
+    hilos.set(k, Object.assign(h, { nombre: c.nombre })); return h;
+  }
+  function abrirHilo(c, solo = false) {
     if (!hilo) iba = window.scrollY || document.body.scrollTop || 0;
-    pararVoz(); hilo = nuevoHilo(c, null);
-    raiz.querySelector('.dp-chats')?.classList.add('con-hilo');
-    marcarVista(); pintarListaChats(); pintarHilo(hilo);
-    return traerHilo(hilo);
+    const h = hiloDe(c), otro = h !== hilo;
+    if (otro) pararVoz(); hilo = h; h.solo = solo; h.bajar = otro;
+    const dc = caja('.dp-chats'), entra = !dc.classList.contains('con-hilo') && !grande; dc.classList.add('con-hilo');
+    marcarVista(); pintarListaChats(); pintarHilo(h); if (entra) entrar(caja('.dp-ct'));
+    return traerHilo(h);
   }
   function abrirHiloPanel(c, sid) {
     const v = document.getElementById('dp-velo'); if (!v) return;
@@ -1890,15 +2047,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     // Dos minutos de margen: el archivo de un mensaje termina de guardarse después de que el mensaje aparece.
     const ult = [...h.ms.values()].reduce((a, m) => Math.max(a, Date.parse(m.creado_en)), 0);
     const d = await rpc('disp_chat', { p_canal: h.canal, p_destino: h.destino, p_solicitud: h.solicitud, p_desde: ult ? new Date(ult - 12e4).toISOString() : null }, true);
-    if (!hiloVivo(h)) return;
-    if (!d) { if (!h.listo) { h.error = true; pintarHilo(h); } return; }
+    if (!d) { if (!h.listo && hiloVivo(h)) { h.error = true; pintarHilo(h); } return; }
     let cambio = !h.listo;
     for (const m of d.mensajes) { const j = JSON.stringify(m); if (h.ms.get(m.clave)?.j !== j) { h.ms.set(m.clave, { ...m, j }); cambio = true; } }
     // La hora entra en la comparación: a las 24 horas la caja se cierra aunque no llegue nada nuevo.
     const consJ = JSON.stringify([d.consultas, d.manual, d.escribe, Date.parse(d.escribe?.hasta) > Date.now()]);
     if (consJ !== h.consJ) { h.cons = d.consultas; h.manual = d.manual || null; h.escribe = d.escribe || null; h.consJ = consJ; cambio = true; }
     h.listo = true; h.error = false;
-    if (cambio) pintarHilo(h);
+    if (cambio && hiloVivo(h)) pintarHilo(h);
   }
   const consultaHtml = (c, enPanel) => c.solicitudes.map(s => `<article class="dp-ct-sol"><header><i class="fas fa-calendar-check"></i><div><b>Solicitud #${s.id} · ${esc(s.cliente_nombre || s.destino || '')}</b><span>${fechaSolicitud(s)} · ${esc(paxTxt(s.habitaciones, unidadDeSolicitud(s).pax))}${admin && s.pidio ? ' · pidió ' + esc(s.pidio) : ''}</span></div>${enPanel ? '' : `<button type="button" class="btn-sm" data-abrir-sol="${s.id}">Abrir solicitud</button>`}</header>
       ${s.items.length ? `<ul>${s.items.map(i => `<li><span>${esc(i.alojamiento)}</span><span class="dp-chip ${COLOR_ITEM[i.estado] || ''}">${ESTADO_ITEM[i.estado] || esc(i.estado)}</span></li>`).join('')}</ul>` : ''}</article>`).join('');
