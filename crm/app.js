@@ -37310,7 +37310,7 @@ async function cargarFotosAdmin(tabla, fk, entidadId, prefijo, boxId = 'tar-foto
         <button type="button" class="tfa-btn" data-accion="eliminar" title="Eliminar foto"><i class="fas fa-trash"></i></button>
       </div>
       ${conSelector ? `<select class="tfa-hab-sel" data-foto-id="${f.id}" title="Habitación a la que pertenece esta foto">
-        <option value="">Sin habitación asignada</option>
+        <option value="">Áreas comunes</option>
         ${habitaciones.map(h => `<option value="${h.id}"${f.habitacion_id === h.id ? ' selected' : ''}>${esc(h.nombre)}</option>`).join('')}
       </select>` : ''}
     </div>`).join('')}</div>` : `<div class="muted" style="font-size:12.5px">${tabla === 'promocion_fotos' ? 'Esta promoción no tiene fotos propias — arriba se muestran las del hotel vinculado.' : tabla === 'apto_fotos' ? 'Todavía no hay fotos cargadas aquí.' : 'Esta opción no tiene fotos cargadas todavía.'}</div>`;
