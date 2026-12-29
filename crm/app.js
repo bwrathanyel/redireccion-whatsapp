@@ -20783,7 +20783,7 @@ function setupRedes() {
   input.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); enviarChatRedes(); } });
   input.addEventListener('input', () => { input.style.height = 'auto'; input.style.height = Math.min(input.scrollHeight, 120) + 'px'; });
   setupOfertasPosts();
-  addChatBubbleRedes('bot', 'Hola, soy el analista de redes. Pregúntame sobre el alcance, los posts con mejor desempeño o las historias del período seleccionado.');
+  addChatBubbleRedes('bot', 'Hola, soy el analista de redes. Pregúntame sobre el alcance, los posts con mejor desempeño o las historias del período seleccionado (las métricas llegan hasta la fecha de última carga que muestra el panel).');
 }
 function cargarRedActual() { redesRed === 'ofertas' ? cargarOfertasPosts() : loadRedesZernio(redesRed); }
 // Con todo en 0 Chart.js dibuja un eje 0,0–1,0 sin sentido: se cambia por un aviso.
@@ -20800,6 +20800,12 @@ async function loadRedes() {
   const [d, h] = periodo(redesPeriodo);
   const { data, error } = await sb.rpc('redes_metricas_resumen', { p_desde: iso(d), p_hasta: iso(h) });
   if (error) { console.error(error); errToast('No se pudieron cargar las métricas de redes'); return; }
+  let frescura = document.getElementById('redes-ig-frescura');
+  if (!frescura) {
+    frescura = document.createElement('div'); frescura.id = 'redes-ig-frescura'; frescura.className = 'csub'; frescura.style.margin = '0 0 8px';
+    document.getElementById('redes-kpis')?.before(frescura);
+  }
+  frescura.textContent = data.ultima_ingesta ? `Datos al ${fmtFechaSolo(String(data.ultima_ingesta).slice(0, 10))}` : 'Sin datos cargados de Instagram';
   const cards = [
     { t: 'Publicaciones', v: fmt(data.publicaciones), i: 'fa-images', c: 'var(--blue)' },
     { t: 'Historias', v: fmt(data.historias), i: 'fa-circle-play', c: 'var(--purple)' },

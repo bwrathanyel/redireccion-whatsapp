@@ -388,6 +388,9 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
   .dp-modos{grid-template-columns:1fr}
   .dp-mini-l{grid-template-columns:1fr;grid-template-rows:none;grid-auto-flow:row}
   .dp-ly{padding:9px}
+  .dp-op,.dp-tabs button,.dp-mas,.dp-pedir,.dp-mini-tog,.dp-x,.dp-step-c button,.dp-tipo-step .dp-step-c button{min-height:44px}
+  .dp-pedir,.dp-mini-tog,.dp-x{min-width:44px;width:44px;height:44px}
+  .dp-link{padding:10px 0}
 }
 `;
 const COLS = [['en_cola', 'En cola'], ['tomada', 'Tomada'], ['consultando', 'Consultando'], ['respondida', 'Respondida']];
@@ -2151,7 +2154,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       else cAlos.querySelectorAll('[data-ss-i]').forEach(n => { n.innerHTML = ssHtml(opcionesActivas[+n.dataset.ssI], +n.dataset.ssI) + minHtml(opcionesActivas[+n.dataset.ssI]); });
       calcModo();
     }
-    const irStopSale = a => { const datos = { producto_id: a.producto_id, destino: a.destino, check_in: f.check_in.value, check_out: f.check_out.value }; cerrarPanel(); abrirStopSale?.(datos); };
+    const irStopSale = async a => {
+      if (tocado && !(await confirmar({ titulo: '¿Cerrar sin enviar?', detalle: 'Se perderá lo escrito en la solicitud.', textoOk: 'Cerrar sin enviar', destructivo: true }))) return;
+      const datos = { producto_id: a.producto_id, destino: a.destino, check_in: f.check_in.value, check_out: f.check_out.value };
+      cerrarPanel(); abrirStopSale?.(datos);
+    };
 
     const opsBtns = (k, i, titulo, vals, actual, permitirActual = true) => {
       let xs = [...new Set((vals || []).filter(Boolean))];
