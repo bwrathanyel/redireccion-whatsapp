@@ -48761,8 +48761,9 @@ const LOTUS_RTN = '24520'; // Registro Turístico Nacional, confirmado por el du
 // PDF de Cotizaciones de ventas (diseño aprobado por el dueño, 2026-12-28). Recibe cbDatosPdfVentas(c). Los totales y subtotales
 // vienen ya escritos de cbDatosPdf: acá no se calcula ningún precio salvo «por persona». Cada pieza es { h, pintar(y) }: se mide
 // antes de dibujar para no partirla entre hojas.
-// `ajuste` lo pone ella misma para no dejar «Cómo reservar» solo en una hoja: { quita } achica la portada; { corte } pasa a la hoja
-// siguiente el último bloque que se puede mover.
+// `ajuste` lo pone ella misma. Una cotización sin opciones se arma primero de corrido ({ medir }) y sin fotos, para saber cuánto se pasa de la hoja:
+// si es poco, { quita } achica la portada; si es más, { denso } aprieta los espacios. Si ni así entra, { paginar } usa las hojas que
+// haga falta y { corte } pasa a la siguiente el último bloque que se puede mover, para no dejar «Cómo reservar» solo.
 async function pdfCotizacionVentas(datos, ajuste = null) {
   const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'pt', format: 'letter' }), c = datos.cot, factor = datos.factor || 1;
   let F = 'helvetica', st = s => (s === 'normal' || s === 'medium' ? 'normal' : 'bold');
@@ -48771,7 +48772,9 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     F = 'Poppins'; st = s => s;
   } catch (_e) { /* sin Poppins sale en Helvetica */ }
   const C = { navy: [15, 23, 42], naranja: [234, 118, 22], ambar: [251, 146, 60], ambarOsc: [180, 83, 9], txt: [15, 23, 42], gris: [71, 85, 105], claro: [203, 213, 225], linea: [226, 232, 240], suave: [248, 250, 252], crema: [255, 247, 235], verde: [15, 122, 64], blanco: [255, 255, 255] };
-  const X0 = 40, X1 = 572, W = X1 - X0, YTOP = 52, YMAX = 744, ALTO = YMAX - YTOP;
+  const X0 = 40, X1 = 572, W = X1 - X0, YTOP = 52, YHOJA = 744, ALTO = YHOJA - YTOP, denso = !!ajuste?.denso, medir = datos.grupos.length === 1 && (!ajuste || !!ajuste.medir);
+  const YMAX = medir ? Infinity : YHOJA, ciega = medir || !!ajuste?.paginar; // las vueltas que solo miden no cargan fotos ni logo
+  const LH = denso ? 11.6 : 12.5; // interlineado de los textos de 8,8
   const font = (s, size, rgb = C.txt) => { doc.setFont(F, st(s)); doc.setFontSize(size); doc.setTextColor(...rgb); };
   const op = o => doc.setGState(new doc.GState({ opacity: o }));
   let yLinea = 0; const linea = y => { doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.line(X0, y, X1, y); yLinea = y; };
@@ -48803,6 +48806,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   };
   // La foto llena el recuadro y se recorta lo que sobra.
   const pintarFoto = (f, x, y, w, h, r, foco = .5) => {
+    if (ciega) return;
     const k = Math.max(w / f.w, h / f.h), dw = f.w * k, dh = f.h * k;
     doc.saveGraphicsState(); if (r) doc.roundedRect(x, y, w, h, r, r, null); else doc.rect(x, y, w, h, null); doc.clip(); doc.discardPath();
     doc.addImage(f.src, f.fmt, x + (w - dw) / 2, y + (h - dh) * foco, dw, dh); doc.restoreGraphicsState();
@@ -48864,7 +48868,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   const parrafo = (t, size, lh, rgb = C.gris) => texto(t, X0, W, size, rgb, 'normal', lh).ls.forEach(l => poner({ h: lh, pintar: y0 => { font('normal', size, rgb); doc.text(l, X0, y0 + size); } }));
 
   const cajaIncluye = (i, x, w) => {
-    const cajas = [i.titulo && texto(i.titulo, x + 16, w - 16, 9.3, C.txt, 'semibold', 13), i.texto && texto(i.texto, x + 16, w - 16, 8.8, C.gris, 'normal', 12.5), aire(3)].filter(Boolean), p = pila(cajas);
+    const cajas = [i.titulo && texto(i.titulo, x + 16, w - 16, 9.3, C.txt, 'semibold', 13), i.texto && texto(i.texto, x + 16, w - 16, 8.8, C.gris, 'normal', LH), aire(denso ? 2 : 3)].filter(Boolean), p = pila(cajas);
     return { h: p.h, pintar: y0 => {
       doc.setDrawColor(...C.verde); doc.setLineWidth(1.6); doc.setLineCap('round'); doc.line(x + 1, y0 + 5.8, x + 3.8, y0 + 8.4); doc.line(x + 3.8, y0 + 8.4, x + 9, y0 + 2.2); doc.setLineCap('butt');
       p.pintar(y0);
@@ -48875,17 +48879,22 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     const g = e.it.garantia, avisa = g || e.noIncluye.length; if (!e.incluye.length && !avisa) return;
     const izq = (x, w) => e.incluye.length ? [titulo('Qué incluye', x, size), ...e.incluye.map(i => cajaIncluye(i, x, w))] : [];
     const der = (x, w) => avisa ? [titulo('Tenga en cuenta', x, size),
-      ...(g ? [texto(cbGarantiaMonto(g) ? `Depósito de ${cbGarantiaMonto(g)}${/por habitaci/i.test(g) ? ' por habitación' : ''} al llegar, no incluido en el total` : 'Garantía al llegar, no incluida en el total', x, w, 9.3, C.txt, 'semibold', 13), texto(g, x, w, 8.8, C.gris, 'normal', 12.5), aire(3)] : []),
-      ...e.noIncluye.map(t => texto(t, x, w, 8.8, C.gris, 'normal', 12.5))] : [];
+      ...(g ? [texto(cbGarantiaMonto(g) ? `Depósito de ${cbGarantiaMonto(g)}${/por habitaci/i.test(g) ? ' por habitación' : ''} al llegar, no incluido en el total` : 'Garantía al llegar, no incluida en el total', x, w, 9.3, C.txt, 'semibold', 13), texto(g, x, w, 8.8, C.gris, 'normal', LH), aire(3)] : []),
+      ...e.noIncluye.map(t => texto(t, x, w, 8.8, C.gris, 'normal', LH))] : [];
     if (e.incluye.length && avisa) {
       const w = (W - 22) / 2, a = pila(izq(X0, w)), b = pila(der(X0 + w + 22, w)), h = Math.max(a.h, b.h);
       if (h <= ALTO) { poner({ h, pintar: y0 => { a.pintar(y0); b.pintar(y0); } }, 6); return; }
     }
+    if (denso && !avisa) {
+      const w = (W - 22) / 2, x2 = X0 + w + 22, suma = l => l.reduce((s, k) => s + k.h, 0), a = e.incluye.map(i => cajaIncluye(i, X0, w)), b = e.incluye.map(i => cajaIncluye(i, x2, w)), t = titulo('Qué incluye', X0, size);
+      const [h, k] = a.map((_, i) => [Math.max(suma(a.slice(0, i + 1)), suma(b.slice(i + 1))), i + 1]).reduce((m, x) => x[0] < m[0] ? x : m);
+      if (t.h + h < suma(izq(X0, W))) { poner({ h: t.h + h, pintar: y0 => { t.pintar(y0); pila(a.slice(0, k)).pintar(y0 + t.h); pila(b.slice(k)).pintar(y0 + t.h); } }, 6); return; }
+    }
     [izq(X0, W), der(X0, W)].filter(l => l.length).forEach(([t, primera, ...resto]) => { poner(pila([t, primera])); resto.forEach(k => poner(k)); y += 6; });
   };
   const cajaFila = (nombre, lineas, monto) => {
-    const w = monto ? W - 130 : W, p = pila([nombre && texto(nombre, X0, w, 9.8, C.txt, 'semibold', 14), ...lineas.map(l => texto(l, X0, w, 8.8, C.gris, 'normal', 12.5))].filter(Boolean));
-    return { h: p.h + 11, partes: p, pintar: y0 => { p.pintar(y0); if (monto) unRenglon(monto, X1, y0 + 10, 124, 'semibold', 10.5, C.txt, 7, 'right'); linea(y0 + p.h + 5); } };
+    const w = monto ? W - 130 : W, p = pila([nombre && texto(nombre, X0, w, 9.8, C.txt, 'semibold', denso ? 13 : 14), ...lineas.map(l => texto(l, X0, w, 8.8, C.gris, 'normal', LH))].filter(Boolean));
+    return { h: p.h + (denso ? 8 : 11), partes: p, pintar: y0 => { p.pintar(y0); if (monto) unRenglon(monto, X1, y0 + 10, 124, 'semibold', 10.5, C.txt, 7, 'right'); linea(y0 + p.h + (denso ? 4 : 5)); } };
   };
   const ponerFilas = (rotulo, filas, size = 12) => {
     if (!filas.length) return;
@@ -48898,7 +48907,8 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       poner(cajaFila(n, [], m)); ls.forEach(l => parrafo(l, 8.8, 12.5)); y += 8; // un servicio con más texto que una hoja
     });
   };
-  const filaDe = (g, it) => { const i = g.items.indexOf(it), f = g.filas[i] || ['', '', '']; return [f[0], lineasPrecio(it), f[2]]; };
+  const unir = ls => { font('normal', 8.8); return ls.reduce((r, l) => { const j = r.length ? `${r.at(-1)}  ·  ${l}` : l; if (r.length && doc.getTextWidth(pdfSinEmojis(j)) <= W - 130) r[r.length - 1] = j; else r.push(l); return r; }, []); };
+  const filaDe = (g, it) => { const i = g.items.indexOf(it), f = g.filas[i] || ['', '', ''], ls = lineasPrecio(it); return [f[0], denso && !cbEsAlojamiento(it) ? unir(ls) : ls, f[2]]; };
   const campos = e => {
     const it = e.it, dc = iso => `${mayus(fecha(iso, { weekday: 'short' })).replace('.', '')} ${diaMes(iso)}`, hab = habDe(it), reparto = repartoCorto(it), plan = planDe(it);
     return [['Entrada', it.ida && dc(it.ida), e.entrada && `desde ${e.entrada}`], ['Salida', it.vuelta && dc(it.vuelta), e.salida && `hasta ${e.salida}`],
@@ -48911,47 +48921,54 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     const cs = campos(e), fs = e.imgs;
     if (fs.length === 1) {
       const wF = 190, x = X0 + wF + 18, w = (X1 - x - 14) / 2, f1 = [cajaCampo(cs[0], x, w), cajaCampo(cs[1], x + w + 14, w)], f2 = [cajaCampo(cs[2], x, w), cajaCampo(cs[3], x + w + 14, w)];
-      const h1 = Math.max(0, ...f1.map(k => k?.h || 0)), h2 = Math.max(0, ...f2.map(k => k?.h || 0)), h = Math.max(112, h1 + 8 + h2);
+      const h1 = Math.max(0, ...f1.map(k => k?.h || 0)), h2 = Math.max(0, ...f2.map(k => k?.h || 0)), h = Math.max(denso ? 90 : 112, h1 + 8 + h2);
       return { h, pintar: y0 => { pintarFoto(fs[0], X0, y0, wF, h, 8); f1.forEach(k => k?.pintar(y0)); f2.forEach(k => k?.pintar(y0 + h1 + (h1 ? 8 : 0))); } };
     }
-    const anchos = [98, 98, 158, 160], cajas = cs.map((k, i) => cajaCampo(k, X0 + [0, 104, 208, 372][i], anchos[i])), hF = fs.length ? 96 : 0, hC = Math.max(0, ...cajas.map(k => k?.h || 0));
+    const anchos = [98, 98, 158, 160], cajas = cs.map((k, i) => cajaCampo(k, X0 + [0, 104, 208, 372][i], anchos[i])), hF = fs.length ? (denso ? 74 : 96) : 0, hC = Math.max(0, ...cajas.map(k => k?.h || 0));
     return { h: hF + (hF ? 9 : 0) + hC, pintar: y0 => { const w = (W - 8 * (fs.length - 1)) / (fs.length || 1); fs.forEach((f, i) => pintarFoto(f, X0 + i * (w + 8), y0, w, hF, 8)); cajas.forEach(k => k?.pintar(y0 + hF + (hF ? 9 : 0))); } };
   };
-  const cajaPasos = primero => ({ h: 96, pintar: y0 => {
-    doc.setFillColor(...C.navy); doc.roundedRect(X0, y0, W, 96, 10, 10, 'F');
-    font('bold', 13, C.blanco); doc.text('Cómo reservar', X0 + 18, y0 + 22);
+  const hPasos = denso ? 80 : 96;
+  const cajaPasos = primero => ({ h: hPasos, pintar: y0 => {
+    doc.setFillColor(...C.navy); doc.roundedRect(X0, y0, W, hPasos, 10, 10, 'F');
+    font('bold', 13, C.blanco); doc.text('Cómo reservar', X0 + 18, y0 + (hPasos < 96 ? 19 : 22));
     [primero, 'Verificamos la disponibilidad y le enviamos los datos de pago.', 'Con el pago confirmado, recibe el voucher de su viaje.'].forEach((t, i) => {
-      const yy = y0 + 42 + i * 19;
+      const yy = hPasos < 96 ? y0 + 36.5 + i * 16.5 : y0 + 42 + i * 19;
       doc.setFillColor(...C.naranja); doc.circle(X0 + 25, yy - 3.2, 7.5, 'F'); font('bold', 9, C.navy); doc.text(String(i + 1), X0 + 25, yy, { align: 'center' });
       font('normal', 9, C.blanco); doc.text(t, X0 + 40, yy);
     });
     const x = X1 - 188, wa = String(datos.asesor?.whatsapp || '+584244634041').replace(/\D/g, '');
-    font('normal', 8.5, C.claro); doc.text('Su asesor', x, y0 + 30);
-    unRenglon(datos.asesor?.nombre || 'Lotus 360', x, y0 + 48, 174, 'semibold', 12, C.blanco);
-    font('medium', 10.5, C.blanco); doc.text(`WhatsApp ${wa.replace(/^58(\d{3})(\d{3})(\d{2})(\d{2})$/, '0$1-$2.$3.$4')}`, x, y0 + 67);
+    font('normal', 8.5, C.claro); const [y1, y2, y3] = hPasos < 96 ? [23, 40, 58] : [30, 48, 67]; doc.text('Su asesor', x, y0 + y1);
+    unRenglon(datos.asesor?.nombre || 'Lotus 360', x, y0 + y2, 174, 'semibold', 12, C.blanco);
+    font('medium', 10.5, C.blanco); doc.text(`WhatsApp ${wa.replace(/^58(\d{3})(\d{3})(\d{2})(\d{2})$/, '0$1-$2.$3.$4')}`, x, y0 + y3);
   } });
   const ponerPlanPago = () => {
     const p = datos.planVista; if (!p) return; marca();
     const u = n => '$' + cbMonto(Number(n) || 0), de = multi && grupos.filter(g => g.totalTxt === u(p.total_usd));
-    const filas = [[`Inicial (${p.pct_inicial} %) al reservar`, u(p.inicial_usd)], ...(Array.isArray(p.cuotas) ? p.cuotas : []).map(q => [`Cuota ${q.n} · ${cbFechaLarga(q.fecha)}`, u(q.monto_usd)])];
-    const cab = pila([titulo('Reserva hoy, viaja después'), ...(de?.length === 1 ? [texto(`Plan calculado para la opción ${grupos.indexOf(de[0]) + 1}`, X0, W, 8.8, C.ambarOsc, 'medium', 13)] : []),
-      texto(`Total del plan: ${u(p.total_usd)} · contado ${u(p.precio_base_usd)} + recargo ${p.recargo_pct} % (${u(p.recargo_usd)})`, X0, W, 9.5, C.txt, 'semibold', 15), aire(2)]);
-    salto(Math.min(ALTO, cab.h + filas.length * 15 + 34)); poner(cab);
-    filas.forEach(([k, v]) => poner({ h: 15, pintar: y0 => { font('normal', 9.3, C.gris); doc.text(k, X0 + 8, y0 + 10); font('semibold', 9.3); doc.text(v, X1, y0 + 10, { align: 'right' }); } }));
-    poner(texto(`Complete el pago antes del ${cbFechaLarga(p.fecha_limite)}. Puede abonar en cualquier fecha antes de la fecha límite; las fechas son sugeridas para recordarle.`, X0, W, 8.5, C.gris, 'normal', 12), 12);
+    const cuotas = [[`Inicial (${p.pct_inicial} %) al reservar`, u(p.inicial_usd)], ...(Array.isArray(p.cuotas) ? p.cuotas : []).map(q => [`Cuota ${q.n} · ${cbFechaLarga(q.fecha)}`, u(q.monto_usd)])];
+    const nf = Math.ceil(cuotas.length / 4), cols = Math.ceil(cuotas.length / nf), wq = (W - 8 * (cols - 1)) / cols, hq = denso ? 32 : 38;
+    poner(pila([
+      { h: denso ? 19 : 23, pintar: y0 => { titulo('Reserva hoy, viaja después').pintar(y0); unRenglon(`Total del plan: ${u(p.total_usd)} · contado ${u(p.precio_base_usd)} + recargo ${p.recargo_pct} % (${u(p.recargo_usd)})`, X1, y0 + 11, W - 190, 'semibold', 9.3, C.txt, 7, 'right'); } },
+      ...(de?.length === 1 ? [texto(`Plan calculado para la opción ${grupos.indexOf(de[0]) + 1}`, X0, W, 8.8, C.ambarOsc, 'medium', 15)] : []),
+      { h: nf * (hq + 6), pintar: y0 => cuotas.forEach(([k, v], i) => {
+        const x = X0 + (i % cols) * (wq + 8), yq = y0 + Math.floor(i / cols) * (hq + 6);
+        doc.setFillColor(...(i ? C.suave : C.crema)); doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.roundedRect(x, yq, wq, hq, 6, 6, 'FD');
+        unRenglon(k, x + 9, yq + hq / 2 - 4.5, wq - 18, 'medium', 8.5, C.ambarOsc, 6.5); unRenglon(v, x + 9, yq + hq / 2 + 10, wq - 18, 'semibold', 11.5);
+      }) },
+      texto(`Complete el pago antes del ${cbFechaLarga(p.fecha_limite)}. Puede abonar cuando quiera antes de esa fecha; las de las cuotas son sugeridas.`, X0, W, 8.5, C.gris, 'normal', 12),
+    ]), denso ? 9 : 12);
   };
 
   // ---- Datos
   const grupos = datos.grupos, multi = grupos.length > 1;
   const cargar = async (e, i, n) => ({ ...e, imgs: (await Promise.all(e.fotos.map((f, j) => cargarFoto(f, !multi && n === 1 && !j ? 1280 : 640)))).filter(Boolean) });
   await Promise.all([...grupos.map(async g => { g.estadias = await Promise.all(g.estadias.map((e, i, l) => cargar(e, i, l.length))); }), (async () => { datos.estadiasComunes = await Promise.all(datos.estadiasComunes.map((e, i) => cargar(e, i, 2))); })()]);
-  let logo = ''; try { logo = await cargarImagenBase64('logolotus-negro.png'); } catch (_e) { /* sin logo igual sale */ }
+  let logo = ''; if (!ciega) try { logo = await cargarImagenBase64('logolotus-negro.png'); } catch (_e) { /* sin logo igual sale */ }
   const corto = datos.numero ? String(datos.numero).replace(/\D/g, '').replace(/^0+(?=\d)/, '').padStart(4, '0') : '';
 
   // ---- Barra de la agencia
   const HB = 58;
   doc.setFillColor(...C.navy); doc.rect(0, 0, 612, HB, 'F');
-  if (logo) { doc.setFillColor(...C.blanco); doc.circle(X0 + 19, HB / 2, 19, 'F'); try { doc.addImage(logo, 'PNG', X0 + 2.5, HB / 2 - 16.5, 33, 33, 'logo', 'SLOW'); } catch (_e) { /* logo ilegible */ } }
+  if (logo && !ciega) { doc.setFillColor(...C.blanco); doc.circle(X0 + 19, HB / 2, 19, 'F'); try { doc.addImage(logo, 'PNG', X0 + 2.5, HB / 2 - 16.5, 33, 33, 'logo', 'SLOW'); } catch (_e) { /* logo ilegible */ } }
   font('bold', 12, C.blanco); doc.text('Destino y Eventos ', 90, 26); const wd = doc.getTextWidth('Destino y Eventos ');
   font('bold', 12, C.ambar); doc.text('Lotus 360', 90 + wd, 26);
   font('normal', 8.5, C.claro); doc.text(`RIF ${VCP_RIF}  ·  RTN ${LOTUS_RTN}  ·  destinoyeventoslotus360.com`, 90, 41);
@@ -48961,12 +48978,13 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
 
   const cliente = `Preparada para ${pdfSinEmojis(datos.cliente) || 'usted'}`;
   const bandaTotal = (totalTxt, pp, nota) => {
-    doc.setFillColor(...C.crema); doc.rect(0, y, 612, 64, 'F'); doc.setFillColor(...C.naranja); doc.rect(0, y, 612, 2.5, 'F');
-    font('medium', 9.5, C.ambarOsc); doc.text('Total del viaje', X0, y + 20);
-    unRenglon(totalTxt, X0, y + 48, pp ? 196 : 330, 'bold', 26);
-    if (pp) { font('medium', 9.5, C.ambarOsc); doc.text('Por persona', 250, y + 20); unRenglon(pp, 250, y + 46, 120, 'bold', 17); }
-    (nota || []).forEach((l, i, t) => unRenglon(l, X1, y + 47 - (t.length - 1 - i) * 13, 190, 'normal', 9, C.gris, 6.5, 'right'));
-    y += 64 + 14;
+    const hB = denso ? 52 : 64, d = denso ? 4 : 0;
+    doc.setFillColor(...C.crema); doc.rect(0, y, 612, hB, 'F'); doc.setFillColor(...C.naranja); doc.rect(0, y, 612, 2.5, 'F');
+    font('medium', 9.5, C.ambarOsc); doc.text('Total del viaje', X0, y + 20 - d);
+    unRenglon(totalTxt, X0, y + 48 - d, pp ? 196 : 330, 'bold', 26);
+    if (pp) { font('medium', 9.5, C.ambarOsc); doc.text('Por persona', 250, y + 20 - d); unRenglon(pp, 250, y + 46 - d, 120, 'bold', 17); }
+    (nota || []).forEach((l, i, t) => unRenglon(l, X1, y + 47 - d - (t.length - 1 - i) * 13, 190, 'normal', 9, C.gris, 6.5, 'right'));
+    y += hB + (denso ? 10 : 14);
   };
   const ponerNotaBs = () => { if (datos.notaBs) poner(texto(datos.notaBs, X0, W, 8.5, C.gris, 'normal', 12), 12); };
   const tituloHoja = (t, sub) => {
@@ -48980,7 +48998,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
 
   // Título de una opción: sus alojamientos (el boleto y el traslado van debajo). Si dos opciones quedan iguales, el título completo.
   const cortos = grupos.map(g => [...new Set(g.estadias.map(e => nombreDe(e.it)))].join(' + ')), tituloOpcion = k => cortos[k] && cortos.filter(t => t === cortos[k]).length === 1 ? cortos[k] : cbBonito(grupos[k].titulo || `Opción ${k + 1}`);
-  let faltanPasos = true;
+  let faltanPasos = true, quitaMax = 0; // cuánto se le puede quitar a la portada sin que el nombre quede apretado
 
   if (multi) {
     // Primera hoja: comparación de las opciones; después, el detalle de cada una.
@@ -49051,7 +49069,8 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     if (solo) {
       const it = solo.it, [portada, f2, f3] = solo.imgs, sub = [rango(it.ida, it.vuelta), cbPaxTexto(it)].filter(Boolean).join('  ·  ');
       const nom = pdfSinEmojis(nombreDe(it)); let z = 29; font('bold', z); while (z > 19 && doc.getTextWidth(nom) > W) { z -= 1; doc.setFontSize(z); }
-      const ls = doc.splitTextToSize(nom, W).slice(0, 2), HP = portada ? 200 - (ajuste?.quita || 0) : 104 + (ls.length - 1) * z * 1.15;
+      const ls = doc.splitTextToSize(nom, W).slice(0, 2); if (portada) quitaMax = 94 - (ls.length - 1) * z * 1.15;
+      const HP = portada ? 200 - (ajuste?.quita || 0) : 104 + (ls.length - 1) * z * 1.15;
       if (portada) {
         pintarFoto(portada, 0, y, 612, HP, 0, .38);
         doc.setFillColor(...C.navy);
@@ -49069,8 +49088,10 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       // Tarjeta de la estadía y las otras dos fotos.
       const wC = f2 ? 330 : W, iw = wC - 32, xF = X0 + wC + 10, wF = X1 - xF, rep = repartoDe(it), ancha = rep.some(r => { font('normal', 9.5); return doc.getTextWidth(r) > iw / 2 - 8; });
       const t1 = [nochesDe(it), planDe(it)].filter(Boolean).join('  ·  ') || nombreDe(it), hab = texto(habDe(it) || (cbEsCombo(it) ? cbHabitacionesTexto(it) : ''), X0 + 16, iw, 10, C.gris, 'medium', 13);
-      const conHab = !!habDe(it), hHab = conHab ? hab.h : 0, repLs = ancha ? rep.flatMap(r => partir(r, iw, 'normal', 9.5)) : rep, conFechas = !!(it.ida || it.vuelta), hFechas = conFechas ? 50 : 0;
-      const hC = Math.max(f2 ? 146 : 0, 35 + hHab + hFechas + 26 + (ancha ? repLs.length : Math.ceil(repLs.length / 2)) * 13 + 6);
+      const conHab = !!habDe(it), hHab = conHab ? hab.h : 0, repLs = ancha ? rep.flatMap(r => partir(r, iw, 'normal', 9.5)) : rep, conFechas = !!(it.ida || it.vuelta), hFechas = conFechas ? (denso && !solo.entrada && !solo.salida ? 38 : 50) : 0;
+      // Apretada: entrada, salida y personas en un solo renglón de tres columnas, y las dos fotos una al lado de la otra.
+      const wCol = f2 ? 100 : 170, repT = rep.map(r => r.replace(/^\p{L}+ (\d+): /u, '$1: ')), tres = denso && it.ida && it.vuelta && repT.length <= 4 && repT.every(r => { font('normal', 9.5); return doc.getTextWidth(r) <= wCol; }), hTres = Math.max(hFechas, 24 + repT.length * 13);
+      const hC = Math.max(f2 ? (tres ? 100 : denso ? 116 : 146) : 0, tres ? 38 + hHab + hTres : 35 + hHab + hFechas + 26 + (ancha ? repLs.length : Math.ceil(repLs.length / 2)) * 13 + 6);
       salto(hC);
       doc.setFillColor(...C.suave); doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.roundedRect(X0, y, wC, hC, 9, 9, 'FD');
       unRenglon(t1, X0 + 16, y + 23, iw, 'bold', 13, C.txt, 9); if (conHab) hab.pintar(y + 28);
@@ -49078,18 +49099,18 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       if (conFechas) {
         doc.line(X0 + 16, yy, X0 + wC - 16, yy);
         [['Entrada', it.ida, solo.entrada, 'desde '], ['Salida', it.vuelta, solo.salida, 'hasta ']].forEach(([k, iso, h, pre], i) => {
-          if (!iso) return; const x = X0 + 16 + i * (f2 ? 154 : 250);
-          font('medium', 8.5, C.ambarOsc); doc.text(k, x, yy + 15); font('semibold', 10.5); doc.text(`${mayus(fecha(iso, { weekday: 'long' }))} ${diaMes(iso)}`, x, yy + 29);
+          if (!iso) return; const x = X0 + 16 + i * (tres ? wCol : f2 ? 154 : 250);
+          font('medium', 8.5, C.ambarOsc); doc.text(k, x, yy + 15); unRenglon(`${mayus(fecha(iso, { weekday: 'long' }))} ${diaMes(iso)}`, x, yy + 29, tres ? wCol - 8 : 200, 'semibold', 10.5);
           if (h) { font('normal', 9, C.gris); doc.text(`${pre}${/^1:/.test(h) ? 'la' : 'las'} ${h}`, x, yy + 41); }
         });
-        yy += hFechas;
+        if (!tres) yy += hFechas;
       }
-      doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.line(X0 + 16, yy, X0 + wC - 16, yy);
-      font('medium', 8.5, C.ambarOsc); doc.text(rep.length > 1 ? 'Distribución' : 'Personas', X0 + 16, yy + 15);
-      font('normal', 9.5); repLs.forEach((r, i) => doc.text(r, X0 + 16 + (ancha ? 0 : (i % 2) * (f2 ? 154 : 250)), yy + 29 + (ancha ? i : Math.floor(i / 2)) * 13));
-      if (f2) { const hF = f3 ? (hC - 8) / 2 : hC; pintarFoto(f2, xF, y, wF, hF, 9); if (f3) pintarFoto(f3, xF, y + hF + 8, wF, hF, 9); }
-      y += hC + (solo.imgs.length ? 0 : 12);
-      if (solo.imgs.length) { font('normal', 7.5, C.gris); unRenglon(`Fotos ilustrativas de ${nombreDe(it)}`, X1, y + 10, W, 'normal', 7.5, C.gris, 6, 'right'); y += 19; }
+      if (!tres) { doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.line(X0 + 16, yy, X0 + wC - 16, yy); }
+      font('medium', 8.5, C.ambarOsc); doc.text(rep.length > 1 ? (tres ? 'Por habitación' : 'Distribución') : 'Personas', X0 + 16 + (tres ? wCol * 2 : 0), yy + 15);
+      font('normal', 9.5); if (tres) repT.forEach((r, i) => doc.text(r, X0 + 16 + wCol * 2, yy + 29 + i * 13)); else repLs.forEach((r, i) => doc.text(r, X0 + 16 + (ancha ? 0 : (i % 2) * (f2 ? 154 : 250)), yy + 29 + (ancha ? i : Math.floor(i / 2)) * 13));
+      if (f2) { const hF = f3 ? (hC - 8) / 2 : hC, wM = (wF - 8) / 2; if (f3 && tres) { pintarFoto(f2, xF, y, wM, hC, 9); pintarFoto(f3, xF + wM + 8, y, wM, hC, 9); } else { pintarFoto(f2, xF, y, wF, hF, 9); if (f3) pintarFoto(f3, xF, y + hF + 8, wF, hF, 9); } }
+      y += hC + (solo.imgs.length && !denso ? 0 : 12);
+      if (solo.imgs.length && !denso) { font('normal', 7.5, C.gris); unRenglon(`Fotos ilustrativas de ${nombreDe(it)}`, X1, y + 10, W, 'normal', 7.5, C.gris, 6, 'right'); y += 19; }
       ponerCondiciones(solo);
       if (otros.length) ponerFilas('Servicios y precios', g.items.map(x => filaDe(g, x)));
       else if (!simple(it)) ponerFilas('Cómo se calcula', [['', lineasPrecio(it), '']]);
@@ -49110,7 +49131,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       });
       ponerFilas(n ? 'También incluye' : 'Servicios y precios', otros.map(it => filaDe(g, it)));
     }
-    if (otros.length || (solo && !simple(solo.it)) || g.estadias.length > 1) y += 6;
+    if (otros.length || (solo && !simple(solo.it)) || g.estadias.length > 1) y += denso ? 4 : 6;
     ponerPlanPago();
   }
 
@@ -49120,15 +49141,19 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   // Un solo aviso de tarifas. Si el asesor cambió los términos, van los suyos.
   const terminos = c.terminos && c.terminos !== CB_TERMINOS ? c.terminos + (/sujet/i.test(c.terminos) ? '' : `\n${datos.validez}`) : c.terminos
     ? 'Tarifas en USD, sujetas a cambio y a disponibilidad hasta que se emita el boleto o se confirme el voucher del servicio. Una vez confirmada la reserva, los cambios o cancelaciones están sujetos a las penalidades del proveedor.' : datos.validez;
-  const hayFotos = [...grupos.flatMap(g => g.estadias), ...datos.estadiasComunes].filter(e => e.imgs.length).length > 1 || (multi && grupos.some(g => g.estadias.some(e => e.imgs.length)));
-  const cond = [multi && 'Cada opción tiene su propio precio; los totales no se suman.', hayFotos && 'Fotos ilustrativas de cada alojamiento.', terminos].filter(Boolean).join(' '), cierre = texto(cond, X0, W, 7.5, C.gris, 'normal', 10.5);
+  const hayFotos = [...grupos.flatMap(g => g.estadias), ...datos.estadiasComunes].filter(e => e.imgs.length).length > (denso ? 0 : 1) || (multi && grupos.some(g => g.estadias.some(e => e.imgs.length)));
+  const cond = [multi && 'Cada opción tiene su propio precio; los totales no se suman.', hayFotos && (multi || grupos[0].estadias.length + datos.estadiasComunes.length > 1 ? 'Fotos ilustrativas de cada alojamiento.' : 'Fotos ilustrativas del alojamiento.'), terminos].filter(Boolean).join(' '), cierre = texto(cond, X0, W, 7.5, C.gris, 'normal', 10.5);
   if (faltanPasos) {
-    const exceso = y + 105 + Math.min(cierre.h, 32) - YMAX, p = doc.getNumberOfPages();
-    if (!ajuste && exceso > 0 && y > YTOP) {
-      if (p === 1 && grupos[0].estadias.length === 1 && grupos[0].estadias[0].imgs.length && !multi && exceso <= 70) return pdfCotizacionVentas(datos, { quita: exceso });
+    const hasta = y + hPasos + 9, p = doc.getNumberOfPages();
+    if (medir) {
+      // Unos términos muy largos siguen en otra hoja; lo demás tiene que entrar en una.
+      const sobra = hasta + (cierre.h <= 120 ? cierre.h : 32) - YHOJA;
+      return pdfCotizacionVentas(datos, sobra <= 0 ? { denso } : sobra < Math.min(quitaMax, denso ? 94 : 70) ? { denso, quita: sobra + 1 } : denso ? { paginar: true } : { denso: true, medir: true });
+    } else if ((!ajuste || ajuste.paginar) && hasta + Math.min(cierre.h, 32) > YMAX && y > YTOP) {
       let corte = 0; marcas.forEach((m, i) => { if (m.p === p && m.y > 300) corte = i + 1; });
       if (corte) return pdfCotizacionVentas(datos, { corte });
     }
+    if (ciega) return pdfCotizacionVentas(datos, { corte: 0 });
     poner(cajaPasos(multi ? 'Dígale a su asesor qué opción prefiere.' : 'Confírmele a su asesor que quiere reservar.'), 9);
   }
   if (cierre.h <= 120) poner(cierre); else parrafo(cond, 7.5, 10.5);
@@ -53640,6 +53665,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-29', id: '2026-12-29-cotizacion-plan-una-hoja', roles: ROLES_TODOS, emoji: '📄', titulo: 'La cotización con plan de pagos cabe en una sola hoja', texto: 'Al añadir el plan de pagos, el PDF acomoda la foto, los servicios y las cuotas para que todo quede en una hoja. Las cuotas salen en recuadros con su fecha y su monto. Si la cotización trae varios alojamientos u opciones, o un texto muy largo, sigue en dos hojas o más.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-paikla-piscina-del-conjunto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏊', titulo: 'Paikla: las casas sin piscina propia muestran la del conjunto', texto: 'En Cotizaciones, Paikla #8 y Paikla Sencillo ahora dicen «Sin Piscina Privada, con Piscina Residencial del Conjunto». La foto de esa piscina sale entre las fotos de la casa y en el PDF que recibe el cliente. Precios y cupo no cambian.' },
   { fecha: '2026-12-29', id: '2026-12-29-chats-lyra-proveedores', roles: ['admin', 'asesor', 'administrativo'], emoji: '💬', titulo: 'Mira lo que Lyra habla con los proveedores', texto: 'En Disponibilidad hay una pestaña nueva: «Chats con proveedores». Ahí lees lo que Lyra le escribió a cada posada u hotel por tus solicitudes y lo que le contestaron. También sale dentro de cada solicitud. Los administradores ven todas las conversaciones. Es solo para leer.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-28', id: '2026-12-28-stop-sales-exportar', roles: ['admin', 'administrativo', 'asesor'], emoji: '📤', titulo: 'Stop Sales: exporta la disponibilidad a PDF o texto', texto: 'Toca «Exportar» y elige qué quieres mandar: todos los destinos, uno solo, un hotel o una habitación, con las fechas que necesites. Sale en PDF con el membrete o en texto listo para pegar en WhatsApp. La pantalla también es más clara: una sola línea de fechas para todos los hoteles, qué pasa con cada uno escrito al lado, y los que no tienen bloqueos aparte, por nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
