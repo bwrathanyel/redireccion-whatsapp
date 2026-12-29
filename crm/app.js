@@ -27,6 +27,7 @@ import { crearImportacionServicio } from './reservas-importacion.js';
 import { serviciosDeImportacion, viajerosDeImportacion, sincronizarViajerosImportados, finalizarImportaciones } from './reservas-importacion-borrador.js';
 import { crearDisponibilidad, rankAloj, alojClaro, habDeTarifa, nombreSoloHab } from './disponibilidad.js';
 import { crearMensajeCasas } from './mensaje-casas-panel.js';
+import { textoDisponibilidad, dibujarDisponibilidad, fechaTramo } from './stop-sales-exportar.js';
 import { crearProspeccion } from './prospeccion.js';
 import { crearFacturasEmpresa } from './facturas-empresa.js';
 import { crearLlamadasWa } from './llamadas-wa.js';
@@ -24602,6 +24603,7 @@ function setupStopSales() {
   document.getElementById('ss-disp-hab')?.addEventListener('change', ssDispPreview);
   document.getElementById('ss-disp-publicar')?.addEventListener('click', ssDispPublicar);
   mensajeCasas().iniciar();
+  ssExpIniciar();
 
   const ent = document.getElementById('ss-v-entrada');
   const sal = document.getElementById('ss-v-salida');
@@ -24626,37 +24628,37 @@ function ssDiaPdf() {
   return SS_PDF_ACTUAL ? ssISO(new Date(SS_PDF_ACTUAL.creado_en)) : null;
 }
 
-// El botón "Ver PDF original" es para TODO rol (no vive dentro de
-// #ss-admin-box) -- es justo lo que permite confiar en lo que el parser leyó
-// sin tener que ser admin ni pedirle el archivo a nadie por WhatsApp.
-async function ssCargarPdfActual() {
-  const btn = document.getElementById('ss-ver-pdf');
-  const meta = document.getElementById('ss-pdf-meta');
-  if (!btn) return;
-  const { data, error } = await sb.rpc('stop_sales_pdf_actual');
-  const fila = !error && Array.isArray(data) ? data[0] : null;
-  SS_PDF_ACTUAL = fila || null;
-  btn.disabled = !SS_PDF_ACTUAL;
-  const caja = document.getElementById('ss-fresco');
-  const ultima = document.getElementById('ss-admin-ultima');
-  const dia = ssDiaPdf();
-  if (!dia) {
-    meta.textContent = 'Todavía no se cargó ningún PDF de BT.';
-    caja?.classList.remove('viejo');
-    if (ultima) ultima.textContent = '';
-    ssVerificar();
-    return;
-  }
+// loadStopSalesVigentes espera esta carga: pintar sin saber si hay PDF mostraba Margarita «sin dato» y un instante después cambiaba.
+let ssPdfCarga = null, ssPdfListo = false;
+function ssCargarPdfActual() {
+  return ssPdfCarga = (async () => {
+    const { data, error } = await sb.rpc('stop_sales_pdf_actual');
+    SS_PDF_ACTUAL = (!error && Array.isArray(data) && data[0]) || null;
+    ssPdfListo = error ? 'error' : true;
+    const ultima = document.getElementById('ss-admin-ultima'), dia = ssDiaPdf();
+    if (ultima) ultima.textContent = dia ? `· última carga ${fmtDiaCorto(dia)}` : '';
+    ssPintarFresco();
+  })();
+}
+
+// De dónde salen los datos del destino. Siempre ocupa el mismo renglón (también mientras carga) para no mover la pantalla.
+// El botón «Ver PDF original» es para TODO rol: permite confiar en lo que leyó el parser sin pedirle el archivo a nadie.
+function ssPintarFresco() {
+  const caja = document.getElementById('ss-fresco'), meta = document.getElementById('ss-pdf-meta'), btn = document.getElementById('ss-ver-pdf');
+  if (!caja || !meta || !btn) return;
+  const conPdf = ssDestinoConPdf(), dia = ssDiaPdf(), dias = dia ? -ssDiasRestantes(dia) : 0;
   // BT manda el PDF cada pocos días: pasada una semana sin carga nueva, el dato
   // probablemente ya no refleja la disponibilidad real.
-  const dias = -ssDiasRestantes(dia);
-  const viejo = dias > 7;
-  caja?.classList.toggle('viejo', viejo);
-  meta.innerHTML = `Datos del PDF de BT cargado el <b>${fmtDiaCorto(dia)}</b> (${dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`})`
-    + `${SS_PDF_ACTUAL.creado_por ? ` por ${esc(SS_PDF_ACTUAL.creado_por)}` : ''}.`
-    + (viejo ? ' <b>Puede estar desactualizado:</b> pídele a oficina el PDF nuevo.' : '');
-  if (ultima) ultima.textContent = `· última carga ${fmtDiaCorto(dia)}`;
-  ssVerificar();
+  const viejo = conPdf && dias > 7;
+  btn.hidden = !conPdf;
+  btn.disabled = !SS_PDF_ACTUAL;
+  caja.classList.toggle('viejo', viejo);
+  if (!conPdf) meta.textContent = `En ${ssDestino === 'otros' || !SS_DESTINOS.length ? 'estos destinos' : ssEtiqDestino()} vale lo que confirma cada proveedor. Si no hay dato, pide disponibilidad antes de ofrecer.`;
+  else if (!ssPdfListo) meta.textContent = 'Buscando el último PDF de BT…';
+  else if (!dia) meta.textContent = ssPdfListo === 'error' ? 'No se pudo leer cuál es el último PDF de BT. Vuelve a entrar a la sección.' : 'Todavía no se cargó ningún PDF de BT.';
+  else meta.innerHTML = `PDF de BT del <b>${fmtDiaCorto(dia)}</b> (${dias <= 0 ? 'hoy' : dias === 1 ? 'ayer' : `hace ${dias} días`})`
+    + `${SS_PDF_ACTUAL.creado_por ? `, cargado por ${esc(SS_PDF_ACTUAL.creado_por)}` : ''}.`
+    + (viejo ? ' <b>Puede estar desactualizado:</b> pídele a oficina el nuevo.' : '');
 }
 
 async function ssVerPdfOriginal() {
@@ -25147,8 +25149,8 @@ const SS_DESTINO_FIJO = { margarita: 'Margarita', 'los roques': 'Los Roques', ot
 // Espejo de public.destino_clave: sin acentos, minúsculas y alias.
 const ssDestinoClave = t => { const k = ssDispNorm(t).replace(/\s+/g, ' ').trim(); return SS_DESTINO_ALIAS[k] || k || 'otros'; };
 const ssClaveDe = f => f.destino_clave || 'otros';
-const ssDelDestino = filas => filas.filter(f => ssClaveDe(f) === ssDestino);
-const ssHotelesDelDestino = hs => hs.filter(h => ssDestinoClave(h.destino) === ssDestino);
+const ssDelDestino = (filas, clave = ssDestino) => filas.filter(f => ssClaveDe(f) === clave);
+const ssHotelesDelDestino = (hs, clave = ssDestino) => hs.filter(h => ssDestinoClave(h.destino) === clave);
 
 function ssArmarDestinos(hoteles) {
   const formas = new Map(), nombres = new Map();
@@ -25184,20 +25186,29 @@ function ssArmarRangos(bloqueos, noches) {
   return [...bloqueos, ...extra];
 }
 
+// Los destinos salen de los datos; mientras llegan se pintan los de la última vez para que la fila no cambie de tamaño.
+const SS_DESTINOS_INI = [['margarita', 'Margarita'], ['los roques', 'Los Roques'], ['merida', 'Mérida'], ['colonia tovar', 'Colonia Tovar'], ['morrocoy', 'Morrocoy'], ['chichiriviche', 'Chichiriviche'],
+  ['coche', 'Coche'], ['canaima', 'Canaima'], ['falcon', 'Falcón'], ['puerto cabello', 'Puerto Cabello'], ['otros', 'Otros']].map(([clave, etiqueta]) => ({ clave, etiqueta }));
+function ssDestinosGuardados() {
+  try {
+    const l = JSON.parse(localStorage.getItem('lotus_ss_destinos'));
+    return Array.isArray(l) && l.length && l.every(d => d?.clave && d?.etiqueta) ? l : null;
+  } catch { return null; }
+}
 function ssPintarDestinos() {
   const box = document.getElementById('ss-destinos');
   if (!box) return;
-  const lista = SS_DESTINOS.length ? SS_DESTINOS : [{ clave: 'margarita', etiqueta: 'Margarita' }, { clave: 'los roques', etiqueta: 'Los Roques' }];
-  box.innerHTML = lista.map(d => `<button type="button" class="seg${d.clave === ssDestino ? ' on' : ''}" data-ss-destino="${esc(d.clave)}" aria-pressed="${d.clave === ssDestino}">${esc(d.etiqueta)}</button>`).join('');
+  const lista = SS_DESTINOS.length ? SS_DESTINOS : ssDestinosGuardados() || SS_DESTINOS_INI;
+  box.innerHTML = lista.map(d => `<button type="button" class="ssx-dest${d.clave === ssDestino ? ' on' : ''}" data-ss-destino="${esc(d.clave)}" aria-pressed="${d.clave === ssDestino}">${esc(d.etiqueta)}</button>`).join('');
 }
 
-const ssDestinoConPdf = () => ssDestino === 'margarita' || (SS_VIGENTES_DATA || []).some(f => f.origen === 'bt_pdf' && ssClaveDe(f) === ssDestino);
+const ssDestinoConPdf = (clave = ssDestino) => clave === 'margarita' || (SS_VIGENTES_DATA || []).some(f => f.origen === 'bt_pdf' && ssClaveDe(f) === clave);
 // Cajas que dependen de la pestaña: el PDF de BT en Margarita (o donde haya
 // bloqueos del PDF) y la carga por texto en cualquier otro destino con hoteles.
 function ssAplicarDestino() {
   ssPintarDestinos();
   const ofi = esOficina(), clave = ssDestino;
-  document.getElementById('ss-fresco').style.display = ssDestinoConPdf() ? '' : 'none';
+  ssPintarFresco();
   document.getElementById('ss-admin-box').style.display = clave === 'margarita' && ofi ? '' : 'none';
   const disp = document.getElementById('ss-disp-box');
   if (disp) { disp.style.display = 'none'; if (clave !== 'margarita' && clave !== 'otros' && ofi) ssDispPintarHoteles(); }
@@ -25397,26 +25408,39 @@ let MENSAJE_CASAS = null;
 const mensajeCasas = () => MENSAJE_CASAS ||= crearMensajeCasas({ sb, esc, okToast, errToast, esOficina, alPublicar: () => loadStopSalesVigentes() });
 async function loadStopSalesVigentes() {
   mensajeCasas().mostrar();
-  const pintarEstado = (html) => {
-    document.getElementById('ss-v-resultado').innerHTML = html;
-    document.getElementById('ss-vigentes').innerHTML = html;
+  const sec = document.getElementById('sec-stop-sales'), res = document.getElementById('ss-v-resultado'), cal = document.getElementById('ss-vigentes');
+  const cargando = (si) => {
+    sec.classList.toggle('ss-cargando', si);
+    sec.setAttribute('aria-busy', si);
+    document.getElementById('ss-exportar').disabled = si || !SS_VIGENTES_DATA;
   };
-  if (!SS_VIGENTES_DATA) pintarEstado('<div class="tbl-state skel show"><div class="skel-bar"></div><div class="skel-bar"></div><div class="skel-bar"></div></div>');
-  const [{ data, error }, habsRes] = await Promise.all([sb.rpc('stop_sales_tablero'), sb.rpc('stop_sales_habitaciones')]);
+  // Primera carga: se pinta la misma estructura que queda después, con los datos en gris.
+  if (!SS_VIGENTES_DATA) {
+    cargando(true);
+    ssPintarDestinos();
+    ssPintarFresco();
+    res.innerHTML = ssxEsqueleto();
+    cal.innerHTML = ssCalendarioHtml(ssISO(new Date()).slice(0, 7));
+    document.getElementById('ss-detalle').innerHTML = '<div class="ss-detalle">Cargando disponibilidad…</div>';
+  }
+  const [{ data, error }, habsRes, hoteles] = await Promise.all([sb.rpc('stop_sales_tablero'), sb.rpc('stop_sales_habitaciones'), ssProductosHotel()]);
+  await ssPdfCarga;
   if (error) {
     ssVerifPendiente = null;
     SS_VIGENTES_DATA = null;
-    pintarEstado(`<div class="vig-vacio" role="status">No se pudo cargar: ${esc(error.message)}</div>`);
+    cargando(false);
+    res.innerHTML = cal.innerHTML = `<div class="ssx-vacio" role="alert">No se pudo cargar la disponibilidad: ${esc(error.message)} <button type="button" class="ssx-btn" data-ssx-reintentar>Reintentar</button></div>`;
     return;
   }
   SS_HABITACIONES = new Map((habsRes?.data || []).map((x) => [Number(x.producto_id), x.habitaciones || []]));
   ssHabsListo = true;
-  const hoteles = await ssProductosHotel();
   SS_NOCHES = data?.noches || [];
   SS_FUERA = new Set(SS_NOCHES.filter(n => !n.en_tarifario).map(n => n.nombre));
   SS_VIGENTES_DATA = ssArmarRangos(data?.bloqueos || [], SS_NOCHES);
   SS_DESTINOS = ssArmarDestinos(hoteles);
+  try { localStorage.setItem('lotus_ss_destinos', JSON.stringify(SS_DESTINOS.map(({ clave, etiqueta }) => ({ clave, etiqueta })))); } catch { /* sin cuota */ }
   if (!SS_DESTINOS.some(d => d.clave === ssDestino)) ssDestino = 'margarita';
+  cargando(false);
   ssAplicarDestino();
   await ssPintarHotelesVerif();
   ssVerifPendiente = null;
@@ -25462,12 +25486,12 @@ async function ssCargarHabitaciones() {
 const ssRangoDe = (r, hab) => hab == null ? !r.habitacion : !!r.habitacion && ssHabNorm(r.habitacion) === ssHabNorm(hab);
 const ssNocheDe = (n, hab) => hab == null ? !n.habitacion : (!n.habitacion || ssHabNorm(n.habitacion) === ssHabNorm(hab));
 const ssEsDe = (h, f) => (h.id && f.producto_id ? String(f.producto_id) === h.id : f.nombre === h.nombre);
-function ssHotelesUniverso() {
-  const m = new Map(), rangos = ssDelDestino(SS_VIGENTES_DATA || []), noches = ssDelDestino(SS_NOCHES);
+function ssHotelesUniverso(clave = ssDestino) {
+  const m = new Map(), rangos = ssDelDestino(SS_VIGENTES_DATA || [], clave), noches = ssDelDestino(SS_NOCHES, clave);
   const filas = [...rangos, ...noches];
   const sumar = (id, nombre) => { const k = id ? String(id) : 'n:' + nombre; if (nombre && !m.has(k)) m.set(k, { k, id: id ? String(id) : null, nombre }); };
   for (const f of filas) if (f.producto_id) sumar(f.producto_id, f.nombre);
-  for (const p of ssHotelesDelDestino(SS_PRODUCTOS_CACHE || [])) sumar(p.id, p.nombre);
+  for (const p of ssHotelesDelDestino(SS_PRODUCTOS_CACHE || [], clave)) sumar(p.id, p.nombre);
   const nombres = new Set([...m.values()].map((h) => h.nombre));
   for (const f of filas) if (!f.producto_id && !nombres.has(f.nombre)) { sumar(null, f.nombre); nombres.add(f.nombre); }
   return [...m.values()].map((h) => ({ ...h,
@@ -25514,6 +25538,19 @@ function ssClasificarProducto(h, ns, pdf) {
   const tipo = libres ? 'ok' : porHab.every((x) => x.tipo === 'stop') ? 'stop' : 'req';
   const confirmada = porHab.map((x) => x.confirmada).filter(Boolean).sort()[0];
   return { h, est, tipo, nStop: cuenta('stop'), nReq: cuenta('req'), nViejas: 0, nConf: cuenta('conf'), confirmada, habs, porHab, libres };
+}
+
+// Habitaciones que un proveedor nombró al confirmar, en hoteles sin habitaciones propias en stop_sales_habitaciones
+// (la cabaña de Mifafi, la triple de Guaripete). Solo informan: el estado del hotel no cambia. Un cierre del hotel las cierra a todas.
+// Con `general` (el resultado del hotel) se omiten las que en esas noches no dicen nada distinto.
+function ssHabsSueltas(h, ns, pdf, general = null) {
+  if (ssHabsDe(h).length) return [];
+  const nombre = (f) => (f.habitacion ? nombreSoloHab(f.habitacion) : ''), habs = new Map();
+  for (const f of [...h.rangos, ...h.oks]) { const n = nombre(f), k = ssHabNorm(n); if (k && !habs.has(k)) habs.set(k, n); }
+  return [...habs].map(([k, room]) => {
+    const propias = (fs) => fs.filter((f) => !f.habitacion || ssHabNorm(nombre(f)) === k).map((f) => ({ ...f, habitacion: room }));
+    return ssClasificar({ ...h, rangos: propias(h.rangos), oks: propias(h.oks) }, ns, pdf, room);
+  }).filter((x) => !general || x.est.some((e, i) => e.e !== general.est[i].e)).sort((a, b) => a.room.localeCompare(b.room));
 }
 
 const ssClaseNoche = (e, pdf) => (e === 'libre' && !pdf ? 'nada' : e);
@@ -25644,15 +25681,17 @@ function ssxNombre(h, abierto) {
   return `<div class="ssx-nom"><button type="button" data-ssx-det="${esc(h.k)}" aria-expanded="${abierto}"><i class="fas fa-chevron-right" aria-hidden="true"></i>${esc(h.nombre)}</button>${ssEtiqFuera(h.nombre)}</div>`;
 }
 
+const ssxExpBoton = (h, room = '') => `<button type="button" class="ssx-exp" data-ssx-exp="${esc(h.k)}" data-ssx-hab="${esc(room)}" aria-label="Exportar la disponibilidad de ${esc(h.nombre)}${room ? ` · ${esc(room)}` : ''}"><i class="fas fa-file-export" aria-hidden="true"></i> Exportar</button>`;
+
 function ssxFila(x, ns, pdf) {
   const abierto = SSX_ABIERTOS.has(x.h.k);
   const fila = `<div class="ssx-fila">
     ${ssxNombre(x.h, abierto)}${ssxTira(x, ns, pdf)}<div class="ssx-nota">${ssxNota(x, ns)}</div>${ssxBoton(x, x.tipo, ns)}
-    ${abierto ? `<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>` : ''}</div>`;
-  if (!x.porHab?.length) return fila;
-  return fila + x.porHab.map((xr) => `<div class="ssx-fila ssx-sub">
+    ${abierto ? `<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}${ssxExpBoton(x.h)}</div>` : ''}</div>`;
+  const propias = !!x.porHab?.length;
+  return fila + (propias ? x.porHab : ssHabsSueltas(x.h, ns, pdf, x)).map((xr) => `<div class="ssx-fila ssx-sub">
     <div class="ssx-nom"><span class="ssx-hab-nom">${esc(xr.room)}</span></div>
-    ${ssxTira(xr, ns, pdf)}<div class="ssx-nota">${ssxNota(xr, ns)}</div>${ssxBoton(xr, xr.tipo, ns, { room: xr.room, soloEditar: true })}</div>`).join('');
+    ${ssxTira(xr, ns, pdf)}<div class="ssx-nota">${ssxNota(xr, ns)}</div>${propias ? ssxBoton(xr, xr.tipo, ns, { room: xr.room, soloEditar: true }) : ''}</div>`).join('');
 }
 
 const SSX_GRUPOS = {
@@ -25701,7 +25740,7 @@ function ssxVeredicto(x, ns, pdf) {
     ? (xr.nConf ? `Cupo confirmado ${ssHace(xr.confirmada)}` : 'Libre esas noches')
     : xr.tipo === 'stop' ? `Sin cupo: ${fechas(xr, 'stop')}`
     : `A confirmar: ${fechas(xr, 'req', 'viejo') || 'faltan datos'}`}</span>${ssxBoton(xr, xr.tipo, ns, { room: xr.room, soloEditar: true })}</div>`).join('')}</div>` : '';
-  return `<section class="ssx-veredicto ${cls}"><b>${t}</b><span>${p}</span>${ssxTira(x, ns, pdf)}${rooms}<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>${ssxBoton(x, x.tipo, ns)}</section>`;
+  return `<section class="ssx-veredicto ${cls}"><b>${t}</b><span>${p}</span>${ssxTira(x, ns, pdf)}${rooms}<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div><div class="ssx-pie">${ssxBoton(x, x.tipo, ns)}${ssxExpBoton(x.h)}</div></section>`;
 }
 
 function ssxConFechas(hs, ns, sel, pdf, etiq) {
@@ -25720,39 +25759,74 @@ function ssxConFechas(hs, ns, sel, pdf, etiq) {
     : `<div class="ssx-vacio">Ningún otro hotel de ${esc(etiq)} ${pdf ? 'está libre' : 'tiene cupo confirmado'} esas noches.</div>`);
 }
 
-// Sin fechas: los próximos 45 días de cada hotel con algo registrado, en una tira.
-function ssxPanorama(hs, sel, pdf, etiq) {
+// Sin fechas: los próximos 45 días. Arriba los hoteles con algo registrado, en una tira con el eje de fechas
+// compartido; abajo, solo por nombre, los que no tienen nada (en Margarita: se pueden ofrecer).
+const SSX_DIAS = 45;
+function ssxProximas() {
   const ns = [];
-  for (const d = new Date(); ns.length < 45; d.setDate(d.getDate() + 1)) ns.push(ssISO(d));
-  const todos = hs.filter((h) => !sel || h.k === sel);
-  const xs = todos.map((h) => ssClasificarProducto(h, ns, pdf));
-  const pri = (x) => x.est.findIndex((e) => e.e !== 'libre');
-  const orden = (x) => pri(x) < 0 ? ns.length : pri(x);
-  xs.sort((a, b) => orden(a) - orden(b) || a.h.nombre.localeCompare(b.h.nombre));
-  const cab = `<div class="ssx-grp-h"><h3 style="--c:var(--accent)"><i></i>Próximos 45 días <em>${xs.length}</em></h3><p>Elige las fechas del cliente arriba para saber qué puedes vender.</p></div>`;
-  if (!xs.length) return `<div class="ssx-vacio">No hay hoteles cargados en ${esc(etiq)}.</div>`;
-  const eje = `<div class="ssx-eje">${[0, 15, 30, 44].map((i) => `<span>${ssDispDia(ns[i])}</span>`).join('')}</div>`;
-  const fila = (x) => {
-    const i0 = pri(x), e = x.est[i0]?.e;
-    let i1 = i0;
-    while (e && i1 + 1 < ns.length && x.est[i1 + 1].e === e) i1++;
-    const nota = x.porHab?.length ? ssxNota(x, ns)
-      : e ? `${SS_EST_TXT[e]} <b>${ssDispDia(ns[i0])}${i1 > i0 ? ` → ${ssDispDia(ns[i1])}` : ''}</b>` : (pdf ? 'Sin bloqueos registrados' : 'Sin dato registrado');
-    const abierto = SSX_ABIERTOS.has(x.h.k);
-    const principal = `<div class="ssx-fila pano">
-      ${ssxNombre(x.h, abierto)}
-      <div class="ssx-pano"><div class="ssx-tira larga" aria-hidden="true">${ns.map((n, i) => { const c = ssClaseNoche(x.est[i].e, pdf); return `<i class="${c}" data-d="${n}" data-e="${c}"></i>`; }).join('')}</div>${eje}</div>
-      <div class="ssx-nota">${nota}</div>
-      ${sel ? ssxBoton(x, 'nd', null) : ''}${abierto ? `<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>` : ''}</div>`;
-    if (!x.porHab?.length) return principal;
-    const rooms = x.porHab.map((xr) => `<div class="ssx-fila pano ssx-sub">
-      <div class="ssx-nom"><span class="ssx-hab-nom">${esc(xr.room)}</span></div>
-      <div class="ssx-pano"><div class="ssx-tira larga" aria-hidden="true">${ns.map((n, i) => { const c = ssClaseNoche(xr.est[i].e, pdf); return `<i class="${c}" data-d="${n}" data-e="${c}"></i>`; }).join('')}</div></div>
-      <div class="ssx-nota">${ssxNota(xr, ns)}</div></div>`).join('');
-    return principal + rooms;
-  };
-  const ley = `<div class="ssx-ley"><span style="--c:var(--danger)"><i></i>Sin cupo</span><span style="--c:var(--amber)"><i></i>A confirmar</span><span style="--c:var(--green)"><i></i>Cupo confirmado</span><span style="--c:var(--line2)"><i></i>${pdf ? 'Sin bloqueo' : 'Sin dato'}</span></div>`;
-  return `<section class="ssx-grp">${cab}${ley}<div class="ssx-lista">${xs.map(fila).join('')}</div></section>`;
+  for (const d = new Date(); ns.length < SSX_DIAS; d.setDate(d.getDate() + 1)) ns.push(ssISO(d));
+  return ns;
+}
+// Meses arriba y, abajo, hoy y cada lunes. Cada celda del eje cae sobre la de las tiras: misma grilla.
+function ssxEje(ns) {
+  const meses = [];
+  ns.forEach((n, i) => { const k = +n.slice(5, 7) - 1, u = meses.at(-1); if (u?.k === k) u.j = i; else meses.push({ k, i, j: i }); });
+  const marcas = ns.map((n, i) => i).filter((i) => !i || (i > 2 && ssFecha(ns[i]).getDay() === 1));
+  return `<div class="ssx-eje" aria-hidden="true">${meses.map((m) => { const largo = m.j - m.i + 1; return `<b style="grid-column:${m.i + 1}/${m.j + 2}">${largo > 7 ? SS_MESES[m.k] : largo > 2 ? SS_MESES[m.k].slice(0, 3) : ''}</b>`; }).join('')}${
+    marcas.map((i) => `<span style="grid-column:${i + 1}">${+ns[i].slice(8)}</span>`).join('')}</div>`;
+}
+const ssxTiraLarga = (x, ns, pdf) => `<div class="ssx-tira larga" aria-hidden="true">${ns.map((n, i) => {
+  const c = ssClaseNoche(x.est[i].e, pdf);
+  return `<i class="${c}${i && n.endsWith('-01') ? ' mes' : ''}" data-d="${n}" data-e="${c}"></i>`;
+}).join('')}</div>`;
+const ssxLeyenda = (pdf) => `<div class="ssx-ley"><span style="--c:var(--danger)"><i></i>Sin cupo</span><span style="--c:var(--amber)"><i></i>A confirmar</span><span style="--c:var(--green)"><i></i>Cupo confirmado</span>${
+  pdf ? '<span style="--c:color-mix(in srgb,var(--green) 28%,transparent)"><i></i>Sin bloqueo: se puede ofrecer</span>' : '<span style="--c:var(--line2)"><i></i>Sin dato: hay que pedir</span>'}</div>`;
+const ssxCabTira = (ns) => `<div class="ssx-tl-f ssx-tl-cab"><span>Hotel</span>${ssxEje(ns)}<span>Situación</span><span></span></div>`;
+
+const SSX_SIT = { stop: 'Sin cupo', req: 'A confirmar', viejo: 'A reconfirmar', conf: 'Cupo confirmado' };
+// Lo primero que pasa y qué viene después: «Sin cupo hasta el 10 ene» · «Libre desde el 11 ene».
+function ssxSituacion(x, ns, pdf) {
+  if (x.porHab?.length) return `<b>${x.porHab.length} habitaciones</b><small>Cada una con su cupo</small>`;
+  const n = ns.length, i0 = x.est.findIndex((e) => e.e !== 'libre');
+  if (i0 < 0) return pdf ? '<b>Sin bloqueos</b>' : '<b>Sin dato</b><small>Pide disponibilidad</small>';
+  const fin = (i) => { while (i + 1 < n && x.est[i + 1].e === x.est[i].e) i++; return i; };
+  const cuando = (i, j) => !i && j === n - 1 ? `las ${n} noches` : i === j ? `el ${ssDispDia(ns[i])}` : !i ? `hasta el ${ssDispDia(ns[j])}` : j === n - 1 ? `desde el ${ssDispDia(ns[i])}` : `del ${fechaTramo(ns[i], ns[j])}`;
+  const i1 = fin(i0), s = i1 + 1;
+  const luego = s < n ? `${SSX_SIT[x.est[s].e] || (pdf ? 'Libre' : 'Sin dato')} ${cuando(s, fin(s))}` : '';
+  return `<b>${SSX_SIT[x.est[i0].e]} ${cuando(i0, i1)}</b>${luego ? `<small>${luego}</small>` : ''}`;
+}
+
+function ssxFilaTira(x, ns, pdf, sel) {
+  const abierto = SSX_ABIERTOS.has(x.h.k);
+  return `<div class="ssx-tl-f">${ssxNombre(x.h, abierto)}${ssxTiraLarga(x, ns, pdf)}<div class="ssx-nota">${ssxSituacion(x, ns, pdf)}</div>${ssxExpBoton(x.h)}${
+    abierto ? `<div class="ssx-det">${ssxProcProducto(x, ns, pdf)}</div>` : ''}${sel ? ssxBoton(x, 'nd', null) : ''}</div>`
+    + (x.porHab?.length ? x.porHab : x.sueltas).map((xr) => `<div class="ssx-tl-f ssx-sub"><div class="ssx-nom"><span class="ssx-hab-nom">${esc(xr.room)}</span></div>${
+      ssxTiraLarga(xr, ns, pdf)}<div class="ssx-nota">${ssxSituacion(xr, ns, pdf)}</div>${ssxExpBoton(x.h, xr.room)}</div>`).join('');
+}
+
+function ssxPanorama(hs, sel, pdf, etiq) {
+  if (!hs.length) return `<div class="ssx-vacio">No hay hoteles cargados en ${esc(etiq)}.</div>`;
+  const ns = ssxProximas();
+  const xs = hs.filter((h) => !sel || h.k === sel).map((h) => { const x = ssClasificarProducto(h, ns, pdf); x.sueltas = ssHabsSueltas(h, ns, pdf, x); return x; });
+  const primera = (x) => { const i = x.est.findIndex((e) => e.e !== 'libre'); return i < 0 ? ns.length : i; };
+  const nom = (a, b) => a.h.nombre.localeCompare(b.h.nombre);
+  const conDato = xs.filter((x) => sel || x.porHab?.length || x.sueltas.length || primera(x) < ns.length).sort((a, b) => primera(a) - primera(b) || nom(a, b));
+  const resto = xs.filter((x) => !conDato.includes(x)).sort(nom);
+  const tiras = conDato.length ? `<section class="ssx-grp"><div class="ssx-grp-h"><h3>${sel ? esc(conDato[0].h.nombre) : `Próximos ${SSX_DIAS} días <em>${conDato.length}</em>`}</h3>${
+    sel ? '<button type="button" class="ssx-ver" data-ssx-sel="">Ver todos los hoteles</button>' : '<p>Elige arriba las fechas del cliente para saber qué puedes vender.</p>'}</div>
+    ${ssxLeyenda(pdf)}<div class="ssx-tl">${ssxCabTira(ns)}${conDato.map((x) => ssxFilaTira(x, ns, pdf, sel)).join('')}</div></section>` : '';
+  const libres = resto.length ? `<section class="ssx-grp"><div class="ssx-grp-h"><h3>${pdf ? 'Sin bloqueos' : 'Sin dato'} en los próximos ${SSX_DIAS} días <em>${resto.length}</em></h3><p>${
+    pdf ? 'Se pueden ofrecer. Confirma la tarifa al cotizar.' : 'Nadie registró cupo: pide disponibilidad antes de ofrecer.'}</p></div>
+    <div class="ssx-libres${pdf ? ' si' : ''}">${resto.map((x) => `<button type="button" data-ssx-sel="${esc(x.h.k)}"><i aria-hidden="true"></i><span>${esc(x.h.nombre)}</span>${ssEtiqFuera(x.h.nombre)}</button>`).join('')}</div></section>` : '';
+  return tiras + libres;
+}
+
+// Mismas cajas y medidas que el resultado; solo falta el dato.
+function ssxEsqueleto() {
+  const conFechas = !!(val('ss-v-entrada') && val('ss-v-salida')), ns = ssxProximas();
+  const fila = (ancho) => `<div class="ssx-tl-f"><div class="skel-bar ssx-sk-nom" style="width:${ancho}%"></div><div class="skel-bar ssx-sk-tira"></div><div class="skel-bar ssx-sk-nota"></div><span></span></div>`;
+  return `<section class="ssx-grp" aria-hidden="true"><div class="ssx-grp-h"><h3>${conFechas ? 'Buscando qué se puede vender' : `Próximos ${SSX_DIAS} días`}</h3><p>${conFechas ? 'Un momento…' : 'Elige arriba las fechas del cliente para saber qué puedes vender.'}</p></div>
+    ${conFechas ? '' : ssxLeyenda(ssDestinoConPdf())}<div class="ssx-tl">${conFechas ? '' : ssxCabTira(ns)}${[58, 44, 30, 72, 52, 40, 64, 48, 56, 36].map(fila).join('')}</div></section><span class="sr-only" role="status">Cargando disponibilidad…</span>`;
 }
 
 async function ssPintarHotelesVerif() {
@@ -25805,6 +25879,16 @@ function ssVerificar() {
 function ssxClick(e) {
   const acc = e.target.closest('[data-ssx-acc]');
   if (acc) return ssxAccion(acc.dataset.ssxAcc, acc.dataset.ssxK, acc.dataset);
+  const exp = e.target.closest('[data-ssx-exp]');
+  if (exp) return ssExpAbrir({ k: exp.dataset.ssxExp, hab: exp.dataset.ssxHab });
+  if (e.target.closest('[data-ssx-reintentar]')) return void loadStopSalesVigentes();
+  const elegir = e.target.closest('[data-ssx-sel]');
+  if (elegir) {
+    document.getElementById('ss-v-hotel').value = elegir.dataset.ssxSel;
+    ssVerificar();
+    document.querySelector('#ss-v-resultado [data-ssx-sel]')?.focus({ preventScroll: true });
+    return;
+  }
   const ver = e.target.closest('[data-ssx-ver]');
   if (ver) {
     SSX_VER_STOP = !SSX_VER_STOP;
@@ -25856,6 +25940,109 @@ function ssxAccion(acc, k, ds = {}) {
   const fechas = ent && sal > ent ? { check_in: ent, check_out: sal } : {};
   activateSection('disponibilidad');
   disponibilidad().pedir({ producto: { id: Number(h.id), nombre: h.nombre, tipo: 'hotel', destino: p?.destino || ssEtiqDestino() }, ...fechas });
+}
+
+/* ---------- Exportar disponibilidad a PDF o texto (stop-sales-exportar.js) ----------
+   Una sola hoja para los cuatro niveles: todos los destinos, un destino, un hotel o una
+   habitación. Clasifica con las mismas funciones que la pantalla. */
+const SS_EXP_MAX = 300; // noches: con más de un año una fecha sin año sería ambigua
+let SS_EXP = null;      // modelo que se está mostrando, o null si las fechas no sirven
+
+function ssExpModelo({ destino, k, hab, desde, hasta }) {
+  const ns = [], claves = destino ? [destino] : SS_DESTINOS.map((d) => d.clave);
+  for (const d = ssFecha(desde), fin = ssFecha(hasta); d <= fin; d.setDate(d.getDate() + 1)) ns.push(ssISO(d));
+  const etiqueta = (clave) => (clave === 'otros' ? 'Otros destinos' : SS_DESTINOS.find((d) => d.clave === clave)?.etiqueta || clave);
+  let titulo = destino ? etiqueta(destino) : 'todos los destinos';
+  const destinos = claves.map((clave) => {
+    const pdf = !!SS_PDF_ACTUAL && ssDestinoConPdf(clave), est = (y) => y.est.map((z) => ssClaseNoche(z.e, pdf));
+    return { etiqueta: etiqueta(clave), hoteles: ssHotelesUniverso(clave).filter((h) => !k || h.k === k).map((h) => {
+      if (k) titulo = h.nombre + (hab ? ` · ${hab}` : '');
+      const x = ssClasificarProducto(h, ns, pdf), propias = !!x.porHab?.length;
+      const habs = (propias ? x.porHab : ssHabsSueltas(h, ns, pdf, hab ? null : x)).filter((y) => !hab || ssHabNorm(y.room) === ssHabNorm(hab));
+      return { nombre: h.nombre, est: propias || hab ? null : est(x), habs: habs.map((y) => ({ nombre: y.room, est: est(y) })) };
+    }) };
+  });
+  return { titulo, ns, destinos, actualizado: new Date() };
+}
+
+const ssExpHotel = () => ssHotelesUniverso(val('ss-exp-destino')).find((h) => h.k === val('ss-exp-hotel')) || null;
+function ssExpHoteles(k = '') {
+  const sel = document.getElementById('ss-exp-hotel'), destino = val('ss-exp-destino');
+  const hs = destino ? ssHotelesUniverso(destino) : [];
+  sel.dataset.selHoteles = SS_DESTINOS.find((d) => d.clave === destino)?.etiqueta || '';
+  sel.innerHTML = `<option value="">Todos</option>${hs.map((h) => `<option value="${esc(h.k)}">${esc(h.nombre)}</option>`).join('')}`;
+  sel.value = hs.some((h) => h.k === k) ? k : '';
+  sel.disabled = !destino;
+  ssExpHabs();
+}
+function ssExpHabs(hab = '') {
+  const caja = document.getElementById('ss-exp-hab-l'), sel = document.getElementById('ss-exp-hab'), h = ssExpHotel();
+  const habs = !h ? [] : ssHabsDe(h).length ? ssHabsDe(h) : ssHabsSueltas(h, [], false).map((x) => x.room);
+  sel.innerHTML = `<option value="">Todas</option>${habs.map((x) => `<option value="${esc(x)}">${esc(x)}</option>`).join('')}`;
+  sel.value = habs.includes(hab) ? hab : '';
+  caja.hidden = !habs.length;
+}
+function ssExpPintar() {
+  const desde = val('ss-exp-desde'), hasta = val('ss-exp-hasta'), previa = document.getElementById('ss-exp-previa');
+  const noches = desde && hasta ? Math.round((ssFecha(hasta) - ssFecha(desde)) / 864e5) + 1 : 0;
+  const error = !desde || !hasta ? 'Elige las dos fechas.' : desde < ssISO(new Date()) ? 'La primera noche no puede ser antes de hoy.'
+    : noches < 1 ? 'La última noche no puede ser anterior a la primera.' : noches > SS_EXP_MAX ? `Son ${noches} noches: elige ${SS_EXP_MAX} o menos.` : '';
+  document.getElementById('ss-exp-hasta').min = desde;
+  SS_EXP = error ? null : ssExpModelo({ destino: val('ss-exp-destino'), k: val('ss-exp-hotel'), hab: val('ss-exp-hab'), desde, hasta });
+  if (SS_EXP && !SS_EXP.destinos.some((d) => d.hoteles.length)) SS_EXP = null;
+  const caja = document.getElementById('ss-exp-error');
+  caja.textContent = error || (SS_EXP ? '' : 'No hay hoteles cargados en ese destino.');
+  caja.hidden = !!SS_EXP;
+  previa.textContent = SS_EXP ? textoDisponibilidad(SS_EXP) : '';
+  previa.scrollTop = 0;
+  for (const id of ['ss-exp-copiar', 'ss-exp-pdf']) document.getElementById(id).disabled = !SS_EXP;
+}
+function ssExpAbrir({ destino = ssDestino, k = '', hab = '' } = {}) {
+  if (!SS_VIGENTES_DATA) return;
+  const sel = document.getElementById('ss-exp-destino'), hoy = ssISO(new Date()), ent = val('ss-v-entrada'), sal = val('ss-v-salida');
+  sel.innerHTML = `<option value="">Todos los destinos</option>${SS_DESTINOS.map((d) => `<option value="${esc(d.clave)}">${esc(d.etiqueta)}</option>`).join('')}`;
+  sel.value = destino;
+  ssExpHoteles(k);
+  ssExpHabs(hab);
+  // Con fechas del cliente puestas se exportan esas; si no, los mismos 45 días de la pantalla.
+  const delCliente = ent >= hoy && sal > ent, fin = ssFecha(delCliente ? sal : hoy);
+  fin.setDate(fin.getDate() + (delCliente ? -1 : SSX_DIAS - 1));
+  const desde = document.getElementById('ss-exp-desde');
+  desde.min = hoy; desde.value = delCliente ? ent : hoy;
+  document.getElementById('ss-exp-hasta').value = ssISO(fin);
+  ssExpPintar();
+  openSheet('ss-exp-sheet');
+}
+async function ssExpCopiar() {
+  if (!SS_EXP) return;
+  try { await navigator.clipboard.writeText(textoDisponibilidad(SS_EXP)); okToast('Texto copiado: pégalo en WhatsApp'); } catch { errToast('El navegador no dejó copiar'); }
+}
+async function ssExpPdf() {
+  const m = SS_EXP, btn = document.getElementById('ss-exp-pdf'), antes = btn.innerHTML;
+  if (!m || btn.disabled) return;
+  btn.disabled = true; btn.textContent = 'Armando PDF…';
+  try {
+    const [, fuentes, logo] = await Promise.all([ensureVoucherLibs(), cargarFuentesPdf().catch(() => null), cargarImagenBase64('logolotus-negro.png').catch(() => null)]);
+    const { jsPDF } = window.jspdf, doc = new jsPDF({ unit: 'pt', format: 'letter', compress: true });
+    let F = 'helvetica', st = (s) => (s === 'normal' || s === 'medium' ? 'normal' : 'bold');
+    if (fuentes) { fuentes.forEach(([a, e, b]) => { doc.addFileToVFS(a, b); doc.addFont(a, 'Poppins', e); }); F = 'Poppins'; st = (s) => s; }
+    dibujarDisponibilidad(doc, m, { F, st, logo, VCP, membrete: vcpMembrete, limpiar: pdfSinEmojis });
+    const blob = doc.output('blob'), nombre = docNombre(['Disponibilidad', m.titulo, m.ns[0]]);
+    closeSheet('ss-exp-sheet');
+    await pdfEntregar(blob, nombre);
+  } catch (e) { console.error('exportar disponibilidad', e); errToast('No se pudo armar el PDF: ' + (e.message || e)); }
+  finally { btn.innerHTML = antes; btn.disabled = !SS_EXP; }
+}
+function ssExpIniciar() {
+  // En el teléfono el PDF sale por la hoja de compartir (pdfEntregar), no por el visor.
+  if (docTactil()) document.getElementById('ss-exp-pdf').innerHTML = '<i class="fas fa-share-nodes"></i> Enviar PDF';
+  const al = (id, evento, fn) => document.getElementById(id)?.addEventListener(evento, fn);
+  al('ss-exportar', 'click', () => ssExpAbrir({ k: val('ss-v-hotel') }));
+  al('ss-exp-destino', 'change', () => { ssExpHoteles(); ssExpPintar(); });
+  al('ss-exp-hotel', 'change', () => { ssExpHabs(); ssExpPintar(); });
+  for (const id of ['ss-exp-hab', 'ss-exp-desde', 'ss-exp-hasta']) al(id, 'change', ssExpPintar);
+  al('ss-exp-copiar', 'click', ssExpCopiar);
+  al('ss-exp-pdf', 'click', ssExpPdf);
 }
 
 /* ---------- Calendario mensual: se pinta mientras esté visible ---------- */
@@ -53251,6 +53438,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-28', id: '2026-12-28-stop-sales-exportar', roles: ['admin', 'administrativo', 'asesor'], emoji: '📤', titulo: 'Stop Sales: exporta la disponibilidad a PDF o texto', texto: 'Toca «Exportar» y elige qué quieres mandar: todos los destinos, uno solo, un hotel o una habitación, con las fechas que necesites. Sale en PDF con el membrete o en texto listo para pegar en WhatsApp. La pantalla también es más clara: una sola línea de fechas para todos los hoteles, qué pasa con cada uno escrito al lado, y los que no tienen bloqueos aparte, por nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-28', id: '2026-12-28-mensaje-casas', roles: ['admin', 'administrativo'], emoji: '📋', titulo: 'Disponibilidad: pega el mensaje completo de las casas', texto: 'En Stop Sales, abre «Pegar mensaje de casas» y pega el mensaje del grupo tal como llegó. El CRM separa cada casa, muestra qué noches se abren y cuáles se cierran, y publica todo junto cuando lo confirmas. Si una casa no está en el CRM, queda visible en «Último mensaje de casas».', donde: { sec: 'stop-sales', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-28', id: '2026-12-28-paquete-merida-cotizar', roles: ROLES_TODOS, emoji: '🎒', titulo: 'Paquetes de Mérida: se cotizan completos', texto: 'En el Refugio Mifafi, al elegir el plan «Paquete» salen solos el precio por persona, las noches y todo lo que incluye, en la pantalla y en el PDF. Ejemplo: Plan Apartadero Mágico de 3 días y 2 noches para 2 adultos, $400. Con otra cantidad de personas o con niños, el CRM te avisa que confirmes el precio con el proveedor.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-28', id: '2026-12-28-casas-noche-por-noche', roles: ROLES_TODOS, emoji: '🏡', titulo: 'Paikla: cada noche se cobra a su precio', texto: 'Si la estadía cruza dos temporadas, el cotizador ya no cobra todas las noches como temporada alta. Ejemplo: Arenara del 16 al 20 de enero son 2 noches a $220 y 2 noches a $160, más $45 de limpieza: $805. La tarjeta de cada casa muestra esa cuenta.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },

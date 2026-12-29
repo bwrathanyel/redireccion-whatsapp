@@ -7645,7 +7645,6 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ss-v-noche.sd{background:transparent;border-color:var(--line2)}
 .ss-proc{font-size:11px;color:var(--muted2);margin-top:4px;line-height:1.5}
 .ss-fuera{flex:none;font-size:9.5px;font-weight:800;text-transform:uppercase;letter-spacing:.5px;color:var(--muted);border:1px dashed var(--line2);border-radius:999px;padding:1px 7px}
-.ss-destinos{flex-wrap:wrap}
 /* Hover de las tarjetas, acotado a esta sección: .vig-item lo comparte la hoja
    de vigencias del tarifario, que no es parte de este pedido. */
 #sec-stop-sales .vig-item{transition:transform .12s,border-color .15s}
@@ -7654,11 +7653,6 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 #ss-calendario.show,#ss-hoteles.show{display:block}
 .ss-tira-dias{display:flex;justify-content:space-between;margin:2px 0 0 34px;font-size:8.5px;color:var(--muted2);font-variant-numeric:tabular-nums}
 /* --- Stop Sales (2026-10-16): frescura del dato, guía de estados, "¿Puedo vender?", pasos de carga --- */
-.ss-fresco{display:flex;align-items:center;justify-content:space-between;gap:9px;flex-wrap:wrap;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.02);padding:9px 14px;margin-bottom:14px;font-size:12px;color:var(--muted);line-height:1.5}
-.ss-fresco>div>i{color:var(--accent-ink);margin-right:7px}
-.ss-fresco b{color:var(--txt)}
-.ss-fresco.viejo{border-color:color-mix(in srgb,var(--amber) 45%,transparent);background:color-mix(in srgb,var(--amber) 9%,transparent)}
-.ss-fresco.viejo>div>i{color:var(--amber)}
 .ss-guia{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:9px;margin-bottom:14px}
 .ss-guia-it{display:flex;gap:11px;align-items:flex-start;border:1px solid color-mix(in srgb,var(--c) 32%,transparent);background:color-mix(in srgb,var(--c) 7%,transparent);border-radius:12px;padding:11px 14px}
 .ss-guia-it>i{color:var(--c);font-size:16px;margin-top:2px}
@@ -7681,70 +7675,118 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ss-v-noche.rq{background:color-mix(in srgb,var(--amber) 22%,transparent);border:1px dashed color-mix(in srgb,var(--amber) 60%,transparent)}
 /* --- Stop Sales rework 2026-12-01 «Fechas primero» (clases ssx-*) --- */
 .ssx{container-type:inline-size;display:grid;gap:14px}
+/* Destinos (fila de fichas) y barra con la vista, el origen del dato y «Exportar». Miden lo mismo cargando que cargado. */
+.ss-destinos{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:14px}
+.ssx-dest{min-height:38px;padding:0 13px;border:1px solid var(--line2);border-radius:999px;background:transparent;color:var(--muted);font:inherit;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;transition:color .16s,border-color .16s,background .16s}
+.ssx-dest:hover{color:var(--txt);border-color:var(--muted2)}
+.ssx-dest.on{border-color:var(--accent);background:var(--accent-soft);color:var(--accent-txt);font-weight:700}
+.ssx-dest:focus-visible,.ssx-exp:focus-visible,.ssx-btn:focus-visible,.ssx-ver:focus-visible,.ssx-link:focus-visible,.ssx-libres button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ssx-barra{display:flex;flex-wrap:wrap;align-items:center;gap:9px 14px;margin-bottom:14px}
+.ssx-barra .ssx-vistas{flex:none;margin:0}
+.ssx-barra .ssx-vistas .seg{font-size:13px}
+.ss-fresco{flex:1 1 300px;min-width:0;min-height:44px;display:flex;align-items:center;gap:4px 12px;font-size:13px;line-height:1.35;color:var(--muted)}
+.ss-fresco b{color:var(--txt)}
+.ss-fresco .ssx-link{flex:none;white-space:nowrap}
+.ss-fresco.viejo>span,.ss-fresco.viejo b{color:var(--amber)}
+.ssx-btn.ssx-exportar{flex:none;min-height:44px;padding:0 16px;font-size:13.5px}
+.ssx-btn:disabled{opacity:.45;cursor:default}
+.ss-cargando .ssx-oficina{visibility:hidden}
 .ssx-q{display:grid;gap:11px;margin:0}
-.ssx-q h2{margin:0}
+.ssx-q-cab{display:flex;align-items:center;justify-content:space-between;gap:11px;min-height:24px}
+.ssx-q h2,.ssx-cal-cab h2{margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em}
 .ssx-q-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr) auto minmax(0,1.4fr);gap:9px;align-items:end}
-.ssx-fld{display:grid;gap:4px;min-width:0}
-.ssx-fld>span{font-size:9.5px;font-weight:800;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.ssx-fld .ei{height:44px;width:100%;min-width:0}
-.ssx-flecha{align-self:center;padding-top:16px;color:var(--muted2)}
-.ssx-noches{height:44px;display:grid;place-items:center;padding:0 13px;border-radius:999px;background:rgba(var(--accent-rgb),.14);color:var(--accent-ink);font-weight:800;font-size:12.5px;white-space:nowrap}
-.ssx-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 12px;font-size:11.5px;color:var(--muted)}
-.ssx-link{border:0;background:none;padding:4px 0;font:inherit;font-weight:700;color:var(--accent-ink);cursor:pointer}
+.ssx-fld{display:grid;gap:5px;min-width:0}
+.ssx-fld>span{font-size:12.5px;font-weight:600;color:var(--muted)}
+.ssx-fld .ei{height:46px;width:100%;min-width:0}
+.ssx-flecha{height:46px;display:grid;place-items:center;color:var(--muted2)}
+.ssx-noches{height:46px;min-width:96px;display:grid;place-items:center;padding:0 13px;border-radius:999px;background:rgba(var(--accent-rgb),.14);color:var(--accent-ink);font-weight:800;font-size:13px;white-space:nowrap}
+.ssx-link{border:0;background:none;padding:4px 0;font:inherit;font-size:13px;font-weight:700;color:var(--accent-ink);cursor:pointer}
 .ssx-link:disabled{opacity:.45;cursor:default}
-.ssx-res{display:grid;gap:16px}
-.ssx-grp{display:grid;gap:7px}
-.ssx-grp-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 9px;padding:0 2px}
-.ssx-grp-h h3{margin:0;font-size:13.5px;font-weight:800;color:var(--txt);display:flex;align-items:center;gap:7px}
-.ssx-grp-h h3 i{width:9px;height:9px;border-radius:3px;background:var(--c)}
+.ssx-res{display:grid;gap:22px}
+.ssx-grp{display:grid;grid-template-columns:minmax(0,1fr);gap:9px}
+.ssx-grp-h{display:flex;align-items:baseline;flex-wrap:wrap;gap:2px 11px;padding:0 2px}
+.ssx-grp-h h3{margin:0;font-size:15px;font-weight:800;color:var(--txt);display:flex;align-items:center;gap:7px}
+.ssx-grp-h h3 i{width:10px;height:10px;border-radius:3px;background:var(--c)}
 .ssx-grp-h h3 em{font-style:normal;font-weight:700;color:var(--muted)}
-.ssx-grp-h p{margin:0;font-size:11.5px;color:var(--muted)}
-.ssx-ver{margin-left:auto;border:0;background:none;font:inherit;font-weight:700;color:var(--accent-ink);cursor:pointer;padding:6px 4px;min-height:32px}
+.ssx-grp-h p{margin:0;font-size:13px;color:var(--muted)}
+.ssx-ver{margin-left:auto;border:0;background:none;font:inherit;font-size:13px;font-weight:700;color:var(--accent-ink);cursor:pointer;padding:6px 4px;min-height:36px}
 .ssx-lista{border:1px solid var(--line);border-radius:14px;background:rgba(var(--ink-rgb),.025);overflow:hidden}
-.ssx-fila{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:5px 14px;align-items:center;padding:9px 14px;border-top:1px solid var(--line)}
+.ssx-fila{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr) auto;gap:7px 14px;align-items:center;padding:11px 14px;border-top:1px solid var(--line)}
 .ssx-fila:first-child{border-top:0}
-.ssx-fila:hover{background:rgba(var(--ink-rgb),.04)}
+.ssx-fila:hover,.ssx-tl-f:not(.ssx-tl-cab):hover{background:rgba(var(--ink-rgb),.04)}
 .ssx-fila.ssx-sub{padding-left:30px;background:rgba(var(--ink-rgb),.012)}
-.ssx-fila.ssx-sub .ssx-nom{font-weight:600;font-size:12.5px;color:var(--muted)}
-.ssx-hab-nom{display:inline-block;padding:4px 0}
-.ssx-habs{display:grid;gap:6px;margin-top:8px}
-.ssx-hab-res{display:flex;align-items:center;gap:8px;font-size:12.5px;color:var(--txt)}
-.ssx-hab-res i{width:14px;color:var(--muted)}
-.ssx-hab-res.ok i{color:var(--green)}
-.ssx-hab-res.stop i{color:var(--danger)}
-.ssx-hab-res.req i,.ssx-hab-res.nd i{color:var(--amber)}
+.ssx-sub .ssx-nom{font-weight:600;font-size:13px;color:var(--muted)}
+.ssx-hab-nom{display:inline-block;padding:4px 0;overflow-wrap:anywhere}
+.ssx-habs{display:grid;gap:7px;margin-top:9px;width:100%}
+.ssx-hab-res{display:flex;align-items:center;flex-wrap:wrap;gap:4px 9px;font-size:13px;color:var(--txt)}
+.ssx-hab-res>i{width:14px;color:var(--muted)}
+.ssx-hab-res.ok>i{color:var(--green)}
+.ssx-hab-res.stop>i{color:var(--danger)}
+.ssx-hab-res.req>i,.ssx-hab-res.nd>i{color:var(--amber)}
 .ssx-hab-res span{color:var(--muted)}
-.ssx-hab-proc{margin-bottom:6px}
-.ssx-hab-proc>b{display:block;font-size:11.5px;color:var(--txt)}
+.ssx-hab-proc{margin-bottom:7px}
+.ssx-hab-proc>b{display:block;color:var(--txt)}
 .ssx-nom button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.ssx-nom{min-width:0;font-weight:700;color:var(--txt)}
-.ssx-nom button{min-height:32px;max-width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}
-.ssx-nom button i{margin-right:7px;color:var(--muted);font-size:9px}
+.ssx-nom{min-width:0;font-size:14px;font-weight:700;color:var(--txt)}
+.ssx-nom button{min-height:36px;max-width:100%;border:0;background:none;color:inherit;font:inherit;text-align:left;padding:4px 0;cursor:pointer;overflow-wrap:anywhere}
+.ssx-nom button i{margin-right:9px;color:var(--muted);font-size:10px;transition:transform .16s}
 .ssx-nom button[aria-expanded="true"] i{transform:rotate(90deg)}
 .ssx-nom .ss-fuera{margin-left:7px;vertical-align:1px}
-.ssx-nota{font-size:11.5px;color:var(--muted);line-height:1.45}
+.ssx-nota{min-width:0;font-size:13px;color:var(--muted);line-height:1.4}
 .ssx-nota b{color:var(--txt)}
-.ssx-det{grid-column:1/-1;display:grid;gap:2px;font-size:11.5px;line-height:1.5;color:var(--muted2);padding-top:2px}
-.ssx-tag{display:inline-block;padding:1px 8px;border-radius:999px;font-size:10.5px;font-weight:700;background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
-.ssx-btn{border:1px solid var(--line2);background:rgba(var(--ink-rgb),.04);color:var(--txt);border-radius:10px;padding:0 13px;min-height:36px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.ssx-nota small{display:block;font-size:12.5px;color:var(--muted)}
+.ssx-det{grid-column:1/-1;display:grid;justify-items:start;gap:2px;font-size:12.5px;line-height:1.5;color:var(--muted);padding-top:2px}
+.ssx-tag{display:inline-block;padding:2px 9px;border-radius:999px;font-size:12px;font-weight:700;background:color-mix(in srgb,var(--green) 18%,transparent);color:var(--green)}
+.ssx-btn{border:1px solid var(--line2);background:rgba(var(--ink-rgb),.04);color:var(--txt);border-radius:10px;padding:0 13px;min-height:38px;font:inherit;font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap;transition:border-color .16s,background .16s}
+.ssx-btn:hover:not(:disabled):not(.pri){border-color:var(--muted2);background:rgba(var(--ink-rgb),.07)}
 .ssx-btn.pri{border-color:transparent;background:var(--accent);color:var(--on-accent)}
-.ssx-accs{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;align-items:center}
+.ssx-accs,.ssx-pie{display:flex;flex-wrap:wrap;gap:7px;align-items:center}
+.ssx-accs{justify-content:flex-end}
 .ssx-btn.ssx-edit{border-color:color-mix(in srgb,var(--accent) 40%,var(--line2));color:var(--accent-ink)}
-.ssx-btn i{font-size:10px;margin-right:3px}
-.ssx-btn.ssx-edit-mini{min-height:30px;padding:0 10px;font-size:11.5px}
-.ssx-veredicto .ssx-accs{margin-top:6px}
-.ssx-veredicto .ssx-accs .ssx-btn{margin-top:0}
+.ssx-btn i{font-size:11px;margin-right:4px}
+.ssx-btn.ssx-edit-mini{min-height:32px;padding:0 11px;font-size:12px}
+.ssx-exp{justify-self:end;border:1px solid transparent;border-radius:10px;background:transparent;color:var(--muted);min-height:38px;padding:0 9px;font:inherit;font-size:12.5px;font-weight:600;white-space:nowrap;cursor:pointer;transition:color .16s,border-color .16s}
+.ssx-exp i{font-size:11px;margin-right:4px}
+.ssx-exp:hover{color:var(--txt);border-color:var(--line2)}
+.ssx-det .ssx-exp{justify-self:start;margin:4px 0 0;border-color:var(--line2);color:var(--txt)}
+.ssx-pie{margin-top:7px}
+.ssx-pie .ssx-exp{border-color:var(--line2);color:var(--txt);min-height:40px;padding:0 13px;font-size:13px;font-weight:700}
 .ssx-hab-res .ssx-accs{margin-left:auto}
-.ssx-tira{display:flex;flex-wrap:wrap;gap:3px}
-.ssx-tira i{display:grid;place-items:center;width:30px;height:28px;border-radius:7px;font-style:normal;font-size:9.5px;font-weight:800;line-height:1.05;text-align:center;background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
-.ssx-tira i small{display:block;font-size:8px;font-weight:700;opacity:.8}
+.ssx-tira{display:flex;flex-wrap:wrap;gap:3px;min-width:0}
+.ssx-tira i{display:grid;place-items:center;width:30px;height:30px;border-radius:7px;font-style:normal;font-size:10px;font-weight:800;line-height:1.05;text-align:center;background:color-mix(in srgb,var(--green) 15%,transparent);color:var(--green)}
+.ssx-tira i small{display:block;font-size:9.5px;font-weight:700;opacity:.85}
 .ssx-tira i.conf{background:var(--green);color:var(--bg)}
 .ssx-tira i.req,.ssx-tira i.viejo{background:var(--amber);color:var(--bg)}
 .ssx-tira i.stop{background:var(--danger);color:var(--bg)}
 .ssx-tira i.nada{background:transparent;border:1px dashed var(--line2);color:var(--muted)}
-.ssx-tira.larga{flex-wrap:nowrap;gap:1px}
-.ssx-tira.larga i{flex:1;width:auto;min-width:0;height:16px;border-radius:2px}
-.ssx-tira.larga i.libre,.ssx-tira.larga i.nada{background:var(--line);border:0}
+/* Próximos 45 días: la cabecera y cada tira comparten la grilla de --n columnas, así el eje cae sobre las celdas. */
+.ssx-tl{--n:45;border:1px solid var(--line);border-radius:14px;background:rgba(var(--ink-rgb),.025)}
+.ssx-tl-f{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,2.3fr) minmax(0,1.15fr) 96px;gap:4px 16px;align-items:center;min-height:58px;padding:7px 14px;border-top:1px solid var(--line)}
+.ssx-tl-f:first-child{border-top:0}
+.ssx-tl-f:last-child{border-radius:0 0 14px 14px}
+.ssx-tl-f.ssx-sub{min-height:46px;padding-top:4px;padding-bottom:4px;background:rgba(var(--ink-rgb),.012)}
+.ssx-tl-f.ssx-sub .ssx-nom{padding-left:19px}
+.ssx-tl-f>.ssx-accs{grid-column:1/-1;justify-content:flex-start}
+.ssx-tl-cab{position:sticky;top:0;z-index:2;min-height:50px;border-radius:14px 14px 0 0;background:var(--panel-solid);border-bottom:1px solid var(--line2);font-size:12.5px;font-weight:600;color:var(--muted)}
+.ssx-tl-cab+.ssx-tl-f{border-top:0}
+.ssx-eje,.ssx-tira.larga{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:0 1px;min-width:0}
+.ssx-eje{font-size:11.5px;line-height:1.35;font-variant-numeric:tabular-nums}
+.ssx-eje b{grid-row:1;min-width:0;white-space:nowrap;font-weight:700;color:var(--txt);text-transform:capitalize}
+.ssx-eje span{grid-row:2;min-width:0;white-space:nowrap}
+.ssx-tira.larga i{width:auto;min-width:0;height:24px;border-radius:2px}
+.ssx-tira.larga i.libre{background:color-mix(in srgb,var(--green) 28%,transparent)}
+.ssx-tira.larga i.nada{background:var(--line);border:0}
+.ssx-tira.larga i.mes{box-shadow:-1px 0 0 var(--txt)}
+.ssx-libres{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,230px),1fr));gap:0 14px;border:1px solid var(--line);border-radius:14px;background:rgba(var(--ink-rgb),.025);padding:7px 14px}
+.ssx-libres button{display:flex;align-items:center;gap:9px;min-width:0;min-height:40px;border:0;border-radius:8px;background:none;color:var(--txt);font:inherit;font-size:13.5px;font-weight:600;text-align:left;cursor:pointer}
+.ssx-libres button:hover{color:var(--accent-ink)}
+.ssx-libres button>span:first-of-type{min-width:0;overflow-wrap:anywhere}
+.ssx-libres i{flex:none;width:10px;height:10px;border-radius:3px;background:var(--line2)}
+.ssx-libres.si i{background:color-mix(in srgb,var(--green) 55%,transparent)}
+.ssx-sk-nom{height:14px;border-radius:7px}
+.ssx-sk-tira{height:24px;border-radius:4px}
+.ssx-sk-nota{height:14px;width:72%;border-radius:7px}
+.ssx-tl :is(.ssx-sk-nom,.ssx-sk-tira,.ssx-sk-nota){background:rgba(var(--ink-rgb),.07)}
 /* Tooltip propio de las tiras (ssxTip en app.js): instantáneo, también con el dedo. */
 .ssx-tira{touch-action:pan-y;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 .ssx-tira i{cursor:default;transition:transform .08s,box-shadow .08s}
@@ -7775,13 +7817,21 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .tip-presionando,.tip-presionando *{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 @media (max-width:760px){.tip-lotus{padding:9px 13px;font-size:13px;border-radius:12px}}
 @media (prefers-reduced-motion:reduce){.tip-lotus,.tip-lotus.on,.tip-lotus.abajo{transform:none;transition:opacity .01s}}
-.ssx-fila.pano{grid-template-columns:minmax(0,1fr) minmax(0,2.2fr) minmax(0,1fr)}
-.ssx-pano{min-width:0}
-.ssx-fila.pano .ssx-btn,.ssx-vacio .ssx-btn{grid-column:1/-1;justify-self:start;margin-top:4px}
-.ssx-eje{display:flex;justify-content:space-between;font-size:9.5px;color:var(--muted2);margin-top:2px;font-variant-numeric:tabular-nums}
-.ssx-ley{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;color:var(--muted);padding:0 2px}
-.ssx-ley span{display:inline-flex;align-items:center;gap:5px}
-.ssx-ley i{width:11px;height:11px;border-radius:3px;background:var(--c)}
+.ssx-ley{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:12.5px;color:var(--muted);padding:0 2px}
+.ssx-ley span{display:inline-flex;align-items:center;gap:7px}
+.ssx-ley i{width:12px;height:12px;border-radius:3px;background:var(--c)}
+/* Hoja «Exportar disponibilidad» */
+.ssx-hoja-campos{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.ssx-hoja-campos .ssx-ancho{grid-column:1/-1}
+.ssx-hoja-campos [hidden]{display:none}
+.ssx-previa-t{margin:14px 0 5px;font-size:12.5px;font-weight:600;color:var(--muted)}
+.ssx-previa{margin:0;max-height:min(260px,34vh);overflow:auto;padding:11px 14px;border:1px solid var(--line);border-radius:12px;background:rgba(var(--ink-rgb),.03);color:var(--txt);font:inherit;font-size:13px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.ssx-previa:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.ssx-previa:empty{display:none}
+#ss-exp-error{margin-top:11px}
+#ss-exp-error[hidden]{display:none}
+.ssx-hoja-acc{display:flex;gap:11px;padding:14px 0 0}
+.ssx-hoja-acc .dbtn{margin:0;min-height:46px}
 .ssx-vacio{border:1px dashed var(--line2);border-radius:14px;padding:14px 16px;font-size:12.5px;color:var(--muted)}
 .ssx-veredicto{--c:var(--green);display:grid;gap:5px;justify-items:start;border-radius:14px;padding:14px 16px;border:1px solid color-mix(in srgb,var(--c) 38%,transparent);background:color-mix(in srgb,var(--c) 12%,transparent);font-size:12.5px;color:var(--muted)}
 .ssx-veredicto.no{--c:var(--danger)}
@@ -7791,8 +7841,7 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ssx-veredicto .ssx-tira{margin-top:6px}
 .ssx-veredicto .ssx-det{padding-top:4px}
 .ssx-veredicto .ssx-btn{margin-top:6px;min-height:40px}
-#ss-cal-box[hidden],#ss-fechas-box[hidden],.ssx-meta:has(#ss-v-limpiar[hidden]){display:none}
-.ssx-vistas{margin-bottom:14px}
+#ss-cal-box[hidden],#ss-fechas-box[hidden],#ss-v-limpiar[hidden],#ss-ver-pdf[hidden]{display:none}
 .ssx-cal{margin:0;container-type:inline-size}
 .ssx-cal-cab{display:flex;flex-wrap:wrap;gap:11px 14px;align-items:center;justify-content:space-between;margin-bottom:14px}
 .ssx-cal-cab h2{margin:0}
@@ -7801,17 +7850,30 @@ button.pv-falta-i:hover{background:color-mix(in srgb,var(--amber) 30%,transparen
 .ssx-dia-it:first-of-type{border-top:0}
 .ssx-dia-top{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
 .ssx-dia-top b{font-size:12.5px;color:var(--txt);margin-right:auto}
-@container (max-width:600px){
+@container (max-width:680px){
   .ssx-q-row{grid-template-columns:minmax(0,1fr) auto minmax(0,1fr)}
-  .ssx-noches{grid-column:1/-1;justify-self:start;height:auto;padding:4px 12px}
+  .ssx-noches{grid-column:1/-1;justify-self:start;height:auto;padding:5px 13px}
   .ssx-hotel{grid-column:1/-1}
   .ssx-fila{grid-template-columns:minmax(0,1fr);padding:11px 12px}
   .ssx-fila .ssx-btn{justify-self:stretch;min-height:44px}
-  .ssx-fila .ssx-accs{display:grid;gap:6px;width:100%}
+  .ssx-fila .ssx-accs{display:grid;gap:7px;width:100%}
   .ssx-fila .ssx-accs .ssx-btn{width:100%}
-  .ssx-tira i{width:34px;height:32px}
-  .ssx-tira.larga i{width:auto;height:16px}
-  .ssx-fila.pano{grid-template-columns:minmax(0,1fr)}
+  .ssx-tira:not(.larga) i{width:34px;height:34px}
+  /* Teléfono: nombre y «Exportar» arriba; la tira y la situación, a todo el ancho. */
+  .ssx-tl-f{grid-template-columns:minmax(0,1fr) auto;gap:4px 9px;padding:9px 12px}
+  .ssx-tl-f>.ssx-nom,.ssx-tl-f>.ssx-sk-nom{order:-2}
+  .ssx-tl-f>.ssx-exp{order:-1;min-height:44px}
+  .ssx-tl-f>:is(.ssx-tira,.ssx-nota,.ssx-eje,.ssx-sk-tira,.ssx-sk-nota){grid-column:1/-1}
+  .ssx-tl-f.ssx-sub .ssx-nom{padding-left:0}
+  .ssx-tl-cab{position:static;min-height:0}
+  .ssx-tl-cab>span{display:none}
+  .ssx-libres button{min-height:44px}
+}
+@media(max-width:760px){
+  .ssx-dest{min-height:44px}
+  .ssx-barra .ssx-vistas{flex:1 1 100%}
+  .ssx-barra .ss-fresco{order:3;flex-basis:100%;justify-content:space-between}
+  .ssx-btn.ssx-exportar{flex:1 1 100%}
 }
 .ss-disp-form{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px;margin-top:12px}
 .ss-disp-form label,.ss-disp-txt{display:block}
@@ -15412,18 +15474,18 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
          esconde toda la SECCIÓN del menú, y acá la sección entera sí debe
          verse -- solo esta caja de adentro es admin-only. -->
     <section class="section" id="sec-stop-sales">
-      <!-- Pestañas por destino: las pinta ssPintarDestinos desde stop_sales_tablero. -->
-      <div class="seg-group chips-scroll ss-destinos" id="ss-destinos" role="group" aria-label="Destino de Stop Sales">
-        <button type="button" class="seg on" data-ss-destino="margarita" aria-pressed="true">Margarita</button>
-        <button type="button" class="seg" data-ss-destino="los roques" aria-pressed="false">Los Roques</button>
-      </div>
-      <div class="seg-group ssx-vistas" id="ss-vistas" role="group" aria-label="Vista de Stop Sales">
-        <button type="button" class="seg on" data-ss-vista="fechas" aria-pressed="true" aria-controls="ss-fechas-box">Fechas primero</button>
-        <button type="button" class="seg" data-ss-vista="calendario" aria-pressed="false" aria-controls="ss-cal-box">Calendario</button>
-      </div>
-      <div class="ss-fresco" id="ss-fresco">
-        <span id="ss-pdf-meta">Buscando el último PDF de BT…</span>
-        <button class="ssx-link" id="ss-ver-pdf" type="button" disabled>Ver PDF original</button>
+      <!-- Destinos: los pinta ssPintarDestinos (los de la última vez mientras carga). -->
+      <div class="chips-scroll ss-destinos" id="ss-destinos" role="group" aria-label="Destino"></div>
+      <div class="ssx-barra">
+        <div class="seg-group ssx-vistas" id="ss-vistas" role="group" aria-label="Vista de Stop Sales">
+          <button type="button" class="seg on" data-ss-vista="fechas" aria-pressed="true" aria-controls="ss-fechas-box">Fechas primero</button>
+          <button type="button" class="seg" data-ss-vista="calendario" aria-pressed="false" aria-controls="ss-cal-box">Calendario</button>
+        </div>
+        <div class="ss-fresco" id="ss-fresco">
+          <span id="ss-pdf-meta">Buscando el último PDF de BT…</span>
+          <button class="ssx-link" id="ss-ver-pdf" type="button" disabled>Ver PDF original</button>
+        </div>
+        <button type="button" class="ssx-btn ssx-exportar" id="ss-exportar" disabled><i class="fas fa-file-export" aria-hidden="true"></i> Exportar</button>
       </div>
       <div class="card ssx-cal" id="ss-cal-box" hidden>
         <div class="ssx-cal-cab">
@@ -15434,7 +15496,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
       </div>
       <div class="ssx" id="ss-fechas-box">
         <div class="card ssx-q">
-          <h2>¿Puedo vender?</h2>
+          <div class="ssx-q-cab"><h2>¿Puedo vender?</h2><button class="ssx-link" id="ss-v-limpiar" type="button" hidden>Quitar fechas</button></div>
           <div class="ssx-q-row">
             <label class="ssx-fld"><span>Entrada</span><input type="date" class="ei" id="ss-v-entrada"></label>
             <div class="ssx-flecha" aria-hidden="true">→</div>
@@ -15442,13 +15504,11 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
             <div class="ssx-noches" id="ss-v-noches" aria-live="polite">— noches</div>
             <label class="ssx-fld ssx-hotel"><span>Hotel (opcional)</span><select class="ei" id="ss-v-hotel" data-sel-hoteles><option value="">Todos los hoteles</option></select></label>
           </div>
-          <div class="ssx-meta">
-            <button class="ssx-link" id="ss-v-limpiar" type="button" hidden>Quitar fechas</button>
-          </div>
         </div>
         <div id="ss-v-resultado" class="ssx-res" aria-live="polite"></div>
       </div>
 
+      <div class="ssx-oficina">
       <details class="dsec ss-admin" id="ss-admin-box" style="margin-top:14px">
         <summary><i class="fas fa-cloud-arrow-up dsec-ic"></i> Cargar PDF nuevo de BT Travel <span class="ss-admin-meta" id="ss-admin-ultima"></span><i class="fas fa-chevron-down dsec-arrow"></i></summary>
         <div class="dsec-body">
@@ -15509,6 +15569,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
         </div>
         </div>
       </details>
+      </div>
     </section>
 
     <!-- ANUNCIOS META (ads-meta.js + EF ads-meta-zernio) -->
@@ -16591,6 +16652,26 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   <div id="confirmar-sheet-acciones" style="display:flex;gap:10px;padding:14px 0 0">
     <button class="dbtn" id="confirmar-sheet-cancelar" type="button" style="flex:1">Cancelar</button>
     <button class="dbtn save" id="confirmar-sheet-ok" type="button" style="flex:1">Confirmar</button>
+  </div>
+</div>
+
+<!-- Stop Sales › Exportar (ssExpAbrir en app.js, stop-sales-exportar.js): todos los destinos, uno, un hotel o una habitación. -->
+<div class="sheet" id="ss-exp-sheet" role="dialog" aria-labelledby="ss-exp-titulo">
+  <div class="sheet-handle"></div>
+  <div class="sheet-cab"><div class="sheet-title" id="ss-exp-titulo">Exportar disponibilidad</div><button class="sheet-x" type="button" data-cerrar-sheet="ss-exp-sheet" aria-label="Cerrar"><i class="fas fa-xmark"></i></button></div>
+  <div class="ssx-hoja-campos">
+    <label class="ssx-fld"><span>Destino</span><select class="ei" id="ss-exp-destino"></select></label>
+    <label class="ssx-fld"><span>Hotel o posada</span><select class="ei" id="ss-exp-hotel" data-sel-hoteles></select></label>
+    <label class="ssx-fld ssx-ancho" id="ss-exp-hab-l" hidden><span>Habitación, casa o cabaña</span><select class="ei" id="ss-exp-hab"></select></label>
+    <label class="ssx-fld"><span>Primera noche</span><input type="date" class="ei" id="ss-exp-desde"></label>
+    <label class="ssx-fld"><span>Última noche</span><input type="date" class="ei" id="ss-exp-hasta"></label>
+  </div>
+  <div class="edit-err" id="ss-exp-error" role="alert" hidden></div>
+  <div class="ssx-previa-t">Así queda el texto</div>
+  <pre class="ssx-previa" id="ss-exp-previa" tabindex="0" aria-label="Vista previa del texto"></pre>
+  <div class="sheet-acciones ssx-hoja-acc">
+    <button class="dbtn gh" id="ss-exp-copiar" type="button"><i class="fas fa-copy"></i> Copiar texto</button>
+    <button class="dbtn save" id="ss-exp-pdf" type="button"><i class="fas fa-file-pdf"></i> Ver PDF</button>
   </div>
 </div>
 
