@@ -9982,7 +9982,7 @@ let advPeriodo = null, genAdvPeriodo = 0;
 function renderAdvisors(datosPeriodo) {
   if (datosPeriodo === undefined && val('ase-desde') && val('ase-hasta')) { if (!advPeriodo) return; datosPeriodo = advPeriodo; }
   const src = datosPeriodo || STATS.by_advisor;
-  const e = sortEntries(src), max = Math.max(...e.map(x => x[1]), 1), total = e.reduce((s, x) => s + x[1], 0) || 1;
+  const e = sortEntries(src).filter(([nombre]) => !esAsesorAparte(nombre)), max = Math.max(...e.map(x => x[1]), 1), total = e.reduce((s, x) => s + x[1], 0) || 1;
   aseAbierto = null;
   const parte = v => { const p = 100 * v / total; return p > 0 && p < 1 ? '<1%' : Math.round(p) + '%'; };
   const filaHistorico = datosPeriodo ? '' : `<div class="cg-row cg-hist"><span class="cg-persona"><span class="cg-ini">H</span><span class="cg-nombre">Históricos / inactivos</span></span><span class="cg-bar"></span><b class="cg-n">${fmt(STATS.historico_inactivo)}</b><span class="cg-pct"></span><span></span></div>`;
@@ -10148,6 +10148,7 @@ let genCargaRendimiento = 0;
 const rangoAtencionCaracas = (fd, fh) => [fd ? new Date(fd + 'T00:00:00-04:00').toISOString() : null, fh ? new Date(Date.parse(fh + 'T00:00:00-04:00') + 864e5).toISOString() : null];
 async function contarLeadsNuevos(desde, hasta) {
   let q = sinLeadsDeVoucher(filtrarLeadsComerciales(sb.from('leads').select('id', { count: 'exact', head: true })));
+  if (ROL !== 'asesor') q = sinLeadsAparte(q);
   if (desde) q = q.gte('fecha_creacion', desde);
   if (hasta) q = q.lt('fecha_creacion', hasta);
   const { count, error } = await q;
@@ -10186,7 +10187,7 @@ async function cargarRendimientoAsesores() {
 // Lo que espera ahora mismo, sin importar el período: clientes ya gestionados que volvieron a escribir.
 function reingresosAhoraHtml(r) {
   if (r?.error) return RPC_INEXISTENTE(r.error) ? '' : '<p class="muted rend-re-error" role="status">No se pudieron cargar los clientes que volvieron a escribir.</p>';
-  const filas = Array.isArray(r?.data) ? r.data : [];
+  const filas = (Array.isArray(r?.data) ? r.data : []).filter(f => !esAsesorAparte(f.asesor));
   if (!filas.length) return '';
   const vencidas = filas.filter(f => f.vencido).length;
   const consultas = filas.length === 1 ? 'consulta repetida' : 'consultas repetidas';
@@ -10211,6 +10212,7 @@ function sumarReingresos(datos, re) {
   const filas = datos.asesores.map(v => ({ ...v }));
   const hayUnicos = datos.totales?.asignados_unicos != null;
   re.asesores.forEach(r => {
+    if (esAsesorAparte(r.asesor)) return;
     let v = filas.find(x => x.asesor === r.asesor);
     if (!v) filas.push(v = { asesor: r.asesor, recibidas: 0, atendidos: 0, pendientes: 0, perdidos: 0, manuales: 0, manuales_por_motivo: { manual_no_puedo: 0, admin_manual: 0 }, automaticos: 0, sin_evidencia: 0, ...(hayUnicos ? { reasignados_unicos: 0, asignados_unicos: 0 } : {}) });
     ['recibidas', 'atendidos', 'pendientes', 'sin_evidencia'].forEach(k => { v[k] = (Number(v[k]) || 0) + (Number(r[k]) || 0); });
@@ -10228,7 +10230,8 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
   box.innerHTML = `<div class="rend-res">${kpiLeads()}</div><p class="muted" role="status">${esc(aviso)}</p>`;
     return;
   }
-  const entries = datos.asesores.filter(v => v.recibidas > 0);
+  const entries = datos.asesores.filter(v => v.recibidas > 0 && !esAsesorAparte(v.asesor));
+  const aparte = datos.asesores.filter(v => esAsesorAparte(v.asesor));
   const tieneUnicos = v => v.asignados_unicos != null && v.reasignados_unicos != null;
   const tasa = v => {
     if (tieneUnicos(v)) return cantidad(v.asignados_unicos) ? Math.round(1000 * cantidad(v.reasignados_unicos) / cantidad(v.asignados_unicos)) / 10 : null;
@@ -10238,7 +10241,9 @@ function renderRendimiento(datos, leadsNuevos, errorInforme) {
   const pct = n => n === null ? '—' : n.toLocaleString('es', { maximumFractionDigits: 1 }) + '%';
   const suma = campo => entries.reduce((s, v) => s + cantidad(v[campo]), 0);
   const total = { atendidos: suma('atendidos'), perdidos: suma('perdidos') };
-  const totales = datos.totales || {};
+  const totales = { ...(datos.totales || {}) };
+  if (totales.asignados_unicos != null) totales.asignados_unicos = Math.max(0, Number(totales.asignados_unicos) - aparte.reduce((s, v) => s + (Number(v.asignados_unicos) || 0), 0));
+  if (totales.reasignados_unicos != null) totales.reasignados_unicos = Math.max(0, Number(totales.reasignados_unicos) - aparte.reduce((s, v) => s + (Number(v.reasignados_unicos) || 0), 0));
   const hayTotalesUnicos = totales.asignados_unicos != null && totales.reasignados_unicos != null;
   const totalReasig = hayTotalesUnicos ? cantidad(totales.reasignados_unicos) : total.perdidos;
   const totalAsignados = hayTotalesUnicos ? cantidad(totales.asignados_unicos) : 0;
@@ -11584,6 +11589,7 @@ function sinLeadsDeVoucher(q) {
 }
 // Asesores cuyos leads no salen en la lista general de Leads del admin, solo en su propia cuenta (dueño, 2026-12-29).
 const ASESORES_LEADS_APARTE = ['Judith López'];
+const esAsesorAparte = nombre => ASESORES_LEADS_APARTE.includes(nombre);
 function sinLeadsAparte(q) {
   return q.or(`asesor.is.null,asesor.not.in.(${ASESORES_LEADS_APARTE.map(a => `"${a}"`).join(',')})`);
 }
@@ -53544,7 +53550,6 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-29', id: '2026-12-29-leads-judith-aparte', roles: ['admin'], emoji: '🗂️', titulo: 'Leads: los de Judith ya no salen en la lista general', texto: 'Los leads de Judith López quedan solo en su cuenta. Si necesitas ver uno, elige su nombre en el filtro Asesor o busca al cliente por nombre o teléfono. Los totales del Dashboard la siguen contando.' },
   { fecha: '2026-12-29', id: '2026-12-29-paikla-piscina-del-conjunto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏊', titulo: 'Paikla: las casas sin piscina propia muestran la del conjunto', texto: 'En Cotizaciones, Paikla #8 y Paikla Sencillo ahora dicen «Sin Piscina Privada, con Piscina Residencial del Conjunto». La foto de esa piscina sale entre las fotos de la casa y en el PDF que recibe el cliente. Precios y cupo no cambian.' },
   { fecha: '2026-12-29', id: '2026-12-29-chats-lyra-proveedores', roles: ['admin', 'asesor', 'administrativo'], emoji: '💬', titulo: 'Mira lo que Lyra habla con los proveedores', texto: 'En Disponibilidad hay una pestaña nueva: «Chats con proveedores». Ahí lees lo que Lyra le escribió a cada posada u hotel por tus solicitudes y lo que le contestaron. También sale dentro de cada solicitud. Los administradores ven todas las conversaciones. Es solo para leer.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-28', id: '2026-12-28-stop-sales-exportar', roles: ['admin', 'administrativo', 'asesor'], emoji: '📤', titulo: 'Stop Sales: exporta la disponibilidad a PDF o texto', texto: 'Toca «Exportar» y elige qué quieres mandar: todos los destinos, uno solo, un hotel o una habitación, con las fechas que necesites. Sale en PDF con el membrete o en texto listo para pegar en WhatsApp. La pantalla también es más clara: una sola línea de fechas para todos los hoteles, qué pasa con cada uno escrito al lado, y los que no tienen bloqueos aparte, por nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
