@@ -317,6 +317,50 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-ch-pie textarea{flex:1;min-height:40px;max-height:120px;resize:none}
 .dp-sug{display:flex;flex-wrap:wrap;gap:7px}
 .dp-escribe{display:flex;align-items:center;gap:7px;font-size:11.5px;color:var(--muted)}
+.dp-chats{display:grid;grid-template-columns:minmax(250px,340px) minmax(0,1fr);height:70vh;min-height:440px;border:1px solid var(--line);border-radius:14px;background:var(--panel);overflow:hidden}
+.dp-cl{display:flex;flex-direction:column;min-width:0;min-height:0;border-right:1px solid var(--line)}
+.dp-cl-b{display:flex;align-items:center;gap:9px;margin:11px 11px 7px;padding:0 11px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--muted)}
+.dp-cl-b:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.dp-cl-b input{flex:1;min-width:0;min-height:42px;border:0;background:transparent;color:var(--txt);font:inherit;font-size:14px;outline:none}
+.dp-cl-f{display:flex;flex-wrap:wrap;gap:6px;padding:0 11px 9px}
+.dp-cl-f:empty{display:none}
+.dp-cl-f .dp-op{min-height:36px;font-size:13px}
+.dp-cl-l{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;border-top:1px solid var(--line)}
+.dp-cl-i{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:3px 11px;align-items:start;width:100%;padding:11px;border:0;border-bottom:1px solid var(--line);background:transparent;color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:background .16s}
+.dp-cl-i:hover{background:var(--bg2)}
+.dp-cl-i[aria-current="true"]{background:var(--accent-soft);box-shadow:inset 3px 0 0 var(--accent)}
+.dp-cl-i:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dp-cl-i .dp-ava,.dp-ct-cab .dp-ava{width:38px;height:38px;font-size:13px}
+.dp-cl-n{display:flex;flex-direction:column;gap:4px;min-width:0}
+.dp-cl-n>b{font-size:14px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.dp-cl-n>small{font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dp-cl-n .dp-chips{align-items:center;font-size:12px;color:var(--muted)}
+.dp-chats .dp-chip,[data-chats-sol] .dp-chip{font-size:12px;letter-spacing:0}
+.dp-cl-i time{font-size:12px;color:var(--muted);white-space:nowrap}
+.dp-ct{display:flex;flex-direction:column;min-width:0;min-height:0;flex:1}
+.dp-ct-cab{display:flex;align-items:center;gap:11px;padding:11px 14px;border-bottom:1px solid var(--line)}
+.dp-ct-cab>div{flex:1;min-width:0}
+.dp-ct-cab b{display:block;font-size:15px;font-weight:800;line-height:1.25;overflow-wrap:anywhere}
+.dp-ct-cab span:not(.dp-ava,.dp-chip){font-size:13px;color:var(--muted)}
+.dp-ct-volver{display:none}
+.dp-ct-cuerpo{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:8px;padding:14px;background:var(--bg2)}
+.dp-ct-cuerpo .dp-msg{align-self:flex-start;padding:9px 12px;font-size:14px;line-height:1.45;background:var(--panel-solid);border:1px solid var(--line)}
+.dp-ct-cuerpo .dp-msg.mio{align-self:flex-end;background:var(--accent-soft)}
+.dp-ct-cuerpo .dp-msg small{font-size:12px}
+.dp-ct-cuerpo .dp-msg .btn-sm{margin-top:7px;white-space:normal;text-align:left}
+.dp-ct-cuerpo .dp-dia,.dp-ct-cuerpo .dp-pil{font-size:12px}
+.dp-pil.ambar{align-self:flex-start;background:rgba(245,181,68,.15);color:var(--amber)}
+.dp-ct-sol{display:flex;flex-wrap:wrap;align-items:center;gap:9px;padding:10px 12px;border:1px dashed var(--line2);border-radius:12px;font-size:13px;color:var(--muted)}
+.dp-ct-sol>div{flex:1 1 220px;min-width:0;display:flex;flex-direction:column;gap:3px}
+.dp-ct-sol b{color:var(--txt);font-weight:800}
+.dp-ct-sol span.it{display:flex;align-items:center;gap:7px}
+.dp-ct-aviso{display:flex;gap:9px;align-items:baseline;padding:10px 14px;background:rgba(245,181,68,.15);font-size:13px;color:var(--txt)}
+.dp-ct-aviso>i{color:var(--amber)}
+.dp-ct-pie{display:flex;gap:9px;align-items:baseline;padding:10px 14px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+.dp-ct-nada{flex:1;display:grid;place-content:center;justify-items:center;gap:11px;padding:28px 18px;text-align:center;font-size:14px;line-height:1.5;color:var(--muted)}
+.dp-ct-nada>i{font-size:24px;color:var(--accent-ink)}
+.dp-ct-nada p{max-width:340px;margin:0}
+.dp-ct-panel{padding:0;gap:0}
 @media (min-width:821px){
   .dp-col-l{max-height:68vh;overflow:auto;overscroll-behavior:contain}
 }
@@ -324,6 +368,12 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
   .dp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 @media (max-width:820px){
+  .dp-top .dp-seg{width:100%;overflow-x:auto}
+  .dp-top .dp-seg button{flex:1 0 auto;min-height:40px;white-space:nowrap}
+  .dp-chats{grid-template-columns:minmax(0,1fr)}
+  .dp-chats .dp-cl{border-right:0}
+  .dp-chats:not(.con-hilo) .dp-ct,.dp-chats.con-hilo .dp-cl{display:none}
+  .dp-chats .dp-ct-volver{display:block}
   .dp-tabs{display:flex}
   .dp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
   .dp-kpi{padding:9px 11px}
@@ -376,6 +426,7 @@ const ERRORES = {
 // Lyra consulta al proveedor (Edge Function lyra-proveedores, 2026-11-23).
 const ESTADO_LYRA = { esperando: ['Lyra espera respuesta', 'azul'], repreguntada: ['Lyra repreguntó', 'azul'], respondida: ['Respondió a Lyra', 'verde'],
   sin_respuesta: ['No respondió', 'rojo'], escalada: ['Necesita un humano', 'ambar'], pausada: ['La lleva un admin', ''], cerrada: ['Cerrada', ''] };
+const TEMA_PROV = { tarifa: 'Tarifas', promocion: 'Promoción', politica: 'Políticas', cierre_ventas: 'Cierre de cupo', pago: 'Pagos', reclamo: 'Reclamo', negociacion: 'Negociación', reserva: 'Reserva', pregunta: 'Pregunta', aviso: 'Aviso' };
 const ERRORES_LYRA = {
   lyra_apagada: 'Lyra está apagada para proveedores', ya_consultando_lyra: 'Lyra ya tiene una consulta en curso para esos alojamientos', canal_invalido: 'Elige WhatsApp o correo', destino_invalido: 'Revisa el WhatsApp o el correo del proveedor',
   varios_proveedores: 'Esos alojamientos son de proveedores distintos', sin_proveedor: 'Elige el proveedor', tope_diario: 'Lyra llegó al tope de mensajes de hoy',
@@ -824,7 +875,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     }
   }
   async function traer() {
-    const d = await rpc('disp_listar', { p_vista: vista === 'proveedores' ? 'tablero' : vista, p_dias: 7 }, true);
+    const d = await rpc('disp_listar', { p_vista: vista === 'mias' || !admin ? 'mias' : 'tablero', p_dias: 7 }, true);
     if (d) lista = Array.isArray(d) ? d : [];
     badge();
   }
@@ -1008,7 +1059,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   async function cargar() {
     vigilar();
     raiz.innerHTML = '<div class="dp-vacio">Cargando…</div>';
-    await traer(); pintar();
+    await Promise.all([traer(), vista === 'chats' ? cargarChats() : null]); pintar();
+    if (vista === 'chats') return entrarChats();
     if (admin) {
       metricas();
       cargarRanking().then(() => { if (raiz?.offsetParent) pintar(); });
@@ -1101,9 +1153,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const abiertas = lista.filter(s => ['en_cola', 'tomada', 'consultando'].includes(s.estado)), urg = abiertas.filter(s => s.urgente).length;
     const sub = (abiertas.length ? plural(abiertas.length, 'abierta') + (urg ? ` · ${plural(urg, 'urgente')}` : '') : 'Nada pendiente') + ' · últimos 7 días';
     const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${sub}</p></div>
-      ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="proveedores" aria-pressed="${vista === 'proveedores'}">Proveedores</button></div>` : ''}
+      ${admin ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="tablero" aria-pressed="${vista === 'tablero'}">Tablero</button><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="chats" aria-pressed="${vista === 'chats'}">Chats con proveedores</button><button data-vista="proveedores" aria-pressed="${vista === 'proveedores'}">Proveedores</button></div>`
+      : puedeCrear ? `<div class="dp-seg" role="group" aria-label="Vista"><button data-vista="mias" aria-pressed="${vista === 'mias'}">Mis solicitudes</button><button data-vista="chats" aria-pressed="${vista === 'chats'}">Chats con proveedores</button></div>` : ''}
       ${puedeCrear ? '<button class="btn-acc" data-buscar-bt><i class="fas fa-calendar-check"></i> Buscar posadas con cupo</button><button class="btn-sm" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>
       ${admin && vista === 'tablero' ? '<div id="dp-met"></div><div id="dp-rank-mini"></div>' : ''}`;
+    if (vista === 'chats') { if (!raiz.querySelector('.dp-chats')) raiz.innerHTML = cab + ESQUELETO_CHATS; pintarListaChats(); return; }
     if (vista === 'proveedores') { raiz.innerHTML = cab + vistaRanking(); return; }
     if (vista === 'tablero') {
       const por = Object.fromEntries(COLS.map(([k]) => [k, lista.filter(s => s.estado === k)]));
@@ -1141,6 +1195,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (t.dataset.rankDias) { rankDias = +t.dataset.rankDias; return cargarRanking().then(pintar); }
     if (t.dataset.rankToggle !== undefined) { rankAbierto = !rankAbierto; try { localStorage.setItem('disp-rank-abierto', rankAbierto ? '1' : '0'); } catch { /* sin storage */ } return rankMini(); }
     if (t.dataset.pedirRank !== undefined) { const r = rank.find(x => String(x.clave) === t.dataset.pedirRank); if (r) pedirDesdeRank(r); return; }
+    if (t.dataset.chat) { const c = chats?.find(x => claveChat(x) === t.dataset.chat); return c && abrirHilo(c); }
+    if (t.dataset.chatFiltro !== undefined) { chatFiltro = t.dataset.chatFiltro; return pintarListaChats(); }
+    if (t.dataset.chatVolver !== undefined) { hilo = null; raiz.querySelector('.dp-chats')?.classList.remove('con-hilo'); return pintarListaChats(); }
+    if (t.dataset.chatReintentar !== undefined) return cargar();
+    if (t.dataset.abrirSol) return abrir(+t.dataset.abrirSol);
+    if (t.dataset.archivo) return abrirArchivo(t);
     if (t.dataset.col) { colMovil = t.dataset.col; return pintar(); }
     if (t.dataset.buscarBt !== undefined) return pedir({ buscarBt: true, destino: 'Los Roques' });
     if (t.dataset.nueva !== undefined) return pedir({});
@@ -1152,6 +1212,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (e.target.closest('[data-no-abrir]')) return;
     if (t.dataset.abrir) abrir(+t.dataset.abrir);
   });
+  raiz.addEventListener('input', e => { if (e.target.dataset?.chatQ !== undefined) { chatQ = e.target.value; pintarListaChats(); } });
   raiz.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset?.abrir) abrir(+e.target.dataset.abrir); });
   // Arrastrar entre columnas: En cola → Tomada toma; Tomada → En cola suelta. El resto se hace en el detalle.
   raiz.addEventListener('dragstart', e => { const c = e.target.closest?.('[data-abrir]'); if (c) e.dataTransfer.setData('text/plain', c.dataset.abrir); });
@@ -1183,7 +1244,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     return v;
   }
   let chatAbierto = null, ultD = null, chatTimer = null;
-  function cerrarPanel() { dpCal?.cerrar(); document.getElementById('dp-velo')?.remove(); abierta = null; abrirTk++; chatAbierto = null; clearInterval(chatTimer); }
+  function cerrarPanel() { dpCal?.cerrar(); document.getElementById('dp-velo')?.remove(); abierta = null; abrirTk++; chatAbierto = null; hiloPanel = null; clearInterval(chatTimer); }
 
   // ---------- Detalle ----------
   async function abrir(id, refresco, pre) {
@@ -1244,7 +1305,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         ${s.notas ? `<div class="dp-nota"><i class="fas fa-note-sticky"></i> ${esc(s.notas)}</div>` : ''}
         <div class="dp-acc">${accs}</div></div>
       <div class="dp-bloque"><h4>${full ? 'Excursiones' : 'Alojamientos'}</h4>${items}${puedeCrear && !full && s.estado !== 'cancelada' ? '<div data-bt-cupo hidden></div>' : ''}</div>
-      ${bloqueLyra(d)}
+      ${bloqueLyra(d)}${admin ? '' : '<div class="dp-bloque" data-chats-sol hidden></div>'}
       <div class="dp-bloque dp-chat"><h4>Chat</h4><div class="dp-msgs" id="dp-msgs"></div>
         ${s.estado !== 'cancelada' ? '<form id="dp-chat-f"><textarea rows="1" placeholder="Escribe al ' + (admin && !mia ? 'asesor' : 'admin') + '…" aria-label="Mensaje"></textarea><button class="btn-acc" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></form>' : ''}</div>
       <div class="dp-bloque"><h4>Historial</h4><ul class="dp-tl">${(d.eventos || []).map(ev => `<li>${hora(ev.creado_en)} · <b>${esc(ev.usuario_nombre || 'Sistema')}</b> ${esc(accionTxt(ev, s))}</li>`).join('')}</ul></div>`);
@@ -1259,6 +1320,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (chatTa && chatDraft) chatTa.value = chatDraft;
     pintarChat(d);
     pintarLyra(v, d);
+    chatsDeSolicitud(v, d);
     if (focoPrev) {
       if (focoPrev.isConnected && typeof focoPrev.focus === 'function') {
         focoPrev.focus({ preventScroll: true });
@@ -1300,7 +1362,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       }
       if (b.dataset.lyraItem) return lyraForm(b.closest('.dp-item').querySelector('[data-resp-form]'), [{ ...s.items[+b.dataset.lyraItem], s }], s, null);
       if (b.dataset.lyraChat) return abrirChatLyra(+b.dataset.lyraChat);
-      if (b.dataset.volver !== undefined) { chatAbierto = null; clearInterval(chatTimer); abierta = null; abrir(id, false, ultD); return refrescar(id, true); }
+      if (b.dataset.chatSol) { const c = chatsSol.get(id)?.[+b.dataset.chatSol]; return c && abrirHiloPanel(c, id); }
+      if (b.dataset.volver !== undefined) { chatAbierto = null; hiloPanel = null; clearInterval(chatTimer); abierta = null; abrir(id, false, ultD); return refrescar(id, true); }
       if (b.dataset.sug) { const ta = v.querySelector('[data-sim-f] textarea'); if (ta && !ta.disabled) { ta.value = SUG_SIM[+b.dataset.sug]; ta.focus(); } return; }
       if (a === 'pasar') return pasar(s);
       if (a === 'consultar') return consultar(s.items.filter(i => ['pendiente', 'consultando'].includes(i.estado)).map(i => i.id), s);
@@ -1568,11 +1631,11 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const nombreItem = id => ultD?.solicitud?.items?.find(i => i.id === id)?.alojamiento || `Alojamiento #${id}`;
   const cargaTxt = r => { const [t, col] = ESTADO_CARGA[r.estado] || [r.estado, '']; const p = r.precio != null ? ' · ' + precioTxt({ precio_confirmado: r.precio, moneda: r.moneda, precio_unidad: r.precio_unidad }).trim() : ''; return [t + p, col]; };
-  function pildora(m) {
+  function pildora(m, nombre = nombreItem) {
     const a = m.analisis; if (!a || m.direccion !== 'saliente') return '';
     if (a.recordatorio) return 'Recordatorio automático';
     const acc = { cerrar: 'Lyra dio la consulta por cerrada', repreguntar: 'Lyra repregunta', esperar: 'Lyra espera', escalar: 'Lyra pasa la consulta a un humano' }[a.accion];
-    const its = (a.modelo?.items || []).map(i => `${nombreItem(i.item_id)}: ${(ESTADO_ITEM[i.estado] || i.estado || '').toLowerCase()}${i.precio ? ' · ' + i.precio + (i.moneda ? ' ' + i.moneda : '') : ''}`);
+    const its = (a.modelo?.items || []).map(i => `${nombre(i.item_id)}: ${(ESTADO_ITEM[i.estado] || i.estado || '').toLowerCase()}${i.precio ? ' · ' + i.precio + (i.moneda ? ' ' + i.moneda : '') : ''}`);
     return [acc, a.accion === 'escalar' ? a.motivo : null, ...its].filter(Boolean).join(' · ');
   }
   async function pintarChatLyra() {
@@ -1623,6 +1686,140 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (r?.ok && r.motivo) ok(r.motivo === 'humano_a_cargo' ? 'La simulación ya no está viva' : 'Lyra no tenía nada más que preguntar');
     await refrescar(abierta);
     ta.disabled = false; btn.disabled = false; if (!r?.ok) ta.value = txt; ta.focus();
+  }
+
+  // ---------- Chats de Lyra con proveedores ----------
+  // El admin ve todas las conversaciones; el asesor, solo lo hablado por sus solicitudes. Lo decide la base (disp_chats, disp_chat).
+  const ESQUELETO_CHATS = `<div class="dp-chats"><aside class="dp-cl"><label class="dp-cl-b"><i class="fas fa-magnifying-glass"></i><input type="search" data-chat-q placeholder="Buscar proveedor o solicitud" aria-label="Buscar proveedor o solicitud"></label>
+    <div class="dp-cl-f" id="dp-cl-f"></div><div class="dp-cl-l" id="dp-cl-l"></div></aside><section class="dp-ct" id="dp-ct"></section></div>`;
+  let chats = null, chatsEn = 0, chatQ = '', chatFiltro = '', hilo = null, hiloPanel = null, latidoChats = null;
+  const chatsSol = new Map();
+  const claveChat = c => c.canal + '|' + c.destino;
+  const contactoTxt = c => c.canal === 'correo' ? 'Correo · ' + c.destino : 'WhatsApp · +' + c.destino;
+  const quienDice = m => m.autor === 'lyra' ? 'Lyra' : m.autor === 'equipo' ? 'Equipo' : 'Proveedor';
+  const chipChat = c => {
+    if (admin && c.atencion) return '<span class="dp-chip ambar">Necesita a una persona</span>';
+    const [txt, color] = c.estado_lyra === 'escalada' ? ['La ve una persona del equipo', 'ambar'] : ESTADO_LYRA[c.estado_lyra] || ['', ''];
+    return txt ? `<span class="dp-chip ${color}">${esc(txt)}</span>` : '';
+  };
+  async function cargarChats() {
+    const d = await rpc('disp_chats', {}, true);
+    if (d) { chats = d.chats || []; chatsEn = Date.now(); }
+  }
+  function entrarChats() {
+    const sigue = hilo && chats?.find(c => claveChat(c) === claveChat(hilo));
+    hilo = null;
+    const c = matchMedia('(min-width:821px)').matches && (sigue || chats?.[0]);
+    if (c) abrirHilo(c); else pintarHilo(null);
+    clearInterval(latidoChats); latidoChats = setInterval(latirChats, 8000);
+  }
+  // Mientras se mira: lo nuevo del chat abierto cada 8 s y la lista cada 30 s.
+  async function latirChats() {
+    if (document.hidden) return;
+    if (hiloPanel) traerHilo(hiloPanel);
+    if (vista !== 'chats' || !raiz?.offsetParent) return;
+    if (hilo) traerHilo(hilo);
+    if (Date.now() - chatsEn > 30000) { chatsEn = Date.now(); await cargarChats(); pintarListaChats(); }
+  }
+  function pintarListaChats() {
+    const box = document.getElementById('dp-cl-l'), fil = document.getElementById('dp-cl-f'); if (!box) return;
+    if (!chats) { box.innerHTML = '<div class="dp-ct-nada"><p>No se pudieron cargar los chats.</p><button type="button" class="btn-sm" data-chat-reintentar>Volver a intentar</button></div>'; return; }
+    const aten = admin ? chats.filter(c => c.atencion) : [], q = normAloj(chatQ);
+    if (!aten.length) chatFiltro = '';
+    fil.innerHTML = aten.length ? `<button type="button" class="dp-op" data-chat-filtro="" aria-pressed="${!chatFiltro}">Todos · ${chats.length}</button><button type="button" class="dp-op" data-chat-filtro="atencion" aria-pressed="${!!chatFiltro}">Necesitan a una persona · ${aten.length}</button>` : '';
+    const xs = (chatFiltro ? aten : chats).filter(c => !q || normAloj([c.nombre, c.destino, ...c.solicitudes.map(s => `${s.id} ${s.titulo || ''} ${s.pidio || ''}`)].join(' ')).includes(q));
+    const pos = box.scrollTop, foco = box.contains(document.activeElement) ? document.activeElement.dataset.chat : null;
+    box.innerHTML = xs.map(c => {
+      const sols = c.solicitudes.slice(0, 3).map(s => '#' + s.id).join(' ') + (c.solicitudes.length > 3 ? ' y más' : '');
+      return `<button type="button" class="dp-cl-i" data-chat="${esc(claveChat(c))}" aria-current="${!!hilo && claveChat(hilo) === claveChat(c)}">${ava(c.nombre)}<span class="dp-cl-n"><b>${esc(c.nombre)}</b><small>${quienDice(c.ultimo)}: ${esc(c.ultimo.texto)}</small><span class="dp-chips">${chipChat(c)}${sols ? `<span>${sols}</span>` : ''}</span></span><time datetime="${esc(c.ultimo.creado_en)}">${hace(c.ultimo.creado_en)}</time></button>`;
+    }).join('') || `<div class="dp-ct-nada"><i class="fas fa-comments"></i><p>${q ? 'Ningún chat coincide con esa búsqueda.' : admin ? 'Lyra no ha hablado con proveedores en los últimos 60 días.' : 'Cuando Lyra le escriba a un proveedor por una solicitud tuya, la conversación aparece aquí.'}</p></div>`;
+    box.scrollTop = pos;
+    if (foco) [...box.querySelectorAll('[data-chat]')].find(b => b.dataset.chat === foco)?.focus({ preventScroll: true });
+  }
+  const nuevoHilo = (c, solicitud) => ({ ...c, solicitud, ms: new Map(), cons: [], consJ: '', listo: false, error: false });
+  const hiloVivo = h => h === hilo || h === hiloPanel;
+  function abrirHilo(c) {
+    hilo = nuevoHilo(c, null);
+    raiz.querySelector('.dp-chats')?.classList.add('con-hilo');
+    pintarListaChats(); pintarHilo(hilo);
+    return traerHilo(hilo);
+  }
+  function abrirHiloPanel(c, sid) {
+    const v = document.getElementById('dp-velo'); if (!v) return;
+    chatAbierto = 'hilo'; clearInterval(chatTimer);
+    v.querySelector('.dp-panel').innerHTML = `<div class="dp-pcab"><button class="dp-x" data-volver aria-label="Volver a la solicitud"><i class="fas fa-arrow-left"></i></button><h3>Chat con el proveedor</h3><button class="dp-x" data-cerrar aria-label="Cerrar">✕</button></div>
+      <div class="dp-cuerpo dp-ct-panel"><section class="dp-ct" data-hilo-panel></section></div>`;
+    v.querySelector('[data-volver]').focus();
+    hiloPanel = nuevoHilo(c, sid);
+    if (!latidoChats) latidoChats = setInterval(latirChats, 8000);
+    pintarHilo(hiloPanel);
+    return traerHilo(hiloPanel);
+  }
+  async function traerHilo(h) {
+    // Dos minutos de margen: el archivo de un mensaje termina de guardarse después de que el mensaje aparece.
+    const ult = [...h.ms.values()].reduce((a, m) => Math.max(a, Date.parse(m.creado_en)), 0);
+    const d = await rpc('disp_chat', { p_canal: h.canal, p_destino: h.destino, p_solicitud: h.solicitud, p_desde: ult ? new Date(ult - 12e4).toISOString() : null }, true);
+    if (!hiloVivo(h)) return;
+    if (!d) { if (!h.listo) { h.error = true; pintarHilo(h); } return; }
+    let cambio = !h.listo;
+    for (const m of d.mensajes) { const j = JSON.stringify(m); if (h.ms.get(m.clave)?.j !== j) { h.ms.set(m.clave, { ...m, j }); cambio = true; } }
+    const consJ = JSON.stringify(d.consultas);
+    if (consJ !== h.consJ) { h.cons = d.consultas; h.consJ = consJ; cambio = true; }
+    h.listo = true; h.error = false;
+    if (cambio) pintarHilo(h);
+  }
+  const consultaHtml = (c, enPanel) => c.solicitudes.map(s => `<div class="dp-ct-sol"><div><b>Solicitud #${s.id} · ${esc(s.cliente_nombre || s.destino || '')}</b><span>${fechaSolicitud(s)} · ${esc(paxTxt(s.habitaciones, unidadDeSolicitud(s).pax))}${admin && s.pidio ? ' · pidió ' + esc(s.pidio) : ''}</span>
+      ${s.items.map(i => `<span class="it"><i class="dp-punto ${i.estado}"></i>${esc(i.alojamiento)}: ${(ESTADO_ITEM[i.estado] || i.estado).toLowerCase()}</span>`).join('')}</div>${enPanel ? '' : `<button type="button" class="btn-sm" data-abrir-sol="${s.id}">Abrir solicitud</button>`}</div>`).join('');
+  function mensajeHtml(m, nombre) {
+    const g = m.general, mio = m.direccion === 'saliente', partes = [];
+    if (m.texto) partes.push(esc(m.texto));
+    if (g?.audio) partes.push(g.transcripcion ? '🎤 ' + esc(g.transcripcion) : '🎤 Nota de voz');
+    if (g?.ruta) partes.push(`<button type="button" class="btn-sm" data-archivo="${esc(g.ruta)}"><i class="fas ${g.audio ? 'fa-play' : 'fa-paperclip'}"></i> ${g.audio ? 'Escuchar' : esc(g.nombre || 'Abrir archivo')}</button>`);
+    else if (g?.adjunto && !g.audio) partes.push('📎 Envió un archivo que no se pudo guardar');
+    const falta = { persona: 'necesita a una persona', por_revisar: 'por revisar' }[g?.estado];
+    const nota = m.analisis ? pildora({ direccion: m.direccion, analisis: { ...m.analisis, modelo: { items: Array.isArray(m.analisis.items) ? m.analisis.items : [] } } }, nombre) : '';
+    return `<div class="dp-msg${mio ? ' mio' : ''}"><small>${quienDice(m)} · ${hora(m.creado_en).split(', ').pop()}</small>${partes.join('\n')}</div>${falta ? `<div class="dp-pil ambar">${esc([TEMA_PROV[g.tipo], falta].filter(Boolean).join(' · '))}</div>` : ''}${nota ? `<div class="dp-pil">${esc(nota)}</div>` : ''}`;
+  }
+  function pintarHilo(h) {
+    const enPanel = !!h && h === hiloPanel, box = enPanel ? document.querySelector('#dp-velo [data-hilo-panel]') : document.getElementById('dp-ct'); if (!box) return;
+    if (!h) { box.innerHTML = '<div class="dp-ct-nada"><i class="fas fa-comments"></i><p>Elige un proveedor de la lista para leer la conversación.</p></div>'; return; }
+    const antes = box.querySelector('.dp-ct-cuerpo'), abajo = !antes?.dataset.listo || antes.scrollHeight - antes.scrollTop - antes.clientHeight < 90, pos = antes?.scrollTop || 0;
+    const cab = `<div class="dp-ct-cab"><button type="button" class="dp-x dp-ct-volver" data-chat-volver aria-label="Volver a la lista"><i class="fas fa-arrow-left"></i></button>${ava(h.nombre)}<div><b>${esc(h.nombre)}</b><span>${esc(contactoTxt(h))}</span></div></div>`;
+    if (!h.listo) { box.innerHTML = cab + `<div class="dp-ct-nada"><p>${h.error ? 'No se pudo abrir la conversación. Se vuelve a intentar sola en unos segundos.' : 'Cargando conversación…'}</p></div>`; return; }
+    const items = new Map(h.cons.flatMap(c => c.solicitudes.flatMap(s => s.items.map(i => [i.id, i.alojamiento]))));
+    const nombre = id => items.get(id) || 'Alojamiento', vistas = new Set();
+    let dia = '';
+    const cuerpo = [...h.ms.values()].sort((a, b) => Date.parse(a.creado_en) - Date.parse(b.creado_en)).map(m => {
+      const d = diaDe(m.creado_en), sep = d !== dia ? `<div class="dp-dia">${esc(d)}</div>` : ''; dia = d;
+      const nuevas = h.cons.filter(c => m.consulta_ids.includes(c.id) && !vistas.has(c.id)); nuevas.forEach(c => vistas.add(c.id));
+      return sep + nuevas.map(c => consultaHtml(c, enPanel)).join('') + mensajeHtml(m, nombre);
+    }).join('');
+    const pide = admin ? h.cons.filter(c => c.estado_lyra === 'escalada') : [], viva = h.cons.some(c => ['esperando', 'repreguntada'].includes(c.estado_lyra));
+    const pie = pide.length ? 'Esta conversación la sigue una persona. Aquí se lee; no se puede escribir.'
+      : viva ? 'Lyra contesta sola cuando el proveedor responda. Aquí se lee; no se puede escribir.' : 'Aquí se lee la conversación; no se puede escribir.';
+    box.innerHTML = `${cab}${pide.length ? `<div class="dp-ct-aviso"><i class="fas fa-hand"></i><span><b>Necesita a una persona.</b> ${esc([...new Set(pide.map(c => c.motivo).filter(Boolean))].join(' · '))}</span></div>` : ''}
+      <div class="dp-ct-cuerpo" data-listo="1" tabindex="0" aria-label="Mensajes con ${esc(h.nombre)}">${cuerpo || '<div class="dp-vacio">Sin mensajes.</div>'}</div><div class="dp-ct-pie"><i class="fas fa-robot"></i><span>${pie}</span></div>`;
+    const cu = box.querySelector('.dp-ct-cuerpo'); cu.scrollTop = abajo ? cu.scrollHeight : pos;
+  }
+  async function abrirArchivo(b) {
+    const w = window.open('', '_blank'), listo = ocupado(b);
+    const { data, error: e } = await sb.storage.from('proveedores-archivos').createSignedUrl(b.dataset.archivo, 300);
+    listo();
+    if (e || !data?.signedUrl) { w?.close(); return error('No se pudo abrir el archivo'); }
+    if (w) w.location = data.signedUrl; else window.location.assign(data.signedUrl);
+  }
+  // Detalle de una solicitud para quien la pidió: lo que Lyra habló con cada proveedor por esa solicitud.
+  async function chatsDeSolicitud(v, d) {
+    const box = v.querySelector('[data-chats-sol]'), id = d.solicitud.id; if (!box || !(d.eventos || []).some(e => e.accion === 'consultada')) return;
+    const poner = xs => {
+      if (!xs?.length || !box.isConnected) return;
+      box.hidden = false;
+      box.innerHTML = `<h4><i class="fas fa-comments"></i> Chat con el proveedor</h4>${xs.map((c, k) => `<div class="dp-ly">${ava(c.nombre)}<div class="dp-ly-cu"><div class="dp-ly-top"><b>${esc(c.nombre)}</b>${chipChat(c)}</div>
+        <div class="dp-ly-prev"><b>${quienDice(c.ultimo)}:</b> ${esc(c.ultimo.texto)}</div><div class="dp-acc"><button type="button" class="btn-sm" data-chat-sol="${k}"><i class="fas fa-comments"></i> Ver conversación (${c.total})</button></div></div></div>`).join('')}`;
+    };
+    poner(chatsSol.get(id));
+    const r = await rpc('disp_chats', { p_solicitud: id }, true);
+    if (r) { chatsSol.set(id, r.chats || []); poner(r.chats); }
   }
 
   // ---------- Formulario (nueva o editar) ----------
