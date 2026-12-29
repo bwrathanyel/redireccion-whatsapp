@@ -18619,7 +18619,7 @@ function pagoWebCard(p) {
       ${cargos.length ? `<div class="ec-row" style="margin-top:2px;padding-left:20px">Incluye ${esc(cargos.join(' y '))}</div>` : ''}
       <div class="ec-row"><i class="fas fa-user"></i> ${esc(p.asesor || 'Sin asignar')}${p.lead_telefono ? ' · ' + esc(p.lead_telefono) : ''}</div>
       <div class="ec-row"><i class="fas fa-clock"></i> ${p.declarado_en ? 'Declarado ' + esc(tiempoRelativo(p.declarado_en)) : 'Sin declarar'}</div>
-      ${pend && pagoSinReserva(p) ? `<label class="fl" style="margin-top:8px">Reserva a la que se abona</label><select class="ei" data-pagores="${p.id}" data-lead="${p.lead_id}" disabled><option value="">Cargando reservas…</option></select>` : ''}
+      ${pend && pagoSinReserva(p) ? `<label class="fl" style="margin-top:8px">Reserva a la que se abona</label><select class="ei" data-pagores="${p.id}" data-lead="${p.lead_id}"${pagoDeIA(p) ? ' data-ia="1"' : ''} disabled><option value="">Cargando reservas…</option></select>` : ''}
       <div data-pagoweb-prev="${p.id}" style="display:none;margin-top:10px"></div>
       ${acciones.length ? `<div class="inbox-actions">${acciones.join('')}</div>` : ''}
     </div>`;
@@ -18789,6 +18789,8 @@ function pintarTableroPagos(lista, silencioso) {
 // La elección sobrevive al refresco silencioso del tablero.
 const PAGO_RES_ELEGIDA = {};
 const pagoSinReserva = p => !pagoEsWeb(p) && !p.reserva_id;
+// Pago que recibió la IA de ventas: sin elegir nada, verificar_pago_reserva crea la reserva con lo cotizado.
+const pagoDeIA = p => p.comprobante_datos?.ia === true;
 async function pagoResCargar(lista) {
   const sels = [...lista.querySelectorAll('[data-pagores]')];
   const porLead = {};
@@ -18798,7 +18800,9 @@ async function pagoResCargar(lista) {
     const rs = error || !data?.ok ? null : (data.reservas || []).filter(r => r.activo);
     for (const sel of ss) {
       if (!sel.isConnected) continue;
-      sel.innerHTML = rs === null ? '<option value="">No se pudieron cargar las reservas</option>'
+      const sola = !!sel.dataset.ia;
+      sel.innerHTML = sola ? '<option value="">Se crea sola con lo cotizado</option>' + (rs || []).map(resOpcion).join('')
+        : rs === null ? '<option value="">No se pudieron cargar las reservas</option>'
         : !rs.length ? '<option value="">El cliente no tiene reservas: créala en su ficha</option>'
         : '<option value="">Elige la reserva…</option>' + rs.map(resOpcion).join('');
       sel.disabled = !rs?.length;
@@ -18876,7 +18880,8 @@ async function verificarPagoWebAccion(id, modo, btn) {
   const aprobar = modo !== 'rechazar';
   const resSel = pagoSinReserva(p) ? document.querySelector(`[data-pagores="${id}"]`) : null;
   const resElegida = Number(resSel?.value) || null;
-  if (aprobar && pagoSinReserva(p) && !resElegida) { errToast(MSG_VERIFICAR_PAGO_WEB.falta_reserva); return; }
+  const sola = aprobar && pagoSinReserva(p) && !resElegida && pagoDeIA(p);
+  if (aprobar && pagoSinReserva(p) && !resElegida && !sola) { errToast(MSG_VERIFICAR_PAGO_WEB.falta_reserva); return; }
   const cod = p.codigo || (resElegida ? resSel.selectedOptions[0].textContent.split(' · ')[0] : 'la reserva');
   let motivo = null;
   if (aprobar) {
@@ -18890,7 +18895,7 @@ async function verificarPagoWebAccion(id, modo, btn) {
       `• Cuenta destino: ${PAGO_RIEL_LABEL[p.riel] || p.riel} de la agencia`,
     ].join('\n');
     if (!(await confirmarSheet({
-      titulo: `¿Confirmar la reserva ${cod}?`,
+      titulo: sola ? '¿Confirmar este pago?' : `¿Confirmar la reserva ${cod}?`,
       detalle: `${aviso}
 ${cotejar}${repetida ? `
 
@@ -18898,6 +18903,7 @@ Ojo: la misma referencia aparece en ${repetida.codigo || repetida.lead_nombre ||
 
 ${pagoEsWeb(p)
   ? 'Al confirmar se registra el abono, se confirman los servicios, el lead pasa a PAGO REALIZADO y el cliente recibe por correo su localizador.'
+  : sola ? 'Al confirmar se crea la reserva con lo cotizado y al cliente le llega su voucher por WhatsApp. Después hay que confirmarla con el alojamiento.'
   : 'Al confirmar se registra el abono en la reserva y, si es la reserva principal, el lead pasa a PAGO REALIZADO.'}`,
       textoOk: 'Verificar y confirmar',
     }))) return;
@@ -18913,7 +18919,8 @@ ${pagoEsWeb(p)
   const { data, error } = await sb.rpc(pagoEsWeb(p) ? 'verificar_pago_web' : 'verificar_pago_reserva', params);
   if (error || !data?.ok) {
     if (btn) btn.disabled = false;
-    errToast(MSG_VERIFICAR_PAGO_WEB[data?.error] || error?.message || data?.error || 'No se pudo procesar el pago');
+    errToast(sola && data?.error === 'falta_reserva' ? 'Esta no se puede crear sola: crea la reserva en la ficha del cliente y elígela en la tarjeta.'
+      : MSG_VERIFICAR_PAGO_WEB[data?.error] || error?.message || data?.error || 'No se pudo procesar el pago');
     if (['pago_no_existe', 'estado_final', 'pago_no_declarado', 'reserva_liberada', 'reserva_no_disponible'].includes(data?.error)) loadPagos();
     return;
   }
@@ -43443,7 +43450,9 @@ function cbTarSugerir(it, filas, hoy, ocupaciones) {
   const tramos = [], usadas = [], avisos = new Set();
   // Precio de una noche para toda la ocupación. También se usa con la fecha del check-out para el late check-out.
   const precioNoche = (noche, avisos) => {
-    const cubren = candidatas.map(t => ({ t, amplitud: cbTarAmplitud(t, noche) })).filter(x => x.amplitud !== null);
+    // Una tarifa con días («Domingo a Miércoles», LD Plus) no compite por amplitud en las noches que no son suyas.
+    const dow = new Date(cbTarFecha(noche)).getUTCDay(), todas = candidatas.map(t => ({ t, amplitud: cbTarAmplitud(t, noche) })).filter(x => x.amplitud !== null);
+    const deSuDia = todas.filter(x => cbTarDiasDe(x.t)?.dias.includes(dow) ?? true), cubren = deSuDia.length ? deSuDia : todas;
     if (!cubren.length) return { sin: true };
     const menor = Math.min(...cubren.map(x => x.amplitud));
     let precisas = cbTarDesempatar(cubren.filter(x => x.amplitud === menor), noche, noches.length, hoy);
@@ -43636,7 +43645,7 @@ function cbTarPromocion(it, filas, noches, ocupaciones) {
   // Con mínimo de noches, precios.dbl es por persona por noche: el tramo base vale tarifa_noche × n (redondeado a centavos).
   const base = t => nueva ? Math.round(precio(t) * n * 100) / 100 : precio(t);
   const usadas = [...new Set(delPaquete)].sort((a, b) => precio(b) - precio(a)), t = usadas[0];
-  const avisos = new Set([nueva ? `Tarifa por persona por noche con mínimo de ${cbNochesTexto(n)}: ${cbMonto(precio(t))} por noche.` : `Promoción de ${t._promo.nombre}: precio por persona por el paquete completo, no por noche.`]), ninos = Number(it.ninos) || 0;
+  const avisos = new Set([nueva ? `Tarifa por persona por noche con mínimo de ${cbNochesTexto(n)}: $${cbMonto(precio(t))} por noche.` : `Promoción de ${t._promo.nombre}: precio por persona por el paquete completo, no por noche.`]), ninos = Number(it.ninos) || 0;
   if (new Set(usadas.map(x => precio(x))).size > 1) avisos.add('Esas noches caen en días o temporadas con precio distinto: se cobra el mayor. Confirma con el alojamiento.');
   const ninoDe = (x, extra) => {
     if (!ninos) return null;
@@ -44595,7 +44604,7 @@ function cbDetalle(it) {
     if (tipo === 'hotel' && !combo) add('DISTRIBUCIÓN', U(cbRepartoTexto(it)));
     if (cbPorHabitacion(it)) { add('TARIFA', `$${cbMonto(it.tarifa)} POR ${apto ? 'APARTAMENTO' : 'HABITACIÓN'} POR NOCHE × ${U(cbHabitacionesTexto(it))} × ${U(cbNochesTexto(cbNochesCobro(it)))}`); add('PASAJEROS', cbPaxTexto(it)); if (+it.ninos && +it.tarifa_nino) add('NIÑOS', `$${cbMonto(it.tarifa_nino)} POR NIÑO POR NOCHE`); }
     else if (cbPorNoche(it)) { const p = cbPax(it); add('TARIFA', p.n || p.i ? 'POR PERSONA POR NOCHE' : `$${cbMonto(it.tarifa)} POR PERSONA POR NOCHE × ${U(cbNochesTexto(cbNochesCobro(it)))}`); }
-    else if (it.tramos?.[0]?.paquete) { const t = it.tramos[0]; if (t.tarifa_noche != null) add('TARIFA', `${cbMonto(t.tarifa_noche)} POR PERSONA POR NOCHE · MÍNIMO ${U(cbNochesTexto(t.noches))} (${cbMonto(t.tarifa)} POR PERSONA)${it.tramos.slice(1).map(x => ` + ${U(cbNochesTexto(x.noches))} ADICIONAL${x.noches === 1 ? '' : 'ES'} × ${cbMonto(x.tarifa)}`).join('')}`); else add('TARIFA', `PAQUETE ${t.noches + 1} DÍAS / ${U(cbNochesTexto(t.noches))} · ${cbMonto(cbEsPromo(it) ? t.tarifa : it.tarifa)} POR PERSONA${it.tramos.slice(1).map(x => ` + ${U(cbNochesTexto(x.noches))} ADICIONAL${x.noches === 1 ? '' : 'ES'} × ${cbMonto(x.tarifa)}`).join('')}`); if (t.incluye?.length && !it.paq) add('INCLUYE', U(t.incluye.join(', '))); }
+    else if (it.tramos?.[0]?.paquete) { const t = it.tramos[0]; if (t.tarifa_noche != null) add('TARIFA', `$${cbMonto(t.tarifa_noche)} POR PERSONA POR NOCHE · MÍNIMO ${U(cbNochesTexto(t.noches))} ($${cbMonto(t.tarifa)} POR PERSONA)${it.tramos.slice(1).map(x => ` + ${U(cbNochesTexto(x.noches))} ADICIONAL${x.noches === 1 ? '' : 'ES'} × $${cbMonto(x.tarifa)}`).join('')}`); else add('TARIFA', `PAQUETE ${t.noches + 1} DÍAS / ${U(cbNochesTexto(t.noches))} · $${cbMonto(cbEsPromo(it) ? t.tarifa : it.tarifa)} POR PERSONA${it.tramos.slice(1).map(x => ` + ${U(cbNochesTexto(x.noches))} ADICIONAL${x.noches === 1 ? '' : 'ES'} × $${cbMonto(x.tarifa)}`).join('')}`); if (t.incluye?.length && !it.paq) add('INCLUYE', U(t.incluye.join(', '))); }
   } else if (tipo === 'traslado') {
     d.push(`TRASLADO: ${U(it.ruta)}`);
     add('FECHA', cbFechaCorta(it.ida)); add('HORA', U(it.ida_hora)); add('FECHA DE REGRESO', cbFechaCorta(it.vuelta)); add('HORA', U(it.vuelta_hora));
@@ -48975,7 +48984,8 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     const anchos = [98, 98, 158, 160], cajas = cs.map((k, i) => cajaCampo(k, X0 + [0, 104, 208, 372][i], anchos[i])), hF = fs.length ? (denso ? 74 : 96) : 0, hC = Math.max(0, ...cajas.map(k => k?.h || 0));
     return { h: hF + (hF ? 9 : 0) + hC, pintar: y0 => { const w = (W - 8 * (fs.length - 1)) / (fs.length || 1); fs.forEach((f, i) => pintarFoto(f, X0 + i * (w + 8), y0, w, hF, 8)); cajas.forEach(k => k?.pintar(y0 + hF + (hF ? 9 : 0))); } };
   };
-  const hPasos = denso ? 80 : 96;
+  const opcion = datos.atiendeIA ? 'Escríbanos qué opción prefiere.' : 'Dígale a su asesor qué opción prefiere.';
+  const botonWa = datos.botonWhatsapp, hPasos = denso && !botonWa ? 80 : 96;
   const cajaPasos = primero => ({ h: hPasos, pintar: y0 => {
     doc.setFillColor(...C.navy); doc.roundedRect(X0, y0, W, hPasos, 10, 10, 'F');
     font('bold', 13, C.blanco); doc.text('Cómo reservar', X0 + 18, y0 + (hPasos < 96 ? 19 : 22));
@@ -48984,10 +48994,16 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       doc.setFillColor(...C.naranja); doc.circle(X0 + 25, yy - 3.2, 7.5, 'F'); font('bold', 9, C.navy); doc.text(String(i + 1), X0 + 25, yy, { align: 'center' });
       font('normal', 9, C.blanco); doc.text(t, X0 + 40, yy);
     });
-    const x = X1 - 188, wa = String(datos.asesor?.whatsapp || '+584244634041').replace(/\D/g, '');
-    font('normal', 8.5, C.claro); const [y1, y2, y3] = hPasos < 96 ? [23, 40, 58] : [30, 48, 67]; doc.text('Su asesor', x, y0 + y1);
+    // El botón va solo en los PDF de la IA (dueño 2026-12-28): `botonWhatsapp` lo pone cotizacion-ia-crear, nunca el CRM.
+    const x = X1 - 188, wa = String(datos.asesor?.whatsapp || '+584244634041').replace(/\D/g, ''), url = botonWa, [y1, y2, y3] = url ? [19, 34, 49] : hPasos < 96 ? [23, 40, 58] : [30, 48, 67];
+    font('normal', 8.5, C.claro); doc.text(datos.atiendeIA ? 'Le atendemos por WhatsApp' : 'Su asesor', x, y0 + y1);
     unRenglon(datos.asesor?.nombre || 'Lotus 360', x, y0 + y2, 174, 'semibold', 12, C.blanco);
-    font('medium', 10.5, C.blanco); doc.text(`WhatsApp ${wa.replace(/^58(\d{3})(\d{3})(\d{2})(\d{2})$/, '0$1-$2.$3.$4')}`, x, y0 + y3);
+    font('medium', 10.5, C.blanco); doc.text(`WhatsApp ${wa.replace(/^58(\d{3})(\d{3})(\d{2})(\d{2})$/, '0$1-$2.$3.$4').replace(/^1(\d{3})(\d{3})(\d{4})$/, '+1 $1 $2-$3')}`, x, y0 + y3);
+    if (url) {
+      doc.setFillColor(37, 211, 102); doc.roundedRect(x, y0 + 58, 174, 28, 8, 8, 'F');
+      font('bold', 11, C.navy); doc.text('Escribir por WhatsApp', x + 87, y0 + 75.8, { align: 'center' });
+      doc.link(x, y0 + 8, 174, 78, { url });
+    }
   } });
   const ponerPlanPago = () => {
     const p = datos.planVista; if (!p) return; marca();
@@ -49082,7 +49098,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         if (pp) { font('normal', 9.5, C.gris); doc.text(`${pp} por persona`, tr, y0 + h / 2 + 18, { align: 'right' }); }
       } }, 9);
     });
-    if (y + 99 <= YMAX) { y += 3; poner(cajaPasos('Dígale a su asesor qué opción prefiere.'), 14); faltanPasos = false; }
+    if (y + 99 <= YMAX) { y += 3; poner(cajaPasos(opcion), 14); faltanPasos = false; }
 
     doc.addPage(); y = 38; poner(titulo('Detalle de cada opción', X0, 17), 8);
     grupos.forEach((g, k) => {
@@ -49202,7 +49218,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       if (corte) return pdfCotizacionVentas(datos, { corte });
     }
     if (ciega) return pdfCotizacionVentas(datos, { corte: 0 });
-    poner(cajaPasos(multi ? 'Dígale a su asesor qué opción prefiere.' : 'Confírmele a su asesor que quiere reservar.'), 9);
+    poner(cajaPasos(multi ? opcion : datos.atiendeIA ? 'Escríbanos que quiere reservar.' : 'Confírmele a su asesor que quiere reservar.'), 9);
   }
   if (cierre.h <= 120) poner(cierre); else parrafo(cond, 7.5, 10.5);
 
