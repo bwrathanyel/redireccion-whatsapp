@@ -48983,7 +48983,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     const cuotas = [[`Inicial (${p.pct_inicial} %) al reservar`, u(p.inicial_usd)], ...(Array.isArray(p.cuotas) ? p.cuotas : []).map(q => [`Cuota ${q.n} · ${cbFechaLarga(q.fecha)}`, u(q.monto_usd)])];
     const nf = Math.ceil(cuotas.length / 4), cols = Math.ceil(cuotas.length / nf), wq = (W - 8 * (cols - 1)) / cols, hq = denso ? 32 : 38;
     poner(pila([
-      { h: denso ? 19 : 23, pintar: y0 => { titulo('Reserva hoy, viaja después').pintar(y0); unRenglon(`Total del plan: ${u(p.total_usd)} · contado ${u(p.precio_base_usd)} + recargo ${p.recargo_pct} % (${u(p.recargo_usd)})`, X1, y0 + 11, W - 190, 'semibold', 9.3, C.txt, 7, 'right'); } },
+      { h: denso ? 19 : 23, pintar: y0 => { titulo('Reserva hoy, viaja después').pintar(y0); unRenglon(`Total del plan: ${u(p.total_usd)}`, X1, y0 + 11, W - 190, 'semibold', 9.3, C.txt, 7, 'right'); } },
       ...(de?.length === 1 ? [texto(`Plan calculado para la opción ${grupos.indexOf(de[0]) + 1}`, X0, W, 8.8, C.ambarOsc, 'medium', 15)] : []),
       { h: nf * (hq + 6), pintar: y0 => cuotas.forEach(([k, v], i) => {
         const x = X0 + (i % cols) * (wq + 8), yq = y0 + Math.floor(i / cols) * (hq + 6);
@@ -49392,7 +49392,7 @@ async function pdfCotizacionCliente(datos) {
     const u = n => '$' + cbMonto(Number(n) || 0);
     y += compacto ? 4 : 10;
     seccion('Reserva hoy, viaja después', compacto ? 80 : 112);
-    parrafo(`*Total del plan: ${u(plan.total_usd)}* · contado ${u(plan.precio_base_usd)} + recargo ${plan.recargo_pct} % (${u(plan.recargo_usd)})`, X0, W, compacto ? 8.8 : 10, C.txt);
+    parrafo(`*Total del plan: ${u(plan.total_usd)}*`, X0, W, compacto ? 8.8 : 10, C.txt);
     parrafo(`*Inicial (${plan.pct_inicial} %): ${u(plan.inicial_usd)}* al reservar.`, X0, W, compacto ? 8.8 : 10, C.txt);
     const cuotasPlan = Array.isArray(plan.cuotas) ? plan.cuotas : [];
     cuotasPlan.forEach(q => {
