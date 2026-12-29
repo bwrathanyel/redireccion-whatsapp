@@ -7910,7 +7910,7 @@ function rvAptoReservaPintar(st = RV_FORM?.hotel, avisoExtra = '') {
     return `<button type="button" class="cb-apto-card${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-rv-apto-res="${u.id}"${bloqueada ? ' disabled' : ''}>
       <span class="cb-apto-foto">${img ? `<img src="${esc(fotoMini(img, 384))}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fas fa-house" hidden></i>` : '<i class="fas fa-house"></i>'}</span>
       ${on ? '<span class="cb-apto-check"><i class="fas fa-check" aria-hidden="true"></i></span>' : ''}
-      <span class="cb-apto-txt"><b>${esc(cbHabVisible(u.nombre))}</b>${meta ? `<small>${esc(meta)}</small>` : ''}
+      <span class="cb-apto-txt"><b>${esc(u.nombre)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}
         <small style="color:${estCol};font-weight:700">${esc(estTxt)}</small>${precioHtml ? `<em>${precioHtml}${limp > 0 ? ` · <span>+ limpieza $${cbMonto(limp)}</span>` : ''}</em>` : ''}</span>
     </button>`;
   }).join('');
@@ -11582,6 +11582,11 @@ function filtrarLeadsComerciales(q) {
 function sinLeadsDeVoucher(q) {
   return q.or(`canal.is.null,canal.not.in.(${CANALES_VOUCHER.map(c => `"${c}"`).join(',')})`);
 }
+// Asesores cuyos leads no salen en la lista general de Leads del admin, solo en su propia cuenta (dueño, 2026-12-29).
+const ASESORES_LEADS_APARTE = ['Judith López'];
+function sinLeadsAparte(q) {
+  return q.or(`asesor.is.null,asesor.not.in.(${ASESORES_LEADS_APARTE.map(a => `"${a}"`).join(',')})`);
+}
 function buildQuery(forCount) {
   let q = filtrarLeadsComerciales(sb.from('leads').select('*', forCount ? { count: 'exact' } : {}));
   const fc = val('f-canal'), fe = val('f-estado'), fa = val('f-asesor'), fy = val('f-anio'), fs = val('f-servicio'), fd = val('f-desde'), fh = val('f-hasta'), qs = val('global-search').trim(), fst = val('f-sin-telefono');
@@ -11589,6 +11594,8 @@ function buildQuery(forCount) {
   // Los leads que crea un voucher ya son ventas y viven en Reservas (dueño 2026-11-10);
   // siguen saliendo si se los busca por nombre/teléfono o se filtra por ese canal.
   if (!qs && !CANALES_VOUCHER.includes(fc)) q = sinLeadsDeVoucher(q);
+  // Siguen saliendo si se elige su nombre en el filtro Asesor o se busca al cliente (evita cargarlo dos veces).
+  if (ROL !== 'asesor' && !qs && !fa) q = sinLeadsAparte(q);
   if (fst === 'sin') q = q.is('telefono', null);
   else if (fst === 'con') q = q.not('telefono', 'is', null);
   // Histórico: los Atendidos sin movimiento en 90 días quedan archivados (marca aparte, no estado).
@@ -36174,7 +36181,7 @@ const TG_CASA_CSS = `
 .tg-casa button:focus-visible{outline:2px solid var(--accent-ink);outline-offset:-2px}
 @media (max-width:640px){.tg-casas{grid-template-columns:minmax(0,1fr)}}`;
 function tgAptoGaleriaHtml(u) {
-  const fotos = tgAptoFotos(u), n = fotos.length, nombre = esc(cbHabVisible(u.nombre) || 'Apartamento'), MINIS = 4;
+  const fotos = tgAptoFotos(u), n = fotos.length, nombre = esc(u.nombre || 'Apartamento'), MINIS = 4;
   if (!n) return '<div class="tg-casa-sinfoto"><i class="fas fa-image"></i>Todavía sin fotos propias</div>';
   const foto = (f, i, ancho, extra = '') => `<button type="button" class="${i ? 'tg-casa-mini' : 'tg-casa-foto'}" data-apto-foto="${u.id}" data-i="${i}" aria-label="Ver foto ${i + 1} de ${n} de ${nombre}"><img src="${esc(fotoMini(f, ancho))}" alt="" loading="lazy">${extra}</button>`;
   const resto = n - 1 - MINIS;
@@ -36192,7 +36199,7 @@ function tgAptoUnidadesHtml(x, unis) {
     const n = tgAptoFotos(u).length;
     return `<article class="tg-casa">
       ${tgAptoGaleriaHtml(u)}
-      <div class="tg-casa-txt"><b>${esc(cbHabVisible(u.nombre) || 'Apartamento')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${precios}${limTxt ? `<small class="tg-casa-limp">${esc(limTxt)}</small>` : ''}</div>
+      <div class="tg-casa-txt"><b>${esc(u.nombre || 'Apartamento')}</b>${meta ? `<small>${esc(meta)}</small>` : ''}${precios}${limTxt ? `<small class="tg-casa-limp">${esc(limTxt)}</small>` : ''}</div>
       ${n ? `<div class="tg-casa-acc">
         <button type="button" class="tg-casa-btn" data-apto-foto="${u.id}" data-i="0"><i class="fas fa-images"></i>Ver ${n} foto${n === 1 ? '' : 's'}</button>
         <button type="button" class="tg-casa-btn" data-apto-share="${u.id}"><i class="fas fa-share-nodes"></i>Compartir</button>
@@ -37133,7 +37140,7 @@ async function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
   document.querySelectorAll('[data-drawer-foto]').forEach(el => el.addEventListener('click', () => openLightbox(fotosOrig, +el.dataset.drawerFoto)));
   document.querySelectorAll('#drawerContent [data-compartir-fotos]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); fotosCompartirModal(fotosOrig, null, `Compartir fotos de ${nombre}`); }));
   document.querySelectorAll('#drawerContent [data-apto-foto]').forEach(b => b.addEventListener('click', () => openLightbox(tgAptoFotos(tgAptoUnidad(b.dataset.aptoFoto)).map(f => fotoGrande(f)), +b.dataset.i)));
-  document.querySelectorAll('#drawerContent [data-apto-share]').forEach(b => b.addEventListener('click', () => { const u = tgAptoUnidad(b.dataset.aptoShare); fotosCompartirModal(tgAptoFotos(u).map(f => fotoGrande(f)), null, `Compartir fotos de ${cbHabVisible(u?.nombre) || nombre}`); }));
+  document.querySelectorAll('#drawerContent [data-apto-share]').forEach(b => b.addEventListener('click', () => { const u = tgAptoUnidad(b.dataset.aptoShare); fotosCompartirModal(tgAptoFotos(u).map(f => fotoGrande(f)), null, `Compartir fotos de ${u?.nombre || nombre}`); }));
   document.querySelectorAll('#drawerContent [data-tar-pdf]').forEach(b => b.addEventListener('click', e => abrirPdfBtTravel(e.currentTarget, x.id, x.nombre)));
   document.querySelectorAll('#drawerContent [data-tar-disp]').forEach(b => b.addEventListener('click', () => disponibilidad().pedir({ producto: x })));
   document.querySelector('#drawerContent [data-tg-cotizar]')?.addEventListener('click', () => trasCerrarDrawer(() => cbDesdeFicha(x.id)));
@@ -43758,7 +43765,7 @@ function cbEnfocarServicio(it, campo) {
 }
 function cbResumenServicio(it) {
   const combo = cbEsCombo(it);
-  const aloj = combo ? it.habitaciones_lista.map(r => `${cbBonito(r.hab)} (${r.adultos})`).join(' + ') : cbHabVisible(it.hab);
+  const aloj = combo ? it.habitaciones_lista.map(r => `${cbBonito(r.hab)} (${r.adultos})`).join(' + ') : it.hab;
   return [cbTitulo(it) || 'Servicio sin descripción', it.plan, aloj, it.ida && cbFechaLarga(it.ida), it.vuelta && 'al ' + cbFechaLarga(it.vuelta), cbEsPax(it) ? cbPaxTexto(it) : it.cant ? it.cant + ' unidad(es)' : ''].filter(Boolean).join(' · ');
 }
 function cbResumenCliente(plegar = false) {
@@ -43791,10 +43798,7 @@ const cbPlanAyuda = s => { const n = cbTarNorm(s); return (CB_PLAN_AYUDA.find(([
 // En el aviso del hotel las comidas y bebidas van primero: es lo que cambia de un
 // plan a otro (el resto, piscina o wifi, lo repiten casi todos).
 const CB_PLAN_COMIDA = /desayuno|almuerzo|cena|bebida|snack|comida|buffet|pensi[oó]n|refrigerio|todo incluido/i;
-// Casa sin piscina propia en un conjunto que sí tiene (Paikla, dueño 2026-12-29): solo cambia lo que se lee. El nombre
-// guardado sigue siendo «(sin piscina)», que es la clave del cupo, los precios y las cotizaciones ya hechas.
-const cbHabVisible = s => typeof s === 'string' ? s.replace(/\(\s*sin piscina\s*\)/i, '(Sin Piscina Privada, con Piscina Residencial del Conjunto)') : s;
-const cbBonito = s => cbHabVisible(s && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : s);
+const cbBonito = s => s && s === s.toUpperCase() ? s.toLowerCase().replace(/(^|\s)\S/g, c => c.toUpperCase()) : s;
 const cbSumarDias = (iso, n) => cbTarIso(cbTarFecha(iso) + n * 864e5);
 function cbMinNoches(it) {
   const ns = cbHotelFilas(it).filter(t => (!it.hab || cbTarNorm(t.habitacion) === cbTarNorm(it.hab)) && (!it.ida || cbTarAmplitud(t, it.ida) !== null))
@@ -44333,7 +44337,7 @@ function cbAptoSelectorHtml(it, i) {
     return `<button type="button" class="cb-apto-card${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-cb-apto-hab="${esc(t.habitacion)}">
       <span class="cb-apto-foto">${img ? `<img src="${esc(fotoMini(img, 384))}" alt="" loading="lazy" onerror="this.hidden=true;this.nextElementSibling.hidden=false"><i class="fas fa-house" hidden></i>` : '<i class="fas fa-house"></i>'}</span>
       ${on ? '<span class="cb-apto-check"><i class="fas fa-check" aria-hidden="true"></i></span>' : ''}
-      <span class="cb-apto-txt"><b>${esc(cbHabVisible(u.nombre || t.habitacion))}</b>${meta ? `<small>${esc(meta)}</small>` : ''}<em>${precios}</em>${limTxt ? `<small style="color:var(--amber);font-weight:700">${esc(limTxt)}</small>` : ''}${cbSinCupoHtml(it, t.habitacion)}</span>
+      <span class="cb-apto-txt"><b>${esc(u.nombre || t.habitacion)}</b>${meta ? `<small>${esc(meta)}</small>` : ''}<em>${precios}</em>${limTxt ? `<small style="color:var(--amber);font-weight:700">${esc(limTxt)}</small>` : ''}${cbSinCupoHtml(it, t.habitacion)}</span>
     </button>`;
   }).join('');
   const conLimpieza = filas.some(t => Object.keys(t._apto?.limpiezas || {}).length);
@@ -44443,7 +44447,7 @@ function cbDetalle(it) {
   } else if (tipo === 'hotel' || tipo === 'paquete') {
     d.push(`${tipo === 'hotel' ? 'HOSPEDAJE' : 'PAQUETE'}: ${U(it.nombre)}`);
     const combo = cbEsCombo(it), apto = cbEsHotelApto(it);
-    if (!apto) add('PLAN', U(it.plan)); if (combo) add('HABITACIONES', U(cbRepartoTexto(it))); else add(apto ? 'APARTAMENTO' : it.paq ? 'PAQUETE' : 'HABITACIÓN', U(cbHabVisible(it.hab))); add(tipo === 'hotel' ? 'CHECK-IN' : 'ENTRADA', cbFechaCorta(it.ida)); add(tipo === 'hotel' ? 'CHECK-OUT' : 'SALIDA', cbFechaCorta(it.vuelta)); add('NOCHES', cbNoches(it.ida, it.vuelta));
+    if (!apto) add('PLAN', U(it.plan)); if (combo) add('HABITACIONES', U(cbRepartoTexto(it))); else add(apto ? 'APARTAMENTO' : it.paq ? 'PAQUETE' : 'HABITACIÓN', U(it.hab)); add(tipo === 'hotel' ? 'CHECK-IN' : 'ENTRADA', cbFechaCorta(it.ida)); add(tipo === 'hotel' ? 'CHECK-OUT' : 'SALIDA', cbFechaCorta(it.vuelta)); add('NOCHES', cbNoches(it.ida, it.vuelta));
     if (tipo === 'hotel' && !combo) add('DISTRIBUCIÓN', U(cbRepartoTexto(it)));
     if (cbPorHabitacion(it)) { add('TARIFA', `$${cbMonto(it.tarifa)} POR ${apto ? 'APARTAMENTO' : 'HABITACIÓN'} POR NOCHE × ${U(cbHabitacionesTexto(it))} × ${U(cbNochesTexto(cbNochesCobro(it)))}`); add('PASAJEROS', cbPaxTexto(it)); if (+it.ninos && +it.tarifa_nino) add('NIÑOS', `$${cbMonto(it.tarifa_nino)} POR NIÑO POR NOCHE`); }
     else if (cbPorNoche(it)) { const p = cbPax(it); add('TARIFA', p.n || p.i ? 'POR PERSONA POR NOCHE' : `$${cbMonto(it.tarifa)} POR PERSONA POR NOCHE × ${U(cbNochesTexto(cbNochesCobro(it)))}`); }
@@ -44473,7 +44477,7 @@ function cbDetalleCliente(it, factor = 1) {
   if (tipo === 'boleto') { if (it.viaje === 'ow') add('', 'Solo ida'); add('Aerolínea', it.aerolinea); add('Ida', con(f(it.ida), it.ida_hora)); add('Vuelta', con(f(it.vuelta), it.vuelta_hora)); }
   else if (tipo === 'hotel' || tipo === 'paquete') {
     const combo = cbEsCombo(it), apto = cbEsHotelApto(it);
-    if (!apto) add('Plan', it.plan); if (combo) add('Habitaciones', it.habitaciones_lista.map(r => `${cbBonito(r.hab)} (${r.adultos} adulto${r.adultos === 1 ? '' : 's'})`).join(' + ')); else add(apto ? 'Apartamento' : it.paq ? 'Paquete' : 'Habitación', cbHabVisible(it.hab));
+    if (!apto) add('Plan', it.plan); if (combo) add('Habitaciones', it.habitaciones_lista.map(r => `${cbBonito(r.hab)} (${r.adultos} adulto${r.adultos === 1 ? '' : 's'})`).join(' + ')); else add(apto ? 'Apartamento' : it.paq ? 'Paquete' : 'Habitación', it.hab);
     if (it.ida) add('', `${f(it.ida)}${it.vuelta ? ' al ' + f(it.vuelta) : ''}${n ? ` · ${n} noche${n === 1 ? '' : 's'}` : ''}`);
   } else if (tipo === 'traslado') { add('Fecha', con(f(it.ida), it.ida_hora)); add('Regreso', con(f(it.vuelta), it.vuelta_hora)); }
   else if (tipo === 'ferry') {
@@ -46492,7 +46496,7 @@ function cbHotelFilas(it) {
 }
 function cbPintarResumen() {
   const box = document.getElementById('cb-resumen'); if (!box) return;
-  const linea = it => { const apto = cbEsHotelApto(it); return `<div class="cb-res-linea"><span><b>${esc(cbTitulo(it) || cbTipo(it).nombre)}</b><small>${esc([apto ? '' : it.plan, apto ? (cbHabVisible(it.hab) || 'Apartamento') + ' · por apartamento/noche' : cbPorHabitacion(it) ? cbHabitacionesTexto(it) + ' · por habitación/noche' : '', it.tipo === 'hotel' && cbNoches(it.ida, it.vuelta) ? cbNochesTexto(+cbNoches(it.ida, it.vuelta)) : '', cbEsPax(it) ? cbPaxTexto(it) : ''].filter(Boolean).join(' · '))}</small></span><strong>$${cbMonto(cbImporte(it))}</strong></div>`; };
+  const linea = it => { const apto = cbEsHotelApto(it); return `<div class="cb-res-linea"><span><b>${esc(cbTitulo(it) || cbTipo(it).nombre)}</b><small>${esc([apto ? '' : it.plan, apto ? (it.hab || 'Apartamento') + ' · por apartamento/noche' : cbPorHabitacion(it) ? cbHabitacionesTexto(it) + ' · por habitación/noche' : '', it.tipo === 'hotel' && cbNoches(it.ida, it.vuelta) ? cbNochesTexto(+cbNoches(it.ida, it.vuelta)) : '', cbEsPax(it) ? cbPaxTexto(it) : ''].filter(Boolean).join(' · '))}</small></span><strong>$${cbMonto(cbImporte(it))}</strong></div>`; };
   const ops = cbComparar ? cbOpciones(cbItems) : [];
   cbMiniProgramar();
   cbPlanPagoRefrescar();
@@ -53537,7 +53541,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
-  { fecha: '2026-12-29', id: '2026-12-29-paikla-piscina-del-conjunto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏊', titulo: 'Paikla: las casas sin piscina propia muestran la del conjunto', texto: 'En Cotizaciones, Paikla #8 y Paikla Sencillo ahora dicen «Sin Piscina Privada, con Piscina Residencial del Conjunto». La foto de esa piscina sale entre las fotos de la casa y en el PDF que recibe el cliente. Precios y cupo no cambian.' },
+  { fecha: '2026-12-29', id: '2026-12-29-leads-judith-aparte', roles: ['admin'], emoji: '🗂️', titulo: 'Leads: los de Judith ya no salen en la lista general', texto: 'Los leads de Judith López quedan solo en su cuenta. Si necesitas ver uno, elige su nombre en el filtro Asesor o busca al cliente por nombre o teléfono. Los totales del Dashboard la siguen contando.' },
   { fecha: '2026-12-29', id: '2026-12-29-chats-lyra-proveedores', roles: ['admin', 'asesor', 'administrativo'], emoji: '💬', titulo: 'Mira lo que Lyra habla con los proveedores', texto: 'En Disponibilidad hay una pestaña nueva: «Chats con proveedores». Ahí lees lo que Lyra le escribió a cada posada u hotel por tus solicitudes y lo que le contestaron. También sale dentro de cada solicitud. Los administradores ven todas las conversaciones. Es solo para leer.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-28', id: '2026-12-28-stop-sales-exportar', roles: ['admin', 'administrativo', 'asesor'], emoji: '📤', titulo: 'Stop Sales: exporta la disponibilidad a PDF o texto', texto: 'Toca «Exportar» y elige qué quieres mandar: todos los destinos, uno solo, un hotel o una habitación, con las fechas que necesites. Sale en PDF con el membrete o en texto listo para pegar en WhatsApp. La pantalla también es más clara: una sola línea de fechas para todos los hoteles, qué pasa con cada uno escrito al lado, y los que no tienen bloqueos aparte, por nombre.', donde: { sec: 'stop-sales', label: 'Ir a Stop Sales' } },
   { fecha: '2026-12-28', id: '2026-12-28-mensaje-casas', roles: ['admin', 'administrativo'], emoji: '📋', titulo: 'Disponibilidad: pega el mensaje completo de las casas', texto: 'En Stop Sales, abre «Pegar mensaje de casas» y pega el mensaje del grupo tal como llegó. El CRM separa cada casa, muestra qué noches se abren y cuáles se cierran, y publica todo junto cuando lo confirmas. Si una casa no está en el CRM, queda visible en «Último mensaje de casas».', donde: { sec: 'stop-sales', label: 'Ir a Disponibilidad' } },
