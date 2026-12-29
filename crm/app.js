@@ -3233,13 +3233,19 @@ async function guardarPersona(usuarioId) {
     err.textContent = ERR_PERSONAL[data?.error] || error?.message || 'No se pudo guardar.';
     return;
   }
-  if (rol === 'asesor' && (document.getElementById('pe-whatsapp') || document.getElementById('pe-telegram'))) {
-    await sb.rpc('admin_vincular_asesor', {
+  if (document.getElementById('pe-whatsapp') || document.getElementById('pe-telegram')) {
+    const { data: vinculo, error: vinculoError } = await sb.rpc('admin_vincular_asesor', {
       p_usuario_id: usuarioId,
       p_nombre: nombre,
       p_whatsapp: val('pe-whatsapp').trim() || null,
       p_telegram_chat_id: val('pe-telegram').trim() || null,
     });
+    const sinAsesor = rol !== 'asesor' && vinculo?.error === 'rol_no_es_asesor';
+    if ((vinculoError || !vinculo?.ok) && !sinAsesor) {
+      btn.disabled = false;
+      err.textContent = vinculoError?.message || ERR_PERSONAL[vinculo?.error] || 'Se guardaron los datos, pero no el teléfono ni el grupo de Telegram.';
+      return;
+    }
   }
   const integralEl = document.getElementById('pe-integral');
   const previo = personalCache.find(x => String(x.usuario_id) === String(usuarioId));
