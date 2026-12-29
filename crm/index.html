@@ -5801,6 +5801,26 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 .cb-aviso-tarifas-alerta{border-color:var(--amber);background:color-mix(in srgb,var(--amber) 12%,transparent)}
 .cb-aviso-tarifas-info{gap:4px;padding:8px 12px;border-color:var(--line2);background:transparent;color:var(--muted);font-size:12.5px;line-height:1.45}
 .cb-aviso-tarifas-info>strong{font-size:13px;color:var(--txt)}
+/* Detalle de un paquete (Mifafi): incluye, no incluye e itinerario; ficha y Cotizaciones. */
+.paqd{display:grid;gap:16px;min-width:0;font-size:13.5px;line-height:1.5;color:var(--txt);text-align:left}
+.promo-card .paqd,.cb-aviso-tarifas .paqd{margin-top:10px}
+.promo-card:has(.paqd){grid-column:1/-1}
+.paqd-cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px 28px}
+.paqd h5{margin:0 0 8px;font-size:14px;font-weight:700;color:var(--txt)}
+.paqd ul,.paqd ol{list-style:none;margin:0;padding:0}
+.paqd-si,.paqd-no{display:grid;gap:6px}
+.paqd-si li{display:flex;gap:9px;align-items:flex-start}
+.paqd-si i{margin-top:4px;font-size:12px;color:var(--green)}
+.paqd-no li{display:flex;justify-content:space-between;align-items:baseline;gap:14px;padding-bottom:6px;border-bottom:1px solid var(--line2)}
+.paqd-no b{max-width:58%;font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+.paqd-nota{margin:8px 0 0;font-size:13px;color:var(--muted)}
+.paqd-dias>li{position:relative;padding:2px 0 14px 38px}
+.paqd-dias>li:last-child{padding-bottom:0}
+.paqd-dias>li:not(:last-child)::before{content:'';position:absolute;left:12px;top:28px;bottom:0;width:2px;background:var(--line2)}
+.paqd-n{position:absolute;left:0;top:0;display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accent);color:#0f172a;font-size:13px;font-weight:800}
+.paqd-dias ul{display:grid;gap:3px;margin-top:4px}
+.paqd-dias ul li{position:relative;padding-left:13px;color:var(--muted)}
+.paqd-dias ul li::before{content:'';position:absolute;left:1px;top:8px;width:5px;height:5px;border-radius:50%;background:var(--accent)}
 .cb-traslados-hotel{display:flex;flex-wrap:wrap;gap:8px}
 .cb-traslado-chip{display:inline-flex;align-items:center;gap:7px;padding:6px 12px;border:1px dashed var(--line2);border-radius:999px;background:transparent;color:var(--txt);font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .cb-traslado-chip:hover{border-color:var(--accent)}

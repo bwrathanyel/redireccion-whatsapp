@@ -35416,8 +35416,9 @@ function tarPromoCardHtml(t, destacadaId, delta, hab, grupo, enHistorico = false
         return tarHeroHtml(hero) + (resto.length ? fila(resto, ' promo-precios-sec') : '');
       }
       return precios.length ? (tarUnidad(t).unidad === 'habitacion_noche' && !sinNotaHab ? TAR_NOTA_POR_HAB : '') + fila(precios, '')
-        : t.precio_texto ? `<div class="promo-precio-texto dfv-rich">${formatearTexto(tarTextoUsd(t.precio_texto))}</div>` : '';
+        : t.precio_texto ? `<div class="promo-precio-texto dfv-rich">${formatearTexto(tarTextoUsd(tarPaqPrecioTexto(t)))}</div>` : '';
     })()}
+    ${tarPaqHtml(t)}
     ${venta[0] || venta[1] || ventanas.length || t.vigencia_texto ? `<div class="promo-datos">
       ${venta[0] || venta[1] ? `<div class="promo-dato"><span class="promo-dk">Venta</span><span class="promo-dv">${esc(tarRango(venta))}</span></div>` : ''}
       ${ventanas.map((w, i) => `<div class="promo-dato"><span class="promo-dk">${i ? '' : 'Disfrute'}</span><span class="promo-dv">${esc(tarRango(w))}</span></div>`).join('')}
@@ -35689,6 +35690,9 @@ function tgHabHtml(h) {
   const tip = [tarHabTip(h), resto ? amen.join(' · ') : ''].filter(Boolean).join('\n');
   return (datos.length ? `<div class="tg-equipo"${tip ? ` title="${esc(tip)}"` : ''}><i class="fas fa-bed"></i><span>${esc(datos.join(' · '))}${resto ? ` · +${resto}` : ''}</span></div>` : '') + tarHabFotosHtml(h);
 }
+// Paquete con detalle propio: el bloque ya dice lo que incluye, así que el precio no lo repite.
+const tarPaqHtml = t => { const p = cbPaqDeTarifa(t); return p?.dias ? cbPaqDetalleHtml(p) : ''; };
+const tarPaqPrecioTexto = t => cbPaqDeTarifa(t)?.dias ? String(t.precio_texto).replace(/\s+Incluye\b[\s\S]*$/, '') : t.precio_texto;
 function tgDetalleHtml(t, c) {
   const esDestacada = t.id === c.destacadaId;
   const vendible = tarVendibleHoy(t);
@@ -35729,7 +35733,8 @@ function tgDetalleHtml(t, c) {
     ${!esOficina() && esDestacada || noEntran ? `<div class="tg-det-badges">${!esOficina() && esDestacada ? '<span class="promo-badge">Mejor precio hoy</span>' : ''}${noEntran ? `<span class="promo-badge promo-badge-off">No entran ${c.grupo}</span>` : ''}</div>` : ''}
     ${nino ? `<div class="promo-ninos" title="${esc(nino.txt)}"><i class="fas fa-child"></i><div><div class="promo-ninos-t">${esc(nino.label)}</div>${nino.detalle ? `<div class="promo-ninos-d">${esc(nino.detalle)}</div>` : ''}</div></div>` : ''}
     <div class="tg-baldosas"${c.sinBaldosas ? ' hidden' : ''}>${baldosas.map(b => `<div class="tg-baldosa"><div class="tg-k">${esc(b.k)}</div><div class="tg-baldosa-v">${esc(b.v)}</div>${b.sub ? `<div class="tg-baldosa-s">${esc(b.sub)}</div>` : ''}</div>`).join('')}</div>
-    ${!tarPreciosLista(t).length && t.precio_texto ? `<div class="tg-det-sub">${esc(tgOracion(tarTextoUsd(t.precio_texto)))}</div>` : ''}
+    ${!tarPreciosLista(t).length && t.precio_texto ? `<div class="tg-det-sub">${esc(tgOracion(tarTextoUsd(tarPaqPrecioTexto(t))))}</div>` : ''}
+    ${tarPaqHtml(t)}
     ${ventanas.length || venta || t.vigencia_texto ? `<div class="tg-fechas">
       <div class="tg-fechas-cab"><span class="tg-k">Fechas de disfrute</span>${venta ? `<span class="tg-venta">${esc(venta)}</span>` : ''}</div>
       ${ventanas.length ? `<div class="tg-chips">${ventanas.map(w => `<span class="tg-chip">${esc(tgRango(w))}</span>`).join('')}</div>`
@@ -37144,7 +37149,8 @@ async function openProductoDrawer(x, tipoForzado = null, solicitud = null) {
     ${esPromo && x.resumen_ia ? `<div class="dfield"><div class="dfi"><i class="fas fa-circle-info"></i></div><div class="dfbody"><div class="dfl">Descripción</div>${tarDescClampHtml(esc(x.resumen_ia), 'dfv-lead')}</div></div>` : ''}
     ${!esPromo && !conTabla && !apto && x.descripcion ? `<div class="dfield"><div class="dfi"><i class="fas fa-circle-info"></i></div><div class="dfbody"><div class="dfl">Descripción</div>${tarDescClampHtml(formatearTexto(x.descripcion))}</div></div>` : ''}
     ${!esPromo && !conTabla && !apto && x.requisitos ? `<div class="dfield"><div class="dfi"><i class="fas fa-triangle-exclamation"></i></div><div><div class="dfl">Requisitos</div><div class="dfv dfv-rich">${formatearTexto(x.requisitos)}</div></div></div>` : ''}
-    ${(conTabla || apto) && x.descripcion ? `<div class="tg-desc">${tarDescClampHtml(formatearTexto(x.descripcion))}</div>` : ''}
+    ${(conTabla || apto) && x.descripcion ? `<div class="tg-desc">${tarDescClampHtml(formatearTexto(x.tipo === 'paquete' && (x.tarifas || []).some(tarPaqHtml) ? x.descripcion.split(/\n\s*Día 1\b/)[0].trim() : x.descripcion))}</div>` : ''}
+    ${esPromo ? tarPaqHtml(x) : ''}
     ${conTabla || apto ? tgPoliticasHtml(x) : ''}
     ${conTabla ? '' : bloques}
     ${apto ? tgAptoUnidadesHtml(x, aptoUnis) : carpeta}
@@ -42837,6 +42843,19 @@ function cbMarcarPreventas(filas, hoy = cbHoy()) {
 // Paquete cerrado que el tarifario trae en texto (dueño 2026-12-28, Plan Apartadero Mágico de Mérida): sin `precios`, con
 // «Precio por persona por el plan completo de 3 días / 2 noches» en las condiciones. Se lee como los que traen `N_noches`,
 // con lo que incluye y lo que va aparte. `pax`: el precio solo vale para esa cantidad («para 3 a 6 personas, consultar»).
+// Con `paquete_detalle` (dueño 2026-12-29) manda esa columna: itinerario por día, lo que incluye, lo que no y una nota.
+function cbPaqDetalle(t) {
+  const d = t?.paquete_detalle, lista = v => (Array.isArray(v) ? v : []).map(x => String(x ?? '').trim()).filter(Boolean), incluye = lista(d?.incluye);
+  const dias = (Array.isArray(d?.dias) ? d.dias : []).map(x => ({ titulo: String(x?.titulo || '').trim(), puntos: lista(x?.puntos) })).filter(x => x.puntos.length);
+  return dias.length && incluye.length ? { dias, incluye, aparte: lista(d.no_incluye), nota: String(d.nota || '').trim() } : null;
+}
+// «Teleférico Mukumbarí: $20» se muestra con el monto a la derecha.
+const cbPaqMonto = s => { const m = /^(.+?):\s*(\$\s?\d.*)$/.exec(s); return m ? [m[1], m[2]] : [s, '']; };
+function cbPaqDetalleHtml(p) {
+  const no = p.aparte.map(x => { const [n, m] = cbPaqMonto(x); return `<li><span>${esc(n)}</span>${m ? `<b>${esc(m)}</b>` : ''}</li>`; }).join('');
+  return `<div class="paqd"><div class="paqd-cols"><section><h5>Incluye</h5><ul class="paqd-si">${p.incluye.map(x => `<li><i class="fas fa-check" aria-hidden="true"></i><span>${esc(x)}</span></li>`).join('')}</ul></section>${no || p.nota ? `<section><h5>No incluye</h5>${no ? `<ul class="paqd-no">${no}</ul>` : ''}${p.nota ? `<p class="paqd-nota">${esc(p.nota)}</p>` : ''}</section>` : ''}</div>
+    <section><h5>Itinerario</h5><ol class="paqd-dias">${p.dias.map((d, i) => `<li><span class="paqd-n" aria-hidden="true">${i + 1}</span><b>Día ${i + 1}${d.titulo ? ` · ${esc(d.titulo)}` : ''}</b><ul>${d.puntos.map(x => `<li>${esc(x)}</li>`).join('')}</ul></li>`).join('')}</ol></section></div>`;
+}
 function cbPaqDeTarifa(t) {
   if (Object.keys(t?.precios || {}).length) return null;
   const conds = (Array.isArray(t?.condiciones) ? t.condiciones : []).filter(c => typeof c === 'string').map(c => c.trim());
@@ -42848,19 +42867,19 @@ function cbPaqDeTarifa(t) {
   const resto = conds.filter(c => c !== base && !esIncluye(c));
   return { nombre: String(t.titulo || '').replace(/\s*[-–·]?\s*\d+ d[ií]as? \/ \d+ noches?\s*$/i, '').trim() || 'Paquete', noches, precio, incluye,
     pax: resto.some(c => /\bpersonas?\b.*\bconsultar\b/i.test(c)) ? Number(/base (\d+) personas?/i.exec(base)?.[1]) || 0 : 0,
-    aparte: resto.filter(c => !consulta(c)), notas: resto.filter(consulta) };
+    aparte: resto.filter(c => !consulta(c)), notas: resto.filter(consulta), ...cbPaqDetalle(t) };
 }
 function cbPaqNormalizar(t) {
   const p = cbPaqDeTarifa(t);
   return p ? { ...t, _paq: p, habitacion: t.habitacion || t.titulo || p.nombre, precios: { base: 'persona', [`${p.noches}_noches`]: p.precio } } : t;
 }
-const cbPaqSnapshot = p => ({ nombre: p.nombre, noches: p.noches, incluye: [...p.incluye], aparte: [...p.aparte] });
+const cbPaqSnapshot = p => ({ nombre: p.nombre, noches: p.noches, incluye: [...p.incluye], aparte: [...p.aparte], ...(p.dias?.length ? { dias: p.dias.map(d => ({ titulo: d.titulo, puntos: [...d.puntos] })), nota: p.nota || '' } : {}) });
 const cbPaqDuracion = p => `${p.noches + 1} días / ${cbNochesTexto(p.noches)}`;
 const cbPaqSirve = (p, it) => !p.pax || (Number(it.adultos) === p.pax && !(Number(it.ninos) > 0) && !(Number(it.infantes) > 0));
 const cbPaqFueraTexto = p => `El precio publicado es solo para ${p.pax} adultos. Para otra cantidad o con niños, confirma con el proveedor y escribe la tarifa por persona.`;
 function cbPaqHtml(it) {
   const p = it.paq; if (!p) return '';
-  return `<div class="cb-aviso-tarifas cb-aviso-tarifas-info cb-full" role="note"><strong>Qué incluye el paquete · ${esc(cbPaqDuracion(p))}</strong>${p.incluye.map(x => `<div>✓ ${esc(x)}</div>`).join('')}${p.aparte.length ? `<strong>Va aparte</strong>${p.aparte.map(x => `<div>${esc(x)}</div>`).join('')}` : ''}</div>${it._paqNota ? `<div class="cb-aviso-tarifas cb-aviso-tarifas-alerta cb-full" role="alert">${esc(it._paqNota)}</div>` : ''}`;
+  return `<div class="cb-aviso-tarifas cb-aviso-tarifas-info cb-full" role="note"><strong>Qué incluye el paquete · ${esc(cbPaqDuracion(p))}</strong>${p.dias?.length ? cbPaqDetalleHtml(p) : `${p.incluye.map(x => `<div>✓ ${esc(x)}</div>`).join('')}${p.aparte.length ? `<strong>Va aparte</strong>${p.aparte.map(x => `<div>${esc(x)}</div>`).join('')}` : ''}`}</div>${it._paqNota ? `<div class="cb-aviso-tarifas cb-aviso-tarifas-alerta cb-full" role="alert">${esc(it._paqNota)}</div>` : ''}`;
 }
 function cbTarOpciones(filas, campo) {
   const grupos = new Map(), clave = campo === 'plan' ? cbTarPlanClave : cbTarNorm;
@@ -44618,7 +44637,7 @@ function cbDetalle(it) {
     add('FECHA', cbFechaCorta(it.ida));
   }
   if (tipo === 'hotel' && Array.isArray(it.incluye_tarifa)) it.incluye_tarifa.forEach(x => d.push(`INCLUYE: ${U(x)}`));
-  if (it.paq) d.push(...it.paq.incluye.map(x => `INCLUYE: ${U(x)}`), ...it.paq.aparte.map(U));
+  if (it.paq) d.push(...it.paq.incluye.map(x => `INCLUYE: ${U(x)}`), ...it.paq.aparte.map(x => it.paq.dias ? `NO INCLUYE: ${U(x)}` : U(x)), ...[it.paq.nota].filter(Boolean).map(U), ...(it.paq.dias || []).map((x, i) => `DÍA ${i + 1}${x.titulo ? ` · ${U(x.titulo)}` : ''}: ${U(x.puntos.join(' · '))}`));
   if (it.extra) d.push(...U(it.extra).split('\n'));
   return d.join('\n');
 }
@@ -44677,7 +44696,10 @@ function cbDetalleCliente(it, factor = 1) {
   else add('', `${it.cant} × $${mp(it.tarifa)}`);
   cbHotelExtras(it).forEach(x => add(x.nombre, `${x.texto} · $${mp(x.monto)}`));
   if (it.tipo === 'hotel' && Array.isArray(it.incluye_tarifa)) it.incluye_tarifa.forEach(x => add('Incluye', x));
-  if (it.paq) { add('El paquete incluye', it.paq.incluye.join(', ')); it.paq.aparte.forEach(x => add('Aparte', x)); }
+  if (it.paq?.dias) {
+    add('El paquete incluye', it.paq.incluye.join(' · ')); add('El paquete no incluye', [...it.paq.aparte, it.paq.nota].filter(Boolean).join(' · '));
+    it.paq.dias.forEach((x, i) => add(`Itinerario día ${i + 1}`, [x.titulo, x.puntos.join(' · ')].filter(Boolean).join('. ')));
+  } else if (it.paq) { add('El paquete incluye', it.paq.incluye.join(', ')); it.paq.aparte.forEach(x => add('Aparte', x)); }
   if (it.extra) add('', it.extra);
   return d.join('\n');
 }
@@ -46975,7 +46997,7 @@ async function cbTraerTarifas(id) {
     const control = new AbortController(); let reloj;
     const espera = new Promise((_, rechazar) => { reloj = setTimeout(() => { control.abort(); rechazar(new Error('La carga de tarifas tardó demasiado.')); }, 12000); });
     const consulta = (async () => {
-      const { data, error } = await sb.from('tarifas').select('id,titulo,vigencia_texto,plan,habitacion,promocion,precio_noche_adicional,precio_noche_adicional_nino,precios,moneda,vigente,necesita_revision,venta_desde,venta_hasta,fecha_venta_fin,disfrute_desde,fecha_fin,ventanas,minimo_noches,condiciones,orden_pdf,fuente_archivo,incluye_tags,precio_desde_usd,tarifario_bloques(plan,incluye,otras,base_precio,minimo_noches,suplementos,impuestos,iva_en_bs,ninos)').eq('producto_id', id).eq('vigente', true).order('orden_pdf').abortSignal(control.signal).limit(1000);
+      const { data, error } = await sb.from('tarifas').select('id,titulo,vigencia_texto,plan,habitacion,promocion,paquete_detalle,precio_noche_adicional,precio_noche_adicional_nino,precios,moneda,vigente,necesita_revision,venta_desde,venta_hasta,fecha_venta_fin,disfrute_desde,fecha_fin,ventanas,minimo_noches,condiciones,orden_pdf,fuente_archivo,incluye_tags,precio_desde_usd,tarifario_bloques(plan,incluye,otras,base_precio,minimo_noches,suplementos,impuestos,iva_en_bs,ninos)').eq('producto_id', id).eq('vigente', true).order('orden_pdf').abortSignal(control.signal).limit(1000);
       if (error) throw error;
       return cbMarcarPreventas(cbTarAnotarUnidades((data || []).map(cbPaqNormalizar)));
     })();
@@ -48899,7 +48921,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     && (it.tramos?.length ? it.tramos.length === 1 && !it.tramos[0].paquete && it.tramos[0].tarifa_habitacion == null && !it.tramos[0].grupos?.length : Number(it.tarifa) > 0);
   const unitario = it => '$' + cbMonto(Math.round(Number(it.tramos?.[0]?.tarifa ?? it.tarifa) * factor * 100) / 100);
   // Del detalle de siempre se quita lo que la ficha del alojamiento ya muestra (plan, habitación, fechas, pasajeros) y la ocupación interna de la tarifa («cpl»).
-  const lineasPrecio = it => cbDetalleCliente(it, factor).split('\n').filter(l => !cbEsAlojamiento(it) || !/^(El paquete incluye|Aparte|Plan|Paquete|Apartamento|Habitaci[oó]n|Habitaciones|Distribución|Pasajeros|Variante de tarifa): |^\d\d\/\d\d\/\d\d( al \d\d\/\d\d\/\d\d)?( · \d+ noches?)?$/.test(l));
+  const lineasPrecio = it => cbDetalleCliente(it, factor).split('\n').filter(l => !cbEsAlojamiento(it) || !/^(El paquete (?:no )?incluye|Itinerario día \d+|Aparte|Plan|Paquete|Apartamento|Habitaci[oó]n|Habitaciones|Distribución|Pasajeros|Variante de tarifa): |^\d\d\/\d\d\/\d\d( al \d\d\/\d\d\/\d\d)?( · \d+ noches?)?$/.test(l));
   const montoMenores = items => items.some(it => +it.ninos || +it.infantes || it.ninos_mayores?.length);
   // «Por persona» solo si todos son adultos y se paga en USD: con niños el promedio engaña.
   const porPersona = (items, totalTxt) => {
@@ -48931,13 +48953,37 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       p.pintar(y0);
     } };
   };
+  // Lo que un paquete no incluye: el nombre a la izquierda y el monto a la derecha.
+  const cajaAparte = (t, x, w) => {
+    const [n, m] = cbPaqMonto(t); if (!m) return texto(t, x, w, 8.8, C.gris, 'normal', LH);
+    font('semibold', 8.8); const wm = Math.min(w * .62, doc.getTextWidth(pdfSinEmojis(m)) + 1), a = texto(n, x, w - wm - 10, 8.8, C.gris, 'normal', LH);
+    return { h: a.h + (denso ? 1 : 2.5), pintar: y0 => { a.pintar(y0); unRenglon(m, x + w, y0 + 8.8, wm, 'semibold', 8.8, C.txt, 7, 'right'); } };
+  };
+  // Itinerario de un paquete, un bloque por día: va entero en una hoja si cabe y ningún día se parte.
+  const ponerItinerario = (e, size = 12) => {
+    const dias = e.it.paq?.dias; if (!dias?.length) return;
+    const x = X0 + 31, w = W - 31, cx = X0 + 10;
+    const cajas = dias.map((d, i) => {
+      const punto = t => { const k = texto(t, x + 10, w - 10, 8.8, C.gris, 'normal', LH); return { h: k.h + (denso ? 0 : 1.5), pintar: y0 => { doc.setFillColor(...C.ambar); doc.circle(x + 2.5, y0 + 5.9, 1.4, 'F'); k.pintar(y0); } }; };
+      const p = pila([texto([`Día ${i + 1}`, d.titulo].filter(Boolean).join(' · '), x, w, 10.5, C.txt, 'semibold', denso ? 16 : 18), ...d.puntos.map(punto)]), h = p.h + (denso ? 6 : 10);
+      return { h, pintar: y0 => {
+        if (i < dias.length - 1) { doc.setDrawColor(...C.linea); doc.setLineWidth(1.2); doc.line(cx, y0 + 18, cx, y0 + h); }
+        doc.setFillColor(...C.naranja); doc.circle(cx, y0 + 7.2, 9, 'F'); font('bold', 10, C.navy); doc.text(String(i + 1), cx, y0 + 10.7, { align: 'center' });
+        p.pintar(y0);
+      } };
+    });
+    const t = titulo('Itinerario', X0, size), todo = cajas.reduce((s, k) => s + k.h, t.h + 5);
+    marca(); salto(todo <= ALTO ? todo : t.h + 5 + cajas[0].h); poner(t, 5); cajas.forEach(k => poner(k)); y += denso ? 2 : 4;
+  };
   // «Qué incluye» y «Tenga en cuenta» en dos columnas; si juntas no caben en una hoja, una debajo de la otra.
   const ponerCondiciones = (e, size = 12) => {
     const g = e.it.garantia, avisa = g || e.noIncluye.length; if (!e.incluye.length && !avisa) return;
     const izq = (x, w) => e.incluye.length ? [titulo('Qué incluye', x, size), ...e.incluye.map(i => cajaIncluye(i, x, w))] : [];
-    const der = (x, w) => avisa ? [titulo('Tenga en cuenta', x, size),
+    const paq = e.it.paq?.dias ? e.it.paq : null;
+    const der = (x, w) => avisa ? [titulo(paq && !g ? 'No incluye' : 'Tenga en cuenta', x, size),
       ...(g ? [texto(cbGarantiaMonto(g) ? `Depósito de ${cbGarantiaMonto(g)}${/por habitaci/i.test(g) ? ' por habitación' : ''} al llegar, no incluido en el total` : 'Garantía al llegar, no incluida en el total', x, w, 9.3, C.txt, 'semibold', 13), texto(g, x, w, 8.8, C.gris, 'normal', LH), aire(3)] : []),
-      ...e.noIncluye.map(t => texto(t, x, w, 8.8, C.gris, 'normal', LH))] : [];
+      ...(paq && g ? [texto('No incluye', x, w, 9.3, C.txt, 'semibold', 13)] : []), ...e.noIncluye.map(t => paq ? cajaAparte(t, x, w) : texto(t, x, w, 8.8, C.gris, 'normal', LH)),
+      ...(paq?.nota ? [aire(2), texto(paq.nota, x, w, 8.3, C.ambarOsc, 'medium', 12)] : [])] : [];
     if (e.incluye.length && avisa) {
       const w = (W - 22) / 2, a = pila(izq(X0, w)), b = pila(der(X0 + w + 22, w)), h = Math.max(a.h, b.h);
       if (h <= ALTO) { poner({ h, pintar: y0 => { a.pintar(y0); b.pintar(y0); } }, 6); return; }
@@ -49117,13 +49163,14 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         if (!sola) poner(pila([{ h: 18, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 11, W - 130, 'semibold', 11); unRenglon(monto, X1, y0 + 11, 124, 'semibold', 10.5, C.txt, 7, 'right'); } }, caja]), 9); else poner(caja, 9);
         ponerCondiciones(e, 11);
         if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), sola && g.items.length > 1 ? monto : '']]);
+        ponerItinerario(e, 11);
       });
       ponerFilas('', g.propios.filter(it => !cbEsAlojamiento(it)).map(it => filaDe(g, it)));
       y += k < grupos.length - 1 ? separar(22, 16) : 16;
     });
     // Lo común se detalla una sola vez, si dice algo más que el aviso de la primera hoja (vuelos, horarios, otro alojamiento).
     const g0 = grupos[0], detallar = datos.comunes.filter(it => !cbEsAlojamiento(it) && ((it.tipo || 'boleto') !== 'traslado' || it.ida_hora || it.vuelta_hora));
-    datos.estadiasComunes.forEach((e, i) => { const caja = pila([...(i ? [] : [titulo('Incluido en todas las opciones', X0, 13), aire(4)]), { h: 18, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 11, W - 130, 'semibold', 11); unRenglon(filaDe(g0, e.it)[2], X1, y0 + 11, 124, 'semibold', 10.5, C.txt, 7, 'right'); } }, cajaEstadia(e)]); poner(caja, 9); ponerCondiciones(e, 11); if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), '']]); });
+    datos.estadiasComunes.forEach((e, i) => { const caja = pila([...(i ? [] : [titulo('Incluido en todas las opciones', X0, 13), aire(4)]), { h: 18, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 11, W - 130, 'semibold', 11); unRenglon(filaDe(g0, e.it)[2], X1, y0 + 11, 124, 'semibold', 10.5, C.txt, 7, 'right'); } }, cajaEstadia(e)]); poner(caja, 9); ponerCondiciones(e, 11); if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), '']]); ponerItinerario(e, 11); });
     ponerFilas(datos.estadiasComunes.length ? '' : 'Incluido en todas las opciones', detallar.map(it => filaDe(g0, it)));
     if (detallar.length) y += 6;
     ponerPlanPago();
@@ -49191,11 +49238,13 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         const cond = x => JSON.stringify([nombreDe(x.it), x.it.plan, x.incluye, x.noIncluye, x.it.garantia]);
         if (!g.estadias.slice(i + 1).some(x => cond(x) === cond(e))) ponerCondiciones(e, 11);
         if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), '']]);
+        if (!g.estadias.slice(i + 1).some(x => cond(x) === cond(e))) ponerItinerario(e, 11);
         if (i < n - 1) y += separar(14);
       });
       ponerFilas(n ? 'También incluye' : 'Servicios y precios', otros.map(it => filaDe(g, it)));
     }
     if (otros.length || (solo && !simple(solo.it)) || g.estadias.length > 1) y += denso ? 4 : 6;
+    if (solo) ponerItinerario(solo);
     ponerPlanPago();
   }
 
@@ -53729,6 +53778,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-29', id: '2026-12-29-paquetes-mifafi-itinerario', roles: ROLES_TODOS, emoji: '🏔️', titulo: 'Paquetes de Mifafi: itinerario y todo lo que incluyen', texto: 'El Plan Apartadero Mágico (3 días / 2 noches) y el Tour Apartaderos Mágico (4 días / 3 noches) ahora muestran el recorrido de cada día, lo que incluyen y lo que se paga aparte con su precio. Sale igual en la ficha, en Cotizaciones y en el PDF que recibe el cliente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-escribir-a-proveedor', roles: ['admin'], emoji: '✍️', titulo: 'Ya puedes escribirle al proveedor desde el CRM', texto: 'En Disponibilidad, «Chats con proveedores», hay una caja para escribirle a la posada u hotel por el mismo WhatsApp de Lyra. Cuando escribes, Lyra deja de contestar en esa conversación hasta que toques «Devolver a Lyra». Si el proveedor lleva más de 24 horas sin escribir, WhatsApp no deja mandarle mensajes y la pantalla te lo avisa. Solo para administradores.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-29', id: '2026-12-29-cotizacion-plan-una-hoja', roles: ROLES_TODOS, emoji: '📄', titulo: 'La cotización con plan de pagos cabe en una sola hoja', texto: 'Al añadir el plan de pagos, el PDF acomoda la foto, los servicios y las cuotas para que todo quede en una hoja. Las cuotas salen en recuadros con su fecha y su monto. Si la cotización trae varios alojamientos u opciones, o un texto muy largo, sigue en dos hojas o más.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-paikla-piscina-del-conjunto', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏊', titulo: 'Paikla: las casas sin piscina propia muestran la del conjunto', texto: 'En Cotizaciones, Paikla #8 y Paikla Sencillo ahora dicen «Sin Piscina Privada, con Piscina Residencial del Conjunto». La foto de esa piscina sale entre las fotos de la casa y en el PDF que recibe el cliente. Precios y cupo no cambian.' },
