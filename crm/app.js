@@ -36493,7 +36493,7 @@ function tgFilasPromo(vivas) {
   if (!vivas.some(t => cbPromoDe(t))) return vivas;
   return vivas.map(t => {
     const p = cbPromoDe(t), txt = cbPromoTexto(t) || '';
-    if (p) { const dia = tgDiaDe({ habitacion: txt, titulo: t.titulo }) || tgDiaDe(t); return { ...t, habitacion: p.nombre + (dia ? ' (' + dia.largo + ')' : ''), _esPromo: true, _promo: p }; }
+    if (p) { const dia = tgDiaDe({ habitacion: [txt, ...(t.condiciones || [])].join(' '), titulo: t.titulo }) || tgDiaDe(t); return { ...t, habitacion: p.nombre + (dia ? ' (' + dia.largo + ')' : ''), _esPromo: true, _promo: p }; }
     if (cbPromoAdicional(t)) return { ...t, habitacion: txt, _esPromo: true };
     return t;
   });
