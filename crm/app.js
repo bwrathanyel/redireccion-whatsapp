@@ -45517,7 +45517,7 @@ const CB_FERRY_REQ = ['Cédula de identidad obligatoria para cada pasajero.', 'E
 // no publica la llegada (duración aproximada) y sus puestos salen negativos: se muestra el estado, nunca una cantidad.
 const CB_FERRY_DURACION = { 'PLC-PDP': '4 a 5 horas aprox.', 'CUM-PDP': '2 a 3 horas aprox.' };
 const CB_FERRY_CUPO = { disponible: 'disponible', poca: 'pocos puestos', agotado: 'agotado', por_confirmar: 'por confirmar' };
-const CB_FERRY_SAL_MS = 10 * 60000;
+const CB_FERRY_SAL_MS = 2 * 60000;
 const cbFerrySalidas = new Map();
 const cbFerryClaseCod = it => { const c = cbTarNorm(it.clase); return !c ? '' : c.startsWith('terraza') ? 'TER' : c.startsWith('tur') ? 'TUR' : c.startsWith('vip don nasib') ? 'TU2' : c.startsWith('vip') ? 'VIP' : ''; };
 // El texto de la ruta empieza por el puerto de salida («Punta de Piedras ⇄ Cumaná» = sale de Margarita).
@@ -45532,7 +45532,9 @@ function cbFerrySalidasDe(it, leg) {
   if (ya && (ya.cargando || Date.now() - ya.en < CB_FERRY_SAL_MS)) return ya;
   const e = { cargando: true, en: Date.now(), salidas: [], leido: false }, vieja = ya?.salidas.length ? ya : null;
   if (vieja) vieja.en = Date.now(); else cbFerrySalidas.set(k, e); // la vencida se ve hasta que llegue la nueva
-  e.promesa = Promise.resolve(sb.rpc('web_ferry_salidas', { p_origen: t[0], p_destino: t[1], p_desde: f, p_hasta: f })).then(({ data, error }) => {
+  // Al momento desde la naviera; si no contesta, lo último que guardó el cron.
+  const guardado = () => sb.rpc('web_ferry_salidas', { p_origen: t[0], p_destino: t[1], p_desde: f, p_hasta: f });
+  e.promesa = Promise.resolve(sb.functions ? sb.functions.invoke('ferry-salidas-sync', { body: { origen: t[0], destino: t[1], fecha: f } }).then(r => r.data?.salidas ? r : guardado(), guardado) : guardado()).then(({ data, error }) => {
     if (error) throw error;
     Object.assign(e, { salidas: data?.salidas || [], leido: (data?.dias_leidos || []).includes(f), en: Date.now() }); cbFerrySalidas.set(k, e);
   }).catch(err => { console.error('web_ferry_salidas', err); e.error = true; (vieja || e).en = Date.now() - CB_FERRY_SAL_MS + 30000; })
@@ -54533,6 +54535,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-ferry-en-vivo', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Ferry: cupo al momento, también para el vehículo', texto: 'Al poner la fecha, las salidas se consultan en ese instante con Gran Cacique. Si el viaje lleva vehículo y en esa salida ya no cabe, sale bloqueada. Revisa las cotizaciones de ferry con vehículo hechas hoy antes de cobrar.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-pdf-tarjeta', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'PDF de la cotización: el ferry se lee mucho mejor', texto: 'El ferry sale en su propia tarjeta: ida y vuelta lado a lado con la hora en grande, el precio renglón por renglón y los requisitos de embarque en lista.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-clase-hora-solas', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Cotizaciones: el ferry elige solo la clase y la hora', texto: 'Al poner las fechas del ferry, la cotización elige sola la clase más económica con cupo y la hora que mejor calza con el hotel: a la ida, la que llega más cerca de las 3 de la tarde; a la vuelta, la primera desde las 2 de la tarde. Las clases agotadas se ven apagadas y no se pueden tocar. Puedes cambiar la clase o la hora y lo tuyo se respeta. Si no hay hora, el PDF dice «hora por confirmar».' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-salidas', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Cotizaciones: elige la salida del ferry', texto: 'Al poner la fecha en el servicio Ferry aparecen las salidas de Gran Cacique con hora, barco y si hay cupo en la clase elegida. Tócala y la hora se llena sola. También dice cuánto dura el viaje, aproximado, y puedes marcar si sale de Margarita. Confirma los puestos con la naviera antes de cobrar. Si el cliente lleva vehículo, el traslado puerto - hotel - puerto ya no se agrega solo.' },
