@@ -5201,7 +5201,9 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 .cb-plan-check:checked+.cb-plan-toggle .cb-plan-toggle-pill{background:rgba(255,255,255,.18);color:#fff}
 .cb-plan-check:focus-visible+.cb-plan-toggle{outline:2px solid var(--accent);outline-offset:3px}
 #cb-plan-pago-opc:not([hidden]){display:flex;flex-wrap:wrap;gap:8px}
-#cb-plan-pago-opc select.ei{width:auto;min-height:36px;padding:0 10px;font-size:12px}
+#cb-plan-pago-opc select.ei{width:auto;min-height:36px;padding:0 10px;font-size:13px}
+#cb-plan-pago-opc .cb-plan-campo{display:flex;flex-direction:column;gap:3px;flex:1 1 120px;min-width:0;font-size:13px;color:var(--muted)}
+#cb-plan-pago-opc .cb-plan-campo select.ei{width:100%}
 .cb-plan-pago-msg{display:block;font-size:11.5px;line-height:1.45;color:var(--muted)}
 .cb-plan-cal{display:flex;flex-direction:column;gap:6px;margin-top:4px}
 .cb-plan-cal[hidden]{display:none}
@@ -14877,6 +14879,8 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
               <option value="mensual">Mensual (un día del mes)</option>
             </select>
             <select id="cb-plan-dia" class="ei" aria-label="Día del mes" hidden onchange="cbPlanPagoPauta()"></select>
+            <label class="cb-plan-campo" for="cb-plan-inicial">Inicial<select id="cb-plan-inicial" class="ei" onchange="cbPlanPagoPauta()"><option value="">Automático</option></select></label>
+            <label class="cb-plan-campo" for="cb-plan-cuotas">Cuotas<select id="cb-plan-cuotas" class="ei" onchange="cbPlanPagoPauta()"><option value="">Automático</option></select></label>
           </div>
           <small id="cb-plan-pago-msg" class="cb-plan-pago-msg" aria-live="polite"></small>
           <div id="cb-plan-cal" class="cb-plan-cal" hidden>
