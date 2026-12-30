@@ -87,13 +87,13 @@ const CSS = `
 .dp-alos li>span:nth-child(2){flex:1}
 .dp-alos em{margin-left:auto;font-style:normal;font-size:13px;font-weight:800;white-space:nowrap;color:var(--muted)}
 .dp-alos em.verde{color:var(--green)}.dp-alos em.rojo{color:var(--danger)}.dp-alos em.ambar{color:var(--amber)}
-.dp-alos input{width:18px;height:18px;accent-color:var(--accent);flex:none}
+.dp-alos li label{min-height:28px}
 .dp-punto{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted2)}
 .dp-punto.tomada{background:var(--amber)}.dp-punto.consultando{background:var(--blue)}.dp-punto.disponible{background:var(--green)}.dp-punto.no_disponible{background:var(--danger)}.dp-punto.alternativa{background:var(--amber)}
 .dp-pie{display:flex;align-items:center;gap:7px;min-width:0;padding-top:7px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
-.dp-quien{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.dp-quien i{font-size:9px;opacity:.7}
-.dp-t{margin-left:auto;white-space:nowrap}
+.dp-qs{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;line-height:1.4;overflow-wrap:anywhere}
+.dp-qs span:first-child{color:var(--txt)}
+.dp-est{font-size:14px;font-weight:700;line-height:1.35;color:var(--c)}
 .dp-ava{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;font-size:11px;font-weight:800;background:var(--accent-soft);color:var(--accent-ink)}
 .dp-ava[data-c="1"]{background:rgba(74,158,255,.14);color:var(--blue)}
 .dp-ava[data-c="2"]{background:rgba(16,185,129,.15);color:var(--green)}
@@ -215,7 +215,6 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-sug small{display:block;font-size:13px;font-weight:400;color:var(--muted)}
 .dp-sug em{flex:none;font-style:normal;font-size:13px;font-weight:800;color:var(--green)}
 .dp-check{display:flex;align-items:center;gap:9px;min-height:44px;font-size:13px;font-weight:600}
-.dp-check input{width:18px;height:18px;accent-color:var(--accent)}
 .dp-ppie{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:7px;padding:11px 14px calc(11px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
 .dp-ppie .btn-acc,.dp-ppie .btn-sec{min-height:40px}
 .dp-resumen{flex:1 1 160px;min-width:0;font-size:13px;color:var(--muted)}
@@ -271,7 +270,7 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-tipo-step{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:3px 8px;border:1px solid var(--line);border-radius:10px;font-size:13px;font-weight:600}
 .dp-tipo-step small{font-size:13px;font-weight:400;color:var(--muted)}
 .dp-tipo-step .dp-step-c button{width:32px;height:34px}
-.dp-tipo-step .dp-step-c output{min-width:20px;font-size:13px}
+.dp-tipo-step .dp-step-c input{width:26px;font-size:13px}
 .dp-step{display:flex;align-items:center;justify-content:space-between;gap:9px;min-height:44px}
 .dp-step>span:first-child{font-size:13px;font-weight:600}
 .dp-step small{font-size:13px;font-weight:400;color:var(--muted)}
@@ -279,7 +278,9 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-step-c button{width:40px;height:38px;border:0;background:transparent;color:var(--txt);font:inherit;font-size:16px;cursor:pointer;transition:background .16s}
 .dp-step-c button:hover:not(:disabled){background:var(--accent-soft)}
 .dp-step-c button:disabled{opacity:.35;cursor:default}
-.dp-step-c output{min-width:30px;text-align:center;font-size:14px;font-weight:800}
+.dp-step-c input{width:34px;height:38px;min-width:0;margin:0;padding:0;border:0;border-radius:0;outline:0;background:transparent;color:var(--txt);text-align:center;font:inherit;font-size:16px;font-weight:800;cursor:text}
+.dp-step-c input:hover{background:color-mix(in srgb,var(--txt) 7%,transparent)}
+.dp-step-c input:focus{background:var(--accent-soft);box-shadow:inset 0 0 0 2px var(--accent)}
 .dp-edades{display:flex;flex-wrap:wrap;gap:7px;padding:2px 0 7px}
 .dp-edades label{display:flex;align-items:center;gap:7px;font-size:13px;color:var(--muted)}
 .dp-edades input{width:72px;min-height:36px}
@@ -423,7 +424,73 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-ct-nada{flex:1;display:grid;place-content:center;justify-items:center;gap:11px;padding:28px 18px;text-align:center;font-size:14px;line-height:1.5;color:var(--muted)}
 .dp-ct-nada>i{font-size:24px;color:var(--accent-ink)}
 .dp-ct-nada p{max-width:340px;margin:0}
-.dp-ct-panel{padding:0;gap:0}
+/* La ventana de una solicitud: a la izquierda en qué va cada posada, a la derecha el chat. */
+.dp-ver [hidden]{display:none!important}
+.dp-ver .dp-pcab h3{min-width:0;font-size:18px;overflow-wrap:anywhere}
+.dp-ver .dp-pcab h3 small{margin-left:9px;font-size:14px;font-weight:600;color:var(--muted)}
+.dp-ver-c{flex:1;min-height:0;display:flex;flex-direction:column}
+.dp-ver .dp-cuerpo:has(>.dp-ver-c){padding:0;overflow:hidden}
+.dp-ver-lado{flex:none;margin:9px 14px}
+.dp-ver-lado button{flex:1;min-height:44px}
+.dp-ver-iz{flex:1;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;display:flex;flex-direction:column;gap:18px;padding:14px}
+.dp-ver-iz>*{flex:none}
+.dp-ver-iz>:empty{display:none}
+.dp-ver-de{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column}
+.dp-ver-q{margin:0;font-size:16px;font-weight:700;line-height:1.4;color:var(--txt)}
+.dp-ver-d{margin:0;font-size:14px;line-height:1.45;color:var(--muted)}
+.dp-ver .dp-item{gap:11px;padding:14px}
+.dp-ver .dp-item>:empty{display:none}
+.dp-ver .dp-item h5{flex-wrap:wrap;gap:4px 11px;font-size:16px}
+.dp-ver .dp-item h5 em{font-style:normal;font-size:14px;color:var(--c)}
+.dp-ver-t{display:flex;flex-direction:column;gap:7px}
+.dp-pasos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin:4px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.35}
+.dp-pasos li{position:relative;padding:20px 9px 0 0;color:var(--muted);overflow-wrap:break-word}
+.dp-pasos li::before{content:'';position:absolute;left:0;top:0;width:12px;height:12px;border-radius:50%;background:var(--muted)}
+.dp-pasos li::after{content:'';position:absolute;left:18px;right:6px;top:5px;height:2px;background:var(--line2)}
+.dp-pasos li:last-child::after{display:none}
+.dp-pasos b{display:block;font-size:14px;font-weight:700;color:var(--txt)}
+.dp-pasos span{display:block;margin-top:2px}
+.dp-pasos .va::before{background:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 25%,transparent)}
+.dp-pasos .va b,.dp-pasos .fin b{color:var(--c)}
+.dp-pasos .fin::before{background:var(--c)}
+.dp-pasos .no::before{background:none;box-shadow:inset 0 0 0 2px var(--line2)}
+.dp-pasos .no b{font-weight:500;color:var(--muted)}
+.dp-hace{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:0}
+.dp-hace label{display:flex;align-items:center;gap:4px;height:42px;padding:0 11px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--muted);font-size:14px}
+.dp-hace label:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.dp-hace :is(input,select){height:40px;max-width:100%;padding:0;border:0;outline:0!important;background:none;color:var(--txt);font:inherit}
+.dp-hace select option{background:var(--panel-solid);color:var(--txt)}
+.dp-hace input{width:128px}
+.dp-hace .larga{flex:1 1 240px}
+.dp-hace .larga input{width:100%}
+.dp-hace :is(.btn-acc,.btn-sec){min-height:42px;font-size:14px}
+.dp-enlace{min-height:36px;padding:0 4px;border:0;background:none;color:var(--accent-ink);font:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.dp-enlace:hover{text-decoration:underline}
+.dp-enlace:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dp-ver-h summary{min-height:36px;display:flex;align-items:center;font-size:14px;font-weight:700;color:var(--muted);cursor:pointer}
+.dp-ver-tabs{flex:none;align-self:stretch;margin:11px 14px;overflow-x:auto}
+.dp-ver-tabs button{flex:1 0 auto;min-height:40px;white-space:nowrap}
+.dp-lleva{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:7px 14px;padding:11px 14px;border-bottom:1px solid var(--line);font-size:14px;line-height:1.45;color:var(--muted)}
+.dp-lleva:empty{display:none}
+.dp-lleva b{color:var(--txt)}
+.dp-lleva span{flex:1 1 220px}
+@media (min-width:900px){
+  .dp-velo.dp-ver{justify-content:center;align-items:center;padding:18px}
+  .dp-ver .dp-panel{width:min(1160px,100%);height:min(780px,100%);border:1px solid var(--line2);border-radius:16px;overflow:hidden}
+  .dp-ver-c{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  .dp-ver-lado{display:none}
+  .dp-ver-iz{padding:18px}
+  .dp-ver-de{border-left:1px solid var(--line)}
+}
+@media (max-width:899px){
+  .dp-ver .dp-panel{width:100%;border-left:0}
+  .dp-ver-c[data-lado="iz"]>.dp-ver-de,.dp-ver-c[data-lado="de"]>.dp-ver-iz{display:none}
+}
+@media (max-width:560px){
+  .dp-pasos{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 0}
+  .dp-pasos li:nth-child(2)::after{display:none}
+  .dp-hace :is(.btn-acc,.btn-sec){flex:1 1 auto;min-height:44px}
+}
 #dp-f{font-size:13px;gap:14px}
 #dp-f .dp-paso{gap:9px}
 .dp-cols,.dp-izq,.dp-der{display:flex;flex-direction:column;gap:18px;min-width:0}
@@ -450,7 +517,7 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 #dp-f .dp-step small{display:block}
 #dp-f .dp-step-c{display:flex;align-items:center}
 #dp-f .dp-step-c button{flex:1 1 0;width:auto;min-width:0;height:44px;font-size:18px}
-#dp-f .dp-step-c output{flex:none;min-width:30px;font-size:16px}
+#dp-f .dp-step-c input{flex:1 1 34px;width:34px;height:44px;font-size:16px}
 #dp-f .dp-hab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:9px 11px 11px}
 #dp-f .dp-hab-cab,.dp-eds{grid-column:1/-1}
 .dp-eds{display:flex;flex-wrap:wrap;gap:7px 14px}
@@ -508,10 +575,10 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 .dp-der{order:1}
 .dp-fin{order:2}
 #dp-f .dp-check{cursor:pointer}
-#dp-f .dp-check input{appearance:none;flex:none;display:grid;place-items:center;width:22px;height:22px;margin:0;border:1.5px solid color-mix(in srgb,var(--txt) 45%,transparent);border-radius:7px;background:transparent;cursor:pointer}
-#dp-f .dp-check input:checked{border-color:var(--accent);background:var(--accent)}
-#dp-f .dp-check input:checked::before{content:"";width:11px;height:6px;border:solid var(--on-accent);border-width:0 0 2.5px 2.5px;transform:translateY(-1.5px) rotate(-45deg)}
-#dp-f .dp-check input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:is(.dp-check,.dp-alos) input{appearance:none;flex:none;display:grid;place-items:center;width:22px;height:22px;margin:0;border:1.5px solid color-mix(in srgb,var(--txt) 45%,transparent);border-radius:7px;background:transparent;cursor:pointer}
+:is(.dp-check,.dp-alos) input:checked{border-color:var(--accent);background:var(--accent)}
+:is(.dp-check,.dp-alos) input:checked::before{content:"";width:11px;height:6px;border:solid var(--on-accent);border-width:0 0 2.5px 2.5px;transform:translateY(-1.5px) rotate(-45deg)}
+:is(.dp-check,.dp-alos) input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 /* Sugerencias con foto: llenan la columna mientras no hay nada elegido; después queda una tira corta para agregar otro. */
 .dp-gal{display:flex;flex-direction:column;gap:9px;min-width:0}
 .dp-gal[hidden]{display:none}
@@ -608,7 +675,8 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
   .dp-dock[data-modo="lado"] .dp-ct-est{flex-wrap:wrap}
   .dp-col{min-height:0}
   .dp-col-l{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain}
-  .dp-col:last-child .dp-col-l{padding-bottom:130px}
+  /* El botón flotante del chat queda debajo de la lista, nunca encima de una tarjeta. */
+  .dp-col:last-child .dp-col-l{margin-bottom:84px}
 }
 @container dp-vista (max-width:860px){
   .dp-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -1215,14 +1283,108 @@ export const vozDeMensaje = m => {
 };
 export const minSeg = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
 
+// ---------- Lista y seguimiento ----------
+// En qué va cada solicitud, en palabras. ctx: admin, uid, ahora (ms), chats de la solicitud,
+// tarda(it) = horas que suele tardar esa posada, escribio(it) = quienEscribio(). Solo dicen lo que quedó registrado.
+const SIGLA = /^(?:[IVX]+|VIP|[^AEIOUYÁÉÍÓÚ]+|(?:[A-Z]\.)+)$/, ENLACES = new Set(['de', 'del', 'y', 'e', 'en', 'a', 'al']), ARTICULOS = new Set(['la', 'las', 'los', 'el', 'lo']);
+export const nombreLindo = t => {
+  const s = String(t ?? '').trim().replace(/\s+/g, ' '); if (s !== s.toUpperCase()) return s;
+  let antes = '';
+  return s.split(' ').map(w => {
+    const l = w.toLowerCase(), chica = antes && (ENLACES.has(l) || ARTICULOS.has(l) && ENLACES.has(antes));
+    antes = /\p{L}|\p{N}/u.test(w) ? l : '';
+    return chica ? l : SIGLA.test(w) ? w : l.replace(/^([^\p{L}]*)(\p{L})/u, (_, a, b) => a + b.toUpperCase());
+  }).join(' ');
+};
+export const pila = n => String(n || '').trim().split(/\s+/)[0];
+export const lapso = min => min < 60 ? `${Math.max(1, Math.floor(min))} min` : min < 1440 ? `${Math.floor(min / 60)} h` : plural(Math.floor(min / 1440), 'día');
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const diaMes = d => `${+d.slice(8, 10)} de ${MESES[+d.slice(5, 7) - 1]}`;
+export const fechasLindas = s => !s.check_in ? '' : esFullDay(s) || !s.check_out ? diaMes(s.check_in) : `${s.check_in.slice(0, 7) === s.check_out.slice(0, 7) ? +s.check_in.slice(8, 10) : diaMes(s.check_in)} al ${diaMes(s.check_out)}`;
+const minDesde = (t, ahora) => Math.max(0, (ahora - Date.parse(t)) / 6e4);
+const haceT = (t, ahora) => { const m = minDesde(t, ahora); return m < 1 ? 'recién' : 'hace ' + lapso(m); };
+export const horaCorta = (t, ahora) => {
+  const dia = x => new Date(x - 144e5).toISOString().slice(0, 10), h = new Date(t).toLocaleTimeString('es-VE', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Caracas' }), d = dia(Date.parse(t));
+  return d === dia(ahora) ? h : d === dia(ahora - DIA) ? 'Ayer ' + h : `${fCorta(d)} ${h}`;
+};
+const sinRespuesta = it => ['pendiente', 'consultando'].includes(it.estado);
+// Una posada reabierta vuelve a «pendiente» y conserva la consulta vieja: esa no cuenta.
+const leEscribieron = it => !!it.consultado_en && it.estado !== 'pendiente';
+const atrasada = (it, ctx) => it.estado === 'consultando' && !!it.consultado_en && minDesde(it.consultado_en, ctx.ahora) / 60 > Math.max(4, (ctx.tarda?.(it) ?? 8) * 3);
+const cupoTxt = it => 'Hay cupo' + (it.precio_confirmado != null ? ', ' + precioCorto(it) : '');
+export const estadoPosada = (it, ctx) => it.estado === 'disponible' ? ['verde', cupoTxt(it)] : it.estado === 'no_disponible' ? ['rojo', 'No hay cupo'] : it.estado === 'alternativa' ? ['ambar', 'Otra opción']
+  : leEscribieron(it) ? [atrasada(it, ctx) ? 'rojo' : 'azul', 'Esperando ' + lapso(minDesde(it.consultado_en, ctx.ahora))] : ['gris', 'Sin consultar'];
+// Tercera línea de cada fila. g: 0 necesita atención, 1 esperando, 2 respondida; o: orden dentro del grupo; c: color; t: texto.
+export function prioridad(s, ctx) {
+  const { admin, uid, ahora, chats = [] } = ctx, L = (g, o, c, t) => ({ g, o, c, t }), al = s.items || [], full = esFullDay(s);
+  if (s.estado === 'cancelada') return L(2, 0, 'gris', 'Cancelada');
+  const si = al.filter(i => i.estado === 'disponible'), falta = al.filter(sinRespuesta), ya = al.length - falta.length;
+  if (s.estado === 'respondida' || al.length && !falta.length) {
+    const precio = si.find(i => i.precio_confirmado != null);
+    return si.length ? L(2, 0, 'verde', (al.length > 1 ? `Hay cupo en ${si.length} de ${al.length}` : 'Hay cupo') + (precio ? ', ' + precioCorto(precio) : ''))
+      : al.some(i => i.estado === 'alternativa') ? L(2, 0, 'ambar', 'Ofrecen otra opción') : L(2, 0, 'rojo', 'No hay cupo');
+  }
+  const pide = chats.find(c => admin ? c.atencion : c.estado_lyra === 'escalada'), mia = s.tomada_por_id === uid, quien = pila(s.tomada_por_nombre) || 'El equipo';
+  if (pide) return admin ? L(0, 0, 'ambar', `${nombreLindo(pide.nombre)} necesita que le respondas`) : L(1, 0, 'azul', `${nombreLindo(pide.nombre)} respondió, falta un detalle`);
+  if (s.estado === 'en_cola') return admin ? L(0, 1, 'ambar', 'Nadie la ha tomado') : L(1, 0, 'azul', `Puesto ${s.puesto || '—'} en la cola${s.fuera_horario ? ', se atiende desde las 7:00' : ''}`);
+  const espera = falta.filter(leEscribieron), tarde = espera.filter(i => atrasada(i, ctx)), viejaDe = xs => lapso(Math.max(...xs.map(i => minDesde(i.consultado_en, ahora))));
+  const varias = n => `${n} ${full ? 'proveedores' : 'posadas'}`;
+  if (!ya && !espera.length) {
+    const desde = s.tomada_en || s.creado_en, cuanto = haceT(desde, ahora);
+    if (minDesde(desde, ahora) >= 60) return L(0, 2, 'ambar', mia ? `La tienes ${cuanto} y no has marcado si ya le escribiste` : `${quien} la tiene ${cuanto}, sin novedades`);
+    return L(1, 0, 'azul', mia ? 'La tomaste, falta escribirle' : `${quien} la tomó ${cuanto}`);
+  }
+  if (tarde.length) return L(0, 3, 'rojo', tarde.length > 1 ? `${varias(tarde.length)} llevan ${viejaDe(tarde)} sin responder` : `${nombreLindo(tarde[0].alojamiento)} lleva ${viejaDe(tarde)} sin responder`);
+  if (ya) return L(1, 0, 'azul', `${ya} de ${al.length} ${ya > 1 ? 'respondieron' : 'respondió'}, ${si.length ? 'hay cupo' : 'sin cupo hasta ahora'}`);
+  if (admin) return L(1, 0, 'azul', 'Esperando a ' + (espera.length > 1 ? varias(espera.length) : nombreLindo(espera[0].alojamiento)));
+  const por = ctx.escribio?.(espera[0])?.nombre, cuando = haceT(espera[0].consultado_en, ahora);
+  if (espera.length > 1) return L(1, 0, 'azul', por ? `${por} le escribió a ${varias(espera.length)} ${cuando}` : `Consultadas ${varias(espera.length)} ${cuando}`);
+  return L(1, 0, 'azul', por ? `${por} le escribió ${full ? 'al proveedor' : 'a la posada'} ${cuando}` : `${full ? 'Consultado el proveedor' : 'Consultada la posada'} ${cuando}`);
+}
+// ctxDe(s): los chats y quién escribió cambian con cada solicitud.
+export const porPrioridad = (xs, ctx) => xs.map(s => ({ s, e: prioridad(s, typeof ctx === 'function' ? ctx(s) : ctx) }))
+  .sort((a, b) => a.e.g - b.e.g || a.e.o - b.e.o || !!b.s.urgente - !!a.s.urgente || String(a.s.check_in).localeCompare(String(b.s.check_in)) || a.s.id - b.s.id);
+// Pedida, La tomó, Le escribió, Respuesta. k: ok hecho, va en curso, no todavía, fin respondida.
+export function pasosPosada(s, it, ctx) {
+  const { admin, uid, ahora } = ctx, P = (k, t, d = '', c = 'gris') => ({ k, t, d, c }), hora = t => t ? horaCorta(t, ahora) : '', yo = id => id != null && id === uid;
+  const suele = ctx.tarda?.(it), tardaTxt = suele != null ? 'Suele tardar ' + lapso(suele * 60) : '', quien = pila(s.tomada_por_nombre) || 'El equipo', tomada = !!s.tomada_por_id, por = ctx.escribio?.(it), [c, t] = estadoPosada(it, ctx);
+  const respondio = !sinRespuesta(it), lleva = minDesde(s.tomada_en || s.creado_en, ahora);
+  return [
+    P('ok', yo(s.creado_por_id) ? 'La pediste' : 'La pidió ' + (pila(s.creado_por_nombre) || 'el equipo'), hora(s.creado_en)),
+    tomada ? P('ok', yo(s.tomada_por_id) ? 'La tomaste' : 'La tomó ' + quien, hora(s.tomada_en)) : respondio ? P('ok', 'Atendida') : P('va', admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`, s.fuera_horario ? 'Se atiende desde las 7:00' : 'Espera ' + haceT(s.creado_en, ahora), admin ? 'ambar' : 'azul'),
+    leEscribieron(it) ? P('ok', !por ? 'Consultada' : yo(por.id) ? 'Le escribiste' : por.nombre + ' le escribió', hora(it.consultado_en))
+      : respondio ? P('no', 'No quedó marcado cuándo le escribió') : !tomada ? P('no', 'Escribirle a la posada')
+      : P('va', lleva >= 60 && !admin ? 'Sin novedades' : 'Falta escribirle', `${yo(s.tomada_por_id) ? 'La tienes' : quien + ' la tiene'} ${haceT(s.tomada_en || s.creado_en, ahora)}`, lleva >= 60 ? 'ambar' : 'azul'),
+    respondio ? P('fin', t, [hora(it.respondida_en), /^Vía Lyra/.test(it.respuesta_texto || '') ? 'lo anotó Lyra' : yo(it.respondida_por_id) ? 'lo marcaste tú' : it.respondida_por_nombre ? 'lo marcó ' + pila(it.respondida_por_nombre) : ''].filter(Boolean).join(' · '), c)
+      : leEscribieron(it) ? P('va', 'Esperando ' + haceT(it.consultado_en, ahora), tardaTxt, c) : P('no', 'Respuesta', tardaTxt),
+  ];
+}
+// Qué chat le toca a cada posada. directa: la consulta vigente de esa posada la hizo Lyra en ese chat.
+export function chatsPorPosada(s, hilos) {
+  const m = new Map(), cons = hilos.flatMap(h => (h.cons || []).filter(c => !c.prueba).map(c => ({ c, clave: h.clave })));
+  for (const it of s.items || []) {
+    const d = it.consulta_id != null && cons.find(x => x.c.id === it.consulta_id), r = d || cons.find(x => x.c.solicitudes.some(z => z.id === s.id && z.items.some(i => i.id === it.id)));
+    if (r) m.set(it.id, { clave: r.clave, directa: !!d });
+  }
+  return m;
+}
+// El evento «consultada» lleva el nombre del admin responsable aunque haya escrito Lyra: sin los chats revisados (seguro) no se dice quién fue.
+export function quienEscribio(s, it, { mapa, seguro, eventos = [] }) {
+  if (!leEscribieron(it)) return null;
+  const suyo = e => e.detalle?.consulta_id === it.consulta_id;
+  if (mapa?.get(it.id)?.directa || eventos.some(e => /^lyra_/.test(e.accion) && suyo(e))) return { nombre: 'Lyra', id: null };
+  if (!seguro) return null;
+  const ev = eventos.find(e => e.accion === 'consultada' && suyo(e));
+  return ev?.usuario_nombre ? { nombre: pila(ev.usuario_nombre), id: ev.usuario_id } : s.tomada_por_nombre ? { nombre: pila(s.tomada_por_nombre), id: s.tomada_por_id } : null;
+}
+
 export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, raiz, abrirLead, aplicarCotizacion, prepararCotizacionBt, veredictoStop, abrirStopSale }) {
   const admin = rol === 'admin', puedeCrear = ['admin', 'asesor', 'administrativo'].includes(rol);
   let vista = admin ? 'tablero' : 'mias', lista = [], colMovil = 'en_cola', abierta = null, canal = null, recarga = null, admins = null, vigilando = false;
   let dpCal = null;
   const calendario = () => (dpCal ||= crearCalendarioDp({ esc }));
   const sel = new Set();
-  let rank = [], rankDias = 90, rankAbierto = true;
-  try { rankAbierto = localStorage.getItem('disp-rank-abierto') !== '0'; } catch { /* sin storage */ }
+  let rank = [], rankDias = 90, rankAbierto = false;
   if (!document.getElementById('dp-css')) { const st = document.createElement('style'); st.id = 'dp-css'; st.textContent = CSS; document.head.appendChild(st); }
 
   async function rpc(fn, args, silencio) {
@@ -1284,10 +1446,9 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   async function cargar() {
     vigilar(); armar();
-    if (movil()) { grande = false; hilo = null; caja('.dp-chats')?.classList.remove('con-hilo'); }
+    grande = false; dock = 'rail'; rankAbierto = false; hilo = null; caja('.dp-chats')?.classList.remove('con-hilo');
     ponerDock(); pintar(); pintarListaChats(); if (!hilo) pintarHilo(null);
     if (!latidoChats) latidoChats = setInterval(latirChats, 8000);
-    if (hilo) traerHilo(hilo);
     traerExtras();
     const primera = !chats;
     await Promise.all([traer().then(() => { if (aLaVista()) pintar(); }), cargarChats().then(() => { pintarListaChats(); if (primera && listas[claveLista()]) pintar(); })]);
@@ -1311,6 +1472,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       s.cambio_tras_consulta && '<span class="dp-chip acc">Cambió</span>', s.fuera_horario && s.estado === 'en_cola' && '<span class="dp-chip">Fuera de horario</span>',
       s.no_leidos && `<span class="dp-chip azul"><i class="fas fa-comment"></i> ${s.no_leidos}</span>`, s.padre_id && `<span class="dp-chip">Alternativa de #${s.padre_id}</span>`].filter(Boolean).join('');
   }
+  const TONO = { rojo: 'var(--danger)', verde: 'var(--green)', ambar: 'var(--amber)', azul: 'var(--blue)', gris: 'var(--muted)' };
+  const quienPidio = s => `${s.canal === 'web' ? 'Compra de la página web' : s.creado_por_id === uid() ? 'La pediste' : 'La pidió ' + (nombreLindo(s.creado_por_nombre) || 'el equipo')} ${haceT(s.creado_en, Date.now())}`;
+  const quienAtiende = s => {
+    const ya = ['respondida', 'cancelada'].includes(s.estado), cuando = s.estado === 'respondida' && s.respondida_en ? ', respondida ' + haceT(s.respondida_en, Date.now()) : '';
+    if (s.estado === 'en_cola') return admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`;
+    if (!s.tomada_por_nombre) return ya ? cuando && 'Respondida ' + haceT(s.respondida_en, Date.now()) : '';
+    return (s.tomada_por_id === uid() ? (ya ? 'La atendiste tú' : 'La atiendes tú') : `${ya ? 'La atendió' : 'La atiende'} ${nombreLindo(s.tomada_por_nombre)}`) + cuando;
+  };
   const ava = n => n ? `<span class="dp-ava" data-c="${tono(n)}" title="${esc(n)}">${esc(iniciales(n))}</span>` : '';
   const rankDe = it => rank.find(r => r.clave === (it.proveedor_id ? 'p:' + it.proveedor_id : 'n:' + normAloj(it.alojamiento)));
   // Para las sugerencias del formulario: la misma posada puede venir como proveedor o como producto.
@@ -1329,7 +1498,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     return `<em class="dp-espera ${atrasada ? 'rojo' : 'ambar'}" title="${esc(title)}">${atrasada ? '⏰ ' : ''}${fmtH(h)}${ref}</em>`;
   };
   function tarjeta(s, conSel) {
-    const t = s.estado === 'en_cola' ? 'espera ' + hace(s.creado_en) : s.estado === 'respondida' ? 'hace ' + hace(s.respondida_en) : hace(s.tomada_en || s.creado_en);
     const items = (s.items || []).map(it => {
       const marcable = conSel && admin && ['pendiente', 'consultando'].includes(it.estado);
       const der = it.estado === 'disponible' && it.precio_confirmado != null ? `<em class="verde">${esc(precioCorto(it))}</em>`
@@ -1338,16 +1506,15 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return `<li>${marcable ? `<label data-no-abrir><input type="checkbox" data-sel="${it.id}"${sel.has(it.id) ? ' checked' : ''} aria-label="Elegir ${esc(it.alojamiento)}">${txt}</label>` : txt}${der}</li>`;
     }).join('');
     const conChat = chatsDe(s.id).length, ch = chips(s) + (conChat ? `<button type="button" class="dp-ver-chat" data-ver-chat="${s.id}" data-no-abrir><i class="fas fa-comments"></i> Ver chat${conChat > 1 ? `s · ${conChat}` : ''}</button>` : '');
-    const quien = admin ? `${ava(s.creado_por_nombre)}<span class="dp-quien">${esc(s.creado_por_nombre || '')}${s.tomada_por_nombre && s.estado !== 'en_cola' ? ` <i class="fas fa-arrow-right"></i> ${esc(s.tomada_por_nombre)}` : ''}</span>`
-      : s.estado === 'en_cola' ? `<span class="dp-chip">Puesto ${s.puesto || '—'} en la cola</span>`
-      : `${ava(s.tomada_por_nombre)}<span class="dp-chip ${s.estado === 'respondida' ? 'verde' : s.estado === 'cancelada' ? 'rojo' : 'azul'}">${ESTADO_SOL[s.estado]}</span>`;
+    // Fuera del tablero no hay columnas que digan en qué va: lo dice una línea en cada tarjeta.
+    const va = vista === 'tablero' ? null : prioridad(s, ctxDe(s)), atiende = va && s.estado === 'en_cola' ? '' : quienAtiende(s);
     return `<article class="dp-card${s.urgente && s.estado === 'en_cola' ? ' urg' : ''}${s.estado === 'cancelada' ? ' apagada' : ''}" data-abrir="${s.id}" draggable="${admin}" tabindex="0">
       <div class="dp-cab"><span>${esc(s.cliente_nombre || s.destino || 'Solicitud')}</span><small>#${s.id}</small></div>
       <div class="dp-meta"><span><i class="fas fa-calendar"></i><b>${fechaSolicitud(s)}</b> · ${esFullDay(s) ? 'Full Day' : `${noches(s)} n`}</span><span><i class="fas fa-user-group"></i>${esc(paxTxt(s.habitaciones, unidadDeSolicitud(s).pax))}</span></div>
       ${ch ? `<div class="dp-chips">${ch}</div>` : ''}
       <ul class="dp-alos">${items}</ul>
-      <div class="dp-pie">${quien}<span class="dp-t">${esc(t)}</span>${admin && s.estado === 'en_cola' ? `<button class="btn-sm" data-tomar="${s.id}" data-no-abrir>Tomar</button>` : ''}</div>
-      ${!admin && s.estado === 'en_cola' && s.fuera_horario ? '<div class="dp-linea">Se atenderá desde las 7:00</div>' : ''}
+      ${va ? `<div class="dp-est" style="--c:${TONO[va.c]}">${esc(va.t)}</div>` : ''}
+      <div class="dp-pie"><div class="dp-qs"><span>${esc(quienPidio(s))}</span>${atiende ? `<span>${esc(atiende)}</span>` : ''}</div>${admin && s.estado === 'en_cola' ? `<button class="btn-sm" data-tomar="${s.id}" data-no-abrir>Tomar</button>` : ''}</div>
     </article>`;
   }
 
@@ -1458,6 +1625,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   if (seccion) new MutationObserver(marcarVista).observe(seccion, { attributes: true, attributeFilter: ['class'] });
   // En iPhone el teclado no achica 100dvh: el alto del chat abierto sale de lo que de verdad se ve.
   function medirAlto() {
+    const pv = document.querySelector('.dp-ver .dp-panel'), ve = window.visualViewport;
+    if (pv) pv.style.height = matchMedia('(min-width:900px)').matches || !ve || Math.abs(ve.scale - 1) > .01 ? '' : Math.round(ve.height / (parseFloat(getComputedStyle(document.body).zoom) || 1)) + 'px';
     const caja = raiz?.querySelector('.dp-chats.con-hilo'); if (!caja || !document.body.classList.contains('dp-en-hilo')) return;
     const vv = window.visualViewport; if (vv && Math.abs(vv.scale - 1) > .01) return;
     caja.style.setProperty('--dp-alto', Math.round((vv?.height || window.innerHeight) / (parseFloat(getComputedStyle(document.body).zoom) || 1)) + 'px');
@@ -1466,9 +1635,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
 
   // Los chats: a un lado del tablero, recogidos en una franja o en grande. En el teléfono solo hay «en grande», desde su pestaña.
   const movil = () => !matchMedia('(min-width:821px)').matches;
-  let grande = false, dock = null, animDock = null;
-  try { dock = localStorage.getItem('disp-chats-dock'); } catch { /* sin storage */ }
-  if (!['lado', 'rail'].includes(dock)) dock = matchMedia('(min-width:1280px)').matches ? 'lado' : 'rail';
+  let grande = false, dock = 'rail', animDock = null;
   const chatsVisibles = () => grande || (dock === 'lado' && !movil());
   const suave = () => !matchMedia('(prefers-reduced-motion: reduce)').matches;
   const CURVA = 'cubic-bezier(.22,1,.36,1)';
@@ -1487,7 +1654,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const antes = d.offsetWidth, eraGrande = grande, tel = movil();
     animDock?.cancel(); animDock = null;
     grande = m === 'grande';
-    if (!grande && dock !== m) { dock = m; try { localStorage.setItem('disp-chats-dock', m); } catch { /* sin storage */ } }
+    if (!grande && dock !== m) dock = m;
     if (tel && !grande) { hilo = null; caja('.dp-chats').classList.remove('con-hilo'); }
     const anima = !tel && eraGrande !== grande && d.animate && suave();
     const recorte = w => `inset(0 ${Math.max(0, w)}px 0 0 round 14px)`;
@@ -1536,7 +1703,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (t.dataset.chatsModo) { const m = t.dataset.chatsModo; modoChats(m); return caja(m === 'rail' ? '.dp-dk-rail' : '[data-chats-tam]')?.focus({ preventScroll: true }); }
     if (t.dataset.verChat) return verChatDe(+t.dataset.verChat);
     if (t.dataset.rankDias) { rankDias = +t.dataset.rankDias; return cargarRanking().then(pintar); }
-    if (t.dataset.rankToggle !== undefined) { rankAbierto = !rankAbierto; try { localStorage.setItem('disp-rank-abierto', rankAbierto ? '1' : '0'); } catch { /* sin storage */ } return rankMini(); }
+    if (t.dataset.rankToggle !== undefined) { rankAbierto = !rankAbierto; return rankMini(); }
     if (t.dataset.pedirRank !== undefined) { const r = rank.find(x => String(x.clave) === t.dataset.pedirRank); if (r) pedirDesdeRank(r); return; }
     if (t.dataset.chat) { const c = chats?.find(x => claveChat(x) === t.dataset.chat); return c && abrirHilo(c); }
     if (t.dataset.chatFiltro !== undefined) { chatFiltro = t.dataset.chatFiltro; return pintarListaChats(); }
@@ -1600,140 +1767,260 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     return v;
   }
   let chatAbierto = null, ultD = null, chatTimer = null;
-  function cerrarPanel() { dpCal?.cerrar(); document.getElementById('dp-velo')?.remove(); abierta = null; abrirTk++; chatAbierto = null; soltarPanel(); clearInterval(chatTimer); }
-  function soltarPanel() { if (!hiloPanel) return; hiloPanel = null; pararVoz(); }
+  function cerrarPanel() { dpCal?.cerrar(); document.getElementById('dp-velo')?.remove(); abierta = null; V = null; abrirTk++; chatAbierto = null; soltarPanel(); clearInterval(chatTimer); }
+  function soltarPanel() { const h = hiloPanel; if (!h) return; hiloPanel = null; pararVoz(); ponerBorrador(h); }
+  function ponerBorrador(h) { const ta = h === hilo && document.querySelector('#dp-ct [data-chat-f] textarea'); if (ta) ta.value = borradores.get(claveChat(h)) || ''; }
 
-  // ---------- Detalle ----------
+  // ---------- La ventana de una solicitud ----------
+  // Se abre sobre el tablero. Cada parte se cambia sola y solo si es distinta (poner): un dato nuevo no borra lo que se
+  // está escribiendo, no corta el audio ni cambia el chat abierto. V: lo que se ve y lo que se está corrigiendo.
+  let V = null;
+  const detalles = new Map();
+  const visible = (el, si) => { if (el) el.hidden = !si; };
+  const ventana = () => abierta != null && V ? document.querySelector('#dp-velo.dp-ver .dp-ver-c') : null;
+  function hilosDe(s) {
+    const cs = chatsDe(s.id), hs = cs.map(c => hilos.get(claveChat(c))).filter(h => h?.listo);
+    return { cs, mapa: chatsPorPosada(s, hs.map(h => ({ clave: claveChat(h), cons: h.cons }))), seguro: !!chats && hs.length === cs.length, eventos: detalles.get(s.id)?.eventos || [] };
+  }
+  const ctxDe = s => { const x = hilosDe(s); return { admin, uid: uid(), ahora: Date.now(), chats: x.cs, tarda: it => rankDe(it)?.med_h, escribio: it => quienEscribio(s, it, x), x }; };
+  // La tarjeta ya trae casi todo: la ventana se pinta al instante con ella y se completa cuando llega el detalle.
+  function solVentana() {
+    const fila = [...(listas.tablero || []), ...(listas.mias || [])].find(s => s.id === abierta), det = detalles.get(abierta)?.solicitud;
+    if (!fila || !det) return det || fila || null;
+    const [base, manda] = V.fresco ? [fila, det] : [det, fila], otros = new Map((base.items || []).map(i => [i.id, i]));
+    return { ...base, ...manda, no_leidos: fila.no_leidos, items: (manda.items || []).map(i => ({ ...otros.get(i.id), ...i })) };
+  }
+  // `pre`: el detalle ya vino con el refresco.
   async function abrir(id, refresco, pre) {
-    if (!refresco && !pre) panel(`#${id}`, '<div class="dp-vacio">Cargando…</div>');
-    const tk = abrirTk, d = pre || await rpc('disp_detalle', { p_id: id }, refresco);
+    if (pre?.solicitud) detalles.set(id, pre);
+    if (refresco && chatAbierto && abierta === id) { if (pre) ultD = pre; pintarChatLyra(); return; }
+    if (abierta !== id || !ventana()) armarVentana(id);
+    if (pre) V.fresco = true;
+    pintarVer();
+    if (pre) return;
+    const tk = abrirTk, d = await rpc('disp_detalle', { p_id: id }, refresco);
     if (tk !== abrirTk) return;
-    if (!d) { if (!refresco) cerrarPanel(); return; }
-    ultD = d;
-    if (refresco && chatAbierto && abierta === id) { pintarChatLyra(); return; }
-    const s = d.solicitud, mia = s.creado_por_id === uid(), cerrada = ['respondida', 'cancelada'].includes(s.estado), mismo = abierta === id;
-    const velo = mismo ? document.getElementById('dp-velo') : null;
-    const scroll = velo?.querySelector('.dp-cuerpo')?.scrollTop || 0;
-    // Un refresco en vivo no pierde lo que se está escribiendo: conserva los formularios de respuesta abiertos, el borrador del chat, el foco y el cursor.
-    const respAbiertos = velo ? [...velo.querySelectorAll('.dp-item')].map(it => {
-      const caja = it.querySelector('[data-resp-form]');
-      return caja?.firstElementChild ? { item: it.dataset.item, caja } : null;
-    }).filter(Boolean) : [];
-    const focoPrev = velo?.contains(document.activeElement) ? document.activeElement : null;
-    const enChat = !!focoPrev && !!focoPrev.closest?.('#dp-chat-f');
-    let selPrev = null;
-    if (focoPrev) { try { if ('selectionStart' in focoPrev) selPrev = [focoPrev.selectionStart, focoPrev.selectionEnd]; } catch { /* campo sin cursor */ } }
-    const chatDraft = velo?.querySelector('#dp-chat-f textarea')?.value || '';
+    if (!d?.solicitud) { if (!refresco && !solVentana()) cerrarPanel(); return; }
+    detalles.set(id, d); V.fresco = true; pintarVer();
+  }
+  function armarVentana(id) {
+    const v = panel(`#${id}`, `<div class="dp-ver-c" data-lado="iz"><div class="dp-seg dp-ver-lado" role="group" aria-label="Qué ver"><button type="button" data-lado="iz" aria-pressed="true">En qué va</button><button type="button" data-lado="de" aria-pressed="false">Chat</button></div>
+      <div class="dp-ver-iz"><div class="dp-bloque" data-v="cab"></div><div class="dp-bloque" data-v="items"></div><div class="dp-bloque" data-v="lyra"></div><details class="dp-ver-h"><summary>Historial</summary><ul class="dp-tl" data-v="hist"></ul></details></div>
+      <div class="dp-ver-de"><div class="dp-seg dp-ver-tabs" role="group" aria-label="Con quién es el chat" data-v="tabs"></div><div class="dp-lleva" data-v="lleva"></div>
+        <section class="dp-ct" data-hilo-panel hidden></section>
+        <section class="dp-ct" data-v="int" hidden><div class="dp-ct-cuerpo" id="dp-msgs" tabindex="0" aria-label="Chat interno"></div><div class="dp-ct-pie"><form class="dp-ct-caja" id="dp-chat-f"><textarea rows="1" maxlength="4000"></textarea><button class="btn-acc" type="submit"><i class="fas fa-paper-plane"></i> Enviar</button></form></div></section></div></div>`);
+    v.classList.add('dp-ver'); v.querySelector('.dp-panel').setAttribute('aria-label', `Solicitud #${id}`);
+    abierta = id; V = { s: null, fresco: false, chat: null, fijo: false, corrige: null, otra: null, leidos: 0 };
+    v.querySelector('#dp-chat-f textarea').value = borradores.get('int|' + id) || '';
+    pegarAbajo(v.querySelector('#dp-msgs')); medirAlto();
+    if (!latidoChats) latidoChats = setInterval(latirChats, 8000);
+    const traerHilos = () => abierta === id && chatsDe(id).forEach(c => { const h = hiloDe(c); if (!h.listo) traerHilo(h); });
+    if (chats) traerHilos(); else cargarChats().then(() => { pintarListaChats(); traerHilos(); pintarVer(); });
+    v.addEventListener('input', e => {
+      if (e.target.closest('#dp-chat-f')) borradores.set('int|' + id, e.target.value);
+      else if (hiloPanel && e.target.closest('[data-chat-f]')) borradores.set(claveChat(hiloPanel), e.target.value);
+    });
+    v.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && e.target.closest('#dp-chat-f textarea')) { e.preventDefault(); e.target.form.requestSubmit(); } });
+    v.addEventListener('submit', e => {
+      const f = e.target; if (!f.matches('[data-sim-f],[data-chat-f],#dp-chat-f,[data-hace-f]')) return; e.preventDefault();
+      if (f.matches('[data-sim-f]')) enviarSimulado(f); else if (f.matches('[data-chat-f]')) enviarAlProveedor(f); else if (f.id === 'dp-chat-f') enviarInterno(f, id);
+      else if (V.otra != null) hacer(f.querySelector('[data-hace="alt"]'));
+    });
+    v.addEventListener('click', e => clicVentana(e, v, id));
+  }
+
+  // Con quién se habla en el chat interno. Null: la pidió y la lleva la misma persona.
+  const otroDe = s => admin && s.creado_por_id !== uid() ? pila(nombreLindo(s.creado_por_nombre)) || 'quien la pidió' : s.tomada_por_id && s.tomada_por_id !== uid() ? pila(nombreLindo(s.tomada_por_nombre)) : admin ? null : 'quien la tome';
+  const CARGANDO = '<div class="dp-vacio">Cargando…</div>';
+  function pintarVer() {
+    const c = ventana(); if (!c) return;
+    const p = k => c.querySelector(`[data-v="${k}"]`), s = V.s = solVentana(), d = detalles.get(abierta);
+    if (!s) { poner(p('cab'), CARGANDO); return; }
+    ultD = { ...d, solicitud: s };
+    const ctx = ctxDe(s), cs = ctx.x.cs, full = esFullDay(s);
+    poner(c.closest('.dp-panel').querySelector('.dp-pcab h3'), `${esc(nombreLindo(s.cliente_nombre || s.destino || 'Solicitud'))}<small>#${s.id}</small>`);
+    poner(p('cab'), cabVentana(s));
+    // Las posadas: cada una guarda su caja, con el formulario que tenga abierto.
+    const cont = p('items'), ids = s.items.map(i => i.id).join();
+    if (cont.dataset.ids !== ids) {
+      cont.dataset.ids = ids; const antes = new Map([...cont.children].map(n => [n.dataset.item, n]));
+      s.items.forEach(it => {
+        let n = antes.get(String(it.id)); antes.delete(String(it.id));
+        if (!n) { n = document.createElement('div'); n.className = 'dp-item'; n.dataset.item = it.id; n.innerHTML = '<div class="dp-ver-t" data-p="info"></div><ol class="dp-pasos" data-p="pasos"></ol><div class="dp-ver-t" data-p="resp"></div><div data-p="hace"></div><div class="dp-acc" data-p="mas"></div><div class="dp-ver-t" data-resp-form></div>'; }
+        cont.append(n);
+      });
+      antes.forEach(n => n.remove());
+    }
+    s.items.forEach((it, ix) => {
+      const n = cont.children[ix], q = k => n.querySelector(`[data-p="${k}"]`), [color, estado] = estadoPosada(it, ctx), sinDatos = full ? '' : `Sin plan ni ${unidadDeItem(it).min}`;
+      const dist = it.habitaciones_lista || [], linea = [it.plan, dist.length ? '' : it.habitacion, it.proveedor_nombre && normAloj(it.proveedor_nombre) !== normAloj(it.alojamiento) ? nombreLindo(it.proveedor_nombre) : ''].filter(Boolean).map(esc).join(' · ') || (dist.length ? '' : sinDatos);
+      poner(q('info'), `<h5><span>${esc(nombreLindo(it.alojamiento))}</span><em style="--c:${TONO[color]}">${esc(estado)}</em></h5>${linea ? `<div class="dp-linea">${linea}</div>` : ''}${dist.length ? `<div class="dp-linea">${dist.map((r, j) => `${prefDist(r, j)}<b>${esc(r.hab)}</b> (${esc(habOcupTxt(r))})`).join(' · ')}</div>` : ''}`);
+      poner(q('pasos'), pasosPosada(s, it, ctx).map(x => `<li class="${x.k}" style="--c:${TONO[x.c]}"><b>${esc(x.t)}</b><span>${esc(x.d)}</span></li>`).join(''));
+      q('pasos').setAttribute('aria-label', 'En qué va ' + nombreLindo(it.alojamiento));
+      poner(q('resp'), respuestaDe(s, it)); poner(q('hace'), botonesDe(s, it, ctx)); poner(q('mas'), masDe(s, it, ix));
+    });
+    const conChat = new Set(cs.map(claveChat)), enChat = x => conChat.has(claveChat(x)) || cs.some(k => hilos.get(claveChat(k))?.cons.some(y => y.id === x.id));
+    if (poner(p('lyra'), d ? bloqueLyra(d, enChat) : '') && p('lyra').firstElementChild) pintarLyra(c, d);
+    visible(c.querySelector('.dp-ver-h'), d?.eventos?.length);
+    poner(p('hist'), (d?.eventos || []).map(ev => `<li>${hora(ev.creado_en)} · <b>${esc(ev.usuario_nombre || 'Sistema')}</b> ${esc(accionTxt(ev, s))}</li>`).join(''));
+    pintarLado(c, p, s, d, ctx);
+  }
+  function cabVentana(s) {
+    const full = esFullDay(s), mia = s.creado_por_id === uid(), cerrada = ['respondida', 'cancelada'].includes(s.estado), abiertos = s.items.filter(sinRespuesta), habs = s.habitaciones || [], ninos = habs.some(h => (h.ninos || []).length);
     const accs = [
-      admin && s.estado === 'en_cola' && `<button class="btn-acc" data-a="tomar">Tomar</button>`,
-      admin && s.tomada_por_id && !cerrada && `<button class="btn-sm" data-a="soltar">Soltar</button>`,
-      admin && !cerrada && `<button class="btn-sm" data-a="pasar">Pasar a…</button>`,
-      admin && !cerrada && s.items.some(i => ['pendiente', 'consultando'].includes(i.estado)) && `<button class="btn-sm" data-a="consultar"><i class="fa-brands fa-whatsapp"></i> Consultar al proveedor</button>`,
-      (mia || admin) && !cerrada && `<button class="btn-sm" data-a="editar"><i class="fas fa-pen"></i> Editar</button>`,
-      (mia || admin) && s.estado !== 'cancelada' && `<button class="btn-sm" data-a="cancelar">Cancelar solicitud</button>`,
-      s.estado === 'respondida' && (mia || admin) && s.items.some(viejo) && `<button class="btn-sm" data-a="reconfirmar"><i class="fas fa-rotate"></i> Re-confirmar</button>`,
+      admin && s.estado === 'en_cola' && '<button class="btn-acc" data-a="tomar">Tomar</button>',
+      admin && s.tomada_por_id && !cerrada && '<button class="btn-sm" data-a="soltar">Soltar</button>',
+      admin && !cerrada && '<button class="btn-sm" data-a="pasar">Pasar a…</button>',
+      admin && !cerrada && abiertos.length > 1 && '<button class="btn-sm" data-a="consultar"><i class="fa-brands fa-whatsapp"></i> Consultar a todas</button>',
+      (mia || admin) && !cerrada && '<button class="btn-sm" data-a="editar"><i class="fas fa-pen"></i> Editar</button>',
+      s.estado === 'respondida' && (mia || admin) && s.items.some(viejo) && '<button class="btn-sm" data-a="reconfirmar"><i class="fas fa-rotate"></i> Re-confirmar</button>',
       s.lead_id && abrirLead && `<button class="btn-sm" data-a="lead">Abrir lead #${s.lead_id}</button>`,
+      (mia || admin) && s.estado !== 'cancelada' && '<button class="btn-sm" data-a="cancelar">Cancelar solicitud</button>',
     ].filter(Boolean).join('');
-    const full = esFullDay(s);
-    const items = s.items.map((it, ix) => `<div class="dp-item${viejo(it) ? ' viejo' : ''}" data-item="${it.id}">
-      <h5><span class="dp-punto ${it.estado}"></span><span>${esc(it.alojamiento)}</span><span class="dp-chip ${COLOR_ITEM[it.estado] || ''}">${ESTADO_ITEM[it.estado]}</span></h5>
-      <div class="dp-linea">${[it.plan, (it.habitaciones_lista || []).length ? '' : it.habitacion, it.proveedor_nombre].filter(Boolean).map(esc).join(' · ') || (full ? 'Full Day' : `Sin plan ni ${unidadDeItem(it).min}`)}${it.consultado_en ? ' · consultado ' + hace(it.consultado_en) : ''}${esperaItem(it) ? ' · ' + esperaItem(it) : ''}</div>
-      ${(it.habitaciones_lista || []).length ? `<div class="dp-linea">${it.habitaciones_lista.map((r, j) => `${prefDist(r, j)}<b>${esc(r.hab)}</b> (${esc(habOcupTxt(r))})`).join(' · ')}</div>` : ''}
-      ${it.precio_confirmado != null ? `<div class="dp-precio">${esc(precioTxt(it, full))}</div>` : ''}
-      ${it.respuesta_texto ? `<div class="dp-linea">${esc(it.respuesta_texto)}</div>` : ''}
-      ${viejo(it) ? '<div class="dp-linea">Respondida hace más de 24 h: puede haber cambiado.</div>' : ''}
-      ${(it.alternativas || []).map((a, k) => `<div class="dp-alt"><span><b>${esc(a.alojamiento || it.alojamiento)}</b>${a.check_in ? ` · ${full ? fCorta(a.check_in) : `${fCorta(a.check_in)} → ${fCorta(a.check_out || s.check_out)}`}` : ''}${a.precio ? ` · $${esc(String(a.precio))}` : ''}${a.texto ? ` · ${esc(a.texto)}` : ''}</span>
-        ${a.solicitud_id ? `<button class="btn-sm" data-ir="${a.solicitud_id}">Ver #${a.solicitud_id}</button>` : (mia || admin) ? `<button class="btn-sm" data-aceptar="${it.id}:${k}">Aceptar alternativa</button>` : ''}</div>`).join('')}
-      <div class="dp-acc">${admin && s.estado !== 'cancelada' ? `<button class="btn-sm" data-responder="${ix}">${['disponible', 'no_disponible', 'alternativa'].includes(it.estado) ? 'Editar respuesta' : 'Responder'}</button>` : ''}
-        ${!full && admin && ['pendiente', 'consultando'].includes(it.estado) && s.estado !== 'cancelada' ? `<button class="btn-sm" data-lyra-item="${ix}"><i class="fas fa-robot"></i> Que consulte Lyra</button>` : ''}
-        ${puedeCrear && (mia || admin) && ['pendiente', 'consultando'].includes(it.estado) && s.notas?.includes(NOTA_BT_SOLICITUD) && prepararCotizacionBt ? `<button class="btn-sm" data-cotizar-bt="${ix}">Preparar cotización</button>` : ''}
-        ${it.estado === 'disponible' && it.precio_confirmado != null && (mia || admin) && aplicarCotizacion ? `<button class="btn-sm" data-aplicar="${ix}">${it.aplicado_cotizacion_en ? 'Aplicada · volver a aplicar' : s.cotizacion_id || it.cotizacion_item_idx != null ? 'Aplicar a la cotización' : 'Cotizar con esto'}</button>` : ''}</div>
-      <div data-resp-form></div></div>`).join('');
-    const v = panel(`#${s.id} · ${esc(s.cliente_nombre || s.destino || 'Solicitud')}`, `
-      <div class="dp-bloque"><div class="dp-chips"><span class="dp-chip ${s.estado === 'respondida' ? 'verde' : s.estado === 'cancelada' ? 'rojo' : 'azul'}">${ESTADO_SOL[s.estado]}</span>${chips(s)}<span class="dp-chip">${CANALES[s.canal] || s.canal}</span></div>
-        <div class="dp-datos">
-          <div><small>${full ? 'Fecha del Full Day' : 'Fechas'}</small><b>${fechaSolicitud(s)}</b>${full ? '' : `<span>${plural(noches(s), 'noche')}</span>`}</div>
-          <div><small>Personas</small><b>${esc(paxTxt(s.habitaciones, unidadDeSolicitud(s).pax))}</b>${full ? (s.habitaciones[0]?.ninos?.length ? `<span>Edades: ${esc(ninosTxt(s.habitaciones[0].ninos))}</span>` : '') : ((s.habitaciones || []).some(h => (h.ninos || []).length) || (s.habitaciones || []).length > 1 ? `<span>${esc(habTxt(s.habitaciones, unidadDeSolicitud(s).singular))}</span>` : '')}</div>
-          ${s.destino ? `<div><small>Destino</small><b>${esc(s.destino)}</b></div>` : ''}
-          <div><small>Pidió</small><b>${esc(s.creado_por_nombre || '')}</b><span>${hora(s.creado_en)}</span></div>
-          <div><small>Atiende</small><b>${esc(s.tomada_por_nombre || (s.estado === 'en_cola' ? 'En cola' : '—'))}</b>${s.estado === 'en_cola' ? `<span>puesto ${s.puesto || '—'}</span>` : ''}</div>
-        </div>
-        ${s.estado === 'en_cola' && s.fuera_horario ? '<div class="dp-nota"><i class="fas fa-moon"></i> Llegó fuera de horario: se atenderá desde las 7:00.</div>' : ''}
-        ${s.notas ? `<div class="dp-nota"><i class="fas fa-note-sticky"></i> ${esc(s.notas)}</div>` : ''}
-        <div class="dp-acc">${accs}</div></div>
-      <div class="dp-bloque"><h4>${full ? 'Excursiones' : 'Alojamientos'}</h4>${items}</div>
-      ${bloqueLyra(d)}${admin ? '' : '<div class="dp-bloque" data-chats-sol hidden></div>'}
-      <div class="dp-bloque dp-chat"><h4>Chat</h4><div class="dp-msgs" id="dp-msgs"></div>
-        ${s.estado !== 'cancelada' ? '<form id="dp-chat-f"><textarea rows="1" placeholder="Escribe al ' + (admin && !mia ? 'asesor' : 'admin') + '…" aria-label="Mensaje"></textarea><button class="btn-acc" type="submit" aria-label="Enviar"><i class="fas fa-paper-plane"></i></button></form>' : ''}</div>
-      <div class="dp-bloque"><h4>Historial</h4><ul class="dp-tl">${(d.eventos || []).map(ev => `<li>${hora(ev.creado_en)} · <b>${esc(ev.usuario_nombre || 'Sistema')}</b> ${esc(accionTxt(ev, s))}</li>`).join('')}</ul></div>`);
-    abierta = id;
-    if (scroll) v.querySelector('.dp-cuerpo').scrollTop = scroll;
-    for (const { item, caja } of respAbiertos) {
-      const destino = v.querySelector(`.dp-item[data-item="${item}"] [data-resp-form]`);
-      if (destino) destino.replaceWith(caja);
+    const grupo = full ? (ninos ? 'Edades: ' + ninosTxt(habs[0].ninos) : '') : ninos || habs.length > 1 ? habTxt(habs, unidadDeSolicitud(s).singular) : '', avisos = chips({ ...s, no_leidos: 0 });
+    return `<p class="dp-ver-q">${esc(quienPidio(s))}${quienAtiende(s) ? `<br>${esc(s.estado === 'cancelada' ? 'Cancelada' : quienAtiende(s))}` : ''}</p>
+      <p class="dp-ver-d">${[s.cliente_nombre && nombreLindo(s.destino), fechasLindas(s), full ? 'Full Day' : plural(noches(s), 'noche'), paxTxt(habs, unidadDeSolicitud(s).pax), s.canal && s.canal !== 'web' && 'Desde ' + (CANALES[s.canal] || s.canal)].filter(Boolean).map(esc).join(' · ')}${grupo ? `<br>${esc(grupo)}` : ''}</p>
+      ${avisos ? `<div class="dp-chips">${avisos}</div>` : ''}${s.estado === 'en_cola' && s.fuera_horario ? '<div class="dp-nota"><i class="fas fa-moon"></i> Llegó fuera de horario: se atenderá desde las 7:00.</div>' : ''}
+      ${s.notas ? `<div class="dp-nota"><i class="fas fa-note-sticky"></i> ${esc(s.notas)}</div>` : ''}${accs ? `<div class="dp-acc">${accs}</div>` : ''}`;
+  }
+  function respuestaDe(s, it) {
+    const full = esFullDay(s), puede = admin || s.creado_por_id === uid();
+    return `${it.precio_confirmado != null ? `<div class="dp-precio">${esc(precioTxt(it, full))}</div>` : ''}${it.respuesta_texto ? `<div class="dp-linea">${esc(it.respuesta_texto)}</div>` : ''}${viejo(it) ? '<div class="dp-linea">Respondida hace más de 24 h: puede haber cambiado.</div>' : ''}${(it.alternativas || []).map((a, k) => `<div class="dp-alt"><span><b>${esc(nombreLindo(a.alojamiento || it.alojamiento))}</b>${a.check_in ? ` · ${full ? fCorta(a.check_in) : `${fCorta(a.check_in)} al ${fCorta(a.check_out || s.check_out)}`}` : ''}${a.precio ? ` · $${esc(String(a.precio))}` : ''}${a.texto ? ` · ${esc(a.texto)}` : ''}</span>${a.solicitud_id ? `<button class="btn-sm" data-ir="${a.solicitud_id}">Ver #${a.solicitud_id}</button>` : puede ? `<button class="btn-sm" data-aceptar="${it.id}:${k}">Aceptar alternativa</button>` : ''}</div>`).join('')}`;
+  }
+  function masDe(s, it, ix) {
+    const puede = admin || s.creado_por_id === uid();
+    return `${puedeCrear && puede && sinRespuesta(it) && s.notas?.includes(NOTA_BT_SOLICITUD) && prepararCotizacionBt ? `<button class="btn-sm" data-cotizar-bt="${ix}">Preparar cotización</button>` : ''}${it.estado === 'disponible' && it.precio_confirmado != null && puede && aplicarCotizacion ? `<button class="btn-sm" data-aplicar="${ix}">${it.aplicado_cotizacion_en ? 'Aplicada · volver a aplicar' : s.cotizacion_id || it.cotizacion_item_idx != null ? 'Aplicar a la cotización' : 'Cotizar con esto'}</button>` : ''}`;
+  }
+  // Lo que se marca con un toque. Las compras de la web van siempre por el formulario: al guardar, el cliente recibe la respuesta.
+  const unidadesDe = (s, it) => esFullDay(s) ? UNIDAD_FULL_DAY : it.tipo === 'paquete' ? { persona_total: 'por persona (paquete completo)', total: 'total del grupo (paquete completo)' } : UNIDAD;
+  const unidadDef = (s, it) => s.canal === 'web' ? 'total' : esFullDay(s) || it.tipo === 'paquete' ? 'persona_total' : 'noche';
+  function botonesDe(s, it, ctx) {
+    if (!admin || ['cancelada', 'en_cola'].includes(s.estado)) return '';
+    const b = (k, t, c = 'btn-sec') => `<button type="button" class="${c}" data-hace="${k}">${t}</button>`, enlace = (k, t) => b(k, t, 'dp-enlace');
+    const f = x => `<form class="dp-hace" data-hace-f data-item="${it.id}">${x}</form>`, resp = !sinRespuesta(it), web = s.canal === 'web', edita = V.corrige === it.id;
+    if (resp && !edita) return f(enlace(web ? 'detalles' : 'corregir', 'Corregir respuesta'));
+    if (!edita && !leEscribieron(it)) return f(b('escribi', 'Ya le escribí', 'btn-acc') + b('wa', '<i class="fa-brands fa-whatsapp"></i> Escribirle ahora') + (esFullDay(s) ? '' : b('lyra', 'Que le escriba Lyra')) + enlace(web ? 'detalles' : 'corregir', 'Ya respondió'));
+    if (web) return f(b('detalles', 'Anotar la respuesta', 'btn-acc'));
+    if (!edita && ctx.escribio(it)?.nombre === 'Lyra') return f(enlace('corregir', 'Anotar la respuesta yo'));
+    if (V.otra === it.id) return f(`<label class="larga"><input name="otra" maxlength="1000" placeholder="¿Qué ofrece?" aria-label="Qué ofrece" value="${esc(it.estado === 'alternativa' ? it.respuesta_texto || '' : '')}" autocomplete="off"></label>${b('alt', 'Guardar', 'btn-acc')}${b('sinotra', 'Cancelar')}`);
+    const moneda = resp && it.moneda || 'USD', und = resp && it.precio_unidad || unidadDef(s, it);
+    return f(`<label>${{ EUR: '€', VES: 'Bs' }[moneda] || '$'}<input name="precio" type="number" min="0" step="0.01" inputmode="decimal" placeholder="Precio, si lo dio" aria-label="Precio, si lo dio" value="${resp ? it.precio_confirmado ?? '' : ''}"></label><label><select name="unidad" aria-label="El precio es">${Object.entries(unidadesDe(s, it)).map(([k, t]) => `<option value="${k}"${k === und ? ' selected' : ''}>${t}</option>`).join('')}</select></label>${b('si', 'Hay cupo')}${b('no', 'No hay')}${b('otra', 'Otra opción')}${enlace('detalles', 'Más detalles')}${edita ? enlace('nocorrige', 'Cancelar') : ''}`);
+  }
+  async function hacer(b) {
+    const k = b.dataset.hace, f = b.closest('form'), s = V?.s, it = s?.items.find(i => i.id === +f.dataset.item); if (!it || f.inert) return;
+    const cj = f.closest('.dp-item'), form = cj.querySelector('[data-resp-form]'), foco = q => (cj.querySelector(`.dp-hace ${q}`) || cj.querySelector('.dp-hace button'))?.focus({ preventScroll: true });
+    if (k === 'corregir') { V.corrige = it.id; V.otra = null; pintarVer(); return foco('[name=precio]'); }
+    if (k === 'nocorrige') { V.corrige = V.otra = null; pintarVer(); return foco('button'); }
+    if (k === 'otra' || k === 'sinotra') { V.otra = k === 'otra' ? it.id : null; pintarVer(); return foco(V.otra ? '[name=otra]' : '[name=precio]'); }
+    if (k === 'detalles') { formRespuesta(form, s, it); return form.querySelector('select')?.focus(); }
+    if (k === 'lyra') return lyraForm(form, [{ ...it, s }], s, null);
+    const otro = otroDe(s), loVe = otro && otro !== 'quien la tome' ? `. ${otro} ya lo ve` : '';
+    let hecho, w = null, fn, args;
+    if (k === 'escribi' || k === 'wa') {
+      const wa = telWa(it.proveedor_telefono), g = (k === 'wa' && it.proveedor_id ? s.items.filter(i => i.proveedor_id === it.proveedor_id && sinRespuesta(i) && !leEscribieron(i)) : [it]).map(i => ({ ...i, s })), msg = textoConsulta(g);
+      if (k === 'wa' && !wa) return consultar(g.map(i => i.id), s);
+      if (k === 'wa') w = window.open('', '_blank');
+      fn = 'disp_registrar_consulta'; args = { p_item_ids: g.map(i => i.id), p_mensaje: msg, p_telefono: it.proveedor_telefono || null, p_proveedor_id: it.proveedor_id || null };
+      hecho = () => { if (k === 'wa') { const url = `https://wa.me/${wa}?text=${encodeURIComponent(msg)}`; if (w) w.location = url; else window.open(url, '_blank'); } ok((g.length > 1 ? `Marcadas ${g.length}` : 'Marcado') + loVe); };
+    } else {
+      const estado = { si: 'disponible', no: 'no_disponible', alt: 'alternativa' }[k]; if (!estado) return;
+      const igual = it.estado === estado, precio = f.elements.precio, texto = k === 'alt' ? f.elements.otra.value.trim() : igual ? it.respuesta_texto || '' : '';
+      if (k === 'alt' && !texto) return f.elements.otra.focus();
+      if (k === 'si' && !precio.checkValidity()) { error('Revisa el precio'); return precio.focus(); }
+      fn = 'disp_responder_item';
+      args = { p_item_id: it.id, p: { estado, precio: k === 'si' ? precio.value : k === 'alt' && igual ? it.precio_confirmado ?? '' : '', moneda: !sinRespuesta(it) && it.moneda || 'USD', precio_unidad: f.elements.unidad?.value || it.precio_unidad || unidadDef(s, it), texto, alternativas: (it.alternativas || []).filter(a => igual || a.solicitud_id) } };
+      hecho = () => ok('Listo' + loVe);
     }
-    const chatTa = v.querySelector('#dp-chat-f textarea');
-    if (chatTa && chatDraft) chatTa.value = chatDraft;
-    pintarChat(d);
-    pintarLyra(v, d);
-    chatsDeSolicitud(v, d);
-    if (focoPrev) {
-      if (focoPrev.isConnected && typeof focoPrev.focus === 'function') {
-        focoPrev.focus({ preventScroll: true });
-        if (selPrev && typeof focoPrev.setSelectionRange === 'function') { try { focoPrev.setSelectionRange(selPrev[0], selPrev[1]); } catch { /* campo sin cursor */ } }
-      } else if (enChat && chatTa) {
-        chatTa.focus({ preventScroll: true });
-        if (selPrev) { try { chatTa.setSelectionRange(selPrev[0], selPrev[1]); } catch { /* campo sin cursor */ } }
-      }
+    f.inert = true; const listo = ocupado(b);
+    try {
+      if (!await rpc(fn, args)) return void w?.close();
+      hecho(); if (V) V.corrige = V.otra = null; form.innerHTML = ''; await refrescar(abierta === s.id ? s.id : null);
+      if (cj.isConnected && !movil()) foco('button');
+    } finally { f.inert = false; listo(); }
+  }
+
+  // ----- El lado del chat -----
+  function pintarLado(c, p, s, d, ctx) {
+    const cs = ctx.x.cs, otro = otroDe(s), con = otro && otro !== 'quien la tome' ? otro : 'el equipo', claves = cs.map(claveChat);
+    // Lo que se abre solo se decide una vez, cuando ya se sabe qué chats hay; después manda la persona.
+    if (!V.fijo) { V.chat = s.no_leidos ? 'int' : claves[Math.max(0, cs.findIndex(x => admin && x.atencion))] || 'int'; V.fijo = !!chats || chatsFallo; }
+    if (V.chat !== 'int' && !claves.includes(V.chat)) V.chat = 'int';
+    const x = cs[claves.indexOf(V.chat)], h = x ? hiloDe(x) : null, ms = d?.mensajes, aLaVistaInt = !h && (c.dataset.lado === 'de' || matchMedia('(min-width:900px)').matches);
+    if (aLaVistaInt && ms?.length && (s.no_leidos || V.leidos !== ms.length)) {
+      V.leidos = ms.length; s.no_leidos = 0; Object.values(listas).flat().forEach(y => { if (y.id === s.id) y.no_leidos = 0; });
+      rpc('disp_marcar_leido', { p_id: s.id }, true); badge();
     }
-    if (d.mensajes?.length) rpc('disp_marcar_leido', { p_id: id }, true);
-    v.querySelector('#dp-chat-f')?.addEventListener('submit', async e => {
-      e.preventDefault(); const ta = e.target.querySelector('textarea'), txt = ta.value.trim(); if (!txt) return;
-      const listo = ocupado(e.target.querySelector('[type=submit]')); ta.disabled = true;
-      const r = await rpc('disp_mensaje', { p_id: id, p_texto: txt, p_canal: 'crm' });
-      listo(); ta.disabled = false; ta.focus();
-      if (r) { ta.value = ''; refrescar(id); }
-    });
-    v.addEventListener('submit', e => { const f = e.target.closest('[data-sim-f]'); if (f) { e.preventDefault(); enviarSimulado(f); } });
-    v.querySelector('#dp-chat-f textarea')?.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.target.form.requestSubmit(); } });
-    v.addEventListener('click', async e => {
-      const b = e.target.closest('button'); if (!b) return;
-      const a = b.dataset.a, simple = { tomar: ['disp_tomar', 'Tomada'], soltar: ['disp_soltar', 'Devuelta a la cola'], cancelar: ['disp_cancelar', 'Cancelada'], reconfirmar: ['disp_reconfirmar', 'Pedida otra vez: vuelve a la cola'] }[a];
-      if (simple) {
-        if (a === 'cancelar' && !(await confirmar({ titulo: '¿Cancelar esta solicitud?', detalle: 'El admin deja de atenderla.', textoOk: 'Cancelar solicitud', destructivo: true }))) return;
-        const listo = ocupado(b);
-        if (await rpc(simple[0], { p_id: id })) { ok(simple[1]); await refrescar(id); }
-        return listo();
-      }
-      if (b.dataset.lyraPausar) {
-        if (!(await confirmar({ titulo: '¿Lo tomas tú?', detalle: 'Lyra deja de escribirle a este proveedor. Lo que conteste te llega por Telegram.', textoOk: 'Lo tomo yo' }))) return;
-        const listo = ocupado(b), r = await lyra({ modo: 'pausar', consulta_id: +b.dataset.lyraPausar }); listo();
-        if (r?.ok) { ok('Lyra ya no le escribe'); await refrescar(id); }
-        return;
-      }
-      if (b.dataset.lyraTerminar) {
-        const listo = ocupado(b), r = await lyra({ modo: 'pausar', consulta_id: +b.dataset.lyraTerminar }); listo();
-        if (r?.ok) { ok('Prueba terminada'); await refrescar(id); }
-        return;
-      }
-      if (b.dataset.lyraItem) return lyraForm(b.closest('.dp-item').querySelector('[data-resp-form]'), [{ ...s.items[+b.dataset.lyraItem], s }], s, null);
-      if (b.dataset.lyraChat) return abrirChatLyra(+b.dataset.lyraChat);
-      if (b.dataset.chatSol) { const c = chatsSol.get(id)?.[+b.dataset.chatSol]; return c && abrirHiloPanel(c, id); }
-      if (b.dataset.volver !== undefined) { chatAbierto = null; soltarPanel(); clearInterval(chatTimer); abierta = null; abrir(id, false, ultD); return refrescar(id, true); }
-      if (b.dataset.sug) { const ta = v.querySelector('[data-sim-f] textarea'); if (ta && !ta.disabled) { ta.value = SUG_SIM[+b.dataset.sug]; ta.focus(); } return; }
-      if (a === 'pasar') return pasar(s);
-      if (a === 'consultar') return consultar(s.items.filter(i => ['pendiente', 'consultando'].includes(i.estado)).map(i => i.id), s);
-      if (a === 'editar') return pedir({ editar: s });
-      if (a === 'lead') { cerrarPanel(); return abrirLead(s.lead_id); }
-      if (b.dataset.ir) return abrir(+b.dataset.ir);
-      if (b.dataset.aceptar) { const [iid, k] = b.dataset.aceptar.split(':'), listo = ocupado(b); const r = await rpc('disp_aceptar_alternativa', { p_item_id: +iid, p_idx: +k }); listo(); if (r) { ok(r.ya_aceptada ? 'Ya estaba aceptada' : `Nueva solicitud #${r.solicitud_id}`); return refrescar(r.solicitud_id); } return; }
-      if (b.dataset.responder) return formRespuesta(b.closest('.dp-item').querySelector('[data-resp-form]'), s, s.items[+b.dataset.responder]);
-      if (b.dataset.cotizarBt !== undefined) {
-        if (prepararCotizacionBt(s, s.items[Number(b.dataset.cotizarBt)], true)) cerrarPanel();
-        return;
-      }
-      if (b.dataset.aplicar) { const it = s.items[+b.dataset.aplicar]; cerrarPanel(); if (await aplicarCotizacion(s, it)) { await rpc('disp_marcar_aplicado', { p_item_id: it.id }, true); } return; }
-    });
+    const sinLeer = s.no_leidos ? ` · ${s.no_leidos} sin leer` : '', tab = (k, t) => `<button type="button" data-ver-tab="${esc(k)}" aria-pressed="${V.chat === k}">${t}</button>`;
+    visible(p('tabs'), cs.length);
+    poner(p('tabs'), cs.map(y => tab(claveChat(y), esc(nombreLindo(y.nombre)))).join('') + tab('int', `Con ${esc(con)}${sinLeer}`));
+    poner(c.querySelector('button[data-lado="de"]'), 'Chat' + sinLeer);
+    poner(p('lleva'), h ? tomarDeLyra(d, h) : cs.length ? '' : llevaDe(s, ctx, con));
+    if (h !== hiloPanel) { if (hiloPanel) pararVoz(); hiloPanel = h; if (h) { h.bajar = true; traerHilo(h); } }
+    visible(c.querySelector('[data-hilo-panel]'), h); visible(p('int'), !h);
+    if (h) return pintarHilo(h);
+    const cu = c.querySelector('#dp-msgs'), ta = c.querySelector('#dp-chat-f textarea'), abajo = !cu.dataset.listo || cu.scrollHeight - cu.scrollTop - cu.clientHeight < 90, ahora = Date.now();
+    const nuevo = poner(cu, !ms ? CARGANDO : ms.map((m, i) => { const a = ms[i - 1], sigue = a && a.mio === m.mio && a.usuario_nombre === m.usuario_nombre; return `<div class="dp-msg${m.mio ? ' mio' : ''}${sigue ? ' sigue' : ''}">${sigue ? '' : `<small>${m.mio ? 'Tú' : esc(nombreLindo(m.usuario_nombre))}${CANAL_MSG[m.canal] ? ' · ' + CANAL_MSG[m.canal] : ''}</small>`}<p class="dp-tx">${esc(m.texto)}</p><time>${horaCorta(m.creado_en, ahora)}</time></div>`; }).join('')
+      || `<div class="dp-ct-nada"><p>Sin mensajes. Lo que escribas aquí le llega ${con === 'el equipo' ? 'al equipo' : 'a ' + esc(con)} al momento.</p></div>`);
+    if (nuevo && abajo) cu.scrollTop = cu.scrollHeight; if (ms) cu.dataset.listo = '1';
+    visible(ta.form, s.estado !== 'cancelada');
+    const pista = con === 'el equipo' ? 'Escribe al equipo…' : `Escribe a ${con}…`; if (ta.placeholder !== pista) { ta.placeholder = pista; ta.setAttribute('aria-label', pista); }
+  }
+  function tomarDeLyra(d, h) {
+    const c = admin && !h.manual && lyraDe(d).find(x => !x.prueba && ['esperando', 'repreguntada', 'escalada'].includes(x.estado_lyra) && h.cons.some(y => y.id === x.id));
+    return c ? `<span>Lyra le escribe a este proveedor.</span><button type="button" class="btn-sm" data-lyra-pausar="${c.id}">Lo tomo yo</button>` : '';
+  }
+  // Sin chat en el CRM: quién la lleva. Nunca se dice que alguien escribió si no quedó marcado.
+  function llevaDe(s, ctx, con) {
+    if (s.estado === 'en_cola' || s.estado === 'cancelada' || !s.tomada_por_id) return `<span>Chat con <b>${esc(con)}</b></span>`;
+    if (s.tomada_por_id === uid()) return `<span><b>La llevas tú por tu WhatsApp.</b> ${con === 'el equipo' ? 'Aquí queda lo que marques.' : esc(con) + ' ve aquí lo que marques.'}</span>`;
+    const por = s.items.map(it => ctx.escribio(it)).find(x => x && x.nombre !== 'Lyra');
+    return por ? `<span><b>La lleva ${esc(nombreLindo(por.nombre))} por su WhatsApp.</b> Esa conversación no se ve aquí; en qué va, sí.</span>` : `<span><b>La tiene ${esc(pila(nombreLindo(s.tomada_por_nombre)) || 'el equipo')}.</b> Cuando marque algo, lo ves aquí al momento.</span>`;
+  }
+  async function enviarInterno(f, id) {
+    const ta = f.querySelector('textarea'), b = f.querySelector('button'), txt = ta.value.trim(); if (!txt || b.disabled) return ta.focus();
+    const listo = ocupado(b); ta.readOnly = true;
+    const r = await rpc('disp_mensaje', { p_id: id, p_texto: txt, p_canal: 'crm' });
+    listo(); ta.readOnly = false; ta.focus();
+    if (r) { borradores.delete('int|' + id); ta.value = ''; delete f.closest('.dp-ct').querySelector('.dp-ct-cuerpo').dataset.listo; await refrescar(abierta === id ? id : null); }
+  }
+
+  async function clicVentana(e, v, id) {
+    const b = e.target.closest('button'); if (!b || b.closest('.dp-voz')) return;
+    if (b.dataset.hace) return hacer(b);
+    if (b.dataset.lado) { const c = ventana(); if (!c) return; c.dataset.lado = b.dataset.lado; c.querySelectorAll('.dp-ver-lado button').forEach(x => x.setAttribute('aria-pressed', String(x === b))); if (hiloPanel) hiloPanel.bajar = true; return pintarVer(); }
+    if (b.dataset.verTab) { V.chat = b.dataset.verTab; V.fijo = true; return pintarVer(); }
+    if (b.dataset.archivo) return abrirArchivo(b);
+    if (b.dataset.chatSoltar !== undefined) return soltarChat(b);
+    if (b.dataset.volver !== undefined) { chatAbierto = null; soltarPanel(); clearInterval(chatTimer); abierta = null; abrir(id, false, ultD); return refrescar(id, true); }
+    if (b.dataset.sug) { const ta = v.querySelector('[data-sim-f] textarea'); if (ta && !ta.disabled) { ta.value = SUG_SIM[+b.dataset.sug]; ta.focus(); } return; }
+    if (b.dataset.lyraChat) return abrirChatLyra(+b.dataset.lyraChat);
+    if (b.dataset.lyraPausar) {
+      if (!(await confirmar({ titulo: '¿Lo tomas tú?', detalle: 'Lyra deja de escribirle a este proveedor. Lo que conteste te llega por Telegram.', textoOk: 'Lo tomo yo' }))) return;
+      const listo = ocupado(b), r = await lyra({ modo: 'pausar', consulta_id: +b.dataset.lyraPausar }); listo();
+      if (r?.ok) { ok('Lyra ya no le escribe'); if (hiloPanel) traerHilo(hiloPanel); await refrescar(id); }
+      return;
+    }
+    if (b.dataset.lyraTerminar) {
+      const listo = ocupado(b), r = await lyra({ modo: 'pausar', consulta_id: +b.dataset.lyraTerminar }); listo();
+      if (r?.ok) { ok('Prueba terminada'); await refrescar(id); }
+      return;
+    }
+    const s = V?.s, a = b.dataset.a; if (!s) return;
+    const simple = { tomar: ['disp_tomar', 'Tomada'], soltar: ['disp_soltar', 'Devuelta a la cola'], cancelar: ['disp_cancelar', 'Cancelada'], reconfirmar: ['disp_reconfirmar', 'Pedida otra vez: vuelve a la cola'] }[a];
+    if (simple) {
+      if (a === 'cancelar' && !(await confirmar({ titulo: '¿Cancelar esta solicitud?', detalle: 'El admin deja de atenderla.', textoOk: 'Cancelar solicitud', destructivo: true }))) return;
+      const listo = ocupado(b);
+      if (await rpc(simple[0], { p_id: id })) { ok(simple[1]); await refrescar(id); }
+      return listo();
+    }
+    if (a === 'pasar') return pasar(s);
+    if (a === 'consultar') return consultar(s.items.filter(sinRespuesta).map(i => i.id), s);
+    if (a === 'editar') return pedir({ editar: s });
+    if (a === 'lead') { cerrarPanel(); return abrirLead(s.lead_id); }
+    if (b.dataset.ir) return abrir(+b.dataset.ir);
+    if (b.dataset.aceptar) { const [iid, k] = b.dataset.aceptar.split(':'), listo = ocupado(b), r = await rpc('disp_aceptar_alternativa', { p_item_id: +iid, p_idx: +k }); listo(); if (r) { ok(r.ya_aceptada ? 'Ya estaba aceptada' : `Nueva solicitud #${r.solicitud_id}`); return refrescar(r.solicitud_id); } return; }
+    if (b.dataset.cotizarBt !== undefined) { if (prepararCotizacionBt(s, s.items[+b.dataset.cotizarBt], true)) cerrarPanel(); return; }
+    if (b.dataset.aplicar) { const it = s.items[+b.dataset.aplicar]; cerrarPanel(); if (await aplicarCotizacion(s, it)) await rpc('disp_marcar_aplicado', { p_item_id: it.id }, true); }
   }
   function accionTxt(ev, s) {
     const d = ev.detalle || {}, it = s.items.find(i => i.id === ev.item_id), nom = it ? ` ${it.alojamiento}` : '';
@@ -1766,13 +2053,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     }
   }
   const CANAL_MSG = { telegram: 'Telegram', lyra: 'vía Lyra' };
-  function pintarChat(d) {
-    const box = document.getElementById('dp-msgs'); if (!box) return;
-    box.innerHTML = (d.mensajes || []).map(m => `<div class="dp-msg${m.mio ? ' mio' : ''}"><small>${m.mio ? 'Tú' : esc(m.usuario_nombre || '')} · ${hora(m.creado_en)}${CANAL_MSG[m.canal] ? ' · ' + CANAL_MSG[m.canal] : ''}</small>${esc(m.texto)}</div>`).join('')
-      || `<div class="dp-vacio">Sin mensajes. Lo que escribas aquí le llega al ${admin && d.solicitud?.creado_por_id !== uid() ? 'asesor' : 'admin'} al momento.</div>`;
-    box.scrollTop = box.scrollHeight;
-  }
-
   function formRespuesta(box, s, it) {
     const full = esFullDay(s), paq = it.tipo === 'paquete';
     const unidades = full ? UNIDAD_FULL_DAY : paq ? { persona_total: 'por persona (paquete completo)', total: 'total del grupo (paquete completo)' } : UNIDAD;
@@ -1817,7 +2097,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const nuevas = [...cont.querySelectorAll('.dp-fila')].map(r => Object.fromEntries([...r.querySelectorAll('[data-k]')].map(i => [i.dataset.k, i.type === 'number' ? (i.value === '' ? null : Number(i.value)) : i.value.trim()]).filter(([, v]) => v !== '' && v != null))).filter(a => Object.keys(a).length);
       const p = { estado: f.estado.value, precio: f.precio.value, moneda: f.moneda.value, precio_unidad: f.unidad.value, texto: f.texto.value, alternativas: [...(it.alternativas || []).filter(a => a.solicitud_id), ...nuevas] };
       const listo = ocupado(f.querySelector('[type=submit]'));
-      if (await rpc('disp_responder_item', { p_item_id: it.id, p })) { ok('Respuesta guardada'); await refrescar(s.id); }
+      if (await rpc('disp_responder_item', { p_item_id: it.id, p })) { ok('Respuesta guardada'); box.innerHTML = ''; await refrescar(s.id); }
       listo();
     });
   }
@@ -1829,22 +2109,22 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
 
   // ---------- Consultar al proveedor (WhatsApp prellenado, agrupado por proveedor) ----------
+  const textoConsulta = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => {
+    const dist = (i.habitaciones_lista || []).length, uni = unidadDeItem(i);
+    const oc = dist ? distLargo(i).replace(/\n/g, '\n  ') : habLargo(i.s.habitaciones, uni.singular).replace(/\n/g, '\n  ');
+    return `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${!dist && i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : oc}`;
+  }).join('\n\n') + '\n\n¡Gracias!';
   async function consultar(ids, sol) {
     if (!ids.length) return error(ERRORES.sin_items);
     const fuente = sol ? [sol] : lista;
     const elegidos = fuente.flatMap(s => (s.items || []).filter(i => ids.includes(i.id)).map(i => ({ ...i, s })));
     const grupos = [...elegidos.reduce((m, i) => { const k = i.proveedor_id || 'sin-' + i.id; if (!m.has(k)) m.set(k, []); m.get(k).push(i); return m; }, new Map()).values()]
       .sort((a, b) => (rankDe(b[0])?.indice ?? -1) - (rankDe(a[0])?.indice ?? -1));
-    const texto = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => {
-      const dist = (i.habitaciones_lista || []).length, uni = unidadDeItem(i);
-      const oc = dist ? distLargo(i).replace(/\n/g, '\n  ') : habLargo(i.s.habitaciones, uni.singular).replace(/\n/g, '\n  ');
-      return `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${!dist && i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : oc}`;
-    }).join('\n\n') + '\n\n¡Gracias!';
     const v = panel(grupos.length > 1 ? `Consultar a ${grupos.length} proveedores` : 'Consultar al proveedor', grupos.map((g, k) => `<div class="dp-wa" data-g="${k}">
       <div class="dp-cab"><span>${esc(g[0].proveedor_nombre || g[0].alojamiento)}</span><small>${g.every(i => esFullDay(i.s)) ? plural(g.length, 'excursión', 'excursiones') : plural(g.length, 'opción', 'opciones')}${rankDe(g[0])?.med_h != null ? ` · suele responder ${fmtH(rankDe(g[0]).med_h)}` : ''}</small></div>
       <label class="dp-campo"><span>WhatsApp del proveedor</span><input data-tel inputmode="tel" value="${esc(g[0].proveedor_telefono || '')}" placeholder="0414…"></label>
       ${g[0].proveedor_id && !g[0].proveedor_telefono ? '<div class="dp-linea">Sin teléfono en Proveedores: el que escribas se guarda.</div>' : ''}
-      <label class="dp-campo"><span>Mensaje</span><textarea data-msg rows="8">${esc(texto(g))}</textarea></label>
+      <label class="dp-campo"><span>Mensaje</span><textarea data-msg rows="8">${esc(textoConsulta(g))}</textarea></label>
       <div class="dp-acc"><button class="btn-acc" data-enviar="${k}"><i class="fa-brands fa-whatsapp"></i> Abrir WhatsApp y marcar consultando</button><button class="btn-sm" data-solo="${k}">Solo marcar consultando</button>${g.some(i => esFullDay(i.s)) ? '' : `<button class="btn-sm" data-lyra="${k}"><i class="fas fa-robot"></i> Que consulte Lyra</button>`}</div></div>`).join(''), '', false);
     v.addEventListener('click', async e => {
       const bl = e.target.closest('[data-lyra]');
@@ -1942,10 +2222,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const consultaLyra = id => lyraDe(ultD).find(c => c.id === id);
   const vivaLyra = c => ['esperando', 'repreguntada'].includes(c.estado_lyra);
   const modoChip = c => c.prueba ? `<span class="dp-chip morado">${c.prueba === 'simulada' ? 'Simulada' : 'Prueba · posada real'}</span>` : '';
-  function bloqueLyra(d) {
-    const cs = lyraDe(d);
+  function bloqueLyra(d, enChat = () => false) {
+    const cs = lyraDe(d).filter(c => c.prueba || !enChat(c));
     if (!admin || !cs.length) return '';
-    return `<div class="dp-bloque"><h4><i class="fas fa-robot"></i> Lyra con proveedores</h4>${cs.map(c => {
+    return `<h4>Lyra con proveedores</h4>${cs.map(c => {
       const [txt, color] = ESTADO_LYRA[c.estado_lyra] || [c.estado_lyra, ''];
       const toma = ['esperando', 'repreguntada', 'escalada'].includes(c.estado_lyra);
       return `<div class="dp-ly" data-lyra-cons="${c.id}"><div class="dp-ly-ava"><i class="fas fa-robot"></i></div><div class="dp-ly-cu">
@@ -1955,7 +2235,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         <div class="dp-ly-prev" data-lyra-prev="${c.id}">Cargando…</div>
         <div class="dp-acc"><button class="btn-sm" data-lyra-chat="${c.id}"><i class="fas fa-comments"></i> Ver conversación<span data-lyra-n="${c.id}"></span></button>
           ${c.prueba ? (toma || c.estado_lyra === 'pausada' ? `<button class="btn-sm" data-lyra-terminar="${c.id}">Terminar prueba</button>` : '') : toma ? `<button class="btn-sm" data-lyra-pausar="${c.id}">Lo tomo yo</button>` : ''}</div></div></div>`;
-    }).join('')}</div>`;
+    }).join('')}`;
   }
   async function pintarLyra(v, d) {
     const ids = lyraDe(d).map(c => c.id);
@@ -1974,7 +2254,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   let simulando = null;
   function abrirChatLyra(cid) {
     const v = document.getElementById('dp-velo'), c = consultaLyra(cid); if (!v || !c) return;
-    chatAbierto = cid; simulando = null;
+    soltarPanel(); chatAbierto = cid; simulando = null;
     v.querySelector('.dp-panel').innerHTML = `<div class="dp-pcab"><button class="dp-x" data-volver aria-label="Volver"><i class="fas fa-arrow-left"></i></button><h3>Lyra · ${esc(c.proveedor_nombre || 'Proveedor')}</h3><button class="dp-x" data-cerrar aria-label="Cerrar">✕</button></div>
       <div class="dp-cuerpo dp-ch-cuerpo"><div class="dp-vacio">Cargando conversación…</div></div><div class="dp-ppie" hidden><div class="dp-ch-pie"></div></div>`;
     v.querySelector('[data-volver]').focus();
@@ -2052,7 +2332,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     <div class="dp-chats"><aside class="dp-cl"><label class="dp-cl-b"><i class="fas fa-magnifying-glass"></i><input type="search" data-chat-q placeholder="Buscar proveedor o solicitud" aria-label="Buscar proveedor o solicitud"></label>
     <div class="dp-cl-f" id="dp-cl-f"></div><div class="dp-cl-l" id="dp-cl-l"></div></aside><section class="dp-ct" id="dp-ct"></section></div></aside>`;
   let chats = null, chatsEn = 0, chatQ = '', chatFiltro = '', hilo = null, hiloPanel = null, latidoChats = null, chatsFallo = false;
-  const chatsSol = new Map(), borradores = new Map(), hilos = new Map();
+  const borradores = new Map(), hilos = new Map();
   const claveChat = c => c.canal + '|' + c.destino;
   const contactoTxt = c => c.canal === 'correo' ? 'Correo · ' + c.destino : 'WhatsApp · +' + c.destino;
   const vistaPrevia = m => MARCA_VOZ.test(m.texto || '') ? '🎤 Nota de voz' : esc((m.texto || '').replace(/\*([^*\n]+)\*/g, '$1'));
@@ -2074,7 +2354,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (hiloPanel) traerHilo(hiloPanel);
     if (!aLaVista() || (movil() && !grande)) return;
     if (hilo && chatsVisibles()) traerHilo(hilo);
-    if (Date.now() - chatsEn > (chatsVisibles() ? 30000 : 60000)) { chatsEn = Date.now(); await cargarChats(); pintarListaChats(); }
+    if (Date.now() - chatsEn > (chatsVisibles() ? 30000 : 60000)) { chatsEn = Date.now(); await cargarChats(); pintarListaChats(); pintarVer(); }
   }
   function pintarListaChats() {
     const box = document.getElementById('dp-cl-l'), fil = document.getElementById('dp-cl-f'); if (!box) return;
@@ -2112,17 +2392,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     marcarVista(); pintarListaChats(); pintarHilo(h); if (entra) entrar(caja('.dp-ct'));
     return traerHilo(h);
   }
-  function abrirHiloPanel(c, sid) {
-    const v = document.getElementById('dp-velo'); if (!v) return;
-    chatAbierto = 'hilo'; clearInterval(chatTimer);
-    v.querySelector('.dp-panel').innerHTML = `<div class="dp-pcab"><button class="dp-x" data-volver aria-label="Volver a la solicitud"><i class="fas fa-arrow-left"></i></button><h3>Chat con el proveedor</h3><button class="dp-x" data-cerrar aria-label="Cerrar">✕</button></div>
-      <div class="dp-cuerpo dp-ct-panel"><section class="dp-ct" data-hilo-panel></section></div>`;
-    v.querySelector('[data-volver]').focus();
-    pararVoz(); hiloPanel = nuevoHilo(c, sid);
-    if (!latidoChats) latidoChats = setInterval(latirChats, 8000);
-    pintarHilo(hiloPanel);
-    return traerHilo(hiloPanel);
-  }
   async function traerHilo(h) {
     // Dos minutos de margen: el archivo de un mensaje termina de guardarse después de que el mensaje aparece.
     const ult = [...h.ms.values()].reduce((a, m) => Math.max(a, Date.parse(m.creado_en)), 0);
@@ -2135,6 +2404,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (consJ !== h.consJ) { h.cons = d.consultas; h.manual = d.manual || null; h.escribe = d.escribe || null; h.consJ = consJ; cambio = true; }
     h.listo = true; h.error = false;
     if (cambio && hiloVivo(h)) pintarHilo(h);
+    if (cambio) pintarVer();
   }
   const consultaHtml = (c, enPanel) => c.solicitudes.map(s => `<article class="dp-ct-sol"><header><i class="fas fa-calendar-check"></i><div><b>Solicitud #${s.id} · ${esc(s.cliente_nombre || s.destino || '')}</b><span>${fechaSolicitud(s)} · ${esc(paxTxt(s.habitaciones, unidadDeSolicitud(s).pax))}${admin && s.pidio ? ' · pidió ' + esc(s.pidio) : ''}</span></div>${enPanel ? '' : `<button type="button" class="btn-sm" data-abrir-sol="${s.id}">Abrir solicitud</button>`}</header>
       ${s.items.length ? `<ul>${s.items.map(i => `<li><span>${esc(i.alojamiento)}</span><span class="dp-chip ${COLOR_ITEM[i.estado] || ''}">${ESTADO_ITEM[i.estado] || esc(i.estado)}</span></li>`).join('')}</ul>` : ''}</article>`).join('');
@@ -2220,7 +2490,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     return `<span class="dp-chip ${color}"><i class="fas ${icono}"></i>${esc(txt)}</span>`;
   };
   function pintarHilo(h) {
-    const enPanel = !!h && h === hiloPanel, box = enPanel ? document.querySelector('#dp-velo [data-hilo-panel]') : document.getElementById('dp-ct'); if (!box) return;
+    const bajar = h?.bajar;
+    if (!h || h === hilo) pintarHiloEn(h, document.getElementById('dp-ct'), false);
+    if (h && h === hiloPanel) { h.bajar = bajar; pintarHiloEn(h, document.querySelector('#dp-velo [data-hilo-panel]'), true); }
+  }
+  function pintarHiloEn(h, box, enPanel) {
+    if (!box) return;
     if (!h) { delete box.dataset.hilo; box.innerHTML = '<div class="dp-ct-nada"><i class="fas fa-comments"></i><p>Elige un proveedor de la lista para leer la conversación.</p></div>'; return; }
     const cab = `<button type="button" class="dp-x dp-ct-volver" data-chat-volver aria-label="Volver a la lista"><i class="fas fa-arrow-left"></i></button>${ava(h.nombre)}<div><b>${esc(h.nombre)}</b><span>${esc(contactoTxt(h))}</span>${h.listo ? quienLleva(h) : ''}</div>`;
     if (!h.listo) { delete box.dataset.hilo; box.innerHTML = `<div class="dp-ct-cab">${cab}</div><div class="dp-ct-nada"><p>${h.error ? 'No se pudo abrir la conversación. Se vuelve a intentar sola en unos segundos.' : 'Cargando conversación…'}</p></div>`; return; }
@@ -2245,8 +2520,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     poner('[data-ct-cab]', cab);
     poner('[data-ct-aviso]', pide.length ? `<div class="dp-ct-aviso"><i class="fas fa-hand"></i><span><b>Necesita a una persona.</b> ${esc([...new Set(pide.map(c => c.motivo).filter(Boolean))].join(' · '))}</span></div>` : '');
     poner('.dp-ct-cuerpo', cuerpo || '<div class="dp-vacio">Sin mensajes.</div>');
-    poner('[data-ct-estado]', estadoHilo(h, enPanel));
-    const ta = poner('[data-ct-caja]', enPanel ? '' : cajaHilo(h))?.querySelector('textarea');
+    poner('[data-ct-estado]', estadoHilo(h));
+    const ta = poner('[data-ct-caja]', cajaHilo(h))?.querySelector('textarea');
     if (ta) ta.value = borradores.get(claveChat(h)) || '';
     cu.dataset.listo = '1'; h.bajar = false;
     cu.scrollTop = abajo ? cu.scrollHeight : pos;
@@ -2260,10 +2535,10 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   // Escribirle a mano al proveedor: solo admins y solo por WhatsApp. Al escribir, Lyra deja de contestar hasta que se le devuelva el chat.
   const cajaAbierta = h => Date.parse(h.escribe?.hasta) > Date.now();
-  function estadoHilo(h, enPanel) {
+  function estadoHilo(h) {
     const linea = (icono, txt, boton = '', clase = '') => `<div class="dp-ct-est${clase}"><i class="fas ${icono}"></i><span>${txt}</span>${boton}</div>`;
     const viva = h.cons.some(c => ['esperando', 'repreguntada'].includes(c.estado_lyra));
-    if (!h.escribe || enPanel) return h.manual ? linea('fa-user', 'Esta conversación la lleva una persona del equipo. Aquí se lee; no se puede escribir.')
+    if (!h.escribe) return h.manual ? linea('fa-user', 'Esta conversación la lleva una persona del equipo. Aquí se lee; no se puede escribir.')
       : linea('fa-robot', (viva ? 'Lyra contesta sola cuando el proveedor responda. ' : '') + 'Aquí se lee la conversación; no se puede escribir.');
     const soltar = h.manual ? '<button type="button" class="btn-sm" data-chat-soltar><i class="fas fa-robot"></i> Devolver a Lyra</button>' : '';
     const lleva = h.manual ? `<b>Esta conversación la ${h.manual.mio ? 'llevas tú' : 'lleva ' + esc(h.manual.persona || 'otra persona')}.</b> Lyra no contesta aquí.` : '';
@@ -2273,20 +2548,20 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
   const cajaHilo = h => cajaAbierta(h) ? `<form class="dp-ct-caja" data-chat-f><textarea rows="1" maxlength="4000" placeholder="Escribe al proveedor…" aria-label="Mensaje para ${esc(h.nombre)}"></textarea><button type="submit" class="btn-acc"><i class="fas fa-paper-plane"></i> Enviar</button></form>` : '';
   async function enviarAlProveedor(f) {
-    const h = hilo, ta = f.querySelector('textarea'), texto = ta.value.trim(), b = f.querySelector('button'); if (!h || b.disabled) return;
+    const h = f.closest('[data-hilo-panel]') ? hiloPanel : hilo, ta = f.querySelector('textarea'), texto = ta.value.trim(), b = f.querySelector('button'); if (!h || b.disabled) return;
     if (!texto) return ta.focus();
     const listo = ocupado(b); ta.readOnly = true;
     const r = await lyra({ modo: 'chat_escribir', destino: h.destino, texto }, true);
     listo(); ta.readOnly = false;
     if (r?.ok) {
-      borradores.delete(claveChat(h)); ta.value = ''; h.bajar = true;
+      borradores.delete(claveChat(h)); ta.value = ''; ponerBorrador(h); h.bajar = true;
       if (r.sin_guardar) error('El mensaje salió, pero no quedó guardado en este chat. No lo repitas');
     } else error(!r ? ERRORES_LYRA.sin_confirmar : ERRORES_LYRA[r.error] || 'No se pudo enviar. Tu texto sigue aquí');
     if (hiloVivo(h)) { await traerHilo(h); if (r?.ok) ta.focus(); }
     await cargarChats(); pintarListaChats();
   }
   async function soltarChat(b) {
-    const h = hilo; if (!h) return;
+    const h = b.closest('[data-hilo-panel]') ? hiloPanel : hilo; if (!h) return;
     const listo = ocupado(b), { data: r, error: e } = await sb.rpc('disp_chat_soltar', { p_destino: h.destino }); listo();
     if (e || !r?.ok && r?.error !== 'no_manual') return error('No se pudo devolver la conversación. Intenta otra vez');
     const f = r.faltan || [];
@@ -2300,20 +2575,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (e || !data?.signedUrl) { w?.close(); return error('No se pudo abrir el archivo'); }
     if (w) w.location = data.signedUrl; else window.location.assign(data.signedUrl);
   }
-  // Detalle de una solicitud para quien la pidió: lo que Lyra habló con cada proveedor por esa solicitud.
-  async function chatsDeSolicitud(v, d) {
-    const box = v.querySelector('[data-chats-sol]'), id = d.solicitud.id; if (!box || !(d.eventos || []).some(e => e.accion === 'consultada')) return;
-    const poner = xs => {
-      if (!xs?.length || !box.isConnected) return;
-      box.hidden = false;
-      box.innerHTML = `<h4><i class="fas fa-comments"></i> Chat con el proveedor</h4>${xs.map((c, k) => `<div class="dp-ly">${ava(c.nombre)}<div class="dp-ly-cu"><div class="dp-ly-top"><b>${esc(c.nombre)}</b>${chipChat(c)}</div>
-        <div class="dp-ly-prev"><b>${quienDice(c.ultimo)}:</b> ${vistaPrevia(c.ultimo)}</div><div class="dp-acc"><button type="button" class="btn-sm" data-chat-sol="${k}"><i class="fas fa-comments"></i> Ver conversación (${c.total})</button></div></div></div>`).join('')}`;
-    };
-    poner(chatsSol.get(id));
-    const r = await rpc('disp_chats', { p_solicitud: id }, true);
-    if (r) { chatsSol.set(id, r.chats || []); poner(r.chats); }
-  }
-
   // ---------- Formulario (nueva o editar) ----------
   // Lo mínimo es alojamiento + fechas + personas (decisión del dueño 2026-11-25). Plan y habitación salen
   // de las tarifas vigentes del producto; cliente, destino y notas quedan plegados.
@@ -2762,7 +3023,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       pintarGaleria();
     }
     const paso = (i, k, titulo, sub, val, mn, mx) => `<div class="dp-step"><span>${titulo}${sub ? ` <small>${sub}</small>` : ''}</span><span class="dp-step-c">
-      <button type="button" data-paso="${i}:${k}:-1" aria-label="Quitar ${titulo.toLowerCase()}"${val <= mn ? ' disabled' : ''}>−</button><output aria-label="${titulo}">${val}</output>
+      <button type="button" data-paso="${i}:${k}:-1" aria-label="Quitar ${titulo.toLowerCase()}"${val <= mn ? ' disabled' : ''}>−</button><input type="text" inputmode="numeric" maxlength="2" autocomplete="off" data-num="${i}:${k}" data-min="${mn}" data-max="${mx}" value="${val}" aria-label="${titulo}">
       <button type="button" data-paso="${i}:${k}:1" aria-label="Agregar ${titulo.toLowerCase()}"${val >= mx ? ' disabled' : ''}>+</button></span></div>`;
     const personasEn = i => i === 'g' ? grupo : habs[+i];
     const anios = e => `${e} ${e === 1 ? 'año' : 'años'}`;
@@ -2955,8 +3216,23 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       infoProductos(r.items.map(x => x.producto_id)).then(() => { if (v.isConnected) repintar(); });
     }
     f.addEventListener('submit', e => e.preventDefault());
+    // El número se aplica mientras se escribe. Vacío o por debajo del mínimo no cambia nada; al salir vuelve a verse el vigente.
+    const cuantos = clave => { const [i, k] = clave.split(':'), h = personasEn(i); return h && (k === 'ninos' ? h.ninos.length : h[k]); };
+    function escribirNumero(t) {
+      const clave = t.dataset.num, [i, k] = clave.split(':'), h = personasEn(i), txt = t.value.replace(/\D/g, ''), n = Math.min(+t.dataset.max, +txt);
+      if (t.value !== txt) t.value = txt;
+      if (!h || !txt || n < +t.dataset.min) return;
+      if (n === cuantos(clave)) { if (+txt !== n) t.value = n; return; }
+      if (k === 'ninos') h.ninos = Array.from({ length: n }, (_, j) => h.ninos[j] ?? null); else h[k] = n;
+      edadAbierta = ''; sincronizar(); repintar();
+      const nuevo = cHabs.querySelector(`[data-num="${clave}"]`);
+      if (nuevo) { nuevo.focus({ preventScroll: true }); nuevo.setSelectionRange(nuevo.value.length, nuevo.value.length); }
+    }
+    f.addEventListener('click', e => { if (e.target.dataset?.num) e.target.select(); });
+    f.addEventListener('focusout', e => { const t = e.target; if (t.dataset?.num && t.isConnected) t.value = cuantos(t.dataset.num) ?? t.value; });
     f.addEventListener('input', e => {
       const t = e.target;
+      if (t.dataset.num) return escribirNumero(t);
       if (t.name === 'destino') destAuto = false;
       if (t.dataset.dest !== undefined) { buscarDestino(t); return; }
       if (t.dataset.campo) { const [i, k] = t.dataset.campo.split(':'); opcionesActivas[+i][k] = t.value; return; }
@@ -2974,7 +3250,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       resumir();
     });
     f.addEventListener('keydown', e => {
-      const t = e.target; if (t.dataset?.buscar === undefined && t.dataset?.dest === undefined) return;
+      const t = e.target; if (t.dataset?.num && e.key === 'Enter') { e.preventDefault(); return t.blur(); }
+      if (t.dataset?.buscar === undefined && t.dataset?.dest === undefined) return;
       const l = t.parentElement.querySelector('.dp-bl'), ops = l.hidden ? [] : [...l.querySelectorAll('[role=option]')], act = ops.findIndex(o => o.id === t.getAttribute('aria-activedescendant'));
       if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && ops.length) {
         e.preventDefault();

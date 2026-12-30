@@ -11784,7 +11784,7 @@ function abrirAccionesLeadSheet(l) {
     vende && !l.fecha_cotizacion_enviada && { k: 'reg-cot', t: 'Registrar cotización enviada', i: 'fa-file-circle-check', go: () => registrarCotizacionEnviada(l) },
     (ROL === 'asesor' || esOficina()) && !VENTA.includes(l.estado) && cta !== 'reserva' && { k: 'reserva', t: 'Crear reserva', i: 'fa-plus', go: () => abrirEnviarFacturacionSheet(l) },
     vende && { k: 'boleteria', t: 'Solicitud de boletería', i: 'fa-plane-departure', go: () => abrirSolicitudBoleteria(l) },
-    (vende || ROL === 'administrativo') && { k: 'disp', t: 'Pedir disponibilidad', i: 'fa-hotel', go: () => disponibilidad().pedir({ lead: l }) },
+    (vende || ROL === 'administrativo') && { k: 'disp', t: 'Consultar Disponibilidad', i: 'fa-hotel', go: () => disponibilidad().pedir({ lead: l }) },
     wa && { k: 'avisar', t: 'Avisar número incorrecto', i: 'fa-flag', go: () => abrirAvisarTelefono(l) },
     // En el teléfono no hay bandeja: sin esto el asesor no puede soltar el lead. Mismas condiciones que reasignar_lead.
     esMovil() && atiendeLead(l) && !l.no_reasignar && l.estado === 'POR ATENDER' && !l.fecha_primer_contacto && { k: 'no-puedo', t: 'No puedo: pasar a otro asesor', i: 'fa-xmark', go: async () => { if (await noPuedoInboxLead(l)) loadTable(); } },
@@ -25703,7 +25703,7 @@ function ssxBoton(x, tipo, ns, { room = null, soloEditar = false } = {}) {
   const btns = [];
   if (!soloEditar) {
     if (tipo === 'ok' && usuarioPuedeAbrirSeccion('cotizacion-boletos')) btns.push(`<button type="button" class="ssx-btn pri" data-ssx-acc="cotizar" data-ssx-k="${esc(x.h.k)}">Cotizar</button>`);
-    if ((tipo === 'req' || tipo === 'nd') && ssPuedePedir()) btns.push(`<button type="button" class="ssx-btn" data-ssx-acc="pedir" data-ssx-k="${esc(x.h.k)}">Pedir disponibilidad</button>`);
+    if ((tipo === 'req' || tipo === 'nd') && ssPuedePedir()) btns.push(`<button type="button" class="ssx-btn" data-ssx-acc="pedir" data-ssx-k="${esc(x.h.k)}">Consultar Disponibilidad</button>`);
   }
   if (esOficina() && ns?.length && (soloEditar || !x.porHab?.length)) {
     const r = ssxRangoSugerido(x, ns);
@@ -36155,7 +36155,7 @@ function tgCabeceraAptoHtml(x, nombre, fotos, n, unis) {
   const datos = [
     maxCap ? chip('fa-user-group', `Hasta ${maxCap} personas`) : '',
     chip('fa-tag', 'Precio por apartamento y noche'),
-    ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : '',
+    ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Consultar Disponibilidad</button>' : '',
   ].filter(Boolean).join('');
   const foto = (src, i, alt) => `<div class="tg-foto" style="--bg:url('${esc(src.replace(/'/g, '%27'))}')"><img src="${esc(src)}" alt="${esc(alt)}"${i ? ' loading="lazy"' : ''} data-drawer-foto="${i}"></div>`;
   const sub = [tarLugar(x), 'Apartamentos', `${unis.length} unidad${unis.length === 1 ? '' : 'es'}`].filter(Boolean).join(' · ');
@@ -36265,7 +36265,7 @@ function tgCabeceraHtml(x, nombre, fotos, n) {
     unidadTxt ? chip('fa-tag', 'Precio ' + unidadTxt) : '',
     moneda ? chip('fa-coins', `En Bs: tasa BCV ${moneda === 'EUR' ? 'euro' : 'dólar'}${b?.iva_en_bs ? ' + 16 % IVA' : ''}`) : '',
     x.tipo === 'hotel' && vivas.some(tarDeBtTravel) && ROL !== 'marketing' ? '<button type="button" class="tg-dato tg-pdf" data-tar-pdf><i class="fas fa-file-pdf"></i>Ver en tarifario BT Travel</button>' : '',
-    ['hotel', 'posada', 'apartamento', 'excursion'].includes(x.tipo) && (vivas.length || x.tipo !== 'hotel') && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Pedir disponibilidad</button>' : ''].filter(Boolean).join('');
+    ['hotel', 'posada', 'apartamento', 'excursion'].includes(x.tipo) && (vivas.length || x.tipo !== 'hotel') && ['admin', 'asesor', 'administrativo'].includes(ROL) ? '<button type="button" class="tg-dato tg-pdf" data-tar-disp><i class="fas fa-calendar-check"></i>Consultar Disponibilidad</button>' : ''].filter(Boolean).join('');
   const foto = (src, i, alt) => `<div class="tg-foto" style="--bg:url('${esc(src.replace(/'/g, '%27'))}')"><img src="${esc(src)}" alt="${esc(alt)}"${i ? ' loading="lazy"' : ''} data-drawer-foto="${i}"></div>`;
   const sub = [tarLugar(x), TAR_TAB_LABEL[x.tipo] || TAR_TAB_LABEL[tarTab], x._por_confirmar ? 'Tarifas por confirmar (última carga, ya no en el PDF vigente)' : vivas.length ? `${vivas.length} tarifa${vivas.length > 1 ? 's' : ''} vigente${vivas.length > 1 ? 's' : ''}` : 'Sin tarifas vigentes'].filter(Boolean).join(' · ');
   return `<div class="tg-cab">
@@ -44196,7 +44196,7 @@ function cbStopHtml(it) {
     : stop ? `Propón otras fechas u otro hotel del mismo destino.${libre ? ` Sin bloqueo registrado desde el ${ssFechaCompleta(libre)}.` : ''}`
     : 'Pide confirmación de cupo antes de cobrar.';
   const fechas = alternativas.map(({ ida, vuelta }) => `<button type="button" class="btn-sm" data-cb-ss-ida="${esc(ida)}" data-cb-ss-vuelta="${esc(vuelta)}">Usar ${esc(fmtDiaCorto(ida))} → ${esc(fmtDiaCorto(vuelta))}</button>`).join(' ');
-  const pedir = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-ss-pedir>Pedir disponibilidad</button>' : '';
+  const pedir = roques && ssPuedePedir() ? '<button type="button" class="btn-sm" data-cb-ss-pedir>Consultar Disponibilidad</button>' : '';
   const ver = s ? '<button type="button" class="cb-link" data-cb-ss>Ver en Stop Sales</button>' : '';
   if (cupoBt) {
     const fecha = new Date(cupoBt.consultado_en).toLocaleString('es-VE', {
@@ -44205,7 +44205,7 @@ function cbStopHtml(it) {
     const detalle = [`BT Travel · consultado ${fecha}`, cupoBt.habitacion, cupoBt.regimen].filter(Boolean).join(' · ');
     return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="status" style="--c:var(--green)"><i class="fas fa-circle-check" aria-hidden="true"></i><div><div class="ss-veredicto-t">Disponibilidad confirmada</div><p>${esc(detalle)}</p>${ver}</div></div></div>`;
   }
-  return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="${stop ? 'alert' : 'status'}" style="--c:${stop ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${stop ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><div><div class="ss-veredicto-t">${stop ? 'Stop sale · No vender' : 'Consultar disponibilidad'}</div><p>${esc([bloqueo, recomendacion].filter(Boolean).join(' '))}</p>${fechas} ${pedir} ${ver}${stop ? cbAlternosHtml(it) : ''}</div></div></div>`;
+  return `<div class="cb-ss cb-full"><div class="ss-veredicto" role="${stop ? 'alert' : 'status'}" style="--c:${stop ? 'var(--danger)' : 'var(--amber)'}"><i class="fas ${stop ? 'fa-ban' : 'fa-clock'}" aria-hidden="true"></i><div><div class="ss-veredicto-t">${stop ? 'Stop sale · No vender' : 'Disponibilidad por confirmar'}</div><p>${esc([bloqueo, recomendacion].filter(Boolean).join(' '))}</p>${fechas} ${pedir} ${ver}${stop ? cbAlternosHtml(it) : ''}</div></div></div>`;
 }
 // Otro alojamiento parecido con cupo (dueño, 2026-12-28): mismo destino, sin cierres esas noches y con tarifa que se
 // calcula para los mismos viajeros. Orden: sin aviso antes que «a confirmar», luego precio total, plan y servicios.
@@ -53875,6 +53875,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-29', id: '2026-12-29-disponibilidad-ventana-solicitud', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad: mira en qué va cada solicitud', texto: 'Cada tarjeta dice quién la pidió, hace cuánto y quién la atiende. Al tocarla se abre una ventana con los pasos de cada posada y el chat, sin salir de la pantalla. En «Mis solicitudes» ves en qué va la tuya aunque la lleve una persona por su WhatsApp. Al consultar, el número de adultos, niños e infantes también se escribe a mano. Los chats y el ranking empiezan recogidos: los abres cuando los necesites. Y el botón se llama «Consultar Disponibilidad» en todo el CRM.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-29', id: '2026-12-29-consultar-disponibilidad', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Consultar Disponibilidad: elige con fotos y sin los que no tienen cupo', texto: 'El botón «Pedir disponibilidad» de la sección Disponibilidad ahora se llama «Consultar Disponibilidad». En computadora también lo tienes en una pestaña al borde derecho. Al abrirlo ves los alojamientos que más se piden, con foto y precio, y botones por destino: tocas uno y queda elegido. Con las fechas puestas, no se sugieren los que ya se sabe que no tienen cupo. Si quieres preguntar igual, escribe su nombre en el buscador.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-29', id: '2026-12-29-plan-cada-15-dias', roles: ROLES_TODOS, emoji: '📅', titulo: 'Plan de pagos: ahora las cuotas van cada 15 días desde que paga', texto: 'Al incluir el plan de pagos en una cotización o crearlo en una reserva, las cuotas salen cada 15 días contados desde el día en que el cliente paga la inicial. Si la paga unos días después, las fechas de la reserva se corren solas, sin pasar la fecha límite. Quincenal (15 y último) y mensual siguen en la lista para quien los prefiera.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-mascotas-cotizaciones', roles: ROLES_TODOS, emoji: '🐾', titulo: 'Cotizaciones: ya puedes añadir la mascota', texto: 'En los alojamientos que aceptan mascotas aparece la sección «Mascotas», debajo de los viajeros. Pones cuántas son y qué mascota es, y el recargo por noche se suma solo si está en el tarifario. Si no está, lo escribes tú cuando el alojamiento lo confirme. Sale en el PDF que recibe el cliente. La solicitud de disponibilidad todavía no la incluye: escríbela en las notas.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
