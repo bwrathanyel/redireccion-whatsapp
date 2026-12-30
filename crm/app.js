@@ -44380,8 +44380,8 @@ function ssAbrirPedido({ producto_id, destino, check_in, check_out }) {
 let cbCalendario = null;
 function cbAplicarFechasHotel(it, fechas) {
   Object.assign(it, fechas);
-  if (it.auto) { delete it.auto.ida; delete it.auto.vuelta; }
-  cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
+  cbSoltar(it, 'ida', 'vuelta');
+  cbHotelRecalcular(it); cbAutoSubir(it, ['ida', 'vuelta']); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
 }
 // Se entró al calendario desde el buscador: con entrada y salida puestas, vuelve a la lista ya con los totales.
 function cbBuscarTrasFechas(i) {
@@ -44712,6 +44712,7 @@ function cbItemHtml(it, i) {
     <div class="cb-item-resumen">${esc(cbResumenServicio(it))}</div>
     <div class="cb-item-grid" id="cb-item-campos-${i}">
       ${cuerpo}
+      <div class="cb-full cb-juntos" role="status" hidden></div>
       <details class="cb-full cb-extra"${it.extra ? ' open' : ''}><summary>${cbEmo('📝')}Detalle adicional</summary>${f('extra', 'Qué incluye u observaciones', 'placeholder="Equipaje, clase, qué incluye, observaciones..."')}</details>
     </div>
     <div class="cb-hoja-pie"><span><small>Este servicio</small><b>${cbImporte(it) > 0 ? '$' + cbMonto(cbImporte(it)) : esc(cbFaltaTexto(it))}</b></span><button type="button" class="dbtn cb-hoja-listo" data-cb-hoja-listo>Listo</button></div>
@@ -45120,12 +45121,13 @@ function cbRenderItems() {
     cbActualizarTotal(true);
     if (scroll) lista.querySelector('.cb-hoja-abierta .cb-item-grid')?.scrollTo(0, scroll);
   } finally { cbRenderizando = false; }
+  cbJuntosPintar();
   cbGarantiasCompletar();
 }
 // Autocompletar servicios (2026-11-06, pedido del dueño): un servicio nuevo sale con los viajeros, fechas y
 // destino de lo ya cargado y los sigue mientras nadie los edite. `auto` marca los campos aún automáticos: editar
-// uno a mano lo saca y no se vuelve a pisar. Manda el hotel, luego el paquete, luego el primero cargado: editar un
-// servicio de abajo no cambia el hotel. Las filas sin `auto` (guardadas o de una solicitud) no se tocan.
+// uno a mano pasa por cbAutoSubir. Manda el hotel, luego el paquete, luego el primero cargado. Las filas sin `auto`
+// (guardadas o de una solicitud) no se tocan solas; al reabrir, cbAutoEnlazar une solo lo que ya coincidía.
 // Coche no tiene vuelo propio: sale por Porlamar.
 const CB_DESTINO_IATA = { margarita: 'PMV', 'isla margarita': 'PMV', 'la asuncion': 'PMV', coche: 'PMV', 'isla de coche': 'PMV', 'los roques': 'LRV', merida: 'MRD', caracas: 'CCS', valencia: 'VLN', 'puerto la cruz': 'BLA' };
 function cbDestinoIata(destino) {
@@ -45162,20 +45164,101 @@ function cbValorAuto(it, k, nuevo) {
   const manda = cbRango(f) < cbRango(it) || (cbRango(f) === cbRango(it) && cbItems.indexOf(f) < cbItems.indexOf(it));
   return manda || nuevo || String(it[k] ?? '') === '' ? f[k] : undefined;
 }
+// Editar cualquier servicio mueve a todos (2026-12-30, pedido del dueño): fechas, personas y habitaciones cambiadas a mano
+// en un servicio de abajo suben al que manda y de ahí bajan al resto. «Solo en este» lo deshace y deja ese servicio aparte.
+// `_unido` recuerda qué campos seguían al resto antes de tocarlos: una fecha a medio escribir no sube, la completa sí.
+// El día de una excursión o de otro servicio suelto es suyo: cae dentro del viaje y no lo mueve.
+const CB_SUBE = ['ida', 'vuelta', 'adultos', 'ninos', 'infantes', 'habitaciones'], CB_FECHA_PROPIA = ['fullday', 'tour', 'otro'];
+let cbJuntos = null; // último cambio que subió: { it, claves, antes: Map(servicio que manda, valores previos), ultima, base }
+const cbSoltar = (it, ...claves) => claves.forEach(k => { if (it.auto?.[k]) { delete it.auto[k]; (it._unido ||= {})[k] = true; } });
+function cbAutoLider(it, k) {
+  const f = cbItems.filter(x => x !== it && cbAutoCampos(x).includes(k) && String(x[k] ?? '') !== '').sort((a, b) => cbRango(a) - cbRango(b))[0];
+  return f && (cbRango(f) < cbRango(it) || (cbRango(f) === cbRango(it) && cbItems.indexOf(f) < cbItems.indexOf(it))) ? f : null;
+}
+// El servicio que manda no acepta ese valor: habitaciones combinadas, salida fija o paquete de noches fijas.
+const cbAutoFijo = (x, k) => (cbEsCombo(x) && ['adultos', 'habitaciones'].includes(k)) || (['ida', 'vuelta'].includes(k) && cbSalidasHotel(x).length > 0) || (k === 'vuelta' && !!x.paq);
+function cbAutoCompleto(it, k, lider) {
+  const v = String(it[k] ?? '');
+  if (k === 'ida' || k === 'vuelta') return /^\d{4}-\d\d-\d\d$/.test(v) && v >= cbHoy() && (k === 'ida' || !lider?.ida || v >= lider.ida);
+  return v !== '' && Number(v) >= (k === 'adultos' || k === 'habitaciones' ? 1 : 0);
+}
+function cbAutoSubir(it, claves) {
+  const tocados = new Map();
+  if (cbJuntos && (cbJuntos.it !== it || !cbItems.includes(it))) cbJuntos = null;
+  claves.filter(k => CB_SUBE.includes(k)).forEach(k => {
+    if (!it._unido?.[k]) return;
+    const lider = cbAutoLider(it, k);
+    if (!cbAutoCompleto(it, k, lider)) return;
+    delete it._unido[k];
+    if ((lider && cbAutoFijo(lider, k)) || (k === 'ida' && CB_FECHA_PROPIA.includes(it.tipo))) return;
+    (it.auto ||= {})[k] = true;
+    if (!lider) return; // manda él: los demás lo siguen solos, y él seguirá al hotel que se agregue después
+    if (String(lider[k]) === String(it[k]) && cbJuntos?.ultima !== k) return;
+    cbJuntos ||= { it, claves: new Set(), antes: new Map() };
+    if (cbJuntos.ultima !== k) Object.assign(cbJuntos, { ultima: k, base: { ida: lider.ida, vuelta: lider.vuelta } });
+    cbJuntos.claves.add(k);
+    const antes = cbJuntos.antes.get(lider) || {}; cbJuntos.antes.set(lider, antes);
+    const guardar = (...cs) => cs.forEach(c => { if (!(c in antes)) antes[c] = Array.isArray(lider[c]) ? [...lider[c]] : lider[c]; });
+    const poner = (c, v) => { guardar(c); lider[c] = v; tocados.set(lider, [...(tocados.get(lider) || []), c]); };
+    if (k === 'ninos') guardar('edades_ninos', 'ninos_mayores', 'tarifa_nino_auto');
+    if (k === 'habitaciones') guardar('habitaciones_auto', 'habitaciones_antes');
+    if (k === 'ninos' && lider.tipo === 'hotel' && !(Number(lider.ninos) > 0)) lider.tarifa_nino_auto = true;
+    if (k === 'habitaciones') { lider.habitaciones_auto = false; delete lider.habitaciones_antes; }
+    poner(k, it[k]);
+    // La entrada pasó la salida del que manda: se corre la salida con las mismas noches que tenía.
+    const { ida, vuelta } = cbJuntos.base;
+    if (k === 'ida' && vuelta) { const v = it.ida < vuelta ? vuelta : cbSumarDias(it.ida, +cbNoches(ida, vuelta) || 0); if (v !== lider.vuelta) poner('vuelta', v); }
+  });
+  tocados.forEach((cs, lider) => {
+    cbAutoRecalcular(lider, cs);
+    cs.forEach(k => { if (it.auto?.[k] && String(lider[k]) !== String(it[k]) && claves.includes(k)) delete it.auto[k]; });
+  });
+  return tocados;
+}
+function cbSoloEste() {
+  const j = cbJuntos; cbJuntos = null; if (!j) return;
+  const claves = [...j.claves]; if (claves.includes('ida')) claves.push('vuelta');
+  claves.forEach(k => { if (j.it.auto) delete j.it.auto[k]; if (j.it._unido) delete j.it._unido[k]; });
+  j.antes.forEach((antes, lider) => { if (!cbItems.includes(lider)) return; Object.assign(lider, antes); cbAutoRecalcular(lider, Object.keys(antes)); });
+  cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
+}
+// Se pinta siempre aparte del HTML de la tarjeta: aparece mientras se escribe, sin rehacerla ni quitarle el foco.
+function cbJuntosPintar() {
+  document.querySelectorAll('#cb-items .cb-juntos').forEach(el => {
+    const it = cbItems[+el.closest('.cb-item').dataset.i], j = cbJuntos && cbJuntos.it === it ? cbJuntos : null;
+    const n = j ? cbItems.filter(x => x !== it && [...j.claves].some(k => cbAutoCampos(x).includes(k) && String(x[k] ?? '') === String(it[k] ?? ''))).length : 0;
+    const html = n ? `<span>El cambio se aplicó también en ${n === 1 ? 'el otro servicio' : `otros ${n} servicios`}.</span><button type="button" class="btn-sm" data-cb-solo-este>Solo en este</button>` : '';
+    el.hidden = !html; if (el.innerHTML !== html) el.innerHTML = html;
+  });
+}
+// Una cotización o borrador reabierto no guarda `auto`: lo que coincide con el que manda lo sigue; lo distinto queda aparte.
+function cbAutoEnlazar() {
+  cbItems.forEach(it => {
+    if (it.auto) return;
+    const ks = cbAutoCampos(it).filter(k => { const f = cbAutoLider(it, k); return CB_SUBE.includes(k) && String(it[k] ?? '') !== '' && (!f || String(f[k]) === String(it[k])); });
+    if (ks.length) it.auto = Object.fromEntries(ks.map(k => [k, true]));
+  });
+}
+function cbAutoRecalcular(it, cambios) {
+  if (it.tipo === 'boleto') cbSyncRuta(it);
+  cbHotelRecalcular(it);
+  if (it.tipo === 'ferry') cbFerryElegir(it);
+  if (it.paq && it.tipo === 'paquete' || (cbEsExc(it) && it.producto_id && cambios.includes('ida'))) cbExcRefrescar(it);
+}
 function cbAutoAplicar(it, nuevo) {
   const cambios = Object.keys(it.auto || {}).filter(k => {
     const v = cbValorAuto(it, k, nuevo);
     if (v == null || v === '' || String(it[k] ?? '') === String(v)) return false;
     it[k] = v; return true;
   });
-  if (cambios.length) { if (it.tipo === 'boleto') cbSyncRuta(it); cbHotelRecalcular(it); if (it.tipo === 'ferry') cbFerryElegir(it); }
+  if (cambios.length) cbAutoRecalcular(it, cambios);
   return cambios;
 }
 function cbAutoIniciar(it) { it.auto = Object.fromEntries(cbAutoCampos(it).map(k => [k, true])); cbAutoAplicar(it, true); }
 const cbAutoTodos = () => cbItems.forEach(it => cbAutoAplicar(it));
-function cbAutoSincronizar() {
+function cbAutoSincronizar(subidos) {
   cbItems.forEach((it, i) => {
-    const cambios = cbAutoAplicar(it), card = document.querySelector(`#cb-items .cb-item[data-i="${i}"]`);
+    const cambios = [...(subidos?.get(it) || []), ...cbAutoAplicar(it)], card = document.querySelector(`#cb-items .cb-item[data-i="${i}"]`);
     if (!cambios.length || !card) return;
     if (!card.contains(document.activeElement) && !card.classList.contains('cb-hoja-abierta')) { card.outerHTML = cbItemHtml(it, i); cbHtmlCache = []; return; }
     // Rehacer la tarjeta en edición (o con la hoja móvil abierta) le quitaría el foco y el scroll.
@@ -45190,7 +45273,7 @@ function cbAutoSincronizar() {
     if (it.tipo === 'ferry') cbFerrySalPintar();
   });
   document.querySelectorAll('#cb-items datalist').forEach(dl => { const it = cbItems[+dl.closest('.cb-item').dataset.i]; if (it) dl.innerHTML = cbOpcionesProducto(it); });
-  cbActualizarTotal();
+  cbActualizarTotal(); cbJuntosPintar();
 }
 window.cbAgregarItem = () => { cbItems.push(cbItemVacio(cbLimpiarItem(cbItems.at(-1) || {}).tipo)); cbAutoIniciar(cbItems.at(-1)); if (cbComparar && ['hotel', 'paquete'].includes(cbItems.at(-1).tipo)) cbItems.at(-1).opcion = Math.max(0, ...cbItems.map(cbOpcionDe)) + 1; cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); cbAbrirHoja(cbItems.length - 1); };
 // Ferry directo (dueño 2026-12-07): botón en la barra que ya agrega el servicio con Puerto La Cruz, ida y vuelta y Turístico.
@@ -45255,7 +45338,7 @@ const cbComboSync = it => {
   it.adultos = lista.reduce((s, r) => s + r.adultos, 0) + (Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0);
   it.habitaciones_fijas = true; it.habitacion_manual = true;
   delete it.reparto_adultos; delete it.habitaciones_antes; delete it._habCambio;
-  if (it.auto) ['adultos', 'ninos', 'infantes', 'habitaciones'].forEach(k => delete it.auto[k]);
+  cbSoltar(it, 'adultos', 'ninos', 'infantes', 'habitaciones');
   return lista;
 };
 const cbComboAplicar = (i, focusSel = null) => {
@@ -45310,6 +45393,7 @@ window.cbComboSet = (i, j, campo, valor, enfocar = true) => {
       const hasKids = j === 0 && (Number(it.ninos) > 0 || Number(it.infantes) > 0);
       if (!cbHotelProbarHabCombo(it, r.hab, efectivo, hasKids, filas, cbHoy())) delete r.manual;
     }
+    cbComboSync(it); cbAutoSubir(it, ['adultos']); cbSoltar(it, 'adultos');
   } else if (campo === 'hab') { r.hab = String(valor || ''); r.manual = true; }
   cbComboAplicar(i, enfocar ? (campo === 'hab' ? `[data-cb-combo-hab-abrir="${j}"]` : `[data-cb-combo-adultos="${j}"]`) : null);
 };
@@ -47581,9 +47665,9 @@ function cbListaToque(b) {
   else if (d.cbPkBarato !== undefined) cbFiltro.barato = !cbFiltro.barato;
   else if (d.cbPkQuitar !== undefined) Object.assign(cbFiltro, { destino: '', tipo: '', plan: '', abierto: '' });
   else if (d.cbPkAdultos) {
-    it.adultos = Math.max(1, (Number(it.adultos) || 1) + Number(d.cbPkAdultos)); if (it.auto) delete it.auto.adultos;
+    it.adultos = Math.max(1, (Number(it.adultos) || 1) + Number(d.cbPkAdultos)); cbSoltar(it, 'adultos');
     const campo = card.querySelector('[data-k="adultos"]'); if (campo) campo.value = it.adultos;
-    cbAutoSincronizar(); cbProgramarBorrador();
+    cbAutoSincronizar(cbAutoSubir(it, ['adultos'])); cbProgramarBorrador();
   }
   const lista = inp.parentElement.querySelector('.cb-picker-lista'); if (d.cbPkFiltro || d.cbPkQuitar !== undefined || d.cbPkBarato !== undefined) lista.scrollTop = 0;
   cbListaPintar(inp, it);
@@ -48544,7 +48628,7 @@ function cbRestaurarBorrador(b, sel) {
   const pp = b.plan_pago && typeof b.plan_pago === 'object' ? b.plan_pago : null;
   if (pp) b = { ...b, plan_pago: true, plan_v: 2, plan_pauta: pp.pauta, plan_dia: pp.pauta_dia, plan_inicial: pp.elegido?.inicial, plan_cuotas: pp.elegido?.cuotas };
   cbItems = Array.isArray(b.items) && b.items.length ? b.items.map(it => ({ ...cbItemVacio(CB_TIPOS[it?.tipo] ? it.tipo : 'boleto'), ...cbMigrarBoleto(cbMigrarPax(it)), ...(it.tipo === 'hotel' ? { unidad: it.unidad || 'persona', unidad_manual: it.unidad_manual ?? true, _unidadPendiente: it.unidad_pendiente === true, infantes_gratis: it.infantes_gratis === true } : {}) })) : [cbItemVacio()];
-  cbComparar = cbConOpciones(cbItems);
+  cbComparar = cbConOpciones(cbItems); cbAutoEnlazar();
   cbRenderItems();
   cbLead = b.lead || null; cbPintarLead();
   cbItems.forEach(it => { if (it.tarifas_contexto && it.tarifas_contexto !== cbTarContexto(it)) { it._desactualizado = true; it._aviso = 'Revisa y confirma los precios del borrador para las fechas actuales.'; } });
@@ -48831,8 +48915,8 @@ async function cbCargarSeccion() {
         const elegida = cbSalidasHotel(it).find(s => s.desde === salida.dataset.cbSalida);
         if (elegida) {
           it.ida = elegida.desde; it.vuelta = elegida.hasta; delete it._salidaAjustada;
-          if (it.auto) { delete it.auto.ida; delete it.auto.vuelta; }
-          cbHotelRecalcular(it); cbRenderItems(); cbProgramarBorrador();
+          cbSoltar(it, 'ida', 'vuelta');
+          cbHotelRecalcular(it); cbAutoSubir(it, ['ida', 'vuelta']); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador();
         }
         return;
       }
@@ -48848,8 +48932,8 @@ async function cbCargarSeccion() {
         if (cbSalidasHotel(it).length) return;
         if (!it.ida) { errToast('Primero elige el check-in'); cbAbrirCalendario(card.querySelector('[data-cb-fecha="ida"]')); return; }
         it.vuelta = cbSumarDias(it.ida, Math.max(1, (+cbNoches(it.ida, it.vuelta) || 0) + Number(noches.dataset.cbNoches)));
-        if (it.auto) delete it.auto.vuelta;
-        cbHotelRecalcular(it); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); return;
+        cbSoltar(it, 'vuelta');
+        cbHotelRecalcular(it); cbAutoSubir(it, ['vuelta']); cbAutoTodos(); cbRenderItems(); cbProgramarBorrador(); return;
       }
       const plan = e.target.closest('[data-cb-plan]');
       if (plan) {
@@ -48890,6 +48974,7 @@ async function cbCargarSeccion() {
       const btPdf = e.target.closest('[data-cb-bt-pdf]'); if (btPdf) { abrirPdfBtTravel(btPdf, Number(it.producto_id), cbHoteles.get(Number(it.producto_id))?.nombre || it.nombre); return; }
       if (e.target.closest('[data-cb-plegar]')) { it._plegado = !it._plegado; cbRenderItems(); document.querySelector(`#cb-items .cb-item[data-i="${card.dataset.i}"] [data-cb-plegar]`).focus({ preventScroll: true }); return; }
       if (e.target.closest('[data-cb-unidad-cambiar]')) { if (cbUnidadFija(it)) return; it._unidadEditar = true; cbRenderItems(); document.getElementById(`cb-unidad-${card.dataset.i}`)?.focus(); return; }
+      if (e.target.closest('[data-cb-solo-este]')) { cbSoloEste(); return; }
       if (e.target.closest('[data-cb-usar]')) { cbHotelRecalcular(it, true); cbRenderItems(); cbProgramarBorrador(); return; }
       if (e.target.closest('[data-cb-manual]')) {
         it.tramos = []; it.tarifas_contexto = cbTarContexto(it); it._desactualizado = false;
@@ -48937,7 +49022,7 @@ async function cbCargarSeccion() {
       if (!k || !card) return;
       if (k === 'opcion') { cbItems[+card.dataset.i].opcion = Number(e.target.value) || 0; cbRenderItems(); cbProgramarBorrador(); return; }
       const it = cbItems[+card.dataset.i], previo = it[k]; it[k] = e.target.value;
-      if (it.auto) delete it.auto[k];
+      if (CB_SUBE.includes(k)) cbSoltar(it, k); else if (it.auto) delete it.auto[k];
       if (it.tipo === 'ferry' && k === 'vehiculo_modelo') {
         // Modelo escrito a mano: el tipo y el precio se vuelven a elegir (lista o chips), así no queda un precio de otro carro.
         Object.assign(it, { vehiculo: '', tarifa_vehiculo: '' }); cbFerryBuscar(e.target);
@@ -49007,7 +49092,7 @@ async function cbCargarSeccion() {
         const antes = +cbNoches(previo, it.vuelta) || 0;
         if (antes || !it.vuelta || it.vuelta <= it.ida) {
           it.vuelta = cbSumarDias(it.ida, antes || cbMinNoches(it));
-          if (it.auto) delete it.auto.vuelta;
+          cbSoltar(it, 'vuelta');
           const v = card.querySelector('[data-k="vuelta"]'); if (v) v.value = it.vuelta;
         }
       }
@@ -49018,7 +49103,7 @@ async function cbCargarSeccion() {
       card.querySelector('.cb-importe').textContent = cbImporteTexto(it);
       if (k === 'ninos' || k === 'infantes' || k === 'reducidos') card.querySelector(`[data-pax-precio="${k}"]`)?.classList.toggle('cb-oculto', !(Number(it[k]) > 0) || (it.tipo === 'hotel' && (k === 'infantes' ? it.infantes_gratis : it.tramos?.length > 1)));
       const desglose = card.querySelector('.cb-desglose'); if (desglose) desglose.outerHTML = cbDesgloseHtml(it);
-      cbAutoSincronizar();
+      cbAutoSincronizar(CB_SUBE.includes(k) ? cbAutoSubir(it, k === 'ida' && it.tipo === 'hotel' ? ['ida', 'vuelta'] : [k]) : null);
     });
     cbLista.addEventListener('change', e => {
       const k = e.target.dataset.k, card = e.target.closest('.cb-item'); if (!card) return;
@@ -54572,6 +54657,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-cotizacion-editar-todos', roles: ROLES_TODOS, emoji: '🔗', titulo: 'Cotizaciones: cambia un servicio y cambian todos', texto: 'Si cambias fechas, personas o habitaciones en cualquier servicio, el cambio se aplica también en los demás, no solo desde el primero. Si ese servicio va distinto, toca «Solo en este» al final de su tarjeta. El día de una excursión no mueve el viaje.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-pregunta-vehiculo', roles: ROLES_TODOS, emoji: '🚗', titulo: 'Ferry: primero dice si va con vehículo', texto: 'Al agregar un ferry, Cotizaciones pregunta si va con vehículo y cuál antes de mostrar las clases y las salidas. Así solo ves salidas donde cabe. Para corregirlo, toca «Cambiar».' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-en-vivo', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Ferry: cupo al momento, también para el vehículo', texto: 'Al poner la fecha, las salidas se consultan en ese instante con Gran Cacique. Si el viaje lleva vehículo y en esa salida ya no cabe, sale bloqueada. Revisa las cotizaciones de ferry con vehículo hechas hoy antes de cobrar.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-pdf-tarjeta', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'PDF de la cotización: el ferry se lee mucho mejor', texto: 'El ferry sale en su propia tarjeta: ida y vuelta lado a lado con la hora en grande, el precio renglón por renglón y los requisitos de embarque en lista.' },
