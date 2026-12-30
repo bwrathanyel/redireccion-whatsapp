@@ -45199,8 +45199,21 @@ const CB_TRASLADO_APTO = { adulto: 20, nino: 15 };
 const CB_TRASLADO_PUERTO = { adulto: 30, nino: 20, ruta: 'Puerto Punta de Piedras - Hotel - Puerto Punta de Piedras' };
 function cbAgregarTrasladoPuerto() {
   if (cbItems.some(x => x.tipo === 'traslado' && (x.traslado_puerto || /puerto/i.test(x.ruta || '')))) return;
+  cbItems.forEach(x => delete x.traslado_quitado);
   const it = cbItemVacio('traslado'); cbItems.push(it); cbAutoIniciar(it); delete it.auto.ruta;
   Object.assign(it, { traslado_puerto: true, ruta: CB_TRASLADO_PUERTO.ruta, tarifa: CB_TRASLADO_PUERTO.adulto, tarifa_nino: CB_TRASLADO_PUERTO.nino, extra: 'Traslado puerto - hotel - puerto, ida y vuelta.' });
+}
+// Con vehículo en el ferry ese traslado no va (dueño 2026-12-30): se quita al marcarlo y vuelve al desmarcarlo. El que el
+// asesor agregó, cambió o quitó a mano no se toca, y si otro ferry de la cotización va sin vehículo, se queda.
+const cbTrasladoPuertoIntacto = x => x.tipo === 'traslado' && !!x.traslado_puerto && !!x.auto && x.ruta === CB_TRASLADO_PUERTO.ruta
+  && Number(x.tarifa) === CB_TRASLADO_PUERTO.adulto && Number(x.tarifa_nino) === CB_TRASLADO_PUERTO.nino && cbAutoCampos(x).every(k => k === 'ruta' || x.auto[k]);
+function cbFerryTraslado(it, antes) {
+  const ahora = Number(it.vehiculos) > 0; if (ahora === antes) return;
+  const ferrys = cbItems.filter(x => x.tipo === 'ferry');
+  if (!ahora) { if (ferrys.some(x => x.traslado_quitado)) { cbAgregarTrasladoPuerto(); cbAutoTodos(); } return; }
+  const k = ferrys.every(x => Number(x.vehiculos) > 0) ? cbItems.findIndex(cbTrasladoPuertoIntacto) : -1; if (k < 0) return;
+  cbItems.splice(k, 1); if (cbHojaAbierta > k) cbHojaAbierta--;
+  ferrys.forEach(x => { x.traslado_quitado = true; }); cbAutoTodos();
 }
 window.cbAgregarTrasladoAeropuerto = () => {
   const it = cbItemVacio('traslado'); cbItems.push(it); cbAutoIniciar(it);
@@ -45497,6 +45510,62 @@ const CB_FERRY_RUTAS = [['PLC-PDP', 'Puerto La Cruz ⇄ Punta de Piedras'], ['CU
 const CB_FERRY_CAT = { C1: 'moto', C2: 'paseo', C3: 'rustico', C4: 'pickup', C5: 'pickup_doble', C6: 'van' };
 const CB_FERRY_VEH = { moto: ['🏍️', 'Moto'], paseo: ['🚗', 'Paseo'], rustico: ['🚙', 'Rústico'], pickup: ['🛻', 'Pickup'], pickup_doble: ['🛻', 'Pickup doble cabina'], van: ['🚐', 'Van'] };
 const CB_FERRY_REQ = ['Cédula de identidad obligatoria para cada pasajero.', 'Equipaje: 1 maleta de 23 kg y 1 bolso de mano por persona.', 'Con vehículo: llegar 2 horas antes, tanque a 1/4 o menos, documentos del vehículo y licencia del chofer.'];
+// Salidas publicadas por la naviera (2026-12-30, dueño): las lee ferry-salidas-sync y acá se eligen con un toque. La naviera
+// no publica la llegada (duración aproximada) y sus puestos salen negativos: se muestra el estado, nunca una cantidad.
+const CB_FERRY_DURACION = { 'PLC-PDP': '4 a 5 horas aprox.', 'CUM-PDP': '2 a 3 horas aprox.' };
+const CB_FERRY_CUPO = { disponible: 'disponible', poca: 'pocos puestos', agotado: 'agotado', por_confirmar: 'por confirmar' };
+const CB_FERRY_SAL_MS = 10 * 60000;
+const cbFerrySalidas = new Map();
+const cbFerryClaseCod = it => { const c = cbTarNorm(it.clase); return !c ? '' : c.startsWith('terraza') ? 'TER' : c.startsWith('tur') ? 'TUR' : c.startsWith('vip don nasib') ? 'TU2' : c.startsWith('vip') ? 'VIP' : ''; };
+// El texto de la ruta empieza por el puerto de salida («Punta de Piedras ⇄ Cumaná» = sale de Margarita).
+const cbFerryDesdeIsla = it => cbTarNorm(it.ruta).startsWith('punta de piedras');
+const cbFerryRutaTexto = (ruta, isla) => { const t = CB_FERRY_RUTAS.find(r => r[0] === ruta)?.[1] || ''; return isla ? t.split(' ⇄ ').reverse().join(' ⇄ ') : t; };
+const cbFerryTramo = (it, leg) => { const [a, b] = String(it.ferry_ruta || '').split('-'); return !b ? null : cbFerryDesdeIsla(it) === (leg === 'ida') ? [b, a] : [a, b]; };
+const cbFerryHora12 = h => { const [a, b] = h.split(':').map(Number); return `${String(a % 12 || 12).padStart(2, '0')}:${String(b).padStart(2, '0')} ${a < 12 ? 'AM' : 'PM'}`; };
+function cbFerrySalidasDe(it, leg) {
+  const f = it[leg], t = cbFerryTramo(it, leg);
+  if (!t || !/^\d{4}-\d{2}-\d{2}$/.test(f || '')) return null;
+  const k = `${t.join('-')}|${f}`, ya = cbFerrySalidas.get(k);
+  if (ya && (ya.cargando || Date.now() - ya.en < CB_FERRY_SAL_MS)) return ya;
+  const e = { cargando: true, en: Date.now(), salidas: [], leido: false }; cbFerrySalidas.set(k, e);
+  Promise.resolve(sb.rpc('web_ferry_salidas', { p_origen: t[0], p_destino: t[1], p_desde: f, p_hasta: f })).then(({ data, error }) => {
+    if (error) throw error;
+    Object.assign(e, { salidas: data?.salidas || [], leido: (data?.dias_leidos || []).includes(f) });
+  }).catch(err => { console.error('web_ferry_salidas', err); e.error = true; e.en = Date.now() - CB_FERRY_SAL_MS + 30000; })
+    .finally(() => { e.cargando = false; cbFerrySalPintar(); });
+  return e;
+}
+const cbFerrySalElegida = (it, leg) => { const l = (cbFerrySalidasDe(it, leg)?.salidas || []).filter(s => cbFerryHora12(s.hora) === it[`${leg}_hora`]); return l.find(s => String(it.buque || '').includes(s.barco)) || l[0] || null; };
+// Con las salidas elegidas el buque es el de cada una; sin ellas queda el de la tarifa («Najibito / Don Nasib»).
+function cbFerryBuque(it) {
+  const a = cbFerrySalElegida(it, 'ida')?.barco || '', rt = it.viaje === 'rt', b = rt ? cbFerrySalElegida(it, 'vuelta')?.barco || '' : a;
+  it.buque = !a || !b ? cbFerryTarifa(it)?.precios.buque || it.buque || '' : a === b ? a : `${a} (ida) / ${b} (vuelta)`;
+}
+function cbFerrySalHtml(it, i) {
+  if (!it.ferry_ruta) return '';
+  const cod = cbFerryClaseCod(it);
+  const leg = (l, label) => {
+    const e = cbFerrySalidasDe(it, l), hora = it[`${l}_hora`] || '', sel = cbFerrySalElegida(it, l);
+    const cuerpo = !e ? '<small class="cb-condicion">Pon la fecha para ver las salidas.</small>'
+      : e.cargando ? '<small class="cb-condicion">Buscando salidas…</small>'
+      : e.error ? '<small class="cb-condicion">No se pudieron leer las salidas: escribe la hora a mano.</small>'
+      : !e.salidas.length ? `<small class="cb-condicion">${e.leido ? 'La naviera no muestra salidas ese día: agotadas o no hay viaje.' : 'Salidas de ese día sin leer todavía: confírmalas con la naviera.'}</small>`
+      : `<div class="cb-chips" role="radiogroup" aria-labelledby="cb-ferry-sal-${l}-${i}">${e.salidas.map(s => {
+        const c = cod ? s.clases[cod] : 'por_confirmar', no = !c || c === 'agotado';
+        return `<button type="button" class="cb-chip" role="radio" aria-checked="${s === sel}"${no ? ' disabled style="opacity:.55;cursor:not-allowed"' : ''} data-cb-ferry="sal:${l}_${s.hora.replace(':', '')}_${esc(s.barco)}">${cbFerryHora12(s.hora)} · ${esc(s.barco)} <span class="cb-ferry-px">${c ? CB_FERRY_CUPO[c] || esc(c) : 'sin esta clase'}${+it.vehiculos && !s.vehiculos ? ' · sin cupo de vehículo' : ''}</span></button>`;
+      }).join('')}</div>`;
+    const c = sel && cod ? sel.clases[cod] : '';
+    const nota = !e || e.cargando || !e.salidas.length || !hora ? '' : !sel ? `<small class="cb-condicion">La hora escrita (${esc(hora)}) no está entre las salidas de ese día.</small>`
+      : cod && (!c || c === 'agotado') ? '<small class="cb-condicion">La salida elegida no tiene cupo en esta clase.</small>' : '';
+    return `<div class="field cb-full cb-ferry-fila"><span class="fl" id="cb-ferry-sal-${l}-${i}">${cbEmo('🕒')}${label}</span>${cuerpo}${nota}</div>`;
+  };
+  return leg('ida', 'Salidas de ida') + (it.viaje === 'rt' ? leg('vuelta', 'Salidas de vuelta') : '') + `<small class="cb-full cb-nota">Viaje de ${CB_FERRY_DURACION[it.ferry_ruta] || ''} La naviera no publica la hora de llegada. Confirma los puestos antes de cobrar.</small>`;
+}
+function cbFerrySalPintar() {
+  document.querySelectorAll('#cb-items .cb-item [data-cb-ferry-sal]').forEach(el => {
+    const i = +el.closest('.cb-item').dataset.i, it = cbItems[i]; if (it?.tipo === 'ferry') el.innerHTML = cbFerrySalHtml(it, i);
+  });
+}
 let cbFerryCarga = null, cbFerryTarifas = null, cbFerryVehs = null, cbFerryError = false;
 function cbFerryPrecargar() {
   return cbFerryCarga ||= (async () => {
@@ -45529,12 +45598,21 @@ function cbFerryAplicar(it, t) {
 function cbFerryClic(it, campo, v) {
   if (campo === 'recargar') { cbFerryCarga = null; cbFerryError = false; cbFerryPrecargar().then(cbRenderItems, e => { console.error('cbFerryPrecargar', e); cbRenderItems(); }); return; }
   if (campo === 'ruta') {
+    // La misma ruta (borrador que se rearma o segundo toque) conserva las horas; otra ruta tiene otras salidas.
+    if (it.ferry_ruta && it.ferry_ruta !== v) it.ida_hora = it.vuelta_hora = '';
     const ts = (cbFerryTarifas || []).filter(t => t.precios.ruta === v);
     const t = ts.find(x => x.id === Number(it.ferry_tarifa_id)) || ts.find(x => cbTarNorm(x.precios.clase) === 'turistico') || ts[0];
     if (t) cbFerryAplicar(it, t); else Object.assign(it, { ferry_ruta: v, ruta: CB_FERRY_RUTAS.find(r => r[0] === v)?.[1] || '' });
     if (v !== 'PLC-PDP') Object.assign(it, { vehiculos: 0, vehiculo: '', vehiculo_modelo: '', tarifa_vehiculo: '' });
-  } else if (campo === 'viaje') { it.viaje = v === 'rt' ? 'rt' : 'ow'; if (it.viaje === 'ow') it.vuelta = it.vuelta_hora = ''; }
-  else if (campo === 'clase') { const t = cbFerryTarifas?.find(x => x.id === Number(v)); if (t) cbFerryAplicar(it, t); }
+  } else if (campo === 'viaje') { it.viaje = v === 'rt' ? 'rt' : 'ow'; if (it.viaje === 'ow') it.vuelta = it.vuelta_hora = ''; cbFerryBuque(it); }
+  else if (campo === 'sentido') { if (cbFerryDesdeIsla(it) !== (v === 'isla')) { it.ruta = cbFerryRutaTexto(it.ferry_ruta, v === 'isla'); it.ida_hora = it.vuelta_hora = ''; cbFerryBuque(it); } }
+  else if (campo === 'sal') {
+    const [l, h, barco] = v.split('_'); it[`${l}_hora`] = cbFerryHora12(`${h.slice(0, 2)}:${h.slice(2)}`);
+    if (it.auto) delete it.auto[`${l}_hora`];
+    if (cbFerrySalElegida(it, l)?.barco !== barco) it.buque = barco;
+    cbFerryBuque(it);
+  }
+  else if (campo === 'clase') { const t = cbFerryTarifas?.find(x => x.id === Number(v)), isla = cbFerryDesdeIsla(it); if (t) { cbFerryAplicar(it, t); if (isla) it.ruta = cbFerryRutaTexto(it.ferry_ruta, true); cbFerryBuque(it); } }
   else if (campo === 'veh') { if (v === '1') it.vehiculos = 1; else Object.assign(it, { vehiculos: 0, vehiculo: '', vehiculo_modelo: '', tarifa_vehiculo: '' }); }
   else if (campo === 'cat') cbFerryVehiculo(it, v);
 }
@@ -45550,7 +45628,7 @@ function cbFerryBuscar(inp) {
 }
 function cbFerryVehElegir(card, k) {
   const it = cbItems[+card.dataset.i], v = cbFerryVehs?.[+k]; if (!it || !v) return;
-  cbFerryVehiculo(it, v.cat, `${v.marca} ${v.modelo}`);
+  const antes = Number(it.vehiculos) > 0; cbFerryVehiculo(it, v.cat, `${v.marca} ${v.modelo}`); cbFerryTraslado(it, antes);
   document.activeElement?.blur?.(); cbRenderItems(); cbProgramarBorrador();
 }
 const cbFerryChip = (campo, v, txt, on) => `<button type="button" class="cb-chip" role="radio" aria-checked="${!!on}" data-cb-ferry="${campo}:${esc(String(v))}">${txt}</button>`;
@@ -45561,6 +45639,8 @@ function cbFerryHtml(it, i, f) {
   const ts = (cbFerryTarifas || []).filter(t => t.precios.ruta === it.ferry_ruta), plc = it.ferry_ruta === 'PLC-PDP', rt = it.viaje === 'rt', p = cbPax(it);
   const ruta = grupo('ruta', '⛴️', 'Ruta', CB_FERRY_RUTAS.map(([v, t]) => cbFerryChip('ruta', v, esc(t), it.ferry_ruta === v)).join(''));
   const viaje = grupo('viaje', '🔁', 'Viaje', cbFerryChip('viaje', 'ow', 'Solo ida', !rt) + cbFerryChip('viaje', 'rt', 'Ida y vuelta', rt));
+  const sentido = !it.ferry_ruta ? '' : grupo('sentido', '📍', 'Sale de', cbFerryChip('sentido', 'costa', plc ? 'Puerto La Cruz' : 'Cumaná', !cbFerryDesdeIsla(it)) + cbFerryChip('sentido', 'isla', 'Margarita', cbFerryDesdeIsla(it)));
+  const salidas = `<div class="cb-full" data-cb-ferry-sal>${cbFerrySalHtml(it, i)}</div>`;
   const fechas = CB_TIPOS.ferry.campos.filter(([k]) => k !== 'ruta' && (rt || !k.startsWith('vuelta'))).map(c => f(...c)).join('');
   const clase = !it.ferry_ruta ? ''
     : cbFerryError ? `<div class="field cb-full"><span class="cb-condicion">No se pudieron cargar las tarifas del ferry: escribe los precios a mano o <button type="button" class="cb-link" data-cb-ferry="recargar:1">reintenta</button>.</span></div>`
@@ -45572,11 +45652,11 @@ function cbFerryHtml(it, i, f) {
     : grupo('veh', '🚗', 'Vehículo', cbFerryChip('veh', 0, 'Sin vehículo', !Number(it.vehiculos)) + cbFerryChip('veh', 1, 'Con vehículo', !!Number(it.vehiculos)))
       + (!Number(it.vehiculos) ? '' : `<div class="field cb-full cb-picker"><label class="fl" for="cb-vehiculo_modelo-${i}">${cbEmo('🔎')}Marca y modelo</label><input id="cb-vehiculo_modelo-${i}" class="ei" data-busca="ferry" data-k="vehiculo_modelo" value="${esc(it.vehiculo_modelo || '')}" placeholder="🔎 Ej.: corolla cross" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-ferry-vehs-${i}"><div id="cb-ferry-vehs-${i}" class="cb-picker-lista" role="listbox" aria-label="Vehículos" hidden></div>${it.vehiculo ? `<small class="cb-condicion">${esc(CB_FERRY_VEH[it.vehiculo]?.[1] || '')}${Number(it.tarifa_vehiculo) > 0 ? ` · $${cbMonto(it.tarifa_vehiculo)} por tramo` : ''}</small>` : ''}</div>`
         + grupo('cat', '', '¿No aparece? Elige el tipo', Object.entries(CB_FERRY_VEH).map(([k, [e, t]]) => cbFerryChip('cat', k, `${e} ${t}`, it.vehiculo === k)).join(''))
-        + `<div class="cb-full cb-ferry-aviso">${cbFerryAvisoHtml(it)}</div><small class="cb-full cb-nota">El chofer viaja como pasajero: cuéntalo en adultos.</small>`);
+        + `<div class="cb-full cb-ferry-aviso">${cbFerryAvisoHtml(it)}</div><small class="cb-full cb-nota">El chofer viaja como pasajero: cuéntalo en adultos.${it.traslado_quitado ? ' Se quitó el traslado puerto - hotel - puerto porque el cliente lleva su vehículo; si lo necesita, agrégalo como servicio.' : ''}</small>`);
   const precio = (k, c, label, ver) => `<div class="field cb-precio${ver ? '' : ' cb-oculto'}" data-pax-precio="${c}"><label class="fl" for="cb-${k}-${i}">${label}</label><div class="cb-usd"><span aria-hidden="true">$</span><input id="cb-${k}-${i}" class="ei" data-k="${k}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" value="${esc(String(it[k] ?? ''))}"></div></div>`;
   const precios = `<div class="cb-precios cb-full">${precio('tarifa', 'adultos', 'Adulto por tramo', true)}${precio('tarifa_nino', 'ninos', 'Niño por tramo', p.n > 0)}${precio('tarifa_reducida', 'reducidos', 'Mayor/discap. por tramo', p.r > 0)}${Number(it.vehiculos) ? precio('tarifa_vehiculo', 'vehiculos', 'Vehículo por tramo', true) : ''}</div>`;
   const req = `<details class="cb-full cb-extra cb-ferry-req"><summary>${cbEmo('📋')}Requisitos de embarque</summary><ul>${CB_FERRY_REQ.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`;
-  return ruta + viaje + fechas + clase + pax + veh + CB_SEP + precios + cbDesgloseHtml(it) + req;
+  return ruta + sentido + viaje + fechas + clase + salidas + pax + veh + CB_SEP + precios + cbDesgloseHtml(it) + req;
 }
 // Con Cotizaciones ya abierta (ficha abierta desde el buscador o el chat), activateSection no recarga: se aplica a mano.
 // «Cotizar» en otro lead es una cotización nueva: lo precargado del anterior (hotel, fechas, personas) no se arrastra.
@@ -48588,8 +48668,9 @@ async function cbCargarSeccion() {
       const card = e.target.closest('.cb-item'); if (!card) return;
       const ferry = e.target.closest('[data-cb-ferry]');
       if (ferry) {
-        const [campo, v] = ferry.dataset.cbFerry.split(':'), sel = `#cb-items .cb-item[data-i="${card.dataset.i}"] [data-cb-ferry="${CSS.escape(ferry.dataset.cbFerry)}"]`;
-        cbFerryClic(cbItems[+card.dataset.i], campo, v); cbRenderItems(); cbProgramarBorrador();
+        const [campo, v] = ferry.dataset.cbFerry.split(':'), it = cbItems[+card.dataset.i], antes = Number(it.vehiculos) > 0;
+        cbFerryClic(it, campo, v); cbFerryTraslado(it, antes); cbRenderItems(); cbProgramarBorrador();
+        const sel = `#cb-items .cb-item[data-i="${cbItems.indexOf(it)}"] [data-cb-ferry="${CSS.escape(ferry.dataset.cbFerry)}"]`;
         document.querySelector(sel)?.focus({ preventScroll: true }); return;
       }
       const it = cbItems[+card.dataset.i], viaje = e.target.closest('[data-viaje]'), ref = e.target.closest('.cb-ref-usar');
@@ -48736,6 +48817,7 @@ async function cbCargarSeccion() {
         e.target.closest('.cb-picker')?.querySelector('.cb-condicion')?.remove();
         const tv = card.querySelector('[data-k="tarifa_vehiculo"]'); if (tv) tv.value = '';
       }
+      if (it.tipo === 'ferry' && ['ida', 'vuelta', 'ida_hora', 'vuelta_hora'].includes(k)) { cbFerryBuque(it); cbFerrySalPintar(); }
       if (it.tipo === 'ferry' && (k === 'adultos' || k === 'reducidos')) { const av = card.querySelector('.cb-ferry-aviso'); if (av) av.innerHTML = cbFerryAvisoHtml(it); }
       if (cbEsExc(it)) {
         if (['tarifa', 'tarifa_nino', 'tarifa_infante'].includes(k)) Object.assign(it, { _excManual: true, _excAuto: false });
@@ -54299,6 +54381,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-ferry-salidas', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Cotizaciones: elige la salida del ferry', texto: 'Al poner la fecha en el servicio Ferry aparecen las salidas de Gran Cacique con hora, barco y si hay cupo en la clase elegida. Tócala y la hora se llena sola. También dice cuánto dura el viaje, aproximado, y puedes marcar si sale de Margarita. Confirma los puestos con la naviera antes de cobrar. Si el cliente lleva vehículo, el traslado puerto - hotel - puerto ya no se agrega solo.' },
   { fecha: '2026-12-30', id: '2026-12-30-disponibilidad-mascotas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🐾', titulo: 'Consultar Disponibilidad: ya puedes decir que llevan mascota', texto: 'En el paso «Personas» pones cuántas mascotas llevan y qué son. Lyra se lo dice al alojamiento al preguntar por el cupo, y se ve en la tarjeta y en el detalle de la solicitud.' },
   { fecha: '2026-12-30', id: '2026-12-30-stop-sale-desde-respuesta', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛔', titulo: 'Stop Sales se cierra solo hasta la fecha que dice el alojamiento', texto: 'Si el alojamiento le contesta a Lyra «tenemos cupo a partir del 8», todas las noches anteriores quedan sin cupo en Stop Sales y en Cotizaciones. Si solo dijo que no a unas fechas, ahora se lee «No hubo cupo del 1 al 3» en vez de «A confirmar».' },
   { fecha: '2026-12-30', id: '2026-12-30-fecha-viaje-desde-servicios', roles: ROLES_TODOS, emoji: '📅', titulo: 'Reservas: la fecha del viaje se llena sola', texto: 'La fecha de inicio y fin de la reserva sale de las fechas de sus servicios y se actualiza cuando cambias uno. Si la reserva no tiene servicios con fecha, se sigue escribiendo a mano.' },
