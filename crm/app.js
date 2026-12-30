@@ -48043,6 +48043,9 @@ async function cbGuardarBorrador() {
   return true;
 }
 function cbRestaurarBorrador(b, sel) {
+  // La cotización guardada trae el plan como objeto; el borrador, como interruptor y campos sueltos.
+  const pp = b.plan_pago && typeof b.plan_pago === 'object' ? b.plan_pago : null;
+  if (pp) b = { ...b, plan_pago: true, plan_v: 2, plan_pauta: pp.pauta, plan_dia: pp.pauta_dia, plan_inicial: pp.elegido?.inicial, plan_cuotas: pp.elegido?.cuotas };
   cbItems = Array.isArray(b.items) && b.items.length ? b.items.map(it => ({ ...cbItemVacio(CB_TIPOS[it?.tipo] ? it.tipo : 'boleto'), ...cbMigrarBoleto(cbMigrarPax(it)), ...(it.tipo === 'hotel' ? { unidad: it.unidad || 'persona', unidad_manual: it.unidad_manual ?? true, _unidadPendiente: it.unidad_pendiente === true, infantes_gratis: it.infantes_gratis === true } : {}) })) : [cbItemVacio()];
   cbComparar = cbConOpciones(cbItems);
   cbRenderItems();
@@ -48770,7 +48773,12 @@ window.cbGuardar = async function cbGuardar(accion) {
       items, total: cbTotalCot(items), notas: val('cb-notas').trim() || null, terminos: val('cb-terminos').trim() || null, moneda_pago: cbMonedaPago,
       solicitud_id: sol?.id ?? null, solicitud_revision: sol?.revision ?? null, origen: cbModo, lead_id: lead?.id ?? null, plan_pago: planPago,
     };
-    if (DR?.edicion('cotizacion')) { await DR.guardar('cotizacion', { ...fila, items: items.map(it => ({ ...it, importe_revision: cbImporte(it) })) }); return; }
+    if (DR?.edicion('cotizacion')) {
+      const datos = { ...fila, items: items.map(it => ({ ...it, importe_revision: cbImporte(it) })) };
+      if (!ventas) delete datos.plan_pago; // sin el interruptor en pantalla, la revisión conserva el que tenía
+      else datos.plan_pago ||= false; // false lo quita; vacío no, que así lo mandaban las pantallas viejas
+      await DR.guardar('cotizacion', datos); return;
+    }
     // Ventas no limpia el formulario al generar: descargar, compartir o mandar por WhatsApp la misma
     // cotización sin cambios reusa el número ya guardado; si algo cambió, sale una nueva.
     const firma = JSON.stringify(fila), repetida = ventas && cbUltima?.firma === firma;
@@ -53931,6 +53939,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-plan-al-editar', roles: ROLES_TODOS, emoji: '💳', titulo: 'Al corregir una cotización, el plan de pagos se mantiene', texto: 'Si editas una cotización que tenía plan de pagos, ahora vuelve encendido con la inicial, las cuotas y la forma de pago que elegiste. Al guardar la revisión se calcula de nuevo con el precio y la fecha de hoy, y el PDF sale con esos montos. Para quitarlo, toca «Quitar».' },
   { fecha: '2026-12-30', id: '2026-12-30-plan-inicial-y-cuotas', roles: ROLES_TODOS, emoji: '💳', titulo: 'Plan de pagos: elige la inicial y cuántas cuotas', texto: 'Al incluir el plan de pagos en una cotización ahora puedes elegir la inicial (de 20 % a 90 %) y el número de cuotas. Si el cliente da más de inicial o termina de pagar antes, el recargo baja. Ejemplo con un viaje de $288 a 58 días: con 40 % y 2 cuotas paga $305; con 50 % y 1 cuota, $300. Si lo dejas en «Automático», sale como siempre. Lo que elijas llega al PDF, al WhatsApp y al link del calendario. Al crear el plan en la reserva, sale puesto igual que en la última cotización del cliente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-disponibilidad-ventana-solicitud', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad: mira en qué va cada solicitud', texto: 'Cada tarjeta dice quién la pidió, hace cuánto y quién la atiende. Al tocarla se abre una ventana con los pasos de cada posada y el chat, sin salir de la pantalla. En «Mis solicitudes» ves en qué va la tuya aunque la lleve una persona por su WhatsApp. Al consultar, el número de adultos, niños e infantes también se escribe a mano. Los chats y el ranking empiezan recogidos: los abres cuando los necesites. Y el botón se llama «Consultar Disponibilidad» en todo el CRM.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
   { fecha: '2026-12-29', id: '2026-12-29-consultar-disponibilidad', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Consultar Disponibilidad: elige con fotos y sin los que no tienen cupo', texto: 'El botón «Pedir disponibilidad» de la sección Disponibilidad ahora se llama «Consultar Disponibilidad». En computadora también lo tienes en una pestaña al borde derecho. Al abrirlo ves los alojamientos que más se piden, con foto y precio, y botones por destino: tocas uno y queda elegido. Con las fechas puestas, no se sugieren los que ya se sabe que no tienen cupo. Si quieres preguntar igual, escribe su nombre en el buscador.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
