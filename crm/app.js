@@ -25867,6 +25867,9 @@ function ssxSituacion(x, ns, pdf) {
   const fin = (i) => { while (i + 1 < n && x.est[i + 1].e === x.est[i].e) i++; return i; };
   const cuando = (i, j) => !i && j === n - 1 ? `las ${n} noches` : i === j ? `el ${ssDispDia(ns[i])}` : !i ? `hasta el ${ssDispDia(ns[j])}` : j === n - 1 ? `desde el ${ssDispDia(ns[i])}` : `del ${fechaTramo(ns[i], ns[j])}`;
   const i1 = fin(i0), s = i1 + 1;
+  // Un «no» a varias noches juntas se dice tal cual: «a confirmar» a secas parecía que la respuesta no había llegado (dueño, 2026-12-30).
+  const no = x.est[i0].e === 'req' && x.h.rangos.find((r) => ssRangoDe(r, x.room) && r.bloque_desde && r.fecha_desde <= ns[i0] && ns[i0] <= r.fecha_hasta);
+  if (no) return `<b>No hubo cupo ${ssBloqueTxt(no)}</b><small>Solo una parte de esas noches: a confirmar</small>`;
   const luego = s < n ? `${SSX_SIT[x.est[s].e] || (pdf ? 'Libre' : 'Sin dato')} ${cuando(s, fin(s))}` : '';
   return `<b>${SSX_SIT[x.est[i0].e]} ${cuando(i0, i1)}</b>${luego ? `<small>${luego}</small>` : ''}`;
 }
@@ -54296,6 +54299,8 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-disponibilidad-mascotas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🐾', titulo: 'Consultar Disponibilidad: ya puedes decir que llevan mascota', texto: 'En el paso «Personas» pones cuántas mascotas llevan y qué son. Lyra se lo dice al alojamiento al preguntar por el cupo, y se ve en la tarjeta y en el detalle de la solicitud.' },
+  { fecha: '2026-12-30', id: '2026-12-30-stop-sale-desde-respuesta', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛔', titulo: 'Stop Sales se cierra solo hasta la fecha que dice el alojamiento', texto: 'Si el alojamiento le contesta a Lyra «tenemos cupo a partir del 8», todas las noches anteriores quedan sin cupo en Stop Sales y en Cotizaciones. Si solo dijo que no a unas fechas, ahora se lee «No hubo cupo del 1 al 3» en vez de «A confirmar».' },
   { fecha: '2026-12-30', id: '2026-12-30-fecha-viaje-desde-servicios', roles: ROLES_TODOS, emoji: '📅', titulo: 'Reservas: la fecha del viaje se llena sola', texto: 'La fecha de inicio y fin de la reserva sale de las fechas de sus servicios y se actualiza cuando cambias uno. Si la reserva no tiene servicios con fecha, se sigue escribiendo a mano.' },
   { fecha: '2026-12-30', id: '2026-12-30-tarifa-comisionable-proveedor', roles: ['admin', 'administrativo'], emoji: '🤝', titulo: 'Proveedores: ya se ve la tarifa comisionable', texto: 'En la ficha del proveedor, la tabla de margen suma la columna «Comisionable»: la tarifa que publica el proveedor, el porcentaje que te dan y cuánto es. Si dice «revisar», el costo cargado no coincide con el porcentaje del producto.' },
   { fecha: '2026-12-30', id: '2026-12-30-buscador-alojamientos-precio', roles: ROLES_TODOS, emoji: '🔎', titulo: 'Cotizaciones: el buscador de alojamientos ya muestra el precio', texto: 'Al buscar un alojamiento ves su precio en la misma lista. Sin fechas es un «desde»; con fechas y adultos es el total que va a quedar al elegirlo. Puedes filtrar por destino, tipo y plan, o poner el más barato primero.' },

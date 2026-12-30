@@ -521,6 +521,10 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 #dp-f .dp-hab{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;padding:9px 11px 11px}
 #dp-f .dp-hab-cab,.dp-eds{grid-column:1/-1}
 .dp-eds{display:flex;flex-wrap:wrap;gap:7px 14px}
+#dp-f .dp-masc{margin-top:9px;align-items:center}
+#dp-f .dp-masc .dp-step-c output{flex:1 1 34px;text-align:center;font-size:16px;font-weight:600}
+.dp-masc-l{grid-column:2/-1;display:grid;gap:7px}
+#dp-f .dp-masc-l input{flex:1 1 110px;min-width:0;height:44px;padding:8px 10px;border:1px solid var(--line2);border-radius:10px;background:var(--bg2);color:var(--txt);font:inherit;font-size:16px}
 #dp-f .dp-x{width:44px;height:44px}
 #dp-f .btn-acc,#dp-f .btn-sm,#dp-f .dp-link{min-height:44px}
 .dp-gru{display:grid;gap:7px}
@@ -749,7 +753,7 @@ const ERRORES = {
   ya_pedida: 'Ya pediste ese alojamiento con esas fechas y sigue abierta', faltan_fechas: 'Faltan las fechas', fechas_invalidas: 'Fechas inválidas',
   entrada_en_el_pasado: 'La entrada ya pasó', salida_antes_de_entrada: 'La salida tiene que ser después de la entrada', demasiadas_noches: 'Máximo 60 noches',
   faltan_habitaciones: 'Agrega al menos una habitación', habitacion_invalida: 'Revisa las habitaciones (1 a 12 adultos cada una)', edad_invalida: 'Edad de niño inválida (0 a 17)',
-  personas_invalidas: 'Máximo 60 personas', falta_alojamiento: 'Agrega al menos un alojamiento', demasiados_alojamientos: 'Máximo 10 alojamientos',
+  personas_invalidas: 'Máximo 60 personas', falta_alojamiento: 'Agrega al menos un alojamiento', mascotas_invalidas: 'Indica qué mascota llevan', demasiados_alojamientos: 'Máximo 10 alojamientos',
   destino_vacio: 'Escribe el destino', destino_ambiguo: 'Hay varios destinos con ese nombre: sé más específico', destino_sin_alojamientos: 'No hay alojamientos con tarifa vigente y sin stop sale en ese destino',
   lead_no_disponible: 'Ese lead no está disponible', cotizacion_no_existe: 'La cotización no existe', ya_cerrada: 'La solicitud ya está cerrada',
   full_day_fecha_unica: 'El Full Day tiene una sola fecha', grupo_full_day_invalido: 'Revisa las cantidades del grupo',
@@ -1022,6 +1026,13 @@ export function agruparEnvio(entradas) {
 const paxTxt = (h, unidad = 'hab.') => {
   const t = (h || []).reduce((a, x) => ({ a: a.a + (+x.adultos || 0), n: a.n + (x.ninos || []).length, i: a.i + (+x.infantes || 0) }), { a: 0, n: 0, i: 0 });
   return [plural(t.a, 'adulto'), t.n && plural(t.n, 'niño'), t.i && plural(t.i, 'infante')].filter(Boolean).join(' + ') + ((h || []).length > 1 ? ` · ${h.length} ${unidad}` : '');
+};
+// Misma forma que en Cotizaciones: [{ tipo, cual }]; `cual` solo cuando es otra.
+const MASCOTAS = { perro: 'Perro', gato: 'Gato', ave: 'Ave', otra: 'Otra' };
+export const mascotasTxt = ms => {
+  const c = new Map();
+  (Array.isArray(ms) ? ms : []).forEach(m => { const n = m.tipo === 'otra' ? String(m.cual || '').trim().toLowerCase() || 'mascota' : m.tipo; c.set(n, (c.get(n) || 0) + 1); });
+  return [...c].map(([n, q]) => q === 1 || /^(perro|gato|ave|mascota)$/.test(n) ? plural(q, n) : `${q} mascotas (${n})`).join(' y ');
 };
 // leads.personas es texto libre («2», «2 adultos», «{{cuf_…}}»): solo se usa si dice claramente cuántos adultos.
 const paxDeLead = p => { const s = String(p || ''), m = s.match(/(\d{1,2})\s*adult/i) || (/ni[ñn]/i.test(s) ? null : s.match(/^\s*(\d{1,2})\s*(personas?|pax)?\s*$/i)); const n = m ? +m[1] : 0; return n >= 1 && n <= 12 ? n : 2; };
@@ -1346,17 +1357,18 @@ export function prioridad(s, ctx) {
 export const porPrioridad = (xs, ctx) => xs.map(s => ({ s, e: prioridad(s, typeof ctx === 'function' ? ctx(s) : ctx) }))
   .sort((a, b) => a.e.g - b.e.g || a.e.o - b.e.o || !!b.s.urgente - !!a.s.urgente || String(a.s.check_in).localeCompare(String(b.s.check_in)) || a.s.id - b.s.id);
 // Pedida, La tomó, Le escribió, Respuesta. k: ok hecho, va en curso, no todavía, fin respondida.
+const viaLyra = it => /^Vía Lyra/.test(it.respuesta_texto || '');
 export function pasosPosada(s, it, ctx) {
   const { admin, uid, ahora } = ctx, P = (k, t, d = '', c = 'gris') => ({ k, t, d, c }), hora = t => t ? horaCorta(t, ahora) : '', yo = id => id != null && id === uid;
   const suele = ctx.tarda?.(it), tardaTxt = suele != null ? 'Suele tardar ' + lapso(suele * 60) : '', quien = pila(s.tomada_por_nombre) || 'El equipo', tomada = !!s.tomada_por_id, por = ctx.escribio?.(it), [c, t] = estadoPosada(it, ctx);
   const respondio = !sinRespuesta(it), lleva = minDesde(s.tomada_en || s.creado_en, ahora);
   return [
     P('ok', yo(s.creado_por_id) ? 'La pediste' : 'La pidió ' + (pila(s.creado_por_nombre) || 'el equipo'), hora(s.creado_en)),
-    s.lyra ? P('ok', 'Atiende Lyra', hora(s.tomada_en)) : tomada ? P('ok', yo(s.tomada_por_id) ?'La tomaste' : 'La tomó ' + quien, hora(s.tomada_en)) : respondio ? P('ok', 'Atendida') : P('va', admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`, s.fuera_horario ? 'Se atiende desde las 7:00' : 'Espera ' + haceT(s.creado_en, ahora), admin ? 'ambar' : 'azul'),
+    s.lyra && (!respondio || viaLyra(it)) ? P('ok', respondio ? 'La atendió Lyra' : 'Atiende Lyra', hora(s.tomada_en)) : tomada ? P('ok', yo(s.tomada_por_id) ?'La tomaste' : 'La tomó ' + quien, hora(s.tomada_en)) : respondio ? P('ok', 'Atendida') : P('va', admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`, s.fuera_horario ? 'Se atiende desde las 7:00' : 'Espera ' + haceT(s.creado_en, ahora), admin ? 'ambar' : 'azul'),
     leEscribieron(it) ? P('ok', !por ? 'Consultada' : yo(por.id) ? 'Le escribiste' : por.nombre + ' le escribió', hora(it.consultado_en))
       : respondio ? P('no', 'No quedó marcado cuándo le escribió') : !tomada ? P('no', 'Escribirle a la posada')
       : P('va', lleva >= 60 && !admin ? 'Sin novedades' : 'Falta escribirle', `${yo(s.tomada_por_id) ? 'La tienes' : quien + ' la tiene'} ${haceT(s.tomada_en || s.creado_en, ahora)}`, lleva >= 60 ? 'ambar' : 'azul'),
-    respondio ? P('fin', t, [hora(it.respondida_en), /^Vía Lyra/.test(it.respuesta_texto || '') ? 'lo anotó Lyra' : yo(it.respondida_por_id) ? 'lo marcaste tú' : it.respondida_por_nombre ? 'lo marcó ' + pila(it.respondida_por_nombre) : ''].filter(Boolean).join(' · '), c)
+    respondio ? P('fin', t, [hora(it.respondida_en), viaLyra(it) ? 'lo anotó Lyra' : yo(it.respondida_por_id) ? 'lo marcaste tú' : it.respondida_por_nombre ? 'lo marcó ' + pila(it.respondida_por_nombre) : ''].filter(Boolean).join(' · '), c)
       : leEscribieron(it) ? P('va', 'Esperando ' + haceT(it.consultado_en, ahora), tardaTxt, c) : P('no', 'Respuesta', tardaTxt),
   ];
 }
@@ -1478,6 +1490,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const quienAtiende = s => {
     const ya = ['respondida', 'cancelada'].includes(s.estado), cuando = s.estado === 'respondida' && s.respondida_en ? ', respondida ' + haceT(s.respondida_en, Date.now()) : '';
     if (s.lyra && !ya) return 'Atiende Lyra';
+    if (s.lyra && s.estado === 'respondida' && (s.items || []).some(viaLyra)) return 'La atendió Lyra' + cuando;
     if (s.estado === 'en_cola') return admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`;
     if (!s.tomada_por_nombre) return ya ? cuando && 'Respondida ' + haceT(s.respondida_en, Date.now()) : '';
     return (s.tomada_por_id === uid() ? (ya ? 'La atendiste tú' : 'La atiendes tú') : `${ya ? 'La atendió' : 'La atiende'} ${nombreLindo(s.tomada_por_nombre)}`) + cuando;
@@ -1512,7 +1525,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const va = vista === 'tablero' ? null : prioridad(s, ctxDe(s)), atiende = va && s.estado === 'en_cola' ? '' : quienAtiende(s);
     return `<article class="dp-card${s.urgente && s.estado === 'en_cola' ? ' urg' : ''}${s.estado === 'cancelada' ? ' apagada' : ''}" data-abrir="${s.id}" draggable="${admin}" tabindex="0">
       <div class="dp-cab"><span>${esc(s.cliente_nombre || s.destino || 'Solicitud')}</span><small>#${s.id}</small></div>
-      <div class="dp-meta"><span><i class="fas fa-calendar"></i><b>${fechaSolicitud(s)}</b> · ${esFullDay(s) ? 'Full Day' : `${noches(s)} n`}</span><span><i class="fas fa-user-group"></i>${esc(paxTxt(s.habitaciones, unidadDeSolicitud(s).pax))}</span></div>
+      <div class="dp-meta"><span><i class="fas fa-calendar"></i><b>${fechaSolicitud(s)}</b> · ${esFullDay(s) ? 'Full Day' : `${noches(s)} n`}</span><span><i class="fas fa-user-group"></i>${esc(paxTxt(s.habitaciones, unidadDeSolicitud(s).pax))}</span>${s.mascotas?.length ? `<span><i class="fas fa-paw"></i>${esc(mascotasTxt(s.mascotas))}</span>` : ''}</div>
       ${ch ? `<div class="dp-chips">${ch}</div>` : ''}
       <ul class="dp-alos">${items}</ul>
       ${va ? `<div class="dp-est" style="--c:${TONO[va.c]}">${esc(va.t)}</div>` : ''}
@@ -1881,7 +1894,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     ].filter(Boolean).join('');
     const grupo = full ? (ninos ? 'Edades: ' + ninosTxt(habs[0].ninos) : '') : ninos || habs.length > 1 ? habTxt(habs, unidadDeSolicitud(s).singular) : '', avisos = chips({ ...s, no_leidos: 0 });
     return `<p class="dp-ver-q">${esc(quienPidio(s))}${quienAtiende(s) ? `<br>${esc(s.estado === 'cancelada' ? 'Cancelada' : quienAtiende(s))}` : ''}</p>
-      <p class="dp-ver-d">${[s.cliente_nombre && nombreLindo(s.destino), fechasLindas(s), full ? 'Full Day' : plural(noches(s), 'noche'), paxTxt(habs, unidadDeSolicitud(s).pax), s.canal && s.canal !== 'web' && 'Desde ' + (CANALES[s.canal] || s.canal)].filter(Boolean).map(esc).join(' · ')}${grupo ? `<br>${esc(grupo)}` : ''}</p>
+      <p class="dp-ver-d">${[s.cliente_nombre && nombreLindo(s.destino), fechasLindas(s), full ? 'Full Day' : plural(noches(s), 'noche'), paxTxt(habs, unidadDeSolicitud(s).pax), s.mascotas?.length && 'Llevan ' + mascotasTxt(s.mascotas), s.canal && s.canal !== 'web' && 'Desde ' + (CANALES[s.canal] || s.canal)].filter(Boolean).map(esc).join(' · ')}${grupo ? `<br>${esc(grupo)}` : ''}</p>
       ${avisos ? `<div class="dp-chips">${avisos}</div>` : ''}${s.estado === 'en_cola' && s.fuera_horario ? '<div class="dp-nota"><i class="fas fa-moon"></i> Llegó fuera de horario: se atenderá desde las 7:00.</div>' : ''}
       ${s.notas ? `<div class="dp-nota"><i class="fas fa-note-sticky"></i> ${esc(s.notas)}</div>` : ''}${accs ? `<div class="dp-acc">${accs}</div>` : ''}`;
   }
@@ -2027,8 +2040,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   function accionTxt(ev, s) {
     const d = ev.detalle || {}, it = s.items.find(i => i.id === ev.item_id), nom = it ? ` ${it.alojamiento}` : '';
     const full = esFullDay(s);
-    const campos = { check_in: full ? 'fecha' : 'entrada', check_out: 'salida', habitaciones: full ? 'grupo' : 'habitaciones', notas: 'notas', urgente: 'urgente', cliente_nombre: 'cliente', destino: 'destino' };
-    const val = (k, v) => k === 'habitaciones' ? (full ? paxTxt(v) : habTxt(v, unidadDeSolicitud(s).singular)) : k.startsWith('check') ? fCorta(v) : v === true ? 'sí' : v === false ? 'no' : (v ?? '—');
+    const campos = { check_in: full ? 'fecha' : 'entrada', check_out: 'salida', habitaciones: full ? 'grupo' : 'habitaciones', mascotas: 'mascotas', notas: 'notas', urgente: 'urgente', cliente_nombre: 'cliente', destino: 'destino' };
+    const val = (k, v) => k === 'mascotas' ? mascotasTxt(v) || 'ninguna' : k === 'habitaciones' ? (full ? paxTxt(v) : habTxt(v, unidadDeSolicitud(s).singular)) : k.startsWith('check') ? fCorta(v) : v === true ? 'sí' : v === false ? 'no' : (v ?? '—');
     switch (ev.accion) {
       case 'creada': return 'creó la solicitud' + (d.padre_id ? ` (alternativa de #${d.padre_id})` : '');
       case 'tomada': return 'la tomó';
@@ -2114,7 +2127,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const textoConsulta = g => 'Buenas, ¿me confirma disponibilidad y tarifa para:\n\n' + g.map(i => {
     const dist = (i.habitaciones_lista || []).length, uni = unidadDeItem(i);
     const oc = dist ? distLargo(i).replace(/\n/g, '\n  ') : habLargo(i.s.habitaciones, uni.singular).replace(/\n/g, '\n  ');
-    return `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${!dist && i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : oc}`;
+    return `• ${i.alojamiento}${i.plan ? ' · ' + i.plan : ''}${!dist && i.habitacion ? ' · ' + i.habitacion : ''}\n  ${fechasConsulta(i.s)}\n  ${esFullDay(i.s) ? paxTxt(i.s.habitaciones) + (i.s.habitaciones[0]?.ninos?.length ? ` · edades ${ninosTxt(i.s.habitaciones[0].ninos)}` : '') : oc}${i.s.mascotas?.length ? `\n  Llevan ${mascotasTxt(i.s.mascotas)}` : ''}`;
   }).join('\n\n') + '\n\n¡Gracias!';
   async function consultar(ids, sol) {
     if (!ids.length) return error(ERRORES.sin_items);
@@ -2652,6 +2665,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     // «A mano» (y al editar) es un reparto común, el de `habs`; `a.auto` deja a un alojamiento con el suyo propio.
     const sumar = hs => hs.reduce((a, h) => ({ adultos: a.adultos + h.adultos, ninos: [...a.ninos, ...h.ninos], infantes: a.infantes + h.infantes }), { adultos: 0, ninos: [], infantes: 0 });
     const grupos = { hospedaje: sumar(habBase), full_day: sumar(habBase) };
+    let mascotas = (s.mascotas || []).map(m => ({ ...m }));
     let grupo = grupos[inicial], habs = habBase, manual = !!editar || !!habitaciones?.length, edadAbierta = '';
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
     const modoBloqueado = !!editar || !!producto || !!pre?.length && !excursiones?.length;
@@ -3034,16 +3048,19 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         : `<button type="button" class="dp-op" data-edad-abrir="${i}:${j}" aria-pressed="true" aria-label="${tit}: ${anios(e)}. Cambiar">${anios(e)} <i class="fas fa-pen"></i></button>`}</div>`;
     }).join('');
     const pasosDe = (i, h, tope) => paso(i, 'adultos', 'Adultos', '18 años o más', h.adultos, 1, tope[0]) + paso(i, 'ninos', 'Niños', '2 a 17 años', h.ninos.length, 0, tope[1]) + paso(i, 'infantes', 'Infantes', 'menores de 2', h.infantes, 0, tope[2]) + (h.ninos.length ? `<div class="dp-eds">${edadesHtml(i, h.ninos)}</div>` : '');
+    const mascotasHtml = () => `<div class="dp-hab dp-masc" role="group" aria-label="Mascotas"><div class="dp-step"><span><i class="fas fa-paw" aria-hidden="true"></i> Mascotas</span><span class="dp-step-c">
+      <button type="button" data-masc="-1" aria-label="Quitar mascota"${mascotas.length ? '' : ' disabled'}>−</button><output aria-live="polite">${mascotas.length}</output><button type="button" data-masc="1" aria-label="Agregar mascota"${mascotas.length >= 6 ? ' disabled' : ''}>+</button></span></div>
+      <div class="dp-masc-l">${mascotas.length ? mascotas.map((m, j) => `<div class="dp-ops" role="group" aria-label="Mascota ${j + 1}">${Object.entries(MASCOTAS).map(([k, tx]) => `<button type="button" class="dp-op" data-masc-tipo="${j}:${k}" aria-pressed="${m.tipo === k}">${tx}</button>`).join('')}${m.tipo === 'otra' ? `<input type="text" maxlength="30" data-masc-cual="${j}" value="${esc(m.cual || '')}" placeholder="¿Cuál?" aria-label="Qué mascota es">` : ''}</div>`).join('') : '<span class="dp-linea">Si llevan, se le avisa al alojamiento al preguntar.</span>'}</div></div>`;
     function pintarHabs() {
       const uni = full ? UNIDAD_HAB : unidadActual(), apto = !full && opcionesActivas.some(a => a.alojamiento) && opcionesActivas.every(a => !a.alojamiento || infoDe(a)?.apto);
       const cab = b => `<div class="dp-cabz"><h4><b>2</b> Personas</h4>${b}</div>`;
       if (full || !manual) {
-        cHabs.innerHTML = `${cab(full || apto ? '' : `<button type="button" class="dp-bt" data-aco="manual"><i class="fas fa-sliders"></i> Ajustar ${uni.minPlural} a mano</button>`)}<div class="dp-hab">${pasosDe('g', grupo, full ? [60, 59, 59] : [60, 30, 6 * repartoGrupo(grupo).length])}</div>
+        cHabs.innerHTML = `${cab(full || apto ? '' : `<button type="button" class="dp-bt" data-aco="manual"><i class="fas fa-sliders"></i> Ajustar ${uni.minPlural} a mano</button>`)}<div class="dp-hab">${pasosDe('g', grupo, full ? [60, 59, 59] : [60, 30, 6 * repartoGrupo(grupo).length])}</div>${full ? '' : mascotasHtml()}
           ${full ? '' : `<div class="dp-linea"><i class="fas fa-wand-magic-sparkles"></i> ${apto ? 'Indica cuántos viajan en total.' : 'Cada alojamiento muestra su reparto.'}</div>`}`;
         return;
       }
       cHabs.innerHTML = `${cab(`<button type="button" class="dp-bt" data-aco="auto"><i class="fas fa-wand-magic-sparkles"></i> Repartir solo</button>`)}<div class="dp-linea"><b>${paxTxt([grupo])}</b> en ${plural(habs.length, uni.min, uni.minPlural)} · el mismo reparto para todos los alojamientos</div>
-        ${habs.map((h, i) => `<div class="dp-hab"><div class="dp-hab-cab"><span>${apto ? `Grupo${habs.length > 1 ? ' ' + (i + 1) : ''}` : `${uni.singular} ${i + 1}`}</span>${habs.length > 1 ? `<button type="button" class="dp-bt" data-hab-x="${i}"><i class="fas fa-trash-can"></i> Quitar</button>` : ''}</div>${pasosDe(i, h, [12, 8, 6])}</div>`).join('')}
+        ${habs.map((h, i) => `<div class="dp-hab"><div class="dp-hab-cab"><span>${apto ? `Grupo${habs.length > 1 ? ' ' + (i + 1) : ''}` : `${uni.singular} ${i + 1}`}</span>${habs.length > 1 ? `<button type="button" class="dp-bt" data-hab-x="${i}"><i class="fas fa-trash-can"></i> Quitar</button>` : ''}</div>${pasosDe(i, h, [12, 8, 6])}</div>`).join('')}${mascotasHtml()}
         <div class="dp-acc"><button type="button" class="dp-bt" data-hab-mas${habs.length >= 20 ? ' disabled' : ''}><i class="fas fa-plus"></i> Otra ${uni.min}</button></div>`;
     }
     // Repinta sin perder el foco del botón que se acaba de tocar.
@@ -3057,7 +3074,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       pintarBotonesFecha(f);
       const n = !full && f.check_in.value && f.check_out.value > f.check_in.value ? noches({ check_in: f.check_in.value, check_out: f.check_out.value }) : 0;
       const na = opcionesActivas.filter(a => a.alojamiento).length;
-      res.innerHTML = `<b>${esc([full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), paxTxt([grupo]), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · '))}</b><span data-aviso-env></span>`;
+      res.innerHTML = `<b>${esc([full ? f.check_in.value && fCorta(f.check_in.value) : n && plural(n, 'noche'), paxTxt([grupo]), !full && mascotasTxt(mascotas), na && plural(na, full ? 'excursión' : 'alojamiento', full ? 'excursiones' : 'alojamientos')].filter(Boolean).join(' · '))}</b><span data-aviso-env></span>`;
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
       pintarEstados();
       evaluarStops();
@@ -3234,6 +3251,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     f.addEventListener('input', e => {
       const t = e.target;
       if (t.dataset.num) return escribirNumero(t);
+      if (t.dataset.mascCual) { mascotas[+t.dataset.mascCual].cual = t.value; return; }
       if (t.name === 'destino') destAuto = false;
       if (t.dataset.dest !== undefined) { buscarDestino(t); return; }
       if (t.dataset.campo) { const [i, k] = t.dataset.campo.split(':'); opcionesActivas[+i][k] = t.value; return; }
@@ -3359,6 +3377,14 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         if (!cHabs.contains(document.activeElement)) cHabs.querySelector(`[data-paso^="${i}:${k}:"]:not(:disabled)`)?.focus();
         return;
       }
+      if (d.masc) {
+        if (+d.masc > 0) mascotas.push({ tipo: 'perro' }); else mascotas.pop();
+        tocado = true; repintar(); if (!cHabs.contains(document.activeElement)) cHabs.querySelector('[data-masc]:not(:disabled)')?.focus(); return;
+      }
+      if (d.mascTipo) {
+        const [j, k] = d.mascTipo.split(':'); mascotas[+j] = { tipo: k }; tocado = true; repintar();
+        if (k === 'otra') cHabs.querySelector(`[data-masc-cual="${j}"]`)?.focus(); return;
+      }
       if (d.habMas !== undefined) { habs.push({ adultos: 2, ninos: [], infantes: 0 }); sincronizar(); repintar(); return; }
       if (d.habX) {
         const [x] = habs.splice(+d.habX, 1);
@@ -3385,6 +3411,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (!full && f.check_out.value <= f.check_in.value) return error(ERRORES.salida_antes_de_entrada);
       if (grupo.adultos + grupo.ninos.length + grupo.infantes > 60) return error(ERRORES.personas_invalidas);
       if (grupo.ninos.some(e => e == null)) { const x = cHabs.querySelector('[data-edad]'); x?.closest('.dp-ed').classList.add('falta'); x?.focus(); return error('Toca la edad de cada niño'); }
+      const sinCual = full ? -1 : mascotas.findIndex(m => m.tipo === 'otra' && !String(m.cual || '').trim());
+      if (sinCual >= 0) { cHabs.querySelector(`[data-masc-cual="${sinCual}"]`)?.focus(); return error(ERRORES.mascotas_invalidas); }
       opcionesActivas.forEach(alCambiar);
       const listo = ocupado(btnEnv);
       try {
@@ -3397,7 +3425,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         const nAuto = auto ? van.filter(a => auto.ids.has(a.producto_id)).length : 0;
         const notaAuto = nAuto ? `Sin alojamiento específico: se consultaron ${nAuto === 1 ? 'el más pedido' : `los ${nAuto} más pedidos`} de ${auto.destino}. El cliente acepta cualquiera con cupo.` : '';
         const base = { cliente_nombre: f.cliente.value.trim(), destino: f.destino.value.trim(), tipo_servicio: full ? 'full_day' : 'hospedaje', check_in: f.check_in.value, check_out: full ? f.check_in.value : f.check_out.value,
-          urgente: f.urgente.checked, notas: [notaAuto, f.notas.value.trim()].filter(Boolean).join(' ').slice(0, 1000) };
+          mascotas: full ? [] : mascotas, urgente: f.urgente.checked, notas: [notaAuto, f.notas.value.trim()].filter(Boolean).join(' ').slice(0, 1000) };
         const paquetes = agruparEnvio(van.map(a => ({ a, habs: editar && !full ? habs : repartoDe(a) }))).map(g => ({ alos: g.entradas.map(x => x.a),
           p: { ...base, habitaciones: g.habitaciones.map(h => ({ adultos: h.adultos, ninos: h.ninos.map(Number), infantes: h.infantes })), items: g.entradas.map(x => itemDe(x.a, x.habs)) } }));
         if (editar) {
