@@ -1285,11 +1285,13 @@ export const textoWa = (t, esc) => esc(t)
   .replace(/(^|[^\p{L}\p{N}_/])_(\S(?:[^_\n]*\S)?)_(?![\p{L}\p{N}_/])/gu, '$1<em>$2</em>');
 // La nota de voz con la que Lyra se presenta (AUDIO_PRESENTACION en lyra-proveedores) se guarda en el chat solo como texto.
 // Se reconoce por una frase propia de esa grabación: si Lyra manda otra, no suena esta debajo de un texto que no es el suyo.
-const VOZ_LYRA = { bucket: 'voz-generados', ruta: 'lyra/presentacion-proveedores-v1.ogg', dice: 'la señorita Gilda ya no está trabajando con nosotros' };
+// Los mensajes que dicen «Gilda» quedan solo con el texto: esa grabación se reemplazó el 30-dic y ya no existe.
+const VOZ_LYRA = { bucket: 'voz-generados', dice: 'la señorita Andreina ya no está trabajando con nosotros',
+  conSaludo: 'lyra/presentacion-proveedores-v1.ogg', sinSaludo: 'lyra/presentacion-proveedores-v1-sin-saludo.ogg' };
 const MARCA_VOZ = /^🎤 Nota de voz: «([\s\S]*)»$/;
 export const vozDeMensaje = m => {
   const g = m.general, lyra = m.autor === 'lyra' && MARCA_VOZ.exec(m.texto || '')?.[1];
-  if (lyra) return { dice: lyra, ...(lyra.includes(VOZ_LYRA.dice) ? { bucket: VOZ_LYRA.bucket, ruta: VOZ_LYRA.ruta } : {}) };
+  if (lyra) return { dice: lyra, ...(lyra.includes(VOZ_LYRA.dice) ? { bucket: VOZ_LYRA.bucket, ruta: lyra.startsWith('Hola') ? VOZ_LYRA.conSaludo : VOZ_LYRA.sinSaludo } : {}) };
   return g?.audio ? { dice: g.transcripcion || '', ...(g.ruta ? { bucket: 'proveedores-archivos', ruta: g.ruta } : {}) } : null;
 };
 export const minSeg = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
