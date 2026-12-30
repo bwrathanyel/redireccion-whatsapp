@@ -28330,9 +28330,22 @@ function pmtLineas(t) {
   const v = t.precios || {}, n = t.precios_netos || {}, g = new Map();
   Object.keys(n).forEach(k => {
     const a = Number(v[k]), b = Number(n[k]); if (!(a > 0) || !(b >= 0)) return;
-    const c = a + '|' + b; if (!g.has(c)) g.set(c, { a, b, ks: [] }); g.get(c).ks.push(PMT_CLAVE(k));
+    const c = a + '|' + b; if (!g.has(c)) g.set(c, { a, b, k, ks: [] }); g.get(c).ks.push(PMT_CLAVE(k));
   });
   return [...g.values()];
+}
+// Tarifa que publica el proveedor y el % que él nos comisiona; null si el costo guardado no sigue la regla del producto.
+function pmtComision(t, k, venta, costo) {
+  const base = Number(t.comisionable?.[k]);
+  if (base > 0) return { tarifa: base, pct: Number(t.porcentaje) };
+  if (!t.modo) return null;
+  const total = Number(t.porcentaje), lotus = t.modo === 'sobre_proveedor' ? Number(t.recargo) : t.modo === 'recargo' ? total : 0;
+  const pct = t.modo === 'sobre_proveedor' ? total - lotus : t.modo === 'comision' ? total : 0;
+  const cuadra = (tarifa, recargo) => Math.abs(tarifa * (1 + recargo / 100) - venta) <= 1.5;
+  const tarifa = costo / (1 - pct / 100);
+  if (cuadra(tarifa, lotus)) return { tarifa, pct };
+  // Tarifa no comisionable dentro de un producto con comisión: Lotus suma el total y el costo es lo publicado.
+  return cuadra(costo, total) ? { tarifa: costo, pct: 0 } : null;
 }
 async function pmtCargar(p) {
   const wrap = document.getElementById('prov-margen-tarifas-wrap'), caja = document.getElementById('prov-margen-tarifas');
@@ -28348,19 +28361,21 @@ async function pmtCargar(p) {
     const base = t.precios?.base === 'habitacion' ? 'por habitación' : t.precios?.base === 'grupo' ? 'por grupo' : t.precios?.base ? 'por persona' : '';
     const vent = (t.ventanas || []).map(w => w.texto).filter(Boolean).join(' · ');
     const sub = [t.plan, base, vent].filter(Boolean).map(esc).join(' · ');
-    const cab = multi && t.producto_id !== prod ? `<tr><td colspan="5" style="padding-top:10px"><b>${esc(t.producto)}</b></td></tr>` : '';
+    const cab = multi && t.producto_id !== prod ? `<tr><td colspan="6" style="padding-top:10px"><b>${esc(t.producto)}</b></td></tr>` : '';
     prod = t.producto_id;
     return cab + pmtLineas(t).map((l, i) => {
-      const m = l.a - l.b, neg = m < 0;
+      const m = l.a - l.b, neg = m < 0, c = pmtComision(t, l.k, l.a, l.b);
+      const com = c ? `$${pmtNum(c.tarifa)}${mon}<small style="display:block;color:var(--muted)">${c.pct > 0 ? `te dan ${prvPct(c.pct)} · $${pmtNum(c.tarifa - l.b)}` : 'no comisiona'}</small>`
+        : '—<small style="display:block;color:var(--muted)">revisar</small>';
       return `<tr><td>${i ? '' : `<b>${esc(t.habitacion || t.producto)}</b>${sub ? `<small style="display:block;color:var(--muted)">${sub}</small>` : ''}`}</td>
-        <td>${esc(l.ks.join(' / '))}</td><td style="text-align:right">$${pmtNum(l.a)}${mon}</td><td style="text-align:right">$${pmtNum(l.b)}${mon}</td>
+        <td>${esc(l.ks.join(' / '))}</td><td style="text-align:right">${com}</td><td style="text-align:right">$${pmtNum(l.a)}${mon}</td><td style="text-align:right">$${pmtNum(l.b)}${mon}</td>
         <td style="text-align:right;font-weight:700;color:var(${neg ? '--red' : '--green'})">${neg ? '−' : '+'}$${pmtNum(Math.abs(m))} · ${prvPct(prpMargenReal(l.a, l.b, t.recargo))}</td></tr>`;
     }).join('');
   }).join('');
   caja.innerHTML = `<div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse;font-size:12.5px">
-    <thead><tr style="text-align:left;color:var(--muted)"><th>Habitación</th><th>Tarifa</th><th style="text-align:right">Venta (rack)</th><th style="text-align:right">Costo</th><th style="text-align:right">Margen</th></tr></thead>
+    <thead><tr style="text-align:left;color:var(--muted)"><th>Habitación</th><th>Tarifa</th><th style="text-align:right">Comisionable</th><th style="text-align:right">Venta (rack)</th><th style="text-align:right">Costo</th><th style="text-align:right">Margen</th></tr></thead>
     <tbody>${filas}</tbody></table></div>
-    <div class="csub" style="margin-top:6px">Margen = venta − costo; el % es ${ts.some(t => t.recargo != null) ? 'sobre el precio del proveedor en los productos con esa forma y sobre la venta en los demás' : 'sobre la venta'}. Solo tarifas vigentes con costo cargado.</div>`;
+    <div class="csub" style="margin-top:6px">Margen = venta − costo; el % es ${ts.some(t => t.recargo != null) ? 'sobre el precio del proveedor en los productos con esa forma y sobre la venta en los demás' : 'sobre la venta'}. Comisionable = tarifa del proveedor; lo que te dan ya está contado en el margen. «Revisar»: el costo guardado no sigue el % del producto. Solo tarifas vigentes con costo cargado.</div>`;
   wrap.hidden = false;
 }
 // Productos del tarifario con este proveedor (Fase 2.1): de ahí nace la CxP de cada servicio vendido.
@@ -54266,6 +54281,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-tarifa-comisionable-proveedor', roles: ['admin', 'administrativo'], emoji: '🤝', titulo: 'Proveedores: ya se ve la tarifa comisionable', texto: 'En la ficha del proveedor, la tabla de margen suma la columna «Comisionable»: la tarifa que publica el proveedor, el porcentaje que te dan y cuánto es. Si dice «revisar», el costo cargado no coincide con el porcentaje del producto.' },
   { fecha: '2026-12-30', id: '2026-12-30-buscador-alojamientos-precio', roles: ROLES_TODOS, emoji: '🔎', titulo: 'Cotizaciones: el buscador de alojamientos ya muestra el precio', texto: 'Al buscar un alojamiento ves su precio en la misma lista. Sin fechas es un «desde»; con fechas y adultos es el total que va a quedar al elegirlo. Puedes filtrar por destino, tipo y plan, o poner el más barato primero.' },
   { fecha: '2026-12-30', id: '2026-12-30-pdf-sobre-alojamiento', roles: ROLES_TODOS, emoji: '🏝️', titulo: 'El PDF de la cotización ahora presenta el alojamiento', texto: 'El PDF trae «Sobre el alojamiento», con una descripción corta, los servicios y los datos de la habitación, y toma un color según el destino: azul en Los Roques, turquesa en la playa, verde en montaña y selva, violeta en las ciudades. Algunos alojamientos todavía salen sin descripción porque falta revisar su ficha. Si no cabe en una hoja, la descripción se omite.' },
   { fecha: '2026-12-30', id: '2026-12-30-plan-al-editar', roles: ROLES_TODOS, emoji: '💳', titulo: 'Al corregir una cotización, el plan de pagos se mantiene', texto: 'Si editas una cotización que tenía plan de pagos, ahora vuelve encendido con la inicial, las cuotas y la forma de pago que elegiste. Al guardar la revisión se calcula de nuevo con el precio y la fecha de hoy, y el PDF sale con esos montos. Para quitarlo, toca «Quitar».' },
