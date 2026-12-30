@@ -45166,7 +45166,9 @@ async function cbDatosPdfVentas(c) {
   const datos = cbDatosPdf(c), items = c.items || [], ops = cbConOpciones(items) ? cbOpciones(items) : [];
   const grupos = ops.length > 1 ? ops : [{ propios: items, comunes: [], items }];
   const [asesor, estadiasComunes, ...estadias] = await Promise.all([cbAsesorPdf(c), cbEstadiasPdf(grupos[0].comunes, true), ...grupos.map(g => cbEstadiasPdf(g.propios, grupos.length > 1))]);
-  return { ...datos, cot: c, asesor, estadiasComunes, comunes: grupos[0].comunes,
+  // Explicación de cada paseo: solo de fichas confirmadas (mismo filtro que «Sobre el alojamiento»).
+  const fichasTour = Object.fromEntries(await Promise.all(items.filter(it => ['fullday', 'tour'].includes(it.tipo) && it.producto_id).map(async it => [cbTitulo(it), cbSobrePdf(it, await cbFichaPdf(Number(it.producto_id)), true).sobre])));
+  return { ...datos, fichasTour, cot: c, asesor, estadiasComunes, comunes: grupos[0].comunes,
     grupos: grupos.map((g, k) => ({ ...g, estadias: estadias[k], filas: datos.opciones[k].tabla.filas, totalTxt: datos.opciones[k].tabla.totales[0][1] })) };
 }
 // El traslado de tarifa fija es solo de Margarita (Coche comparte aeropuerto pero lleva ferry).
@@ -49839,7 +49841,33 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   // Un texto suelto que puede pasar de una hoja: renglón por renglón.
   const parrafo = (t, size, lh, rgb = C.gris) => texto(t, X0, W, size, rgb, 'normal', lh).ls.forEach(l => poner({ h: lh, pintar: y0 => { font('normal', size, rgb); doc.text(l, X0, y0 + size); } }));
 
+  // «Qué incluye» en pastillas con ícono. Lo que va entre paréntesis y vale para todo queda de nota debajo: no se pierde ni se reescribe nada.
+  const partesIncluye = t => {
+    const ps = String(t || '').split(/,\s*(?![^(]*\))|(?<=[^\s.])\.\s+(?=[\p{Lu}(])/u).map(s => s.trim().replace(/[.,]$/, '')).filter(Boolean), notas = [], items = [];
+    ps.forEach(p => { const n = /^\(([^()]+)\)$/.exec(p); if (n) { notas.push(mayus(n[1])); return; } const fin = /^(.{25,}?)\s*\(([^()]{20,})\)$/.exec(p); if (fin) { notas.push(mayus(fin[2])); p = fin[1]; } items.push(mayus(p.replace(/^incluye\s+/i, ''))); });
+    return items.length >= 3 && items.every(p => p.length <= 62 && !/[():]/.test(p.replace(/\([^()]*\)/g, ''))) ? { items, notas } : null;
+  };
+  const iconoIncluye = (t, x, y0, rgb) => {
+    const l = (a, b, c2, d) => doc.line(x + a, y0 + b, x + c2, y0 + d);
+    if (/desayun|merienda|caf[eé]|snack/i.test(t)) { doc.setDrawColor(...rgb); doc.setLineWidth(.95); doc.setLineCap('round'); doc.roundedRect(x + .8, y0 + 3.2, 5.6, 4.6, 1.2, 1.2, 'S'); doc.circle(x + 7.2, y0 + 5.2, 1.2, 'S'); l(2.6, .6, 2.6, 1.8); l(4.6, .6, 4.6, 1.8); doc.setLineCap('butt'); }
+    else if (/almuerzo|lunch|\bcena|comida/i.test(t)) icono('comedor', x, y0, rgb);
+    else if (/bebida|c[oó]ctel|\bbar\b/i.test(t)) icono('bar', x, y0, rgb);
+    else if (/wi-?fi|internet|piscina|playa|toldo|aire acond|gimnasio|estacionam/i.test(t)) icono(t, x, y0, rgb);
+    else { doc.setDrawColor(...rgb); doc.setLineWidth(1.5); doc.setLineCap('round'); l(1.2, 4.9, 3.5, 7.2); l(3.5, 7.2, 7.9, 1.9); doc.setLineCap('butt'); }
+  };
+  const cajaPastillas = (i, x, w) => {
+    const d = ajuste?.sinPastillas ? null : partesIncluye(i.texto); if (!d) return null;
+    const ac = acDoc || C.ambarOsc, hP = denso ? 15.5 : 18.5, sep = denso ? 3 : 5, lugar = []; let cx = 0, fila = 0; font('medium', 8.6);
+    for (const t of d.items) { const s = pdfSinEmojis(t), a = doc.getTextWidth(s) + 28; if (a > w) return null; if (cx && cx + a > w) { cx = 0; fila++; } lugar.push([s, cx, fila, a]); cx += a + 5; }
+    const cab = i.titulo ? texto(i.titulo, x, w, 9.3, C.txt, 'semibold', 14) : aire(1), nota = d.notas.length ? texto(d.notas.join('  ·  '), x, w, 8, C.gris, 'normal', 11) : aire(0), hG = (fila + 1) * (hP + sep);
+    return { h: cab.h + hG + nota.h + 3, pintar: y0 => {
+      cab.pintar(y0); const g = y0 + cab.h;
+      lugar.forEach(([s, px, f, a]) => { const yy = g + f * (hP + sep); doc.setFillColor(...tinte(ac, .9)); doc.roundedRect(x + px, yy, a, hP, hP / 2, hP / 2, 'F'); iconoIncluye(s, x + px + 8, yy + hP / 2 - 4.5, ac); font('medium', 8.6, C.txt); doc.text(s, x + px + 21, yy + hP / 2 + 3); });
+      nota.pintar(g + hG - 1);
+    } };
+  };
   const cajaIncluye = (i, x, w) => {
+    const bonita = cajaPastillas(i, x, w); if (bonita) return bonita;
     const cajas = [i.titulo && texto(i.titulo, x + 16, w - 16, 9.3, C.txt, 'semibold', 13), i.texto && texto(i.texto, x + 16, w - 16, 8.8, C.gris, 'normal', LH), aire(denso ? 2 : 3)].filter(Boolean), p = pila(cajas);
     return { h: p.h, pintar: y0 => {
       doc.setDrawColor(...C.verde); doc.setLineWidth(1.6); doc.setLineCap('round'); doc.line(x + 1, y0 + 5.8, x + 3.8, y0 + 8.4); doc.line(x + 3.8, y0 + 8.4, x + 9, y0 + 2.2); doc.setLineCap('butt');
@@ -49881,14 +49909,21 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   };
   const ponerSobre = (e, size) => { poner(cajaSobre(e, size)); if (e.it.producto_id) presentados.add(e.it.producto_id); };
   // «Qué incluye» y «Tenga en cuenta» en dos columnas; si juntas no caben en una hoja, una debajo de la otra.
-  const ponerCondiciones = (e, size = 12) => {
+  const ponerCondiciones = (e, size = 12, de = '') => {
     const g = e.it.garantia, avisa = g || e.noIncluye.length; if (!e.incluye.length && !avisa) return;
-    const izq = (x, w) => e.incluye.length ? [titulo('Qué incluye', x, size, acento(e)), ...e.incluye.map(i => cajaIncluye(i, x, w))] : [];
+    const izq = (x, w) => e.incluye.length ? [titulo(`Qué incluye${de}`, x, size, acento(e)), ...e.incluye.map(i => cajaIncluye(i, x, w))] : [];
     const paq = e.it.paq?.dias ? e.it.paq : null;
-    const der = (x, w) => avisa ? [titulo(paq && !g ? 'No incluye' : 'Tenga en cuenta', x, size, acento(e)),
+    const der = (x, w) => avisa ? [titulo((paq && !g ? 'No incluye' : 'Tenga en cuenta') + de, x, size, acento(e)),
       ...(g ? [texto(cbGarantiaMonto(g) ? `Depósito de ${cbGarantiaMonto(g)}${/por habitaci/i.test(g) ? ' por habitación' : ''} al llegar, no incluido en el total` : 'Garantía al llegar, no incluida en el total', x, w, 9.3, C.txt, 'semibold', 13), texto(g, x, w, 8.8, C.gris, 'normal', LH), aire(3)] : []),
       ...(paq && g ? [texto('No incluye', x, w, 9.3, C.txt, 'semibold', 13)] : []), ...e.noIncluye.map(t => paq ? cajaAparte(t, x, w) : texto(t, x, w, 8.8, C.gris, 'normal', LH)),
       ...(paq?.nota ? [aire(2), texto(paq.nota, x, w, 8.3, C.ambarOsc, 'medium', 12)] : [])] : [];
+    // Con pastillas, a todo el ancho: en media hoja quedarían una por renglón.
+    if (e.incluye.some(i => cajaPastillas(i, X0, W))) {
+      const [t, ...resto] = izq(X0, W); poner(pila([t, resto[0]])); resto.slice(1).forEach(k => poner(k));
+      const aviso = denso && !g && !paq ? texto(`Tenga en cuenta: ${e.noIncluye.join('  ·  ')}`, X0, W, 8.8, C.gris, 'normal', LH) : null;
+      if (avisa) { if (aviso) poner(aviso); else { y += 2; const [t2, p2, ...r2] = der(X0, W); poner(pila([t2, p2])); r2.forEach(k => poner(k)); } }
+      y += denso ? 5 : 7; return;
+    }
     if (e.incluye.length && avisa) {
       const w = (W - 22) / 2, a = pila(izq(X0, w)), b = pila(der(X0 + w + 22, w)), h = Math.max(a.h, b.h);
       if (h <= ALTO) { poner({ h, pintar: y0 => { a.pintar(y0); b.pintar(y0); } }, 6); return; }
@@ -50033,6 +50068,127 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     ]), denso ? 9 : 12);
   };
 
+  // ---- Itinerario (dueño 2026-12-30): los servicios contados por fecha y con el paisaje del destino. Solo usa datos de la cotización y de las fichas.
+  const CIUDADES = { CCS: 'Caracas', LRV: 'Los Roques', PMV: 'Margarita', VLN: 'Valencia', MAR: 'Maracaibo', MRD: 'Mérida', VIG: 'El Vigía', BLA: 'Barcelona', CBL: 'Ciudad Bolívar', CAJ: 'Canaima', PZO: 'Puerto Ordaz', STD: 'Santo Domingo del Táchira', BRM: 'Barquisimeto' };
+  const paisaje = destino => ['mar', 'mar', 'montana', 'selva', 'ciudad'][CB_ACENTOS.findIndex(([rgb]) => String(rgb) === String(cbAcentoPdf(destino)))] || '';
+  // Silueta del destino al pie de la portada: olas, montañas, tepuyes o ciudad.
+  const pintarPaisaje = (tipo, base, rgb) => {
+    const forma = (pts, dy, k) => { doc.setFillColor(...tinte(rgb, k)); doc.lines([[0, -dy - 1.5], ...pts, [0, dy + 1.5 - pts.reduce((s, p) => s + p.at(-1), 0)]], 0, base + 1.5, [1, 1], 'F', true); };
+    const olas = (n, a) => Array.from({ length: n }, () => { const w = 612 / n; return [w * .35, -a, w * .65, a, w, 0]; });
+    const quebrada = alturas => { const w = 612 / (alturas.length - 1); return alturas.slice(1).map((h, i) => [w, alturas[i] - h]); };
+    if (tipo === 'mar') { op(.55); forma(olas(5, 11), 17, .45); op(1); forma(olas(7, 8), 9, 0); }
+    else if (tipo === 'montana') { op(.6); forma(quebrada([14, 30, 18, 38, 22, 34, 16, 40, 24, 30, 14]), 14, .4); op(1); forma(quebrada([6, 14, 8, 20, 10, 16, 6, 18, 9, 15, 6]), 6, 0); }
+    else if (tipo === 'selva') { op(.6); forma([[70, 0], [14, -20], [90, 0], [16, 20], [110, 0], [12, -27], [120, 0], [18, 27], [162, 0]], 9, .4); op(1); forma(olas(17, 9), 9, 0); }
+    else if (tipo === 'ciudad') { op(.6); const hs = [16, 28, 12, 34, 20, 26, 14, 38, 22, 30, 12, 24, 36, 18, 28, 14, 32]; forma(hs.flatMap((h, i) => [[36, 0], ...(i < hs.length - 1 ? [[0, h - hs[i + 1]]] : [])]), hs[0], .4); op(1); forma([[612, 0]], 7, 0); }
+  };
+  // «07:00-07:45 am», «1645 - 1800»: salida y llegada. Lo que no se entiende con certeza sale tal como lo escribió el asesor.
+  const horasDe = t => {
+    const s = String(t || ''), pm = /p\.?\s*m/i.test(s), am = /a\.?\s*m/i.test(s), hs = [...s.matchAll(/(\d{1,2})\s*[:.]?\s*([0-5]\d)(?!\d)/g)].map(m => [+m[1], m[2]]);
+    if (!hs.length || hs.length > 2 || hs.some(([n]) => n > 23) || (am && pm) || (!am && !pm && hs.at(-1)[0] < 12)) return null;
+    let n = hs.map(([h]) => pm && h < 12 ? h + 12 : h); if (hs.length === 2 && n[0] > n[1]) n = [hs[0][0], n[1]];
+    return n.map((h, i) => `${h % 12 || 12}:${hs[i][1]} ${h >= 12 ? 'pm' : 'am'}`);
+  };
+  const dibujo = (n, cx, cy, rgb) => {
+    doc.setDrawColor(...rgb); doc.setFillColor(...rgb); doc.setLineWidth(1); doc.setLineCap('round'); doc.setLineJoin('round');
+    const x = cx - 4.5, y0 = cy - 4.5, l = (a, b, c2, d) => doc.line(x + a, y0 + b, x + c2, y0 + d);
+    if (n === 'avion') doc.lines([[3.1, -3.1], [-6.2, -2], [1, -1], [7, 1], [1.8, -1.8], [1.5, -.5], [.6, .6], [-.5, 1.5], [-1.8, 1.8], [1, 7], [-1, 1], [-2, -6.2], [-3.1, 3.1], [.2, 1.8], [-.7, .7], [-1.2, -2.4], [-2.4, -1.2], [.7, -.7]], x + 1.7, y0 + 6.9, [.86, .86], 'F', true);
+    else if (n === 'barco') { doc.lines([[8.6, 0], [-1.6, 2.6], [-5.4, 0]], x + .2, y0 + 5.4, [1, 1], 'F', true); l(4.5, .4, 4.5, 5); doc.lines([[3, 3.6], [-3, 0]], x + 5, y0 + .8, [1, 1], 'F', true); }
+    else if (n === 'auto') { doc.roundedRect(x + .3, y0 + 1.8, 8.4, 4.6, 1, 1, 'S'); l(.6, 4, 8.4, 4); l(4.5, 1.8, 4.5, 4); doc.circle(x + 2.5, y0 + 7, 1.1, 'F'); doc.circle(x + 6.5, y0 + 7, 1.1, 'F'); }
+    else icono(n === 'cama' ? 'cama' : n === 'salida' ? 'cama' : 'terraza', x, y0, rgb);
+    doc.setLineCap('butt'); doc.setLineJoin('miter');
+  };
+  let porDia = false; // el recorrido del paquete ya quedó contado en las fichas: no se repite como «Itinerario»
+  // Entra por fechas si tiene entrada y salida, y el paquete no trae más días que fechas.
+  const conViaje = it => !!(it.ida && it.vuelta) && !((it.paq?.dias?.length || 0) > (+cbNoches(it.ida, it.vuelta) || 0) + 1);
+  const sucesosDe = (ests, otros, marco) => {
+    const l = [], pone = (iso, orden, ic, t, hora, lineas, libre, foto) => { if (iso) l.push({ iso, orden, ic, t, hora: hora || '', lineas: lineas.filter(Boolean), libre, foto }); };
+    const extra = it => String(it.extra || '').trim().replace(/\n+/g, ' · '), ciudad = x => CIUDADES[String(x || '').trim()] || String(x || '').trim();
+    const viaje = (a, b, k) => [a, b].filter(Boolean).join(k), varios = ests.length > 1, dichos = new Set();
+    const desde = marco?.[0] || ests.map(e => e.it.ida).sort()[0], fin = marco?.[1] || ests.map(e => e.it.vuelta).sort().at(-1);
+    ests.forEach(e => {
+      const it = e.it, dp = it.paq?.dias || [], lugar = it.paq ? (it.tipo === 'hotel' ? ` a ${cbBonito(cbTitulo(it))}` : '') : ` a ${nombreDe(it)}`;
+      const entra = e.entrada && `entrada desde ${e.entrada}`, sale = e.salida && `hasta ${/^1:/.test(e.salida) ? 'la' : 'las'} ${e.salida}`;
+      const hasta = dp.length === (+cbNoches(it.ida, it.vuelta) || 0) + 1, foto = varios ? e.imgs[0] : null;
+      // Un hotel repetido se presenta una sola vez. Con varios, lo de la habitación va en su llegada.
+      const sobre = sinSobre || dichos.has(nombreDe(it)) ? [] : [e.sobre, varios && !denso && e.habitacion?.length ? `Su habitación: ${e.habitacion.join('  ·  ')}` : ''];
+      dichos.add(nombreDe(it));
+      if (dp.length) porDia = true;
+      // Paquete con recorrido: cada día va en la ficha de su fecha, contando desde la entrada.
+      dp.forEach((d, i) => pone(new Date(Date.parse(`${it.ida}T12:00:00Z`) + i * 864e5).toISOString().slice(0, 10), 2.5, 'tour', d.titulo || `Día ${i + 1}`, '', [
+        ...(denso || ajuste?.paginar || ajuste?.corte != null ? [d.puntos.join('  ·  ')] : d.puntos.map(p => `•  ${p}`)), ...(!i ? [mayus(entra || ''), cbHabitaciones(it) > 1 ? repartoCorto(it) : '', ...sobre] : []), hasta && i === dp.length - 1 && sale ? `Salida ${sale}` : ''], '', !i && foto));
+      if (!dp.length) pone(it.ida, 3, 'cama', `Llegada${lugar}`, '', [[habDe(it), planDe(it), nochesDe(it), entra].filter(Boolean).join('  ·  '), ...(cbHabitaciones(it) > 1 ? [repartoCorto(it)] : []), ...sobre], '', foto);
+      if (!hasta) pone(it.vuelta, 1, 'salida', dp.length ? 'Salida' : `Salida${lugar.replace(/^ a /, ' de ')}`, '', [sale]);
+    });
+    otros.forEach(o => {
+      const tp = o.tipo || 'boleto';
+      if (tp === 'boleto') {
+        const p = String(o.ruta || '').split(/\s*[-–⇄↔→]\s*/).filter(Boolean), a = ciudad(o.origen || p[0]), b = ciudad(o.destino || p[1]);
+        const vuelo = (iso, hora, de, hasta, orden, mas) => { const h = horasDe(hora); pone(iso, orden, 'avion', `Vuelo ${viaje(de, hasta, ' – ')}`, h?.[0], [[o.aerolinea, h?.[1] && `llegada ${h[1]}`, !h && (hora ? `horario ${hora}` : 'hora por confirmar')].filter(Boolean).join('  ·  '), mas]); };
+        vuelo(o.ida, o.ida_hora, a, b, 1, extra(o)); if (o.viaje !== 'ow') vuelo(o.vuelta, o.vuelta_hora, b, a, 3);
+      } else if (tp === 'ferry') {
+        const [a, b] = String(o.ruta || '').split(/\s*[⇄↔→]\s*/), barco = [`Naviera ${CB_FERRY_NAVIERA}`, o.buque, o.clase && `clase ${o.clase}`, +o.vehiculos ? `vehículo: ${cbFerryVehTexto(o)}` : ''].filter(Boolean).join('  ·  '), hr = h => cbHoraPdf(h) || h || '';
+        pone(o.ida, 1, 'barco', `Ferry ${viaje(a, b, ' – ')}`, hr(o.ida_hora), [barco + (o.ida_hora ? '' : '  ·  hora por confirmar'), CB_FERRY_REQ.filter(r => +o.vehiculos || !/^Con vehículo/.test(r)).join(' '), extra(o)]);
+        if (o.viaje === 'rt') pone(o.vuelta, 3, 'barco', `Ferry ${viaje(b, a, ' – ')}`, hr(o.vuelta_hora), [o.vuelta_hora ? '' : 'hora por confirmar']);
+      } else if (tp === 'traslado') {
+        const p = String(o.ruta || '').split(/\s+[-–]\s+/).map(x => x.replace(/^Aeropuerto [A-Z]{3}$/, 'aeropuerto').replace(/^Hotel$/, 'hotel').replace(/^Puerto /, 'puerto '));
+        pone(o.ida, 2, 'auto', `Traslado ${viaje(p[0], p[1], ' – ')}`, '', [extra(o)]); if (o.vuelta) pone(o.vuelta, 2, 'auto', `Traslado ${viaje(p[1], p[2] || p[0], ' – ')}`, '', []);
+      } else {
+        // Sin día elegido (el formulario deja la fecha de entrada): no se le asigna uno; va aparte, antes de la salida (dueño 2026-12-30).
+        const libre = !o.ida || o.ida === desde ? (tp === 'fullday' || tp === 'tour' ? 'paseo' : !o.ida && 'otro') : '';
+        pone(libre ? fin : o.ida, libre ? 0 : 4, 'tour', nombreDe(o), '', [sinSobre && datos.planVista ? cbFrases(datos.fichasTour?.[cbTitulo(o)])[0] : datos.fichasTour?.[cbTitulo(o)], extra(o)], libre);
+      }
+    });
+    return l.sort((a, b) => a.iso.localeCompare(b.iso) || a.orden - b.orden);
+  };
+  const ponerViaje = (ests, otros, items, g, fotos, marco) => { // sin alojamientos: lo común a todas las opciones
+    const solo = ests.length === 1 ? ests[0] : null, it = ests[0]?.it || {}, lugares = [...new Set(ests.map(e => e.destino).filter(Boolean))];
+    const ac = acDoc || (!ests.length && grupos.map(acentoDe).every((x, i, l) => String(x) === String(l[0])) && acentoDe(grupos[0])) || C.ambarOsc, dias = [], HT = denso ? 38 : 49, chico = denso && !!datos.planVista; // con plan de pagos y la hoja llena, el detalle corto va al lado del título
+    sucesosDe(ests, otros, marco).forEach(s => { const libre = !!s.libre; if (dias.at(-1)?.iso !== s.iso || dias.at(-1).libre !== libre) dias.push({ iso: s.iso, libre, ss: [] }); dias.at(-1).ss.push(s); });
+    const t = titulo(!ests.length ? 'Incluido en todas las opciones, día a día' : `Su viaje${lugares.length && lugares.length < 3 ? ` a ${lugares.join(' y ')}` : ''}, día a día`, X0, 13), x = X0 + 66;
+    const cajas = dias.map((d, i) => {
+      const foto = d.ss.find(s => s.foto)?.foto || (i === 0 ? fotos[0] : i === dias.length - 1 ? fotos[1] : null), w = X1 - x - (foto ? 152 : 0), sep = denso ? 3 : 7;
+      const ss = d.ss.map(s => { font('bold', 10.5); let ancho = s.hora ? doc.getTextWidth(s.hora) + 7 : 0; font('semibold', 10.5); ancho += doc.getTextWidth(pdfSinEmojis(s.t)) + 9; font('normal', 8.8);
+        const junto = chico && s.lineas[0] && ancho + doc.getTextWidth(pdfSinEmojis(s.lineas[0])) <= w - 26 ? s.lineas[0] : '', resto = junto ? s.lineas.slice(1) : s.lineas, p = pila([aire(13), ...resto.map(l => texto(l, x + 26, w - 26, 8.8, C.gris, 'normal', LH)), aire(sep)]); return { h: Math.max(p.h, 17 + sep), pintar: y0 => {
+        doc.setFillColor(...tinte(ac, .86)); doc.circle(x + 9, y0 + 9, 9, 'F'); dibujo(s.ic, x + 9, y0 + 9, ac);
+        let hx = x + 26; const yt = resto.length ? y0 + 9.5 : y0 + 12.5; if (s.hora) { font('bold', 10.5, ac); doc.text(s.hora, hx, yt); hx += doc.getTextWidth(s.hora) + 7; }
+        const wt = unRenglon(s.t, hx, yt, x + w - hx, 'semibold', 10.5, C.txt, 8); if (junto) unRenglon(junto, hx + wt + 9, yt, x + w - hx - wt - 9, 'normal', 8.8, C.gris, 7); p.pintar(y0);
+      } }; });
+      if (d.libre) ss.unshift(texto(d.ss.some(s => s.libre === 'paseo') ? 'Durante su estadía, día por coordinar' : 'Durante su estadía', x, w, 9.3, ac, 'semibold', denso ? 13 : 15));
+      const p = pila(ss), h = Math.max(p.h, foto ? (denso ? 50 : 70) : 0, HT) + (denso ? 4 : 9);
+      return { h, pintar: y0 => {
+        if (i < dias.length - 1 && h > HT + 8) { doc.setDrawColor(...tinte(ac, .55)); doc.setLineWidth(1.2); doc.setLineDashPattern([1, 4], 0); doc.setLineCap('round'); doc.line(X0 + 25, y0 + HT + 4, X0 + 25, y0 + h - 2); doc.setLineDashPattern([], 0); doc.setLineCap('butt'); }
+        doc.setFillColor(...(d.libre ? tinte(ac, .86) : ac)); doc.roundedRect(X0, y0, 50, HT, 8, 8, 'F');
+        if (d.libre) icono('terraza', X0 + 20.5, y0 + HT / 2 - 4.5, ac); else {
+        const c = (s, yy, est, z) => { font(est, z, C.blanco); doc.text(s, X0 + 25, yy, { align: 'center' }); };
+        const [ds, ms] = [{ weekday: 'short' }, { month: 'short' }].map(o => mayus(fecha(d.iso, o)).replace('.', ''));
+        c(ds, y0 + (denso ? 10 : 12), 'medium', 8); c(String(+d.iso.slice(8)), y0 + (denso ? 24.5 : 30), 'bold', denso ? 15 : 18); c(ms, y0 + (denso ? 34 : 42), 'medium', 8);
+        }
+        p.pintar(y0); if (foto) pintarFoto(foto, X1 - 138, y0, 138, Math.min(h - (denso ? 5 : 10), 112), 8);
+      } };
+    });
+    if (cajas.length) { salto(t.h + 6 + cajas[0].h); poner(t, 6); cajas.forEach((k, i) => { if (i) marca(); poner(k); }); y += chico ? 1 : 4; }
+    else if (!ests.length) poner(titulo('Incluido en todas las opciones', X0, 13), 4);
+    if (solo && !sinSobre && (solo.servicios.length || solo.habitacion.length)) { const cols = [['En el alojamiento', solo.servicios], ['Su habitación', solo.habitacion]].filter(([, l]) => l.length), wc = (W - 22 * (cols.length - 1)) / cols.length, ks = cols.map(([k, l], i) => pila([texto(k, X0 + i * (wc + 22), wc, 9.3, C.txt, 'semibold', 14), conIconos(l, X0 + i * (wc + 22), wc, ac)])); poner({ h: Math.max(...ks.map(k => k.h)), pintar: y0 => ks.forEach(k => k.pintar(y0)) }, denso ? 5 : 8); }
+    if (solo) ponerCondiciones(solo);
+    else { // cada alojamiento con lo suyo; el mismo en dos tramos lo dice una sola vez
+      const cond = e => JSON.stringify([nombreDe(e.it), e.it.plan, e.incluye, e.noIncluye, e.it.garantia]);
+      ests.forEach((e, i) => { if (!ests.slice(i + 1).some(x => cond(x) === cond(e))) ponerCondiciones(e, 12, ` · ${nombreDe(e.it)}`); });
+    }
+    // Con un solo servicio el total ya está arriba: solo se explica la cuenta si no es la simple.
+    if (items.length === 1 && ests.length) { if (!simple(it)) ponerFilas('Cómo se calcula', [['', lineasPrecio(it), '']]); return; }
+    // La cuenta, un renglón por servicio: los datos del viaje ya se dijeron arriba.
+    marca(); const tp = titulo('Su total, servicio por servicio');
+    const filas = items.map(o => {
+      const [, , monto] = filaDe(g, o), suyo = String(o.extra || '').split('\n'), calc = lineasPrecio(o).filter(l => !suyo.includes(l) && !/^(Ida|Vuelta|Fecha|Regreso|Aerolínea|Requisitos de embarque|Vehículo): |^(Solo ida$|Naviera )/.test(l)).map(l => l.replace(/^\d\d\/\d\d\/\d\d al \d\d\/\d\d\/\d\d · /, (o.tramos?.length || 0) > 1 ? '$&' : ''));
+      const cod = String(o.ruta || '').split(/\s*[-–]\s*/), nom = o.tipo === 'traslado' ? 'Traslado' : o.tipo === 'boleto' && CIUDADES[o.origen || cod[0]] && CIUDADES[o.destino || cod[1]] ? `Vuelo ${CIUDADES[o.origen || cod[0]]} – ${CIUDADES[o.destino || cod[1]]}` : nombreDe(o);
+      const a = texto(nom, X0 + 12, 186, 9.3, C.txt, 'semibold', 12.5), b = texto([...(['traslado', 'boleto'].includes(o.tipo) && o.vuelta && o.viaje !== 'ow' ? ['Ida y vuelta'] : []), ...calc].join('  ·  '), X0 + 206, W - 292, 8.8, C.gris, 'normal', LH), h = Math.max(a.h, b.h) + (denso ? 5 : 10);
+      return { h, pintar: y0 => { const m = denso ? 2 : 4.5; a.pintar(y0 + m); b.pintar(y0 + m + .3); unRenglon(monto, X1 - 12, y0 + m + 9.8, 72, 'semibold', 10.5, C.txt, 7, 'right'); } };
+    });
+    const hT = filas.reduce((s, k) => s + k.h, 0) + 4;
+    if (!chico && ests.length) poner(tp, 2);
+    poner({ h: hT, pintar: y0 => { doc.setFillColor(...(acDoc ? tinte(acDoc, .93) : C.suave)); doc.roundedRect(X0, y0, W, hT, 8, 8, 'F'); let yy = y0 + 2; filas.forEach((k, i) => { if (i) { doc.setDrawColor(...tinte(ac, .75)); doc.setLineWidth(.6); doc.line(X0 + 12, yy, X1 - 12, yy); } k.pintar(yy); yy += k.h; }); } }, denso ? 5 : 8);
+  };
+
   // ---- Datos
   const grupos = datos.grupos, multi = grupos.length > 1;
   acDoc = multi ? null : acentoDe(grupos[0]);
@@ -50055,7 +50211,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   const cliente = `Preparada para ${pdfSinEmojis(datos.cliente) || 'usted'}`;
   const bandaTotal = (totalTxt, pp, nota) => {
     const hB = denso ? 52 : 64, d = denso ? 4 : 0;
-    doc.setFillColor(...C.crema); doc.rect(0, y, 612, hB, 'F'); doc.setFillColor(...(acDoc || C.naranja)); doc.rect(0, y, 612, acDoc ? 4 : 2.5, 'F');
+    doc.setFillColor(...C.crema); doc.rect(0, y + 2, 612, hB - 2, 'F'); doc.setFillColor(...(acDoc || C.naranja)); doc.rect(0, y - (acDoc ? 1 : 0), 612, acDoc ? 5 : 2.5, 'F');
     font('medium', 9.5, C.ambarOsc); doc.text('Total del viaje', X0, y + 20 - d);
     unRenglon(totalTxt, X0, y + 48 - d, pp ? 196 : 330, 'bold', 26);
     if (pp) { font('medium', 9.5, C.ambarOsc); doc.text('Por persona', 250, y + 20 - d); unRenglon(pp, 250, y + 46 - d, 120, 'bold', 17); }
@@ -50139,8 +50295,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     // Lo común se detalla una sola vez, si dice algo más que el aviso de la primera hoja (vuelos, horarios, otro alojamiento).
     const g0 = grupos[0], detallar = datos.comunes.filter(it => !cbEsAlojamiento(it) && ((it.tipo || 'boleto') !== 'traslado' || it.ida_hora || it.vuelta_hora));
     datos.estadiasComunes.forEach((e, i) => { const caja = pila([...(i ? [] : [titulo('Incluido en todas las opciones', X0, 13), aire(4)]), { h: 18, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 11, W - 130, 'semibold', 11); unRenglon(filaDe(g0, e.it)[2], X1, y0 + 11, 124, 'semibold', 10.5, C.txt, 7, 'right'); } }, cajaEstadia(e)]); poner(caja, 9); ponerSobre(e, 11); ponerCondiciones(e, 11); if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), '']]); ponerItinerario(e, 11); });
-    ponerFilas(datos.estadiasComunes.length ? '' : 'Incluido en todas las opciones', detallar.map(it => filaDe(g0, it)));
-    if (detallar.length) y += 6;
+    if (detallar.length) { const va = datos.comunes.filter(it => !cbEsAlojamiento(it)), fs = grupos.flatMap(x => x.items.flatMap(o => [o.ida, o.vuelta])).filter(Boolean).sort(); marca(); ponerViaje([], va, va, g0, [], [fs[0], fs.at(-1)]); y += 6; }
     ponerPlanPago();
   } else {
     const g = grupos[0], solo = g.estadias.length === 1 ? g.estadias[0] : null, otros = g.items.filter(it => !cbEsAlojamiento(it));
@@ -50157,7 +50312,8 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         for (let i = 0, n = 48, alto = Math.min(HP, 138 + (ls.length - 1) * 30); i < n; i++) { op(.031); doc.rect(0, y + HP - alto + i * alto / n, 612, alto - i * alto / n, 'F'); }
         op(1);
       } else { doc.setFillColor(...C.navy); doc.rect(0, y - 1, 612, HP + 1, 'F'); doc.setFillColor(51, 65, 85); doc.rect(X0, y, W, .8, 'F'); }
-      const arriba = (ls.length - 1) * z * 1.15;
+      const esc = acDoc ? paisaje(solo.destino) : '', arriba = (ls.length - 1) * z * 1.15 + (esc ? 14 : 0);
+      if (esc) pintarPaisaje(esc, y + HP, acDoc);
       if (acDoc && solo.destino) {
         const t = pdfSinEmojis(solo.destino).toUpperCase(); font('bold', 8.5); const wp = doc.getTextWidth(t) + t.length + 18;
         doc.setFillColor(...acDoc); doc.roundedRect(X1 - wp, y + 12, wp, 19, 9.5, 9.5, 'F');
@@ -50165,10 +50321,11 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       }
       unRenglon(cliente, X0, y + HP - 74 - arriba, W, 'medium', 10, C.blanco);
       font('bold', z, C.blanco); ls.forEach((l, i) => doc.text(l, X0, y + HP - 43 - arriba + i * z * 1.15));
-      unRenglon(sub, X0, y + HP - 20, W, 'medium', 12, C.blanco, 8);
+      unRenglon(sub, X0, y + HP - 20 - (esc ? 14 : 0), W, 'medium', 12, C.blanco, 8);
       y += HP;
       bandaTotal(g.totalTxt, pp, simple(it) && g.items.length === 1 && c.moneda_pago !== 'VES' ? [`${unitario(it)} por persona, por noche`, `× ${cbPaxTexto(it)} × ${cbNochesTexto(cbNochesCobro(it))}`] : []);
       ponerNotaBs();
+      if (conViaje(it)) ponerViaje([solo], otros, g.items, g, [f2, f3]); else {
       // Tarjeta de la estadía y las otras dos fotos.
       const wC = f2 ? 330 : W, iw = wC - 32, xF = X0 + wC + 10, wF = X1 - xF, rep = repartoDe(it), ancha = rep.some(r => { font('normal', 9.5); return doc.getTextWidth(r) > iw / 2 - 8; });
       const t1 = [nochesDe(it), planDe(it)].filter(Boolean).join('  ·  ') || nombreDe(it), hab = texto(habDe(it) || (cbEsCombo(it) ? cbHabitacionesTexto(it) : ''), X0 + 16, iw, 10, C.gris, 'medium', 13);
@@ -50200,11 +50357,13 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       ponerSobre(solo); ponerCondiciones(solo);
       if (otros.length) ponerFilas('Servicios y precios', g.items.map(x => filaDe(g, x)));
       else if (!simple(it)) ponerFilas('Cómo se calcula', [['', lineasPrecio(it), '']]);
+      }
     } else {
       const n = g.estadias.length, nombres = [...new Set(g.estadias.map(e => nombreDe(e.it)))];
       const personas = [...new Set(g.items.filter(it => cbEsPax(it) && it.tipo !== 'traslado').map(cbPaxTexto).filter(Boolean))];
       tituloHoja(n ? nombres.join(' + ') : uno(g.items.length) ? nombreDe(g.items[0]) : 'Su viaje', [rango(fechas[0], fechas.at(-1)), personas.length === 1 ? personas[0] : ''].filter(Boolean).join('  ·  '));
       y += 12; bandaTotal(g.totalTxt, pp); ponerNotaBs();
+      if (n > 1 && g.estadias.every(e => conViaje(e.it))) ponerViaje(g.estadias, otros, g.items, g, []); else {
       g.estadias.forEach((e, i) => {
         if (i) marca();
         const [, , monto] = filaDe(g, e.it);
@@ -50218,9 +50377,10 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         if (i < n - 1) y += separar(14);
       });
       ponerFilas(n ? 'También incluye' : 'Servicios y precios', otros.map(it => filaDe(g, it)));
+      }
     }
     if (otros.length || (solo && !simple(solo.it)) || g.estadias.length > 1) y += denso ? 4 : 6;
-    if (solo) ponerItinerario(solo);
+    if (solo && !porDia) ponerItinerario(solo);
     ponerPlanPago();
   }
 
@@ -50238,7 +50398,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       // Unos términos muy largos siguen en otra hoja; lo demás tiene que entrar en una.
       const sobra = hasta + (cierre.h <= 120 ? cierre.h : 32) - YHOJA;
       const conSobre = !sinSobre && grupos[0].estadias.some(e => e.sobre || e.servicios?.length || e.habitacion?.length);
-      return pdfCotizacionVentas(datos, sobra <= 0 ? { denso, sinSobre } : sobra < Math.min(quitaMax, denso ? 94 : 70) ? { denso, sinSobre, quita: sobra + 1 } : !denso ? { denso: true, sinSobre, medir: true } : conSobre ? { medir: true, sinSobre: true } : { paginar: true });
+      return pdfCotizacionVentas(datos, sobra <= 0 ? { denso, sinSobre, sinPastillas: ajuste?.sinPastillas } : sobra < Math.min(quitaMax, denso ? 94 : 70) ? { denso, sinSobre, sinPastillas: ajuste?.sinPastillas, quita: sobra + 1 } : !denso ? { denso: true, sinSobre, medir: true } : conSobre ? { medir: true, sinSobre: true } : !ajuste?.sinPastillas ? { denso: true, medir: true, sinSobre, sinPastillas: true } : { paginar: true });
     } else if ((!ajuste || ajuste.paginar) && hasta + Math.min(cierre.h, 32) > YMAX && y > YTOP) {
       let corte = 0; marcas.forEach((m, i) => { if (m.p === p && m.y > 300) corte = i + 1; });
       if (corte) return pdfCotizacionVentas(datos, { corte });
@@ -54755,6 +54915,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-pdf-itinerario', roles: ROLES_TODOS, emoji: '🗓️', titulo: 'El PDF de la cotización cuenta el viaje día por día', texto: 'Vuelos, traslados, hospedaje y paseos salen en orden por fecha, con la cuenta de cada servicio abajo. Un paseo sin día propio (con la fecha de llegada) sale como «Durante su estadía, día por coordinar»: si ya tiene día, ponle la fecha en su tarjeta.' },
   { fecha: '2026-12-30', id: '2026-12-30-cotizacion-editar-todos', roles: ROLES_TODOS, emoji: '🔗', titulo: 'Cotizaciones: cambia un servicio y cambian todos', texto: 'Si cambias fechas, personas o habitaciones en cualquier servicio, el cambio se aplica también en los demás, no solo desde el primero. Si ese servicio va distinto, toca «Solo en este» al final de su tarjeta. El día de una excursión no mueve el viaje.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-pregunta-vehiculo', roles: ROLES_TODOS, emoji: '🚗', titulo: 'Ferry: primero dice si va con vehículo', texto: 'Al agregar un ferry, Cotizaciones pregunta si va con vehículo y cuál antes de mostrar las clases y las salidas. Así solo ves salidas donde cabe. Para corregirlo, toca «Cambiar».' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-en-vivo', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Ferry: cupo al momento, también para el vehículo', texto: 'Al poner la fecha, las salidas se consultan en ese instante con Gran Cacique. Si el viaje lleva vehículo y en esa salida ya no cabe, sale bloqueada. Revisa las cotizaciones de ferry con vehículo hechas hoy antes de cobrar.' },
