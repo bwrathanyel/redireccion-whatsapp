@@ -1326,6 +1326,7 @@ export function prioridad(s, ctx) {
   }
   const pide = chats.find(c => admin ? c.atencion : c.estado_lyra === 'escalada'), mia = s.tomada_por_id === uid, quien = pila(s.tomada_por_nombre) || 'El equipo';
   if (pide) return admin ? L(0, 0, 'ambar', `${nombreLindo(pide.nombre)} necesita que le respondas`) : L(1, 0, 'azul', `${nombreLindo(pide.nombre)} respondió, falta un detalle`);
+  if (s.estado === 'en_cola' && s.lyra) return L(1, 0, 'azul', 'Atiende Lyra');
   if (s.estado === 'en_cola') return admin ? L(0, 1, 'ambar', 'Nadie la ha tomado') : L(1, 0, 'azul', `Puesto ${s.puesto || '—'} en la cola${s.fuera_horario ? ', se atiende desde las 7:00' : ''}`);
   const espera = falta.filter(leEscribieron), tarde = espera.filter(i => atrasada(i, ctx)), viejaDe = xs => lapso(Math.max(...xs.map(i => minDesde(i.consultado_en, ahora))));
   const varias = n => `${n} ${full ? 'proveedores' : 'posadas'}`;
@@ -1351,7 +1352,7 @@ export function pasosPosada(s, it, ctx) {
   const respondio = !sinRespuesta(it), lleva = minDesde(s.tomada_en || s.creado_en, ahora);
   return [
     P('ok', yo(s.creado_por_id) ? 'La pediste' : 'La pidió ' + (pila(s.creado_por_nombre) || 'el equipo'), hora(s.creado_en)),
-    tomada ? P('ok', yo(s.tomada_por_id) ? 'La tomaste' : 'La tomó ' + quien, hora(s.tomada_en)) : respondio ? P('ok', 'Atendida') : P('va', admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`, s.fuera_horario ? 'Se atiende desde las 7:00' : 'Espera ' + haceT(s.creado_en, ahora), admin ? 'ambar' : 'azul'),
+    s.lyra ? P('ok', 'Atiende Lyra', hora(s.tomada_en)) : tomada ? P('ok', yo(s.tomada_por_id) ?'La tomaste' : 'La tomó ' + quien, hora(s.tomada_en)) : respondio ? P('ok', 'Atendida') : P('va', admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`, s.fuera_horario ? 'Se atiende desde las 7:00' : 'Espera ' + haceT(s.creado_en, ahora), admin ? 'ambar' : 'azul'),
     leEscribieron(it) ? P('ok', !por ? 'Consultada' : yo(por.id) ? 'Le escribiste' : por.nombre + ' le escribió', hora(it.consultado_en))
       : respondio ? P('no', 'No quedó marcado cuándo le escribió') : !tomada ? P('no', 'Escribirle a la posada')
       : P('va', lleva >= 60 && !admin ? 'Sin novedades' : 'Falta escribirle', `${yo(s.tomada_por_id) ? 'La tienes' : quien + ' la tiene'} ${haceT(s.tomada_en || s.creado_en, ahora)}`, lleva >= 60 ? 'ambar' : 'azul'),
@@ -1476,6 +1477,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const quienPidio = s => `${s.canal === 'web' ? 'Compra de la página web' : s.creado_por_id === uid() ? 'La pediste' : 'La pidió ' + (nombreLindo(s.creado_por_nombre) || 'el equipo')} ${haceT(s.creado_en, Date.now())}`;
   const quienAtiende = s => {
     const ya = ['respondida', 'cancelada'].includes(s.estado), cuando = s.estado === 'respondida' && s.respondida_en ? ', respondida ' + haceT(s.respondida_en, Date.now()) : '';
+    if (s.lyra && !ya) return 'Atiende Lyra';
     if (s.estado === 'en_cola') return admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`;
     if (!s.tomada_por_nombre) return ya ? cuando && 'Respondida ' + haceT(s.respondida_en, Date.now()) : '';
     return (s.tomada_por_id === uid() ? (ya ? 'La atendiste tú' : 'La atiendes tú') : `${ya ? 'La atendió' : 'La atiende'} ${nombreLindo(s.tomada_por_nombre)}`) + cuando;
@@ -1514,7 +1516,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       ${ch ? `<div class="dp-chips">${ch}</div>` : ''}
       <ul class="dp-alos">${items}</ul>
       ${va ? `<div class="dp-est" style="--c:${TONO[va.c]}">${esc(va.t)}</div>` : ''}
-      <div class="dp-pie"><div class="dp-qs"><span>${esc(quienPidio(s))}</span>${atiende ? `<span>${esc(atiende)}</span>` : ''}</div>${admin && s.estado === 'en_cola' ? `<button class="btn-sm" data-tomar="${s.id}" data-no-abrir>Tomar</button>` : ''}</div>
+      <div class="dp-pie"><div class="dp-qs"><span>${esc(quienPidio(s))}</span>${atiende ? `<span>${esc(atiende)}</span>` : ''}</div>${admin && s.estado === 'en_cola' && !s.lyra ? `<button class="btn-sm" data-tomar="${s.id}" data-no-abrir>Tomar</button>` : ''}</div>
     </article>`;
   }
 
