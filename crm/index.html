@@ -5232,6 +5232,34 @@ body.en-cotizar #lyra-fab,body.en-cotizar #chat-fab{display:none!important}
 .cb-hotel-foto{width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line2)}.cb-hotel-foto[hidden]{display:none}
 .cb-picker-lista button{display:flex;align-items:center;gap:10px;width:100%;min-height:52px;padding:8px;text-align:left;border:0;background:transparent;color:var(--txt);border-radius:8px;font:inherit;cursor:pointer}.cb-picker-lista button:hover,.cb-picker-lista button.activo{background:var(--accent-soft)}.cb-picker-lista img{border-radius:8px;object-fit:cover;flex:none}.cb-picker-lista i{width:44px;text-align:center;color:var(--muted)}.cb-picker-lista b{display:block;font-size:13px}.cb-picker-lista small:not([hidden]){display:block;font-size:12px;color:var(--muted);margin-top:4px}.cb-picker-vacio{padding:12px;font-size:13px;color:var(--muted)}.cb-picker-grupo{position:sticky;top:-4px;z-index:1;padding:10px 8px 6px;background:var(--panel-solid);font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--accent)}.cb-picker-lista .cb-exc-precio{color:var(--txt);font-weight:600}
 .cb-tarifario:empty{display:none}.cb-tarifario{font-size:12px;color:var(--muted)}.cb-tarifario p{margin:0 0 8px}.cb-condicion{display:block;color:var(--muted);font-size:12px;margin-top:4px}.cb-hotel-extras{display:flex;flex-wrap:wrap;gap:4px 20px;margin:8px 0 2px}.cb-check{display:inline-flex;align-items:center;gap:8px;min-height:44px;font-size:13px;color:inherit;cursor:pointer}.cb-check input{width:18px;height:18px;margin:0}.cb-check small{color:var(--muted)}
+/* Buscador de alojamientos de Cotizaciones: filtros, fechas y precio en cada fila (2026-12-30) */
+.cb-picker-lista.cb-pk-lista{max-height:min(560px,75vh);padding:0 4px 4px}
+.cb-pk-cab{position:sticky;top:0;z-index:2;display:grid;gap:8px;margin:0 -4px 4px;padding:10px 12px;background:var(--panel-solid);border-bottom:1px solid var(--line2);font-size:13px;color:var(--muted)}
+.cb-pk-viaje,.cb-pk-filtros,.cb-pk-opciones{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.cb-pk-opciones{padding:8px;border-radius:10px;background:var(--accent-soft)}
+#sec-cotizacion-boletos .cb-pk-cab button{display:inline-flex;width:auto;align-items:center;justify-content:center;gap:6px;min-height:34px;padding:4px 12px;border:1px solid var(--line2);border-radius:999px;font-size:13px;font-weight:600;white-space:nowrap}
+#sec-cotizacion-boletos .cb-pk-cab button:hover{border-color:var(--accent)}
+#sec-cotizacion-boletos .cb-pk-cab button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--on-accent)}
+#sec-cotizacion-boletos .cb-pk-cab button small{display:inline;margin:0;font-size:12px;font-weight:500;color:inherit;opacity:.8}
+#sec-cotizacion-boletos .cb-pk-cab button i{width:auto;font-size:11px;color:inherit}
+#sec-cotizacion-boletos .cb-pk-cab .cb-pk-fechas{border-color:var(--accent);color:var(--accent-ink)}
+#sec-cotizacion-boletos .cb-pk-cab .cb-step-b{width:34px;height:auto;padding:0;font-size:18px}
+#sec-cotizacion-boletos .cb-pk-cab .cb-step-b:disabled{opacity:.4;cursor:default}
+.cb-pk-barato{margin-left:auto}
+.cb-pk-pax{display:inline-flex;align-items:center;gap:6px;color:var(--txt)}.cb-pk-pax output{min-width:64px;text-align:center}
+.cb-pk-estado{display:flex;flex-wrap:wrap;justify-content:space-between;gap:4px 16px}
+#sec-cotizacion-boletos .cb-picker-lista .cb-link{display:inline;width:auto;min-height:0;padding:0;border:0;border-radius:0;background:none;font-size:13px;color:var(--accent-ink);text-decoration:underline}
+.cb-pk-txt{flex:1;min-width:0}.cb-pk-precio{flex:none;max-width:45%;text-align:right}
+.cb-picker-lista .cb-pk-precio b{font-size:15px;font-variant-numeric:tabular-nums}.cb-picker-lista .cb-pk-precio b i{width:auto;font-size:12px;font-style:normal;font-weight:500;color:var(--muted)}
+.cb-picker-lista .cb-pk-precio .cb-pk-mal{color:var(--danger);font-weight:700}.cb-picker-lista .cb-pk-precio .cb-pk-ojo{color:var(--amber);font-weight:600}
+#sec-cotizacion-boletos .cb-pk-lista button small,#sec-cotizacion-boletos .cb-pk-cab button small,#sec-cotizacion-boletos .cb-picker-lista .cb-pk-precio b i{font-size:13px}
+.cb-picker-lista .cb-pk-cerrado img,.cb-picker-lista .cb-pk-cerrado .cb-pk-txt,.cb-picker-lista .cb-pk-cerrado .cb-pk-precio b{opacity:.55}
+@media (max-width:720px){
+  .cb-pk-cab{position:static;margin:0 0 4px;padding:4px 0 10px}
+  #sec-cotizacion-boletos .cb-pk-cab button{min-height:44px}
+  #sec-cotizacion-boletos .cb-pk-cab .cb-step-b{width:44px}
+  .cb-pk-barato{margin-left:0}
+}
 /* Oferta junto al hospedaje (Traslado a Cayo de Agua en las posadas de Los Roques) */
 .cb-sugerido{display:grid;grid-template-columns:88px minmax(0,1fr) auto;align-items:center;gap:14px;margin:6px 0 2px;padding:10px 12px 10px 10px;background:linear-gradient(90deg,var(--accent-soft),transparent 75%);border-radius:12px;box-shadow:inset 3px 0 0 var(--accent)}
 .cb-sugerido-foto{width:88px;height:88px;object-fit:cover;border-radius:10px;border:1px solid var(--line2);display:block}
