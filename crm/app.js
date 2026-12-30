@@ -45593,7 +45593,11 @@ function cbFerryElegir(it) {
   });
   return foto() !== antes;
 }
-function cbFerryNuevo(it) { it.ferry_auto = { clase: true, ida_hora: true, vuelta_hora: true }; if (cbFerryTarifas) cbFerryClic(it, 'ruta', 'PLC-PDP'); else it.ferry_ruta = 'PLC-PDP'; }
+// Pedido del dueño 2026-12-30: antes de mostrar salidas se pregunta por el vehículo. `veh_paso` ('pregunta' | 'cual') solo lo
+// lleva el ferry recién agregado; lo guardado y lo que arma el asistente ya traen la respuesta.
+const cbFerryFaltaVeh = it => !!it.veh_paso && it.ferry_ruta === 'PLC-PDP';
+const cbFerryAnim = new WeakMap();
+function cbFerryNuevo(it) { it.veh_paso = 'pregunta'; cbFerryAnim.set(it, Date.now()); it.ferry_auto = { clase: true, ida_hora: true, vuelta_hora: true }; if (cbFerryTarifas) cbFerryClic(it, 'ruta', 'PLC-PDP'); else it.ferry_ruta = 'PLC-PDP'; }
 // Al generar con la lectura a medias se espera un momento: si no, el PDF saldría sin la hora que estaba por llegar.
 function cbFerryEsperar() {
   const p = cbItems.filter(x => x.tipo === 'ferry' && x.ferry_auto).flatMap(x => cbFerryLegs(x).map(l => cbFerrySalidasDe(x, l))).filter(e => e?.cargando).map(e => e.promesa);
@@ -45613,12 +45617,14 @@ function cbFerryCupoAviso(it) {
   return no.length ? `La clase elegida no tiene cupo${veh} en ${no.map(cbFerryLegTxt).join(' ni en ')}: elige otra clase o cambia la fecha.` : '';
 }
 function cbFerryClaseHtml(it, i) {
+  if (cbFerryFaltaVeh(it)) return '';
   const aviso = cbFerryCupoAviso(it);
   return cbFerryGrupo(i, 'clase', '💺', 'Clase', cbFerryClases(it).map(t => { const no = cbFerryMotivo(it, t.precios.clase); return cbFerryChip('clase', t.id, `${esc(t.precios.clase)} <span class="cb-ferry-px">$${cbMonto(t.precios.adulto)}${no ? ` · ${no}` : ''}</span>`, t.id === Number(it.ferry_tarifa_id), !!no); }).join(''),
     (aviso ? `<span class="cb-aviso cb-ferry-falta" role="status">⚠️ ${esc(aviso)}</span>` : '') + (it.buque ? `<small class="cb-condicion">Buque ${esc(it.buque)} · precio por adulto y por tramo</small>` : ''));
 }
 function cbFerrySalHtml(it, i) {
   if (!it.ferry_ruta) return '';
+  if (cbFerryFaltaVeh(it)) return '<div class="cb-fv-espera">🕒 Las clases y las salidas aparecen al responder lo del vehículo.</div>';
   const cod = cbFerryClaseCod(it);
   const leg = (l, label) => {
     const e = cbFerrySalidasDe(it, l), hora = it[`${l}_hora`] || '', sel = cbFerrySalElegida(it, l);
@@ -45703,8 +45709,13 @@ function cbFerryClic(it, campo, v) {
     cbFerryPonerSalida(it, l, `${h.slice(0, 2)}:${h.slice(2)}`, barco);
   }
   else if (campo === 'clase') { const t = cbFerryTarifas?.find(x => x.id === Number(v)); if (t) { if (it.ferry_auto) delete it.ferry_auto.clase; cbFerryClase(it, t); } }
-  else if (campo === 'veh') { if (v === '1') it.vehiculos = 1; else Object.assign(it, { vehiculos: 0, vehiculo: '', vehiculo_modelo: '', tarifa_vehiculo: '' }); }
-  else if (campo === 'cat') cbFerryVehiculo(it, v);
+  else if (campo === 'veh') {
+    cbFerryAnim.set(it, Date.now());
+    if (v === 'sin') { delete it.veh_paso; Object.assign(it, { vehiculos: 0, vehiculo: '', vehiculo_modelo: '', tarifa_vehiculo: '' }); }
+    else if (v === 'si') it.veh_paso = 'cual';
+    else { it.veh_paso = 'pregunta'; it.vehiculo_modelo = ''; }
+  }
+  else if (campo === 'cat') { delete it.veh_paso; cbFerryAnim.set(it, Date.now()); cbFerryVehiculo(it, v); }
 }
 function cbFerryBuscar(inp) {
   const box = inp.parentElement.querySelector('.cb-picker-lista'), q = cbTarNorm(inp.value);
@@ -45718,12 +45729,42 @@ function cbFerryBuscar(inp) {
 }
 function cbFerryVehElegir(card, k) {
   const it = cbItems[+card.dataset.i], v = cbFerryVehs?.[+k]; if (!it || !v) return;
-  const antes = Number(it.vehiculos) > 0; cbFerryVehiculo(it, v.cat, `${v.marca} ${v.modelo}`); cbFerryTraslado(it, antes);
+  const antes = Number(it.vehiculos) > 0; delete it.veh_paso; cbFerryAnim.set(it, Date.now()); cbFerryVehiculo(it, v.cat, `${v.marca} ${v.modelo}`); cbFerryTraslado(it, antes);
   document.activeElement?.blur?.(); cbRenderItems(); cbProgramarBorrador();
 }
 const cbFerryGrupo = (i, id, emo, label, chips, extra = '') => `<div class="field cb-full cb-ferry-fila"><span class="fl" id="cb-ferry-${id}-${i}">${cbEmo(emo)}${label}</span><div class="cb-chips" role="radiogroup" aria-labelledby="cb-ferry-${id}-${i}">${chips}</div>${extra}</div>`;
 const cbFerryChip = (campo, v, txt, on, no) => `<button type="button" class="cb-chip" role="radio" aria-checked="${!!on}"${no ? ' disabled style="opacity:.55;cursor:not-allowed"' : ''} data-cb-ferry="${campo}:${esc(String(v))}">${txt}</button>`;
 const cbFerryAvisoHtml = it => Number(it.vehiculos) && !(cbPax(it).a + cbPax(it).r) ? '<span class="cb-aviso cb-ferry-falta">⚠️ Falta el chofer: súmalo en pasajeros.</span>' : '';
+const cbFvRueda = (x, y = 26, r = 5) => `<circle cx="${x}" cy="${y}" r="${r}" fill="currentColor"/><circle class="cb-fv-hueco" cx="${x}" cy="${y}" r="${r / 2.6}"/>`;
+const cbFvSvg = d => `<svg viewBox="0 0 64 32" aria-hidden="true">${d}</svg>`;
+const cbFvCuerpo = (p, vidrio, a, b) => cbFvSvg(`<path d="${p}" fill="currentColor"/><path class="cb-fv-hueco" d="${vidrio}"/>${cbFvRueda(a)}${cbFvRueda(b)}`);
+const CB_FERRY_DIBUJO = {
+  moto: cbFvSvg(`<path d="M13 24 24 15h13l6-7h7v3h-5l8 13h-4L42 15l-7 9H22l-3-3-4 3z" fill="currentColor"/><path d="M22 12h13v3H24z" fill="currentColor"/>${cbFvRueda(13, 24, 7)}${cbFvRueda(51, 24, 7)}`),
+  paseo: cbFvCuerpo('M3 26v-6q1-3 6-4l8-1 8-7h16l10 8 8 2q3 1 3 4v4z', 'M22 15l5-4h7v4zM37 11h3l5 4h-8z', 16, 49),
+  rustico: cbFvCuerpo('M4 26V8q0-3 3-3h33q2 0 4 2l8 9 7 2q2 1 2 3v5z', 'M9 9h10v7H9zM22 9h10v7H22zM35 9h5l6 7H35z', 16, 49),
+  pickup: cbFvCuerpo('M3 26v-11h29V8q0-2 2-2h10q2 0 4 2l6 9 6 2q2 1 2 3v4z', 'M36 9h9l5 8H36z', 14, 51),
+  pickup_doble: cbFvCuerpo('M3 26v-11h17V8q0-2 2-2h22q2 0 4 2l6 9 6 2q2 1 2 3v4z', 'M24 9h9v8h-9zM36 9h9l5 8H36z', 14, 51),
+  van: cbFvCuerpo('M4 26V6q0-3 3-3h37q2 0 4 2l9 11q4 2 4 5v5z', 'M9 7h10v8H9zM22 7h10v8H22zM35 9V7h9l7 8H35z', 16, 49),
+};
+function cbFerryVehHtml(it, i) {
+  if (!it.ferry_ruta) return '';
+  if (it.ferry_ruta !== 'PLC-PDP') return '<small class="cb-full cb-nota">Esta ruta no lleva vehículos.</small>';
+  const entra = Date.now() - (cbFerryAnim.get(it) || 0) < 600 ? ' cb-fv-entra' : '';
+  const boton = (v, cls, html) => `<button type="button" class="${cls}" data-cb-ferry="${v}">${html}</button>`;
+  const caja = (titulo, sub, cuerpo) => `<div class="cb-full cb-fv-caja${entra}" role="group" aria-labelledby="cb-fv-t-${i}"><h4 id="cb-fv-t-${i}">${titulo}</h4><p>${sub}</p>${cuerpo}</div>`;
+  if (it.veh_paso === 'pregunta') return caja('¿Va con vehículo?', 'Responde para ver las clases y las salidas donde cabe.',
+    `<div class="cb-fv-dos">${boton('veh:sin', 'cb-fv-grande', '<span aria-hidden="true">🚶</span>No, sin vehículo')}${boton('veh:si', 'cb-fv-grande', `${CB_FERRY_DIBUJO.rustico}Sí, con vehículo`)}</div>`);
+  const precios = cbFerryTarifa(it)?.precios.vehiculos || {};
+  if (it.veh_paso === 'cual') return caja('¿Cuál vehículo?', 'Busca el modelo, o toca el tipo.',
+    `<div class="cb-picker"><label class="fl" for="cb-vehiculo_modelo-${i}">Marca y modelo</label><input id="cb-vehiculo_modelo-${i}" class="ei" data-busca="ferry" data-k="vehiculo_modelo" value="${esc(it.vehiculo_modelo || '')}" placeholder="🔎 Ej.: corolla cross" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-ferry-vehs-${i}"><div id="cb-ferry-vehs-${i}" class="cb-picker-lista" role="listbox" aria-label="Vehículos" hidden></div></div>`
+    + `<span class="fl">${Object.keys(precios).length ? 'Precio por tramo' : 'Tipo de vehículo'}</span><div class="cb-fv-tipos">${Object.entries(CB_FERRY_VEH).map(([k, [, t]]) => boton(`cat:${k}`, 'cb-fv-tipo', `${CB_FERRY_DIBUJO[k]}<b>${t}</b>${precios[k] ? `<small>$${cbMonto(precios[k])}</small>` : ''}`)).join('')}</div>`
+    + boton('veh:cambiar', 'cb-link cb-fv-volver', '← Volver a la pregunta'));
+  const con = Number(it.vehiculos) > 0, tipo = CB_FERRY_VEH[it.vehiculo]?.[1] || '', px = Number(it.tarifa_vehiculo);
+  const titulo = !con ? 'Sin vehículo' : it.vehiculo_modelo || tipo || 'Vehículo sin tipo';
+  const sub = !con ? 'Solo pasajeros' : [it.vehiculo_modelo ? tipo : '', px > 0 ? `$${cbMonto(px)} por tramo${it.viaje === 'rt' ? ` · $${cbMonto(px * 2)} ida y vuelta` : ''}` : ''].filter(Boolean).join(' · ') || 'Toca Cambiar y elige el tipo';
+  return `<div class="cb-full cb-fv-hecho${entra}">${con ? CB_FERRY_DIBUJO[it.vehiculo] || CB_FERRY_DIBUJO.paseo : '<span class="cb-fv-pie" aria-hidden="true">🚶</span>'}<div><b>${esc(titulo)}</b><small>${esc(sub)}</small></div>${boton('veh:cambiar', 'cb-chip', '✏️ Cambiar')}</div>`
+    + (con ? `<div class="cb-full cb-ferry-aviso">${cbFerryAvisoHtml(it)}</div><small class="cb-full cb-nota">El chofer viaja como pasajero: cuéntalo en adultos.${it.traslado_quitado ? ' Se quitó el traslado puerto - hotel - puerto porque el cliente lleva su vehículo; si lo necesita, agrégalo como servicio.' : ''}</small>` : '');
+}
 function cbFerryHtml(it, i, f) {
   if (!cbFerryTarifas && !cbFerryCarga) cbFerryPrecargar().then(() => { cbItems.forEach(it => { if (it.tipo === 'ferry' && it.ferry_ruta && !Number(it.ferry_tarifa_id)) cbFerryClic(it, 'ruta', it.ferry_ruta); }); cbRenderItems(); }, e => { console.error('cbFerryPrecargar', e); cbRenderItems(); });
   const grupo = (...a) => cbFerryGrupo(i, ...a);
@@ -45739,15 +45780,10 @@ function cbFerryHtml(it, i, f) {
     : `<div class="cb-full" data-cb-ferry-clase>${cbFerryClaseHtml(it, i)}</div>`;
   const cuenta = (k, emo, label, nota = '') => `<div class="field cb-cuenta"><label class="fl" for="cb-${k}-${i}">${cbEmo(emo)}${label}${nota}</label>${cbStepHtml(i, k, it[k], 0, label.toLowerCase())}</div>`;
   const pax = `${CB_SEP}<div class="cb-cuentas cb-full">${cuenta('adultos', '🧑', 'Adultos')}${cuenta('ninos', '🧒', 'Niños 3-7')}${cuenta('reducidos', '🧓', 'Mayores/discap.')}${cuenta('infantes', '👶', 'Bebés &lt;3', ' <small class="cb-nota">gratis</small>')}</div>`;
-  const veh = !it.ferry_ruta ? '' : !plc ? '<small class="cb-full cb-nota">Esta ruta no lleva vehículos.</small>'
-    : grupo('veh', '🚗', 'Vehículo', cbFerryChip('veh', 0, 'Sin vehículo', !Number(it.vehiculos)) + cbFerryChip('veh', 1, 'Con vehículo', !!Number(it.vehiculos)))
-      + (!Number(it.vehiculos) ? '' : `<div class="field cb-full cb-picker"><label class="fl" for="cb-vehiculo_modelo-${i}">${cbEmo('🔎')}Marca y modelo</label><input id="cb-vehiculo_modelo-${i}" class="ei" data-busca="ferry" data-k="vehiculo_modelo" value="${esc(it.vehiculo_modelo || '')}" placeholder="🔎 Ej.: corolla cross" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="cb-ferry-vehs-${i}"><div id="cb-ferry-vehs-${i}" class="cb-picker-lista" role="listbox" aria-label="Vehículos" hidden></div>${it.vehiculo ? `<small class="cb-condicion">${esc(CB_FERRY_VEH[it.vehiculo]?.[1] || '')}${Number(it.tarifa_vehiculo) > 0 ? ` · $${cbMonto(it.tarifa_vehiculo)} por tramo` : ''}</small>` : ''}</div>`
-        + grupo('cat', '', '¿No aparece? Elige el tipo', Object.entries(CB_FERRY_VEH).map(([k, [e, t]]) => cbFerryChip('cat', k, `${e} ${t}`, it.vehiculo === k)).join(''))
-        + `<div class="cb-full cb-ferry-aviso">${cbFerryAvisoHtml(it)}</div><small class="cb-full cb-nota">El chofer viaja como pasajero: cuéntalo en adultos.${it.traslado_quitado ? ' Se quitó el traslado puerto - hotel - puerto porque el cliente lleva su vehículo; si lo necesita, agrégalo como servicio.' : ''}</small>`);
   const precio = (k, c, label, ver) => `<div class="field cb-precio${ver ? '' : ' cb-oculto'}" data-pax-precio="${c}"><label class="fl" for="cb-${k}-${i}">${label}</label><div class="cb-usd"><span aria-hidden="true">$</span><input id="cb-${k}-${i}" class="ei" data-k="${k}" type="number" inputmode="decimal" min="0" step="0.01" placeholder="0.00" value="${esc(String(it[k] ?? ''))}"></div></div>`;
   const precios = `<div class="cb-precios cb-full">${precio('tarifa', 'adultos', 'Adulto por tramo', true)}${precio('tarifa_nino', 'ninos', 'Niño por tramo', p.n > 0)}${precio('tarifa_reducida', 'reducidos', 'Mayor/discap. por tramo', p.r > 0)}${Number(it.vehiculos) ? precio('tarifa_vehiculo', 'vehiculos', 'Vehículo por tramo', true) : ''}</div>`;
   const req = `<details class="cb-full cb-extra cb-ferry-req"><summary>${cbEmo('📋')}Requisitos de embarque</summary><ul>${CB_FERRY_REQ.map(r => `<li>${esc(r)}</li>`).join('')}</ul></details>`;
-  return ruta + sentido + viaje + fechas + clase + salidas + pax + veh + CB_SEP + precios + cbDesgloseHtml(it) + req;
+  return ruta + sentido + viaje + fechas + cbFerryVehHtml(it, i) + clase + salidas + pax + CB_SEP + precios + cbDesgloseHtml(it) + req;
 }
 // Con Cotizaciones ya abierta (ficha abierta desde el buscador o el chat), activateSection no recarga: se aplica a mano.
 // «Cotizar» en otro lead es una cotización nueva: lo precargado del anterior (hotel, fechas, personas) no se arrastra.
@@ -49195,6 +49231,7 @@ window.cbGuardar = async function cbGuardar(accion) {
   const enviar = accion === 'enviar', ventas = cbModo === 'ventas', lyra = accion === 'lyra';
   const cliente = val('cb-cliente').trim();
   if (!cliente) { cbAviso('Escribe el cliente'); docEnfocar('cb-cliente'); return; }
+  if (cbItems.some(it => it.tipo === 'ferry' && cbFerryFaltaVeh(it))) { cbAviso('Responde si el ferry va con vehículo'); return; }
   const ferryLeyendo = cbFerryEsperar(); if (ferryLeyendo) { await ferryLeyendo; if (cbGenerando) return; }
   const hotelPendiente = cbItems.find(it => it.tipo === 'hotel' && (it._cargando || it._unidadPendiente || it._desactualizado || !cbTarTramosValidos(it) || (it.tarifas_contexto && it.tarifas_contexto !== cbTarContexto(it)) || ((it.infantes_gratis || cbPorHabitacion(it)) && (!cbTarNoches(it.ida, it.vuelta).length || cbTarNum(it.tarifa) === null)) || (cbPorHabitacion(it) && (!Number.isInteger(cbHabitaciones(it)) || cbHabitaciones(it) < 1))));
   if (hotelPendiente) { cbAviso('Hospedaje: revisa las fechas y confirma una tarifa para el viaje actual.'); cbEnfocarServicio(hotelPendiente, 'ida'); return; }
@@ -54535,6 +54572,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-ferry-pregunta-vehiculo', roles: ROLES_TODOS, emoji: '🚗', titulo: 'Ferry: primero dice si va con vehículo', texto: 'Al agregar un ferry, Cotizaciones pregunta si va con vehículo y cuál antes de mostrar las clases y las salidas. Así solo ves salidas donde cabe. Para corregirlo, toca «Cambiar».' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-en-vivo', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Ferry: cupo al momento, también para el vehículo', texto: 'Al poner la fecha, las salidas se consultan en ese instante con Gran Cacique. Si el viaje lleva vehículo y en esa salida ya no cabe, sale bloqueada. Revisa las cotizaciones de ferry con vehículo hechas hoy antes de cobrar.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-pdf-tarjeta', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'PDF de la cotización: el ferry se lee mucho mejor', texto: 'El ferry sale en su propia tarjeta: ida y vuelta lado a lado con la hora en grande, el precio renglón por renglón y los requisitos de embarque en lista.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-clase-hora-solas', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Cotizaciones: el ferry elige solo la clase y la hora', texto: 'Al poner las fechas del ferry, la cotización elige sola la clase más económica con cupo y la hora que mejor calza con el hotel: a la ida, la que llega más cerca de las 3 de la tarde; a la vuelta, la primera desde las 2 de la tarde. Las clases agotadas se ven apagadas y no se pueden tocar. Puedes cambiar la clase o la hora y lo tuyo se respeta. Si no hay hora, el PDF dice «hora por confirmar».' },
