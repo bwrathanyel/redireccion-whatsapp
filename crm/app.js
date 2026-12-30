@@ -8798,7 +8798,7 @@ async function rvHotelCargar(st, elegir) {
       st.hab = rvHotelOpciones(st)[0] || '';
     } else if (st.habGuardada && !st.unidadEditada) {
       const anterior = rvAlojamientoGuardado(st.habGuardada);
-      st.hab = rvAlojamientoCoincide(anterior.nombre, rvHotelOpciones(st)) || anterior.nombre;
+      st.hab = rvAlojamientoCoincide(anterior.nombre, rvHotelOpciones(st)) || cbHabActual(cbHotelFilas(st), anterior.nombre);
     }
   } catch (error) {
     console.error('rvHotelCargar', error);
@@ -43060,6 +43060,79 @@ function cbPromoFilaNoche(filas, noche) {
   const deSuDia = precisas.filter(t => cbTarDiasDe(t)?.dias.includes(dow) ?? true);
   return (deSuDia.length ? deSuDia : precisas).sort((a, b) => (a.orden_pdf ?? 1e9) - (b.orden_pdf ?? 1e9) || a.id - b.id)[0] || null;
 }
+// «DOMINGO A MIERCOLES», «TODOS LOS DIAS ESTANDAR» o «SUPER ALTA» en la columna de la habitación (posadas de Los Roques) son
+// los días o la temporada de la tarifa, no otro cuarto. Como cuartos distintos, una estadía entre dos temporadas quedaba en
+// $0 y el fin de semana se cobraba a precio de entre semana (dueño 2026-12-30). Misma regla que separarDiasDeHabitacion
+// del bot: el rango pasa a las condiciones y cada noche toma su fila. Los paquetes por noches no se tocan.
+const CB_DIA_SEM = '(?:domingo|lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado)s?';
+const CB_HAB_RANGO = new RegExp(`\\(?\\s*\\b(${CB_DIA_SEM})\\s*(?:-|–|\\s(?:a|al|hasta)\\s)\\s*(${CB_DIA_SEM})(?!\\p{L})\\s*\\)?`, 'iu');
+const CB_HAB_TODOS = /\(?\s*\btodos los d[ií]as\b\s*\)?/i;
+const CB_HAB_UNA_NOCHE = /^tarifa (?:de )?1 sola noche$/;
+const CB_HAB_TEMPORADA = /^(?:(?:temporada )?(?:super )?(?:alta|baja|media|regular)|(?:carnaval|navidad|semana santa|fin de ano|ano nuevo|primaveral)\b.*)$/;
+function cbHabSinDias(t) {
+  const hab = String(t.habitacion || '').trim();
+  if (!hab || t._promo || t._paq || t._habTarifa || cbTarPaqueteNoches(t)) return null;
+  if (CB_HAB_UNA_NOCHE.test(cbTarNorm(hab))) return { nombre: '', cond: '1 noche' };
+  if (/noches?\b|\b\d+\s*[nd]\b/i.test(hab)) return null;
+  const rango = CB_HAB_RANGO.exec(hab), nombre = hab.replace(CB_HAB_RANGO, ' ').replace(CB_HAB_TODOS, ' ').replace(/\s+/g, ' ').trim();
+  if (CB_HAB_TEMPORADA.test(cbTarNorm(nombre))) return { nombre: '', cond: rango ? `${rango[1]} A ${rango[2]}`.toUpperCase() : '', temporada: !!nombre };
+  return nombre === hab ? null : { nombre, cond: rango ? `${rango[1]} A ${rango[2]}`.toUpperCase() : '' };
+}
+function cbTarSepararDias(filas) {
+  const plan = t => cbTarPlanClave(cbTarPlan(t)), todas = filas.map(t => [t, cbHabSinDias(t)]).filter(([, l]) => l);
+  // Un plan donde todo vale «todos los días» no tiene nada que juntar: conserva sus nombres.
+  const planes = new Set(todas.filter(([, l]) => l.cond || l.temporada).map(([t]) => plan(t))), limpias = new Map(todas.filter(([t]) => planes.has(plan(t))));
+  if (!limpias.size) return filas;
+  for (const [t, l] of limpias) {
+    // Sin otro nombre en la fila, vale el único cuarto que nombra ese plan (La Gaviota: «ESTANDAR»).
+    const nombres = new Map([...limpias].filter(([x, y]) => y.nombre && plan(x) === plan(t)).map(([, y]) => [cbTarNorm(y.nombre), y.nombre]));
+    l.final = l.nombre || (nombres.size === 1 ? [...nombres.values()][0] : 'Tarifa general');
+  }
+  for (const [t, l] of limpias) { t._habTarifa = t.habitacion; t.habitacion = l.final; if (l.cond) t.condiciones = [l.cond, ...(t.condiciones || [])]; }
+  return filas;
+}
+// Nombre vigente de una habitación guardada con los días («DOMINGO A MIERCOLES» en un borrador o una reserva vieja).
+const cbHabActual = (filas, hab) => !hab || filas.some(t => cbTarNorm(t.habitacion) === cbTarNorm(hab)) ? hab
+  : filas.find(t => t._habTarifa && cbTarNorm(t._habTarifa) === cbTarNorm(hab))?.habitacion || hab;
+// El mismo cuarto con otra etiqueta según la temporada: «TRIPLE» y «TRIPLE (HAB 8)», «FAMILY ROOM» y «FAMILY ROOM (ON REQUEST)».
+const cbHabBase = h => cbTarNorm(h).replace(/\([^)]*\)/g, ' ').replace(/\b\d+(?:\s*-\s*\d+)?\s*(?:pax|personas?|adultos?)\b/g, ' ').replace(/[^a-z0-9]+/g, ' ').trim();
+// ¿Esa habitación tiene tarifa para todas las noches? En paquetes y promociones cuenta la noche de entrada.
+function cbHabCubre(it, filas, hab, noches = cbTarNoches(it.ida, it.vuelta), mismoCuarto = false) {
+  let propias = cbTarDelPlan(filas, it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(hab));
+  // Con `mismoCuarto` también suman las filas que nombran distinto el mismo cuarto en otra temporada.
+  if (mismoCuarto && cbHabBase(hab)) propias = propias.concat(cbTarDelPlan(filas, it.plan).filter(t => cbHabBase(t.habitacion) === cbHabBase(hab)));
+  return (propias.some(t => t._promo || t._paq || cbTarPaqueteNoches(t)) ? noches.slice(0, 1) : noches).every(n => propias.some(t => cbTarAmplitud(t, n) !== null));
+}
+// Con fechas puestas solo se ofrecen las habitaciones que tienen tarifa esas noches (dueño 2026-12-30, Hotel Plaza Milla).
+function cbHabsConTarifa(it, filas, opciones) {
+  const noches = cbTarNoches(it.ida, it.vuelta), con = noches.length ? opciones.filter(h => cbHabCubre(it, filas, h, noches)) : [];
+  if (!con.length) return opciones;
+  return opciones.filter(h => con.includes(h) || (!con.some(c => cbHabBase(c) === cbHabBase(h)) && cbHabCubre(it, filas, h, noches, true)));
+}
+// La habitación elegida no tiene tarifa esas noches y otra sí: se pone la equivalente más económica o, si no hay, la que toca
+// al grupo, y se avisa. Si las fechas vuelven a tener tarifa de la elegida, vuelve la elegida.
+function cbHabConTarifa(it, filas, hoy) {
+  const previa = it._habPedida, pedida = previa && cbTarNorm(previa.puesta) === cbTarNorm(it.hab) ? previa.hab : it.hab;
+  delete it._habPedida;
+  if (!pedida || it.hab_libre || it.tarifa_manual || 'habGuardada' in it) return;
+  const noches = cbTarNoches(it.ida, it.vuelta), opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+  const poner = hab => { if (cbTarNorm(hab) !== cbTarNorm(it.hab)) Object.assign(it, { hab, tarifa_variante: '', variante_auto: false }); };
+  if (!noches.length || cbHabCubre(it, filas, pedida, noches)) return poner(pedida);
+  let con = opciones.filter(h => cbHabCubre(it, filas, h, noches));
+  // En los paquetes, primero los que duran lo mismo que el viaje pedido.
+  const dura = con.filter(h => cbTarDelPlan(filas, it.plan).some(t => cbTarNorm(t.habitacion) === cbTarNorm(h) && cbTarPaqueteNoches(t) === noches.length));
+  if (dura.length) con = dura;
+  const iguales = con.filter(h => cbHabBase(h) && cbHabBase(h) === cbHabBase(pedida));
+  if (!iguales.length && cbHabCubre(it, filas, pedida, noches, true)) return poner(pedida);
+  const grupo = iguales.length ? iguales : opciones.some(h => cbTarNorm(h) === cbTarNorm(pedida)) ? con : [];
+  if (!grupo.length) return poner(pedida);
+  const pool = new Set(grupo.map(cbTarNorm)), delPool = filas.filter(t => pool.has(cbTarNorm(t.habitacion)));
+  poner(cbPromoPara(it, delPool, hoy) || cbHotelElegirHabAuto({ ...it, hab: grupo[0] }, delPool, hoy) || grupo[0]);
+  it._habPedida = { hab: pedida, puesta: it.hab, igual: !!iguales.length };
+}
+const cbHabPedidaTexto = it => { const p = it._habPedida, fechas = `del ${cbFechaCorta(it.ida)} al ${cbFechaCorta(it.vuelta)}`; return p.igual
+  ? `Cambió a ${p.puesta}: es la tarifa de ${p.hab} ${fechas}.`
+  : `${p.hab} no tiene tarifa ${fechas}: se puso ${p.puesta}. Confirma la habitación con el cliente.`; };
 function cbTarAnotarUnidades(filas) {
   cbTarPromos(filas);
   for (const t of filas) { const u = tarUnidad(t).unidad; t._unidad = TAR_UNIDAD_TEXTO[u] ? u : cbTarUnidadInferida(t); }
@@ -43396,13 +43469,16 @@ function cbTarSinTarifaTexto(it, filas, candidatas, noches, hoy) {
   const faltan = noches.filter(n => !cubre(candidatas, n));
   const rangos = faltan.reduce((r, n) => { const u = r.at(-1); if (u && cbTarFecha(n) - cbTarFecha(u[1]) === 864e5) u[1] = n; else r.push([n, n]); return r; }, [])
     .map(([a, b]) => a === b ? dm(a) : `${dm(a)} al ${dm(b)}`).join(', ');
-  const hab = `${it.hab}${it.plan ? ` · ${it.plan}` : ''}`;
+  const hab = [/^tarifa general$/i.test(it.hab) ? '' : it.hab, it.plan].filter(Boolean).join(' · ') || 'este alojamiento';
   const trabadas = cbTarDelPlan(filas, it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(it.hab) && !cbTarUtil(t, hoy) && faltan.some(n => cbTarAmplitud(t, n) !== null));
   const motivo = trabadas.map(t => t.necesita_revision ? `«${t.titulo || 'tarifa'}» está marcada para revisión en el Tarifario`
     : (t.venta_hasta || t.fecha_venta_fin) < hoy ? `la venta de «${t.titulo || 'tarifa'}» cerró el ${dm(t.venta_hasta || t.fecha_venta_fin)}`
     : t.venta_desde > hoy ? `«${t.titulo || 'tarifa'}» se vende recién desde el ${dm(t.venta_desde)}` : '').filter(Boolean);
   const otras = [...new Set(cbTarDelPlan(filas.filter(t => cbTarUtil(t, hoy)), it.plan).filter(t => cbTarNorm(t.habitacion) !== cbTarNorm(it.hab)).map(t => t.habitacion))]
     .filter(h => faltan.every(n => cubre(cbTarDelPlan(filas, it.plan).filter(t => cbTarUtil(t, hoy) && t.habitacion === h), n)));
+  const planes = otras.length || !it.plan ? [] : cbTarOpciones(filas.filter(t => cbTarUtil(t, hoy)), 'plan').filter(p => cbTarPlanClave(p) !== cbTarPlanClave(it.plan))
+    .filter(p => { const ts = cbTarDelPlan(filas, p).filter(t => cbTarUtil(t, hoy)); return noches.every(n => cubre(ts, n)); });
+  if (planes.length && !motivo.length) return `El plan ${it.plan} no tiene tarifa ${faltan.length === 1 ? 'la noche del' : 'las noches del'} ${rangos}. Este alojamiento sí tiene precio con: ${planes.join(', ')}. Elige ese plan arriba.`;
   return [`Sin tarifa de ${hab} para ${faltan.length === 1 ? 'la noche del' : 'las noches del'} ${rangos}.`,
     motivo.length ? `Motivo: ${motivo.join('; ')}.` : 'El tarifario cargado no cubre esas fechas.',
     otras.length ? `Sí hay precio para: ${otras.join(', ')}.` : '',
@@ -43441,7 +43517,9 @@ function cbTarDesempatar(precisas, noche, totalNoches, hoy = cbHoy()) {
   if (precisas.length < 2) return precisas;
   const angostar = (xs, ok) => { const r = xs.filter(ok); return r.length ? r : xs; };
   const dow = new Date(cbTarFecha(noche)).getUTCDay();
-  let r = angostar(precisas, x => { const d = cbTarDiasDe(x.t); return !d || d.dias.includes(dow); });
+  // «TARIFA 1 SOLA NOCHE» (Los Kankises): con esa cantidad exacta de noches manda sobre la de su día.
+  let r = angostar(precisas, x => cbTarEstadiaDe(x.t)?.exacta === totalNoches);
+  r = angostar(r, x => { const d = cbTarDiasDe(x.t); return !d || d.dias.includes(dow); });
   // «JUEVES A DOMINGO» + «DOMINGO A MIERCOLES»: la noche del domingo es del rango que empieza ese día.
   if (r.filter(x => cbTarDiasDe(x.t)).length > 1) r = angostar(r, x => cbTarDiasDe(x.t)?.inicio === dow);
   // Regla del dueño (2026-11-18): la temporada es el precio general; una promoción específica en esas mismas
@@ -43524,11 +43602,18 @@ function cbTarSugerir(it, filas, hoy, ocupaciones) {
   const utilizables = filas.filter(t => cbTarUtil(t, hoy));
   const candidatas = cbTarDelPlan(utilizables, it.plan).filter(t => cbTarNorm(t.habitacion) === cbTarNorm(it.hab));
   if (!cbPorNoche(it) || candidatas.some(t => t._promo)) return cbTarPaquete(it, candidatas, noches, ocupaciones);
+  // Estadía entre dos temporadas que nombran distinto el mismo cuarto («TRIPLE (HAB 8)» y «TRIPLE», Hotel Plaza Milla). Solo Cotizaciones lo pide.
+  const mismoCuarto = it.mismo_cuarto && cbHabBase(it.hab) ? cbTarDelPlan(utilizables, it.plan).filter(t => cbTarNorm(t.habitacion) !== cbTarNorm(it.hab) && cbHabBase(t.habitacion) === cbHabBase(it.hab) && !t._promo && !cbTarPaqueteNoches(t)) : [];
   const tramos = [], usadas = [], avisos = new Set();
   // Precio de una noche para toda la ocupación. También se usa con la fecha del check-out para el late check-out.
   const precioNoche = (noche, avisos) => {
     // Una tarifa con días («Domingo a Miércoles», LD Plus) no compite por amplitud en las noches que no son suyas.
-    const dow = new Date(cbTarFecha(noche)).getUTCDay(), todas = candidatas.map(t => ({ t, amplitud: cbTarAmplitud(t, noche) })).filter(x => x.amplitud !== null);
+    const dow = new Date(cbTarFecha(noche)).getUTCDay(), deNoche = ts => ts.map(t => ({ t, amplitud: cbTarAmplitud(t, noche) })).filter(x => x.amplitud !== null);
+    let todas = deNoche(candidatas);
+    if (!todas.length && mismoCuarto.length) {
+      todas = deNoche(mismoCuarto);
+      if (todas.length) avisos.add(`En parte de la estadía ${it.hab} figura en el tarifario como ${[...new Set(todas.map(x => x.t.habitacion))].join(' o ')}: esas noches van a esa tarifa.`);
+    }
     const deSuDia = todas.filter(x => cbTarDiasDe(x.t)?.dias.includes(dow) ?? true), cubren = deSuDia.length ? deSuDia : todas;
     if (!cubren.length) return { sin: true };
     const menor = Math.min(...cubren.map(x => x.amplitud));
@@ -44119,7 +44204,7 @@ function cbPaxHtml(it, i, tipo) {
 // Varias habitaciones dentro del mismo hospedaje: cada fila elige tipo y adultos; el plan, fechas y niños son del servicio.
 function cbComboHabitacionesHtml(it, i) {
   const lista = it.habitaciones_lista || [];
-  const opciones = cbTarOpciones(cbTarDelPlan(cbHotelFilas(it), it.plan), 'habitacion');
+  const filas = cbHotelFilas(it), opciones = cbHabsConTarifa(it, filas, cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion'));
   return `<div class="field cb-full cb-combo-habs" role="group" aria-label="Habitaciones del hospedaje">
     <span class="fl">${cbEmo('🛏️')}Habitaciones <small>${lista.length} en este servicio</small></span>
     <div class="cb-combo-lista">${lista.map((r, j) => {
@@ -47527,7 +47612,7 @@ async function cbListaCargar(forzar = false) {
       const porId = new Map(ids.map(id => [id, []]));
       filas.forEach(t => porId.get(Number(t.producto_id))?.push(t));
       // Mismo orden y mismo tratamiento que cbTraerTarifas: si difieren, la lista y la cotización darían precios distintos.
-      porId.forEach((ts, id) => porId.set(id, cbMarcarPreventas(cbTarAnotarUnidades(ts.sort((a, b) => (a.orden_pdf ?? 1e9) - (b.orden_pdf ?? 1e9)).map(cbPaqNormalizar)))));
+      porId.forEach((ts, id) => porId.set(id, cbTarSepararDias(cbMarcarPreventas(cbTarAnotarUnidades(ts.sort((a, b) => (a.orden_pdf ?? 1e9) - (b.orden_pdf ?? 1e9)).map(cbPaqNormalizar))))));
       Object.assign(cbPrecios, { porId, en: Date.now(), error: 0 }); cbPrecios.calculos.clear();
     } catch (e) { cbPrecios.error = Date.now(); console.warn('precios del buscador', e?.message || e); }
     finally {
@@ -47696,7 +47781,7 @@ async function cbTraerTarifas(id) {
     const consulta = (async () => {
       const { data, error } = await sb.from('tarifas').select(CB_TARIFA_SEL).eq('producto_id', id).eq('vigente', true).order('orden_pdf').abortSignal(control.signal).limit(1000);
       if (error) throw error;
-      return cbMarcarPreventas(cbTarAnotarUnidades((data || []).map(cbPaqNormalizar)));
+      return cbTarSepararDias(cbMarcarPreventas(cbTarAnotarUnidades((data || []).map(cbPaqNormalizar))));
     })();
     const peticion = Promise.race([consulta, espera]).then(filas => { cbHotelTarifas.set(id, filas); return filas; }).finally(() => {
       clearTimeout(reloj); if (cbHotelPeticiones.get(id) === peticion) cbHotelPeticiones.delete(id);
@@ -47714,7 +47799,7 @@ function cbTragarClickFantasma() {
 }
 // Hotel nuevo = cotización nueva: no arrastrar habitaciones/variante/reparto del hotel anterior.
 const cbHotelEnBlanco = p => ({ nombre: p.nombre, producto_id: p.id, plan: '', hab: '', tarifa: '', tarifa_nino: '', tarifa_nino_auto: true, tarifa_nino_tramos: false, tarifa_nino_contexto: '', tramos: [], tarifas_contexto: '', tarifa_manual: false, unidad_manual: false, _unidadEditar: false, tarifa_variante: '', variante_auto: false, habitacion_manual: false, habitaciones: 1, habitaciones_auto: false, plan_libre: false, hab_libre: false, _tarifaError: false, _aviso: '', garantia: '', incluye_tarifa: [], plan_auto: true, mascota_manual: false, mascota_tarifa: '', mascota_tramos: [] });
-const CB_HOTEL_PROPIO = ['habitaciones_antes', 'reparto_adultos', 'habitaciones_lista', 'habitaciones_fijas', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches', 'paq'];
+const CB_HOTEL_PROPIO = ['_habPedida', '_comboCambios', 'habitaciones_antes', 'reparto_adultos', 'habitaciones_lista', 'habitaciones_fijas', '_maxHab', '_habCambio', '_unidadPendiente', '_unidadOrigen', '_salidaFija', '_salidaAjustada', '_minNoches', 'paq'];
 // Plan con el que arranca el alojamiento: el que pidió el filtro del buscador o el primero del tarifario.
 function cbHotelAplicarPlan(it, planPedido = '') {
   if (cbEsHotelApto(it)) {
@@ -48036,7 +48121,7 @@ function cbHotelArmarCombo(it, filas, hoy, habsPedidas, vetadas = null) {
 // la elegida a mano se respeta mientras siga en el plan (si cambia la ocupación, cbComboSet la revisa).
 function cbComboNormalizar(it, filas, hoy) {
   const lista = cbComboLista(it); if (!lista) return;
-  const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
+  const opciones = cbHabsConTarifa(it, filas, cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion'));
   const mayores = Array.isArray(it.ninos_mayores) ? it.ninos_mayores.length : 0;
   const hasKids = Number(it.ninos) > 0 || Number(it.infantes) > 0;
   const enElPlan = r => opciones.find(o => cbTarNorm(o) === cbTarNorm(r.hab));
@@ -48045,11 +48130,14 @@ function cbComboNormalizar(it, filas, hoy) {
     r.adultos = Math.max(1, Math.min(99, Math.floor(Number(r.adultos) || 1)));
     const enPlan = enElPlan(r);
     if (r.manual && enPlan) return;
-    const best = cbHotelHabParaOcupacion(it, r.adultos + (j === 0 ? mayores : 0), j === 0 && hasKids, filas, hoy, opciones, usadas || []);
+    const antes = r.manual ? r.hab : '', iguales = antes ? opciones.filter(o => cbHabBase(o) && cbHabBase(o) === cbHabBase(antes)) : [];
+    const elegir = ops => cbHotelHabParaOcupacion(it, r.adultos + (j === 0 ? mayores : 0), j === 0 && hasKids, filas, hoy, ops, usadas || []);
+    const best = (iguales.length && elegir(iguales)) || elegir(opciones);
     if (best) { r.hab = best.hab; usadas?.push(best.hab); }
     else if (!enPlan && opciones.length) r.hab = opciones[0];
     else if (!r.hab) r.hab = opciones[0] || '';
     if (!enPlan) delete r.manual;
+    if (antes && cbTarNorm(antes) !== cbTarNorm(r.hab)) (it._comboCambios ||= []).push(`Habitación ${j + 1}: ${antes} no tiene tarifa en esas fechas, se puso ${r.hab}. Confirma la habitación con el cliente.`);
   });
   it.hab = lista[0].hab || it.hab || '';
   it.habitaciones = lista.length;
@@ -48089,7 +48177,10 @@ function cbHotelRecalcularTarifa(it, aplicar) {
       if (alt) { it.plan = alt; if (!combo) { it.hab = ''; it.habitacion_manual = false; } }
     }
   }
+  if (it.hab && !it.hab_libre) it.hab = cbHabActual(filas, it.hab);
+  if (!combo && it.habitacion_manual && !apto && !cbSalidasHotel(it, filas).length) cbHabConTarifa(it, filas, cbHoy()); else delete it._habPedida;
   if (combo) {
+    it.habitaciones_lista.forEach(r => { r.hab = cbHabActual(filas, r.hab); });
     cbComboNormalizar(it, filas, cbHoy());
   } else if (!it.hab || (!it.habitacion_manual && !it.tarifa_manual)) {
     const opciones = cbTarOpciones(cbTarDelPlan(filas, it.plan), 'habitacion');
@@ -48137,8 +48228,11 @@ function cbHotelRecalcularTarifa(it, aplicar) {
   if (!combo && !it.habitacion_manual) cbHotelMejorHab(it, filas, cbHoy()); else delete it._habCambio;
   const s = !it.hab
     ? { ok: false, texto: 'No hay una tarifa aplicable a este plan y alojamiento. Confirma el precio antes de ingresarlo manualmente.' }
-    : cbTarSugerir({ ...it, empate_mayor: true }, filas, cbHoy(), TAR_OCUPACION);
+    : cbTarSugerir({ ...it, empate_mayor: true, mismo_cuarto: true }, filas, cbHoy(), TAR_OCUPACION);
   it._sugerencia = s;
+  if (s.avisos && it._habPedida) s.avisos.unshift(cbHabPedidaTexto(it));
+  if (s.avisos && it._comboCambios?.length) s.avisos.unshift(...it._comboCambios);
+  delete it._comboCambios;
   const repetida = cbUnidadRepetida(it);
   if (repetida && s.avisos) s.avisos.unshift(`«${repetida}» es una sola: no se puede cotizar dos veces para las mismas fechas. ${combo ? 'Elige una habitación distinta en cada fila.' : 'Usa «Combinar con otra habitación».'}`);
   if (salidas.length && it._salidaAjustada) {
@@ -48221,7 +48315,10 @@ async function cbTraerHabitaciones(id) {
   return cbHabPeticiones.get(id);
 }
 function cbHabitacionFotos(it, nombre) {
-  const h = (cbHotelHabitaciones.get(Number(it.producto_id)) || []).find(h => h.revisado && h.nombre_norm === tarNombreNorm(nombre));
+  const fichas = (cbHotelHabitaciones.get(Number(it.producto_id)) || []).filter(h => h.revisado), conFoto = h => h.producto_fotos?.length;
+  // Las fichas guardan el nombre del PDF, con los días o la nota («FAMILY ROOM (ON REQUEST)»): sin la exacta vale la del mismo cuarto.
+  const base = h => cbHabBase((cbHabSinDias({ habitacion: h }) || { nombre: h }).nombre) || 'tarifa general';
+  const h = fichas.find(h => h.nombre_norm === tarNombreNorm(nombre)) || (nombre ? fichas.find(h => conFoto(h) && base(h.nombre) === base(nombre)) : null);
   return ordenarFotos(h?.producto_fotos || []).filter(f => f.activo === true);
 }
 function cbHabMiniHtml(it, nombre) {
@@ -48333,7 +48430,7 @@ function cbHotelVariantesHtml(it, i) {
 function cbHotelSelectorHtml(it, i, campo, label, compacto = false) {
   const filas = cbHotelFilas(it), esPlan = campo === 'plan';
   const opciones = cbTarOpciones(esPlan ? filas : cbTarDelPlan(filas, it.plan), esPlan ? 'plan' : 'habitacion');
-  if (!esPlan) return cbHabitacionHtml(it, i, opciones, it.paq ? 'Paquete' : filas.some(t => t._promo) ? 'Promoción' : 'Habitación', false, compacto);
+  if (!esPlan) return cbHabitacionHtml(it, i, cbSalidasHotel(it, filas).length ? opciones : cbHabsConTarifa(it, filas, opciones), it.paq ? 'Paquete' : filas.some(t => t._promo) ? 'Promoción' : 'Habitación', false, compacto);
   const clave = cbTarPlanClave, actual = opciones.find(o => clave(o) === clave(it[campo]));
   const libre = it[campo + '_libre'] || (!!it[campo] && !actual), id = `cb-${campo}-${i}`;
   const base = `field cb-dos cb-hotel-selector${compacto ? ' cb-plan-field' : ''}`;
@@ -48356,6 +48453,7 @@ function cbHotelCambiarOpcion(it, campo, valor) {
   it[campo + '_libre'] = valor === '__manual__';
   if (valor === '__manual__') { if (campo === 'hab') { it.hab = ''; it.habitacion_manual = true; it.tramos = []; it.tarifa = ''; it.tarifa_manual = false; it.tarifa_variante = ''; } return; }
   it[campo] = valor;
+  delete it._habPedida;
   if (campo === 'plan') {
     it.plan_auto = false;
     if (cbTarDelPlan(cbHotelFilas(it), valor).some(t => t._paq)) delete it.habitaciones_lista;
