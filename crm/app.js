@@ -45001,7 +45001,7 @@ const CB_ACENTOS = [
 ];
 const cbAcentoPdf = destino => { const d = String(destino || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return CB_ACENTOS.find(([, re]) => re.test(d))?.[0] || null; };
 const CB_SOBRE_NO = /\bplan(es)?\b|incluye(?!ndo)|incluid(?!as opciones)|pensi[oó]n|desayun|almuerzo|\bcenas?\b|snack|open bar|bebidas|\$|€|\busd\b|\bdivisas?\b|\bnetos?\b|comisi[oó]n|\biva\b|\bigtf\b|tarifa|\bprecios?\b|\bpagos?\b|promoci|temporada|econ[oó]mic|suplemento|costo adicional|cargo adicional|m[ií]nimo|m[aá]xim|check[ -]?(in|out)|\bniñ[oa]s? (de|menor|hasta|pag)|mascota|\bpet\b|garant[ií]a|dep[oó]sito|consult|on request|sujeto|reserva|whatsapp|tel[eé]fono|instagram|https?:|www\.|@|\b20\d\d\b|\bno (tiene|cuenta|dispone|hay|ofrece)\b|cotiza|proveedor|agencia|posiblemente|pol[ií]tica|apto para|\bpax\b|comparte operaci|^(?:tipos|opciones) de habitaci|^(?:habitaciones|unidades|[aá]rea [^:]{3,15}):/i;
-const cbFrases = t => String(t || '').replace(/[⏎\r]/g, '\n').split(/\n+|(?<=[.!?])(?<!\b(?:Jr|Sr|Av|Dr|Sta|Sto|Ud|Urb|Edif|aprox|[ap]\. ?m|\p{L})\.)\s+(?=[\p{Lu}¡¿])/u).map(f => f.replace(/\s+/g, ' ').trim()).filter(Boolean);
+const cbFrases = t => String(t || '').replace(/[⏎\r]/g, '\n').split(/\n+|(?<=[.!?])(?<!(?<!\p{L})(?:Jr|Sr|Av|Dr|Sta|Sto|Ud|Urb|Edif|aprox|[ap]\. ?m|\p{L})\.)\s+(?=[\p{Lu}¡¿])/u).map(f => f.replace(/\s+/g, ' ').trim()).filter(Boolean);
 function cbSobrePdf(it, ficha, breve = false) {
   // Solo fichas con la ubicación confirmada: en las demás hay textos de relleno sin verificar.
   const destino = ficha?.prod?.destino || '';
