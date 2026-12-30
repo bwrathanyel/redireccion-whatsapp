@@ -48311,7 +48311,7 @@ async function cbCargarSeccion() {
       if (masc) {
         const paso = Number(masc.dataset.cbMasc) || 0, lista = cbMascotas(it);
         if (!paso) it.mascota_manual = false;
-        else it.mascotas = paso > 0 ? [...lista, { tipo: '' }] : lista.slice(0, -1);
+        else it.mascotas = paso > 0 ? [...lista, { tipo: 'perro' }] : lista.slice(0, -1);
         cbMascotasRecalcular(it); cbRenderItems(); cbProgramarBorrador();
         const nueva = document.querySelector(`#cb-items .cb-item[data-i="${card.dataset.i}"]`);
         (paso > 0 ? nueva?.querySelector(`[data-cb-masc-tipo="${lista.length}"]`) : nueva?.querySelector(`[data-cb-masc="${lista.length > 1 && paso ? -1 : 1}"]`))?.focus({ preventScroll: true });
