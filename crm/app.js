@@ -28366,7 +28366,7 @@ async function pmtCargar(p) {
     return cab + pmtLineas(t).map((l, i) => {
       const m = l.a - l.b, neg = m < 0, c = pmtComision(t, l.k, l.a, l.b);
       const com = c ? `$${pmtNum(c.tarifa)}${mon}<small style="display:block;color:var(--muted)">${c.pct > 0 ? `te dan ${prvPct(c.pct)} · $${pmtNum(c.tarifa - l.b)}` : 'no comisiona'}</small>`
-        : '—<small style="display:block;color:var(--muted)">revisar</small>';
+        : `—<small style="display:block;color:var(--muted)">${t.modo ? 'revisar' : 'sin % en el producto'}</small>`;
       return `<tr><td>${i ? '' : `<b>${esc(t.habitacion || t.producto)}</b>${sub ? `<small style="display:block;color:var(--muted)">${sub}</small>` : ''}`}</td>
         <td>${esc(l.ks.join(' / '))}</td><td style="text-align:right">${com}</td><td style="text-align:right">$${pmtNum(l.a)}${mon}</td><td style="text-align:right">$${pmtNum(l.b)}${mon}</td>
         <td style="text-align:right;font-weight:700;color:var(${neg ? '--red' : '--green'})">${neg ? '−' : '+'}$${pmtNum(Math.abs(m))} · ${prvPct(prpMargenReal(l.a, l.b, t.recargo))}</td></tr>`;
