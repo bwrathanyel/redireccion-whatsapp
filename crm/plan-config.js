@@ -133,8 +133,12 @@ const pctTxt = n => (Number.isInteger(Number(n)) ? String(Number(n)) : String(ro
 
 function fechasDePago(hoy, corte, pauta, diaCobro, aviso) {
   const desde = sumarDias(hoy, Math.max(1, aviso));
-  if (desde > corte) return [];
   const out = [];
+  if (pauta === 'cada_15') {
+    for (let f = sumarDias(hoy, 15); f <= corte; f = sumarDias(f, 15)) out.push(f);
+    return out;
+  }
+  if (desde > corte) return [];
   let anio = Number(desde.slice(0, 4)), mes = Number(desde.slice(5, 7));
   const anioFin = Number(corte.slice(0, 4)), mesFin = Number(corte.slice(5, 7));
   while (anio < anioFin || (anio === anioFin && mes <= mesFin)) {
@@ -152,7 +156,8 @@ function fechasDePago(hoy, corte, pauta, diaCobro, aviso) {
 
 export function crearPlanConfig({ sb, esc, ok, error, raiz }) {
   let C = null, D = null, cargando = false, guardando = false, eventos = false, msg = null;
-  const sim = { precio: 500, dias: 90, pauta: 'quincenal', dia: 15 };
+  const sim = { precio: 500, dias: 90, pauta: 'cada_15', dia: 15 };
+  const PAUTA_TXT = { cada_15: 'cada 15 días desde el pago', quincenal: 'quincenal', mensual: 'mensual' };
 
   const clonar = o => JSON.parse(JSON.stringify(o));
   const normalizar = raw => ({
@@ -238,7 +243,7 @@ export function crearPlanConfig({ sb, esc, ok, error, raiz }) {
     if (!(precio > 0)) return { html: fechasHtml + estado('fa-circle-info', 'Precio de ejemplo inválido', 'Escribe un precio de ejemplo mayor que 0 para ver los montos.'), tramoLabel, tramoMin: tramo.min_dias };
     const fechas = fechasDePago(hoy, limite, sim.pauta, sim.dia, aviso);
     if (!fechas.length) {
-      return { html: fechasHtml + estado('fa-circle-info', 'Sin cuotas con esta pauta', 'Con esta forma de cobro no cae ninguna cuota entre hoy y la fecha límite. Prueba con quincenal u otro día del mes.'), tramoLabel, tramoMin: tramo.min_dias };
+      return { html: fechasHtml + estado('fa-circle-info', 'Sin cuotas con esta pauta', 'Con esta forma de cobro no cae ninguna cuota entre hoy y la fecha límite. Prueba con cada 15 días u otro día del mes.'), tramoLabel, tramoMin: tramo.min_dias };
     }
     const pctIni = tramo.pct_inicial, pctRec = Math.max(0, tramo.pct_recargo);
     const base = precio;
@@ -269,7 +274,7 @@ export function crearPlanConfig({ sb, esc, ok, error, raiz }) {
         <b>${montoTxt(inicial)}</b>
       </div>
       <div class="pc-cuotas">
-        <div class="pc-cuotas-head"><span>Cuotas restantes</span><small>${cuotas.length} cuota${cuotas.length === 1 ? '' : 's'} · ${sim.pauta === 'quincenal' ? 'quincenal' : 'mensual'} · antes del ${fmtFecha(limite)}</small></div>
+        <div class="pc-cuotas-head"><span>Cuotas restantes</span><small>${cuotas.length} cuota${cuotas.length === 1 ? '' : 's'} · ${PAUTA_TXT[sim.pauta]} · antes del ${fmtFecha(limite)}</small></div>
         <ol>${cuotas.map(c => `<li><span>Cuota ${c.n} <small>· ${fmtFecha(c.fecha)}</small></span><b>${montoTxt(c.monto)}</b></li>`).join('')}</ol>
       </div>`;
     return { html, tramoLabel, tramoMin: tramo.min_dias, tramoIdx };
@@ -352,7 +357,7 @@ export function crearPlanConfig({ sb, esc, ok, error, raiz }) {
                 <div class="pc-range-marks"><span>5 d</span><span>60 d</span><span>120 d</span><span>160 d</span></div>
               </div>
               <div class="pc-sim-pauta">
-                <label class="pc-sim-field"><span>Cobro</span><select class="ei" data-pc-sim="pauta"><option value="quincenal" ${sim.pauta === 'quincenal' ? 'selected' : ''}>Quincenal (15 y último)</option><option value="mensual" ${sim.pauta === 'mensual' ? 'selected' : ''}>Mensual</option></select></label>
+                <label class="pc-sim-field"><span>Cobro</span><select class="ei" data-pc-sim="pauta"><option value="cada_15" ${sim.pauta === 'cada_15' ? 'selected' : ''}>Cada 15 días desde el pago</option><option value="quincenal" ${sim.pauta === 'quincenal' ? 'selected' : ''}>Quincenal (15 y último)</option><option value="mensual" ${sim.pauta === 'mensual' ? 'selected' : ''}>Mensual</option></select></label>
                 <label class="pc-sim-field" id="pc-dia-wrap"><span>Día del mes</span><input class="ei" type="number" min="1" max="31" step="1" data-pc-sim="dia" value="${esc(String(sim.dia))}"></label>
               </div>
             </div>
@@ -473,7 +478,7 @@ export function crearPlanConfig({ sb, esc, ok, error, raiz }) {
         const k = el.dataset.pcSim;
         if (k === 'precio') sim.precio = el.value;
         else if (k === 'dias') sim.dias = Number(el.value) || 0;
-        else if (k === 'pauta') sim.pauta = el.value === 'mensual' ? 'mensual' : 'quincenal';
+        else if (k === 'pauta') sim.pauta = PAUTA_TXT[el.value] ? el.value : 'cada_15';
         else if (k === 'dia') sim.dia = Math.min(31, Math.max(1, Math.round(Number(el.value) || 1)));
         msg = null; actualizar();
       }

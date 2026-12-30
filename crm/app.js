@@ -5617,7 +5617,7 @@ async function pvPlanCrear(c) {
     if (r.disponible === true) return '';
     if (r.motivo === 'plan_inactivo') return 'El plan «Reserva hoy, viaja después» está desactivado en Finanzas › Plan de pagos.';
     if (r.motivo === 'viaje_cercano') return `No disponible: el viaje debe ser a ${r.min_dias_viaje} días o más (faltan ${Math.max(0, Number(r.dias_limite) || 0)} días de margen hasta la fecha límite).`;
-    if (r.motivo === 'sin_fechas') return 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o quincenal.';
+    if (r.motivo === 'sin_fechas') return 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o cada 15 días.';
     if (r.motivo === 'sin_fecha') return 'La reserva no tiene fecha de viaje.';
     return 'No se pudo calcular el plan.';
   };
@@ -5630,6 +5630,7 @@ async function pvPlanCrear(c) {
       montar(el) {
         el.innerHTML = `<label class="fl" for="pv-pc-pauta">Día(s) de cobro</label>
           <select class="ei" id="pv-pc-pauta" style="margin-bottom:8px">
+            <option value="cada_15">Cada 15 días desde el día de pago</option>
             <option value="quincenal">Quincenal (día 15 y último del mes)</option>
             <option value="mensual">Mensual (un día del 1 al 31)</option>
           </select>
@@ -5675,7 +5676,7 @@ async function pvPlanCrear(c) {
     }],
   });
   if (!r || !r.cal) return;
-  const pauta = r.cal.pauta === 'mensual' ? 'mensual' : 'quincenal';
+  const pauta = planPauta(r.cal.pauta);
   const { data, error } = await sb.rpc('plan_crear_reserva', { p_reserva_id: c.id, p_pauta: pauta, p_dia_cobro: pauta === 'mensual' ? Number(r.cal.dia) : null });
   if (error || !data?.ok) {
     console.error('plan_crear_reserva', error || data);
@@ -46755,9 +46756,11 @@ function cbPlanAsegurarDia() {
   const sel = document.getElementById('cb-plan-dia');
   if (sel && !sel.options.length) sel.innerHTML = Array.from({ length: 31 }, (_, i) => `<option value="${i + 1}">${i + 1}</option>`).join('');
 }
+// Pautas del plan de pagos; «cada_15» (15, 30, 45… días desde que paga la inicial) es la de por defecto.
+const planPauta = v => ['cada_15', 'quincenal', 'mensual'].includes(v) ? v : 'cada_15';
 function cbPlanPauta() {
   cbPlanAsegurarDia();
-  const pauta = document.getElementById('cb-plan-pauta')?.value === 'mensual' ? 'mensual' : 'quincenal';
+  const pauta = planPauta(document.getElementById('cb-plan-pauta')?.value);
   const dia = Math.min(31, Math.max(1, Number(document.getElementById('cb-plan-dia')?.value) || 1));
   return { pauta, dia };
 }
@@ -46790,7 +46793,7 @@ function cbPlanMsg(r) {
   if (r.disponible === true) return '';
   if (r.motivo === 'plan_inactivo') return 'El plan «Reserva hoy, viaja después» está desactivado en Finanzas › Plan de pagos.';
   if (r.motivo === 'viaje_cercano') return `No disponible: el viaje debe ser a ${r.min_dias_viaje} días o más (faltan ${Math.max(0, Number(r.dias_limite) || 0)} días de margen hasta la fecha límite).`;
-  if (r.motivo === 'sin_fechas') return 'Con ese día de pago no cae ninguna cuota antes de la fecha límite; elige otro día o quincenal.';
+  if (r.motivo === 'sin_fechas') return 'Con ese día de pago no cae ninguna cuota antes de la fecha límite; elige otro día o cada 15 días.';
   if (r.motivo === 'sin_fecha') return 'Falta la fecha de inicio del viaje (ida) para calcular el plan.';
   return 'No se pudo calcular el plan de pagos.';
 }
@@ -46908,7 +46911,7 @@ async function cbPlanCalCrear() {
       const err = data?.error;
       msg.style.color = 'var(--danger)';
       msg.textContent = err === 'plan_viaje_cercano' ? (`No disponible: el viaje debe ser a ${data?.min_dias_viaje || 35} días o más.`)
-        : err === 'plan_sin_fechas' ? 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o quincenal.'
+        : err === 'plan_sin_fechas' ? 'Con ese día de pago no cae ninguna cuota antes de la fecha límite. Elige otro día o cada 15 días.'
         : err === 'plan_no_disponible' ? 'El plan «Reserva hoy, viaja después» está desactivado en Finanzas › Plan de pagos o no está disponible.'
         : err === 'cliente_invalido' ? 'Escribe el nombre del cliente.' : 'No se pudo crear el link del calendario.';
       return;
@@ -47930,7 +47933,7 @@ function cbTextoWhatsapp(cot) {
   const pp = cbPlanMostrar(cot.plan_pago);
   const totalPlan = pp ? Number(pp.total_usd) : total;
   const planTxt = pp
-    ? ` Incluye plan de pagos «Reserva hoy, viaja después»: inicial $${cbMonto(pp.inicial_usd)} (${pp.pct_inicial} %) y ${Math.max(0, Number(pp.cuotas_total || 1) - 1)} cuota(s); antes del ${cbFechaLarga(pp.fecha_limite)}.`
+    ? ` Incluye plan de pagos «Reserva hoy, viaja después»: inicial $${cbMonto(pp.inicial_usd)} (${pp.pct_inicial} %) y ${Math.max(0, Number(pp.cuotas_total || 1) - 1)} cuota(s)${pp.pauta === 'cada_15' ? ' cada 15 días' : ''}; antes del ${cbFechaLarga(pp.fecha_limite)}.`
     : '';
   if (cliente && ops.length > 1) return `Hola ${cliente}, te comparto ${ops.length} opciones para que elijas la que más te guste (${ops.map(o => o.titulo).filter(Boolean).join(' / ')}), desde $${cbMonto(totalPlan)}.${planTxt}${incluye}Cualquier duda me avisas. — ${MI_NOMBRE}`;
   return cliente
@@ -47964,7 +47967,7 @@ window.cbNuevaCotizacion = () => { cbResetForm(); document.getElementById('sec-c
 // desde otro dispositivo. Otro agente o un admin que cotiza una ajena no la pisa.
 let cbBorradorTimer = null;
 const cbBorradorMio = () => !!cbSolicitud?.la_atiendo_yo;
-const cbBorrador = () => ({ v: 2, items: cbItems.map(it => ({ ...Object.fromEntries(Object.entries(it).filter(([k]) => !k.startsWith('_'))), ...(it.tipo === 'hotel' ? { unidad_pendiente: !!it._unidadPendiente } : {}) })), lead: cbLead ? { id: cbLead.id, nombre: cbLead.nombre } : null, cliente: val('cb-cliente'), fecha: val('cb-fecha'), vence: val('cb-vence'), notas: val('cb-notas'), terminos: val('cb-terminos'), asesor: val('cb-asesor'), moneda_pago: cbMonedaPago, plan_pago: cbPlanPagoOn(), plan_pauta: cbPlanPauta().pauta, plan_dia: cbPlanPauta().dia });
+const cbBorrador = () => ({ v: 2, items: cbItems.map(it => ({ ...Object.fromEntries(Object.entries(it).filter(([k]) => !k.startsWith('_'))), ...(it.tipo === 'hotel' ? { unidad_pendiente: !!it._unidadPendiente } : {}) })), lead: cbLead ? { id: cbLead.id, nombre: cbLead.nombre } : null, cliente: val('cb-cliente'), fecha: val('cb-fecha'), vence: val('cb-vence'), notas: val('cb-notas'), terminos: val('cb-terminos'), asesor: val('cb-asesor'), moneda_pago: cbMonedaPago, plan_pago: cbPlanPagoOn(), plan_v: 2, plan_pauta: cbPlanPauta().pauta, plan_dia: cbPlanPauta().dia });
 function cbProgramarBorrador() {
   if (!cbBorradorMio()) return;
   clearTimeout(cbBorradorTimer); cbBorradorTimer = setTimeout(cbGuardarBorrador, 2000);
@@ -48009,7 +48012,7 @@ function cbRestaurarBorrador(b, sel) {
   [['cb-cliente', b.cliente], ['cb-fecha', b.fecha], ['cb-vence', b.vence], ['cb-notas', b.notas], ['cb-terminos', b.terminos]].forEach(([id, v]) => { if (typeof v === 'string') document.getElementById(id).value = v; });
   cbPlanAsegurarDia();
   const chkPlanB = document.getElementById('cb-plan-pago'); if (chkPlanB) chkPlanB.checked = b.plan_pago === true;
-  const selPlanPB = document.getElementById('cb-plan-pauta'); if (selPlanPB) selPlanPB.value = b.plan_pauta === 'mensual' ? 'mensual' : 'quincenal';
+  const selPlanPB = document.getElementById('cb-plan-pauta'); if (selPlanPB) selPlanPB.value = b.plan_pauta === 'quincenal' && !b.plan_v ? 'cada_15' : planPauta(b.plan_pauta); // sin plan_v: borrador de cuando quincenal venía puesto solo
   const selPlanDB = document.getElementById('cb-plan-dia'); if (selPlanDB) selPlanDB.value = String(Math.min(31, Math.max(1, Number(b.plan_dia) || 1)));
   cbPlanPagoRefrescar();
   cbCambiarMoneda(b.moneda_pago === 'VES' ? 'VES' : 'USD');
@@ -48081,7 +48084,7 @@ function cbResetForm() {
   document.getElementById('cb-fecha').value = cbHoy(); document.getElementById('cb-vence').value = cbVenceDe(cbHoy());
   document.getElementById('cb-notas').value = CB_NOTAS; document.getElementById('cb-terminos').value = CB_TERMINOS;
   const chkPlanR = document.getElementById('cb-plan-pago'); if (chkPlanR) chkPlanR.checked = false;
-  const selPlanPR = document.getElementById('cb-plan-pauta'); if (selPlanPR) selPlanPR.value = 'quincenal';
+  const selPlanPR = document.getElementById('cb-plan-pauta'); if (selPlanPR) selPlanPR.value = 'cada_15';
   const selPlanDR = document.getElementById('cb-plan-dia'); if (selPlanDR) { selPlanDR.value = '1'; selPlanDR.hidden = true; }
   const wrapPlanR = document.getElementById('cb-plan-pago-opc'); if (wrapPlanR) wrapPlanR.hidden = true;
   const msgPlanR = document.getElementById('cb-plan-pago-msg'); if (msgPlanR) { msgPlanR.textContent = ''; msgPlanR.style.color = ''; }
@@ -49574,7 +49577,7 @@ async function pdfCotizacionCliente(datos) {
       doc.text(u(q.monto_usd), X1, y, { align: 'right' });
       y += compacto ? 12.5 : 15;
     });
-    parrafo(`Completar antes del *${cbFechaLarga(plan.fecha_limite)}*. Puede abonar en cualquier fecha antes de la fecha límite; las fechas son sugeridas para recordarle.`, X0, W, compacto ? 8.1 : 9, C.gris);
+    parrafo(`Completar antes del *${cbFechaLarga(plan.fecha_limite)}*. ${plan.pauta === 'cada_15' ? 'Las cuotas van cada 15 días desde el día en que paga la inicial; si la paga otro día, las fechas se mueven. Puede abonar antes.' : 'Puede abonar en cualquier fecha antes de la fecha límite; las fechas son sugeridas para recordarle.'}`, X0, W, compacto ? 8.1 : 9, C.gris);
     y += compacto ? 4 : 8;
   }
   if (datos.incluye) { y += compacto ? 3 : 6; seccion('Incluye'); parrafo(datos.incluye, X0, W, compacto ? 8.5 : 9.5, C.gris); }
@@ -53872,6 +53875,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-29', id: '2026-12-29-plan-cada-15-dias', roles: ROLES_TODOS, emoji: '📅', titulo: 'Plan de pagos: ahora las cuotas van cada 15 días desde que paga', texto: 'Al incluir el plan de pagos en una cotización o crearlo en una reserva, las cuotas salen cada 15 días contados desde el día en que el cliente paga la inicial. Si la paga unos días después, las fechas de la reserva se corren solas, sin pasar la fecha límite. Quincenal (15 y último) y mensual siguen en la lista para quien los prefiera.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-mascotas-cotizaciones', roles: ROLES_TODOS, emoji: '🐾', titulo: 'Cotizaciones: ya puedes añadir la mascota', texto: 'En los alojamientos que aceptan mascotas aparece la sección «Mascotas», debajo de los viajeros. Pones cuántas son y qué mascota es, y el recargo por noche se suma solo si está en el tarifario. Si no está, lo escribes tú cuando el alojamiento lo confirme. Sale en el PDF que recibe el cliente. La solicitud de disponibilidad todavía no la incluye: escríbela en las notas.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-disponibilidad-chats-en-tablero', roles: ['admin', 'administrativo', 'asesor'], emoji: '💬', titulo: 'Disponibilidad: los chats con proveedores, al lado de tus solicitudes', texto: 'En la computadora los chats ya no están en una pestaña aparte: quedan a la izquierda, junto al tablero o a tus solicitudes. Se pueden ver en grande, volver al tablero u ocultarlos. Cada tarjeta que ya tiene conversación trae el botón «Ver chat». En el teléfono siguen en su pestaña «Chats». Cambiar de pestaña ya no deja la pantalla en «Cargando».' },
   { fecha: '2026-12-29', id: '2026-12-29-disponibilidad-chats-pantalla', roles: ['admin', 'administrativo', 'asesor'], emoji: '💬', titulo: 'Disponibilidad: chats más grandes y con los audios de Lyra', texto: 'El chat con proveedores ahora llega hasta abajo de la pantalla y la nota de voz de presentación de Lyra se puede escuchar ahí mismo. También se ordenaron el chat y el tablero, con letra más grande.' },
