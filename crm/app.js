@@ -44933,9 +44933,10 @@ function cbFotosAlojamiento(it) {
 function cbFichaPdf(id) {
   if (!cbFichaPdfCache.has(id)) {
     cbFichaPdfCache.set(id, Promise.all([
-      sb.from('productos').select('destino,descripcion,requisitos').eq('id', id).limit(1),
+      sb.from('productos').select('destino,descripcion,requisitos,ubicacion_estado').eq('id', id).limit(1),
       sb.from('tarifario_bloques').select('plan,incluye,otras,check_in,check_out,tarifas!inner(plan)').eq('producto_id', id).eq('tarifas.vigente', true).order('updated_at', { ascending: false }).limit(60),
-    ]).then(([p, b]) => { if (p.error || b.error) throw p.error || b.error; return { prod: p.data?.[0] || {}, bloques: b.data || [] }; })
+      sb.from('producto_habitaciones').select('nombre,camas,metros2,vista,amenities').eq('producto_id', id).eq('revisado', true).limit(200),
+    ]).then(([p, b, h]) => { if (p.error || b.error) throw p.error || b.error; return { prod: p.data?.[0] || {}, bloques: b.data || [], habs: h.data || [] }; })
       .catch(e => { cbFichaPdfCache.delete(id); console.warn('ficha de la cotización', e); return null; }));
   }
   return cbFichaPdfCache.get(id);
@@ -44981,6 +44982,39 @@ function cbIncluyePdf(it, ficha) {
   if (it.paq) { si.splice(0, si.length, ...it.paq.incluye.map(texto => ({ titulo: '', texto }))); no.splice(0, no.length, ...it.paq.aparte); }
   return { incluye: si, noIncluye: no, entrada: horaDe('check_in'), salida: horaDe('check_out') };
 }
+// «Sobre el alojamiento»: frases enteras de la ficha, sin reescribirlas. Fuera las que hablan de comidas o del plan (ya van en
+// «Qué incluye» y pueden ser de otro plan), de precios o condiciones, y lo que el hotel cobra aparte.
+// Color de acento del PDF según el destino del alojamiento (dueño 2026-12-30). Todos se leen sobre blanco y con texto blanco
+// encima (4,5:1 o más). Destino desconocido: sin acento, quedan los colores de siempre.
+const CB_ACENTOS = [
+  [[3, 105, 161], /roques/], // azul mar
+  [[15, 118, 110], /margarita|porlamar|asuncion|\bcoche\b|morrocoy|chichiriviche|tucacas|falcon|cayos|sao paulo/], // turquesa
+  [[77, 124, 15], /merida|colonia tovar/], // verde montaña
+  [[22, 101, 52], /canaima|catatumbo|choroni/], // verde selva
+  [[67, 56, 202], /caracas|maiquetia|maracaibo|puerto cabello|puerto la cruz|valencia|madrid|ciudad de panama/], // índigo
+];
+const cbAcentoPdf = destino => { const d = String(destino || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return CB_ACENTOS.find(([, re]) => re.test(d))?.[0] || null; };
+const CB_SOBRE_NO = /\bplan(es)?\b|incluye(?!ndo)|incluid(?!as opciones)|pensi[oó]n|desayun|almuerzo|\bcenas?\b|snack|open bar|bebidas|\$|€|\busd\b|\bdivisas?\b|\bnetos?\b|comisi[oó]n|\biva\b|\bigtf\b|tarifa|\bprecios?\b|\bpagos?\b|promoci|temporada|econ[oó]mic|suplemento|costo adicional|cargo adicional|m[ií]nimo|m[aá]xim|check[ -]?(in|out)|\bniñ[oa]s? (de|menor|hasta|pag)|mascota|\bpet\b|garant[ií]a|dep[oó]sito|consult|on request|sujeto|reserva|whatsapp|tel[eé]fono|instagram|https?:|www\.|@|\b20\d\d\b|\bno (tiene|cuenta|dispone|hay|ofrece)\b|cotiza|proveedor|agencia|posiblemente|pol[ií]tica|apto para|\bpax\b|comparte operaci|^(?:tipos|opciones) de habitaci|^(?:habitaciones|unidades|[aá]rea [^:]{3,15}):/i;
+const cbFrases = t => String(t || '').replace(/[⏎\r]/g, '\n').split(/\n+|(?<=[.!?])(?<!\b(?:Jr|Sr|Av|Dr|Sta|Sto|Ud|Urb|Edif|aprox|[ap]\. ?m|\p{L})\.)\s+(?=[\p{Lu}¡¿])/u).map(f => f.replace(/\s+/g, ' ').trim()).filter(Boolean);
+function cbSobrePdf(it, ficha, breve = false) {
+  // Solo fichas con la ubicación confirmada: en las demás hay textos de relleno sin verificar.
+  const destino = ficha?.prod?.destino || '';
+  if (it.paq || ficha?.prod?.ubicacion_estado !== 'confirmada') return { destino, sobre: '', servicios: [], habitacion: [] };
+  const tope = breve ? 200 : 330;
+  const sobre = [], servicios = [], todoIncluido = cbTarPlanClave(it.plan) === cbTarPlanClave('Todo incluido');
+  let largo = 0;
+  for (const f of cbFrases(ficha?.prod?.descripcion)) {
+    const lista = /^(?:servicios|instalaciones|comodidades|áreas comunes)[^:]{0,40}:\s*(.+)$/i.exec(f);
+    if (lista) { servicios.push(...lista[1].replace(/\.$/, '').split(/,\s*(?![^(]*\))|\s+y\s+(?=[^,]*$)/).map(s => s.trim()).filter(s => /[ -]|wifi|piscina|bar|gimnasio|jacuzzi|estacionamiento|restaurant/i.test(s) && !CB_SOBRE_NO.test(s))); continue; }
+    if (CB_SOBRE_NO.test(todoIncluido ? f.replace(/todo incluido/gi, '') : f) || f.length < 25 || /:$/.test(f) || f === f.toUpperCase()) continue;
+    if (largo + f.length > (largo ? tope : tope + 90)) continue;
+    sobre.push(/[.!?]$/.test(f) ? f : f + '.'); largo += f.length + 1;
+  }
+  const norma = s => cbTarNorm(s).replace(/[^a-z0-9]+/g, ' ').trim(), hab = it.hab && (ficha?.habs || []).find(h => norma(h.nombre) === norma(it.hab));
+  const camas = hab?.camas && !/diferentes|varias|composici|seg[uú]n|consult/i.test(hab.camas) ? hab.camas : '';
+  const habitacion = hab ? [camas, +hab.metros2 ? `${+hab.metros2} m²` : '', hab.vista ? (/^vista/i.test(hab.vista) ? hab.vista : `Vista: ${hab.vista.toLowerCase()}`) : '', ...(hab.amenities || []).filter(a => !CB_SOBRE_NO.test(a)).slice(0, 7)].filter(Boolean).map(x => /^\p{Lu}[\p{Ll} ,]+$/u.test(x) ? x[0].toLowerCase() + x.slice(1) : x) : [];
+  return { destino, sobre: sobre.join(' '), servicios: breve ? [] : [...new Set(servicios)].slice(0, 9), habitacion };
+}
 // Nombre y WhatsApp del asesor que hizo la cotización. Si no hay número (cuenta de sistema, asesor retirado) va el general.
 function cbAsesorPdf(c) {
   const nombre = c.creado_por_nombre || MI_NOMBRE || '';
@@ -44991,13 +45025,13 @@ function cbAsesorPdf(c) {
   }
   return cbAsesorPdfCache.get(nombre);
 }
-async function cbEstadiasPdf(items) {
+async function cbEstadiasPdf(items, breve = false) {
   const lista = items.filter(cbEsAlojamiento), usadas = new Set();
   const [fotos, fichas] = await Promise.all([Promise.all(lista.map(cbFotosAlojamiento)), Promise.all(lista.map(it => it.producto_id ? cbFichaPdf(Number(it.producto_id)) : null))]);
   return lista.map((it, i) => {
     const mias = lista.length === 1 ? fotos[i] : [fotos[i].find(f => !usadas.has(f))].filter(Boolean);
     mias.forEach(f => usadas.add(f));
-    return { it, fotos: mias, ...cbIncluyePdf(it, fichas[i]) };
+    return { it, fotos: mias, ...cbIncluyePdf(it, fichas[i]), ...cbSobrePdf(it, fichas[i], breve || lista.length > 1) };
   });
 }
 async function cbDatosPdfVentas(c) {
@@ -45005,7 +45039,7 @@ async function cbDatosPdfVentas(c) {
   if ((c.items || []).some(it => it.tipo === 'hotel' && +it.apto_limpieza > 0)) await cbAptoDatos();
   const datos = cbDatosPdf(c), items = c.items || [], ops = cbConOpciones(items) ? cbOpciones(items) : [];
   const grupos = ops.length > 1 ? ops : [{ propios: items, comunes: [], items }];
-  const [asesor, estadiasComunes, ...estadias] = await Promise.all([cbAsesorPdf(c), cbEstadiasPdf(grupos[0].comunes), ...grupos.map(g => cbEstadiasPdf(g.propios))]);
+  const [asesor, estadiasComunes, ...estadias] = await Promise.all([cbAsesorPdf(c), cbEstadiasPdf(grupos[0].comunes, true), ...grupos.map(g => cbEstadiasPdf(g.propios, grupos.length > 1))]);
   return { ...datos, cot: c, asesor, estadiasComunes, comunes: grupos[0].comunes,
     grupos: grupos.map((g, k) => ({ ...g, estadias: estadias[k], filas: datos.opciones[k].tabla.filas, totalTxt: datos.opciones[k].tabla.totales[0][1] })) };
 }
@@ -49014,6 +49048,11 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   const X0 = 40, X1 = 572, W = X1 - X0, YTOP = 52, YHOJA = 744, ALTO = YHOJA - YTOP, denso = !!ajuste?.denso, medir = datos.grupos.length === 1 && (!ajuste || !!ajuste.medir);
   const YMAX = medir ? Infinity : YHOJA, ciega = medir || !!ajuste?.paginar; // las vueltas que solo miden no cargan fotos ni logo
   const LH = denso ? 11.6 : 12.5; // interlineado de los textos de 8,8
+  const tinte = (rgb, k) => rgb.map(v => Math.round(v + (255 - v) * k));
+  const acento = e => cbAcentoPdf(e?.destino);
+  // Acento de una opción: solo si todos sus alojamientos comparten color.
+  const acentoDe = g => { const a = g.estadias.map(acento); return a.length && a.every(x => String(x) === String(a[0])) ? a[0] : null; };
+  let acDoc = null; // acento de todo el documento (una sola opción)
   const font = (s, size, rgb = C.txt) => { doc.setFont(F, st(s)); doc.setFontSize(size); doc.setTextColor(...rgb); };
   const op = o => doc.setGState(new doc.GState({ opacity: o }));
   let yLinea = 0; const linea = y => { doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.line(X0, y, X1, y); yLinea = y; };
@@ -49103,7 +49142,43 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   const separar = (dy, si) => { if (y + 60 >= YMAX) return si || 0; if (y < yLinea || y - yLinea > 14) linea(y + 2); return dy; }; // sin repetir la línea que ya dejó una fila
   const pila = cajas => ({ h: cajas.reduce((s, k) => s + k.h, 0), pintar: y0 => cajas.reduce((yy, k) => { k.pintar(yy); return yy + k.h; }, y0) });
   const aire = h => ({ h, pintar: () => {} });
-  const titulo = (t, x = X0, size = 12) => ({ h: size + 5, pintar: y0 => { font('bold', size); doc.text(t, x, y0 + size - 1); } });
+  const titulo = (t, x = X0, size = 12, rgb) => ({ h: size + 5, pintar: y0 => { font('bold', size, rgb || acDoc || C.txt); doc.text(t, x, y0 + size - 1); } });
+  // Íconos de 9×9 dibujados a mano, uno por servicio o dato de la habitación.
+  const ICONOS = [[/wi-?fi|internet/i, 'wifi'], [/aire acond|a\/a\b|climatiz|ventilador/i, 'aire'], [/\btv\b|televi|smart|cable/i, 'tv'], [/piscina|jacuzzi|playa|toldo|\bspa\b|acu[aá]tic/i, 'agua'],
+    [/restaur|comedor|cocin|parrill|bbq|caf[eé]/i, 'comida'], [/\bbar\b|lounge|minibar|nevera|frigobar|discoteca/i, 'copa'], [/estacionam|parking/i, 'auto'], [/gimnasio|\bgym\b|cancha|deport|tenis/i, 'pesa'],
+    [/m²/, 'area'], [/vista/i, 'ojo'], [/balc[oó]n|terraza|jard[ií]n|solarium/i, 'sol'], [/ducha|ba[ñn]o|agua caliente|secador/i, 'gota'], [/\bcama|king|queen|matrimonial|individual|litera|sof[aá]/i, 'cama'], [/caja (fuerte|de seguridad)|seguridad|vigilancia/i, 'candado']];
+  const icono = (t, x, y0, rgb) => {
+    const n = ICONOS.find(([re]) => re.test(t))?.[1], l = (a, b, c2, d) => doc.line(x + a, y0 + b, x + c2, y0 + d), curva = (s, a, b, m = 'S', cerrar) => doc.lines(s, x + a, y0 + b, [1, 1], m, cerrar);
+    doc.setDrawColor(...rgb); doc.setFillColor(...rgb); doc.setLineWidth(.95); doc.setLineCap('round'); doc.setLineJoin('round');
+    if (n === 'wifi') { curva([[2.2, -2.8, 5.8, -2.8, 8, 0]], .5, 3.6); curva([[1.2, -1.5, 3.2, -1.5, 4.4, 0]], 2.3, 5.7); doc.circle(x + 4.5, y0 + 7.6, .9, 'F'); }
+    else if (n === 'agua') [3.2, 6.8].forEach(h => curva([[.9, -1.5, 2, -1.5, 2.8, 0], [.8, 1.5, 1.9, 1.5, 2.8, 0], [.8, -1.5, 1.8, -1.5, 2.6, 0]], .4, h));
+    else if (n === 'comida') { l(2.4, 3, 2.4, 8.6); l(.9, .6, .9, 3); l(2.4, .6, 2.4, 3); l(3.9, .6, 3.9, 3); l(.9, 3, 3.9, 3); l(7.2, .6, 7.2, 8.6); curva([[-1.2, .6, -1.6, 2.4, -1.5, 4], [1.5, 0]], 7.2, .6); }
+    else if (n === 'copa') { l(.8, 1, 8.2, 1); l(.8, 1, 4.5, 4.8); l(8.2, 1, 4.5, 4.8); l(4.5, 4.8, 4.5, 8.2); l(2.6, 8.2, 6.4, 8.2); }
+    else if (n === 'auto') { doc.roundedRect(x + .3, y0 + .3, 8.4, 8.4, 2, 2, 'S'); font('bold', 6.5, rgb); doc.text('P', x + 4.5, y0 + 6.8, { align: 'center' }); }
+    else if (n === 'pesa') { l(2, 4.5, 7, 4.5); doc.setLineWidth(1.8); l(1.4, 2.3, 1.4, 6.7); l(7.6, 2.3, 7.6, 6.7); }
+    else if (n === 'tv') { doc.roundedRect(x + .2, y0 + 1, 8.6, 5.8, 1, 1, 'S'); l(2.6, 8.4, 6.4, 8.4); }
+    else if (n === 'gota') curva([[1.2, 2, 3.2, 3.5, 3.2, 5.1], [0, 1.7, -1.4, 2.9, -3.2, 2.9], [-1.8, 0, -3.2, -1.2, -3.2, -2.9], [0, -1.6, 2, -3.1, 3.2, -5.1]], 4.5, .5, 'S', true);
+    else if (n === 'cama') { l(.6, 1.6, .6, 8.2); l(.6, 6.2, 8.4, 6.2); l(8.4, 4, 8.4, 8.2); l(.6, 4, 8.4, 4); doc.circle(x + 2.6, y0 + 5.1, .8, 'F'); }
+    else if (n === 'area') { doc.rect(x + .8, y0 + .8, 7.4, 7.4, 'S'); l(2.7, 6.3, 6.3, 2.7); l(6.3, 2.7, 4.3, 2.7); l(6.3, 2.7, 6.3, 4.7); }
+    else if (n === 'aire') { l(4.5, .5, 4.5, 8.5); l(1, 2.5, 8, 6.5); l(1, 6.5, 8, 2.5); }
+    else if (n === 'ojo') { curva([[2, -3.3, 6, -3.3, 8, 0], [-2, 3.3, -6, 3.3, -8, 0]], .5, 4.6, 'S', true); doc.circle(x + 4.5, y0 + 4.6, 1.3, 'F'); }
+    else if (n === 'sol') { doc.circle(x + 4.5, y0 + 4.5, 1.9, 'S'); [[4.5, 0, 4.5, 1], [4.5, 8, 4.5, 9], [0, 4.5, 1, 4.5], [8, 4.5, 9, 4.5], [1.3, 1.3, 2, 2], [7, 7, 7.7, 7.7], [1.3, 7.7, 2, 7], [7, 2, 7.7, 1.3]].forEach(k => l(...k)); }
+    else if (n === 'candado') { doc.roundedRect(x + 1.5, y0 + 4.2, 6, 4.4, .8, .8, 'F'); curva([[0, -3.7, 4, -3.7, 4, 0]], 2.5, 4.2); }
+    else doc.circle(x + 4.5, y0 + 4.8, 1.8, 'F');
+    doc.setLineCap('butt'); doc.setLineJoin('miter');
+  };
+  // Lista corrida de «ícono + texto»: ocupa casi lo mismo que la frase separada por comas y se lee de un vistazo.
+  const conIconos = (l, x, w, rgb) => {
+    const lugar = []; let cx = 0, fila = 0; font('normal', 8.8);
+    l.forEach(s => {
+      const t = mayus(pdfSinEmojis(s)), ancho = 13 + doc.getTextWidth(t);
+      if (cx && cx + ancho > w) { cx = 0; fila++; }
+      if (ancho > w) { const ls = partir(t, w - 13, 'normal', 8.8); lugar.push({ x: 0, fila, ls }); fila += ls.length - 1; cx = w; }
+      else { lugar.push({ x: cx, fila, ls: [t] }); cx += ancho + 11; }
+    });
+    const alto = LH + 1.5;
+    return { h: (fila + 1) * alto, pintar: y0 => lugar.forEach(k => { const yy = y0 + k.fila * alto; icono(k.ls.join(' '), x + k.x, yy + 2.1, rgb); font('normal', 8.8, C.gris); k.ls.forEach((t, i) => doc.text(t, x + k.x + 13, yy + 8.8 + i * alto)); }) };
+  };
   // Un texto suelto que puede pasar de una hoja: renglón por renglón.
   const parrafo = (t, size, lh, rgb = C.gris) => texto(t, X0, W, size, rgb, 'normal', lh).ls.forEach(l => poner({ h: lh, pintar: y0 => { font('normal', size, rgb); doc.text(l, X0, y0 + size); } }));
 
@@ -49133,15 +49208,27 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         p.pintar(y0);
       } };
     });
-    const t = titulo('Itinerario', X0, size), todo = cajas.reduce((s, k) => s + k.h, t.h + 5);
+    const t = titulo('Itinerario', X0, size, acento(e)), todo = cajas.reduce((s, k) => s + k.h, t.h + 5);
     marca(); salto(todo <= ALTO ? todo : t.h + 5 + cajas[0].h); poner(t, 5); cajas.forEach(k => poner(k)); y += denso ? 2 : 4;
   };
+  // Presentación del alojamiento: si no cabe en la hoja se quita antes que pasar a otra ({ sinSobre }), y un hotel repetido se presenta una vez.
+  const presentados = new Set(), sinSobre = !!ajuste?.sinSobre;
+  const cajaSobre = (e, size = 12) => {
+    if (sinSobre || !(e.sobre || e.servicios?.length || e.habitacion?.length)) return null;
+    const ac = acento(e), dato = ([k, l], x, w) => pila([texto(k, x, w, 9.3, C.txt, 'semibold', 14), conIconos(l, x, w, ac || C.ambarOsc)]);
+    const datos2 = [['Servicios', e.servicios], ['Su habitación', e.habitacion]].filter(([, l]) => l?.length), nuevo = !presentados.has(e.it.producto_id), dos = nuevo && datos2.length === 2, w = dos ? (W - 22) / 2 : W;
+    const cols = (nuevo ? datos2 : datos2.filter(([k]) => k !== 'Servicios')).map((x, i) => dato(x, X0 + i * (w + 22), w));
+    if (!cols.length && !(nuevo && e.sobre)) return null;
+    return pila([titulo('Sobre el alojamiento', X0, size, ac), ...(nuevo && e.sobre ? [texto(e.sobre, X0, W, 8.8, C.gris, 'normal', LH), aire(cols.length ? 4 : 0)] : []),
+      ...(cols.length ? [{ h: Math.max(...cols.map(k => k.h)), pintar: y0 => cols.forEach(k => k.pintar(y0)) }] : []), aire(denso ? 5 : 9)]);
+  };
+  const ponerSobre = (e, size) => { poner(cajaSobre(e, size)); if (e.it.producto_id) presentados.add(e.it.producto_id); };
   // «Qué incluye» y «Tenga en cuenta» en dos columnas; si juntas no caben en una hoja, una debajo de la otra.
   const ponerCondiciones = (e, size = 12) => {
     const g = e.it.garantia, avisa = g || e.noIncluye.length; if (!e.incluye.length && !avisa) return;
-    const izq = (x, w) => e.incluye.length ? [titulo('Qué incluye', x, size), ...e.incluye.map(i => cajaIncluye(i, x, w))] : [];
+    const izq = (x, w) => e.incluye.length ? [titulo('Qué incluye', x, size, acento(e)), ...e.incluye.map(i => cajaIncluye(i, x, w))] : [];
     const paq = e.it.paq?.dias ? e.it.paq : null;
-    const der = (x, w) => avisa ? [titulo(paq && !g ? 'No incluye' : 'Tenga en cuenta', x, size),
+    const der = (x, w) => avisa ? [titulo(paq && !g ? 'No incluye' : 'Tenga en cuenta', x, size, acento(e)),
       ...(g ? [texto(cbGarantiaMonto(g) ? `Depósito de ${cbGarantiaMonto(g)}${/por habitaci/i.test(g) ? ' por habitación' : ''} al llegar, no incluido en el total` : 'Garantía al llegar, no incluida en el total', x, w, 9.3, C.txt, 'semibold', 13), texto(g, x, w, 8.8, C.gris, 'normal', LH), aire(3)] : []),
       ...(paq && g ? [texto('No incluye', x, w, 9.3, C.txt, 'semibold', 13)] : []), ...e.noIncluye.map(t => paq ? cajaAparte(t, x, w) : texto(t, x, w, 8.8, C.gris, 'normal', LH)),
       ...(paq?.nota ? [aire(2), texto(paq.nota, x, w, 8.3, C.ambarOsc, 'medium', 12)] : [])] : [];
@@ -49150,7 +49237,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       if (h <= ALTO) { poner({ h, pintar: y0 => { a.pintar(y0); b.pintar(y0); } }, 6); return; }
     }
     if (denso && !avisa) {
-      const w = (W - 22) / 2, x2 = X0 + w + 22, suma = l => l.reduce((s, k) => s + k.h, 0), a = e.incluye.map(i => cajaIncluye(i, X0, w)), b = e.incluye.map(i => cajaIncluye(i, x2, w)), t = titulo('Qué incluye', X0, size);
+      const w = (W - 22) / 2, x2 = X0 + w + 22, suma = l => l.reduce((s, k) => s + k.h, 0), a = e.incluye.map(i => cajaIncluye(i, X0, w)), b = e.incluye.map(i => cajaIncluye(i, x2, w)), t = titulo('Qué incluye', X0, size, acento(e));
       const [h, k] = a.map((_, i) => [Math.max(suma(a.slice(0, i + 1)), suma(b.slice(i + 1))), i + 1]).reduce((m, x) => x[0] < m[0] ? x : m);
       if (t.h + h < suma(izq(X0, W))) { poner({ h: t.h + h, pintar: y0 => { t.pintar(y0); pila(a.slice(0, k)).pintar(y0 + t.h); pila(b.slice(k)).pintar(y0 + t.h); } }, 6); return; }
     }
@@ -49179,16 +49266,16 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       it.tipo === 'hotel' ? (cbEsPromoMin(it) ? ['Tarifa', cbPromoTxt(it), ''] : [cbEsHotelApto(it) ? 'Apartamento' : it.paq ? 'Alojamiento' : 'Habitación', hab.replace(/^Habitación /, '') || reparto, hab ? reparto : '']) : ['Personas', reparto],
       [it.paq ? 'Duración' : 'Plan', plan, it.paq && !montoMenores([it]) && Number(it.tarifa) > 0 ? `${unitario(it)} por persona` : simple(it) ? `${unitario(it)} por persona, por noche` : '']];
   };
-  const cajaCampo = ([k, v, s], x, w) => v ? pila([texto(k, x, w, 8.5, C.ambarOsc, 'medium', 13), texto(v, x, w, 10, C.txt, 'semibold', 13), ...(s ? [texto(s, x, w, 8.8, C.gris, 'normal', 12)] : [])]) : null;
+  const cajaCampo = ([k, v, s], x, w, ac) => v ? pila([texto(k, x, w, 8.5, ac || C.ambarOsc, 'medium', 13), texto(v, x, w, 10, C.txt, 'semibold', 13), ...(s ? [texto(s, x, w, 8.8, C.gris, 'normal', 12)] : [])]) : null;
   // Ficha de un alojamiento: con 2 o 3 fotos, en franja; con una, la foto a la izquierda y los datos al lado.
   const cajaEstadia = e => {
-    const cs = campos(e), fs = e.imgs;
+    const cs = campos(e), fs = e.imgs, ac = acento(e);
     if (fs.length === 1) {
-      const wF = 190, x = X0 + wF + 18, w = (X1 - x - 14) / 2, f1 = [cajaCampo(cs[0], x, w), cajaCampo(cs[1], x + w + 14, w)], f2 = [cajaCampo(cs[2], x, w), cajaCampo(cs[3], x + w + 14, w)];
+      const wF = 190, x = X0 + wF + 18, w = (X1 - x - 14) / 2, f1 = [cajaCampo(cs[0], x, w, ac), cajaCampo(cs[1], x + w + 14, w, ac)], f2 = [cajaCampo(cs[2], x, w, ac), cajaCampo(cs[3], x + w + 14, w, ac)];
       const h1 = Math.max(0, ...f1.map(k => k?.h || 0)), h2 = Math.max(0, ...f2.map(k => k?.h || 0)), h = Math.max(denso ? 90 : 112, h1 + 8 + h2);
       return { h, pintar: y0 => { pintarFoto(fs[0], X0, y0, wF, h, 8); f1.forEach(k => k?.pintar(y0)); f2.forEach(k => k?.pintar(y0 + h1 + (h1 ? 8 : 0))); } };
     }
-    const anchos = [98, 98, 158, 160], cajas = cs.map((k, i) => cajaCampo(k, X0 + [0, 104, 208, 372][i], anchos[i])), hF = fs.length ? (denso ? 74 : 96) : 0, hC = Math.max(0, ...cajas.map(k => k?.h || 0));
+    const anchos = [98, 98, 158, 160], cajas = cs.map((k, i) => cajaCampo(k, X0 + [0, 104, 208, 372][i], anchos[i], ac)), hF = fs.length ? (denso ? 74 : 96) : 0, hC = Math.max(0, ...cajas.map(k => k?.h || 0));
     return { h: hF + (hF ? 9 : 0) + hC, pintar: y0 => { const w = (W - 8 * (fs.length - 1)) / (fs.length || 1); fs.forEach((f, i) => pintarFoto(f, X0 + i * (w + 8), y0, w, hF, 8)); cajas.forEach(k => k?.pintar(y0 + hF + (hF ? 9 : 0))); } };
   };
   const opcion = datos.atiendeIA ? 'Escríbanos qué opción prefiere.' : 'Dígale a su asesor qué opción prefiere.';
@@ -49231,6 +49318,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
 
   // ---- Datos
   const grupos = datos.grupos, multi = grupos.length > 1;
+  acDoc = multi ? null : acentoDe(grupos[0]);
   const cargar = async (e, i, n) => ({ ...e, imgs: (await Promise.all(e.fotos.map((f, j) => cargarFoto(f, !multi && n === 1 && !j ? 1280 : 640)))).filter(Boolean) });
   await Promise.all([...grupos.map(async g => { g.estadias = await Promise.all(g.estadias.map((e, i, l) => cargar(e, i, l.length))); }), (async () => { datos.estadiasComunes = await Promise.all(datos.estadiasComunes.map((e, i) => cargar(e, i, 2))); })()]);
   let logo = ''; if (!ciega) try { logo = await cargarImagenBase64('logolotus-negro.png'); } catch (_e) { /* sin logo igual sale */ }
@@ -49250,7 +49338,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   const cliente = `Preparada para ${pdfSinEmojis(datos.cliente) || 'usted'}`;
   const bandaTotal = (totalTxt, pp, nota) => {
     const hB = denso ? 52 : 64, d = denso ? 4 : 0;
-    doc.setFillColor(...C.crema); doc.rect(0, y, 612, hB, 'F'); doc.setFillColor(...C.naranja); doc.rect(0, y, 612, 2.5, 'F');
+    doc.setFillColor(...C.crema); doc.rect(0, y, 612, hB, 'F'); doc.setFillColor(...(acDoc || C.naranja)); doc.rect(0, y, 612, acDoc ? 4 : 2.5, 'F');
     font('medium', 9.5, C.ambarOsc); doc.text('Total del viaje', X0, y + 20 - d);
     unRenglon(totalTxt, X0, y + 48 - d, pp ? 196 : 330, 'bold', 26);
     if (pp) { font('medium', 9.5, C.ambarOsc); doc.text('Por persona', 250, y + 20 - d); unRenglon(pp, 250, y + 46 - d, 120, 'bold', 17); }
@@ -49295,9 +49383,11 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       const h = Math.max(min, Math.min(116, libre > 82 ? libre : 92));
       poner({ h, pintar: y0 => {
         doc.setFillColor(...C.blanco); doc.setDrawColor(...C.linea); doc.setLineWidth(.9); doc.roundedRect(X0, y0, W, h, 9, 9, 'FD');
+        const ac = acentoDe(g), lugar = g.estadias.length === 1 ? g.estadias[0].destino : '';
+        if (ac) { doc.setFillColor(...ac); doc.roundedRect(X0, y0 + 9, 4, h - 18, 2, 2, 'F'); }
         if (foto) pintarFoto(foto, X0 + 6, y0 + 6, 158, h - 12, 6);
         const tx = foto ? X0 + 180 : X0 + 16, tr = X1 - 14, dy = Math.max(0, Math.min(6, (h - min) / 2));
-        font('medium', 9, C.ambarOsc); doc.text(`Opción ${k + 1}${unica && g.total === minimo ? '  ·  la de menor precio' : ''}`, tx, y0 + 18 + dy);
+        unRenglon(`Opción ${k + 1}${ac && lugar ? `  ·  ${cbBonito(lugar)}` : ''}${unica && g.total === minimo ? '  ·  la de menor precio' : ''}`, tx, y0 + 18 + dy, 215, 'semibold', 9, ac || C.ambarOsc, 7.5);
         font('bold', z); nom.forEach((l, i) => doc.text(l, tx, y0 + 36 + dy + i * 16));
         lineas.forEach((l, i) => unRenglon(l, tx, y0 + 36 + dy + nom.length * 16 + i * 13, 205, 'normal', 9.5, C.gris, 8));
         const pp = porPersona(g.items, g.totalTxt);
@@ -49309,7 +49399,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
 
     doc.addPage(); y = 38; poner(titulo('Detalle de cada opción', X0, 17), 8);
     grupos.forEach((g, k) => {
-      const tit = texto(`${k + 1}. ${tituloOpcion(k)}`, X0, W - 150, 14, C.txt, 'bold', 17);
+      const tit = texto(`${k + 1}. ${tituloOpcion(k)}`, X0, W - 150, 14, acentoDe(g) || C.txt, 'bold', 17);
       const cabeza = { h: tit.h + 7, pintar: y0 => { tit.pintar(y0 - 2); unRenglon(g.totalTxt, X1, y0 + 12, 140, 'bold', 14, C.txt, 9, 'right'); } };
       const sola = g.estadias.length === 1, e0 = g.estadias[0], ficha = e0 && cajaEstadia(e0);
       // La cabeza, las fotos y las condiciones de una opción van en la misma hoja siempre que quepan.
@@ -49317,12 +49407,12 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         const g2 = e.it.garantia, w = (g2 || e.noIncluye.length) && e.incluye.length ? (W - 22) / 2 : W;
         return Math.max(e.incluye.length ? e.incluye.reduce((t, x) => t + cajaIncluye(x, X0, w).h, 16) : 0, g2 ? 32 + texto(g2, X0, w, 8.8, C.gris, 'normal', 12.5).h : 0);
       };
-      salto(Math.min(ALTO, cabeza.h + (ficha ? (sola ? 0 : 18) + ficha.h + 9 + (sola ? altoCond(e0) : 0) : 40)));
+      salto(Math.min(ALTO, cabeza.h + (ficha ? (sola ? 0 : 18) + ficha.h + 9 + (sola ? altoCond(e0) + (cajaSobre(e0, 11)?.h || 0) : 0) : 40)));
       poner(cabeza);
       g.estadias.forEach((e, i) => {
         const [, , monto] = filaDe(g, e.it), caja = i ? cajaEstadia(e) : ficha;
         if (!sola) poner(pila([{ h: 18, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 11, W - 130, 'semibold', 11); unRenglon(monto, X1, y0 + 11, 124, 'semibold', 10.5, C.txt, 7, 'right'); } }, caja]), 9); else poner(caja, 9);
-        ponerCondiciones(e, 11);
+        ponerSobre(e, 11); ponerCondiciones(e, 11);
         if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), sola && g.items.length > 1 ? monto : '']]);
         ponerItinerario(e, 11);
       });
@@ -49331,7 +49421,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     });
     // Lo común se detalla una sola vez, si dice algo más que el aviso de la primera hoja (vuelos, horarios, otro alojamiento).
     const g0 = grupos[0], detallar = datos.comunes.filter(it => !cbEsAlojamiento(it) && ((it.tipo || 'boleto') !== 'traslado' || it.ida_hora || it.vuelta_hora));
-    datos.estadiasComunes.forEach((e, i) => { const caja = pila([...(i ? [] : [titulo('Incluido en todas las opciones', X0, 13), aire(4)]), { h: 18, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 11, W - 130, 'semibold', 11); unRenglon(filaDe(g0, e.it)[2], X1, y0 + 11, 124, 'semibold', 10.5, C.txt, 7, 'right'); } }, cajaEstadia(e)]); poner(caja, 9); ponerCondiciones(e, 11); if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), '']]); ponerItinerario(e, 11); });
+    datos.estadiasComunes.forEach((e, i) => { const caja = pila([...(i ? [] : [titulo('Incluido en todas las opciones', X0, 13), aire(4)]), { h: 18, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 11, W - 130, 'semibold', 11); unRenglon(filaDe(g0, e.it)[2], X1, y0 + 11, 124, 'semibold', 10.5, C.txt, 7, 'right'); } }, cajaEstadia(e)]); poner(caja, 9); ponerSobre(e, 11); ponerCondiciones(e, 11); if (!simple(e.it)) ponerFilas('', [['Cómo se calcula', lineasPrecio(e.it), '']]); ponerItinerario(e, 11); });
     ponerFilas(datos.estadiasComunes.length ? '' : 'Incluido en todas las opciones', detallar.map(it => filaDe(g0, it)));
     if (detallar.length) y += 6;
     ponerPlanPago();
@@ -49351,6 +49441,11 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         op(1);
       } else { doc.setFillColor(...C.navy); doc.rect(0, y - 1, 612, HP + 1, 'F'); doc.setFillColor(51, 65, 85); doc.rect(X0, y, W, .8, 'F'); }
       const arriba = (ls.length - 1) * z * 1.15;
+      if (acDoc && solo.destino) {
+        const t = pdfSinEmojis(solo.destino).toUpperCase(); font('bold', 8.5); const wp = doc.getTextWidth(t) + t.length + 18;
+        doc.setFillColor(...acDoc); doc.roundedRect(X1 - wp, y + 12, wp, 19, 9.5, 9.5, 'F');
+        font('bold', 8.5, C.blanco); doc.text(t, X1 - wp + 9.5, y + 24.6, { charSpace: 1 });
+      }
       unRenglon(cliente, X0, y + HP - 74 - arriba, W, 'medium', 10, C.blanco);
       font('bold', z, C.blanco); ls.forEach((l, i) => doc.text(l, X0, y + HP - 43 - arriba + i * z * 1.15));
       unRenglon(sub, X0, y + HP - 20, W, 'medium', 12, C.blanco, 8);
@@ -49365,25 +49460,27 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
       const wCol = f2 ? 100 : 170, repT = rep.map(r => r.replace(/^\p{L}+ (\d+): /u, '$1: ')), tres = denso && it.ida && it.vuelta && repT.length <= 4 && repT.every(r => { font('normal', 9.5); return doc.getTextWidth(r) <= wCol; }), hTres = Math.max(hFechas, 24 + repT.length * 13);
       const hC = Math.max(f2 ? (tres ? 100 : denso ? 116 : 146) : 0, tres ? 38 + hHab + hTres : 35 + hHab + hFechas + 26 + (ancha ? repLs.length : Math.ceil(repLs.length / 2)) * 13 + 6);
       salto(hC);
-      doc.setFillColor(...C.suave); doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.roundedRect(X0, y, wC, hC, 9, 9, 'FD');
-      unRenglon(t1, X0 + 16, y + 23, iw, 'bold', 13, C.txt, 9); if (conHab) hab.pintar(y + 28);
+      const raya = acDoc ? tinte(acDoc, .72) : C.linea;
+      if (acDoc) { doc.setFillColor(...acDoc); doc.roundedRect(X0, y, wC, hC, 9, 9, 'F'); doc.setFillColor(...tinte(acDoc, .92)); doc.roundedRect(X0 + 4.5, y, wC - 4.5, hC, 7, 7, 'F'); doc.setDrawColor(...raya); doc.setLineWidth(.8); }
+      else { doc.setFillColor(...C.suave); doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.roundedRect(X0, y, wC, hC, 9, 9, 'FD'); }
+      unRenglon(t1, X0 + 16, y + 23, iw, 'bold', 13, acDoc || C.txt, 9); if (conHab) hab.pintar(y + 28);
       let yy = y + 35 + hHab;
       if (conFechas) {
         doc.line(X0 + 16, yy, X0 + wC - 16, yy);
         [['Entrada', it.ida, solo.entrada, 'desde '], ['Salida', it.vuelta, solo.salida, 'hasta ']].forEach(([k, iso, h, pre], i) => {
           if (!iso) return; const x = X0 + 16 + i * (tres ? wCol : f2 ? 154 : 250);
-          font('medium', 8.5, C.ambarOsc); doc.text(k, x, yy + 15); unRenglon(`${mayus(fecha(iso, { weekday: 'long' }))} ${diaMes(iso)}`, x, yy + 29, tres ? wCol - 8 : 200, 'semibold', 10.5);
+          font('medium', 8.5, acDoc || C.ambarOsc); doc.text(k, x, yy + 15); unRenglon(`${mayus(fecha(iso, { weekday: 'long' }))} ${diaMes(iso)}`, x, yy + 29, tres ? wCol - 8 : 200, 'semibold', 10.5);
           if (h) { font('normal', 9, C.gris); doc.text(`${pre}${/^1:/.test(h) ? 'la' : 'las'} ${h}`, x, yy + 41); }
         });
         if (!tres) yy += hFechas;
       }
-      if (!tres) { doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.line(X0 + 16, yy, X0 + wC - 16, yy); }
-      font('medium', 8.5, C.ambarOsc); doc.text(rep.length > 1 ? (tres ? 'Por habitación' : 'Distribución') : 'Personas', X0 + 16 + (tres ? wCol * 2 : 0), yy + 15);
+      if (!tres) { doc.setDrawColor(...raya); doc.setLineWidth(.8); doc.line(X0 + 16, yy, X0 + wC - 16, yy); }
+      font('medium', 8.5, acDoc || C.ambarOsc); doc.text(rep.length > 1 ? (tres ? 'Por habitación' : 'Distribución') : 'Personas', X0 + 16 + (tres ? wCol * 2 : 0), yy + 15);
       font('normal', 9.5); if (tres) repT.forEach((r, i) => doc.text(r, X0 + 16 + wCol * 2, yy + 29 + i * 13)); else repLs.forEach((r, i) => doc.text(r, X0 + 16 + (ancha ? 0 : (i % 2) * (f2 ? 154 : 250)), yy + 29 + (ancha ? i : Math.floor(i / 2)) * 13));
       if (f2) { const hF = f3 ? (hC - 8) / 2 : hC, wM = (wF - 8) / 2; if (f3 && tres) { pintarFoto(f2, xF, y, wM, hC, 9); pintarFoto(f3, xF + wM + 8, y, wM, hC, 9); } else { pintarFoto(f2, xF, y, wF, hF, 9); if (f3) pintarFoto(f3, xF, y + hF + 8, wF, hF, 9); } }
       y += hC + (solo.imgs.length && !denso ? 0 : 12);
       if (solo.imgs.length && !denso) { font('normal', 7.5, C.gris); unRenglon(`Fotos ilustrativas de ${nombreDe(it)}`, X1, y + 10, W, 'normal', 7.5, C.gris, 6, 'right'); y += 19; }
-      ponerCondiciones(solo);
+      ponerSobre(solo); ponerCondiciones(solo);
       if (otros.length) ponerFilas('Servicios y precios', g.items.map(x => filaDe(g, x)));
       else if (!simple(it)) ponerFilas('Cómo se calcula', [['', lineasPrecio(it), '']]);
     } else {
@@ -49395,6 +49492,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
         if (i) marca();
         const [, , monto] = filaDe(g, e.it);
         poner(pila([{ h: 22, pintar: y0 => { unRenglon(nombreDe(e.it), X0, y0 + 12, W - 130, 'bold', 13); unRenglon(monto, X1, y0 + 12, 124, 'bold', 13, C.txt, 8, 'right'); } }, cajaEstadia(e)]), 10);
+        ponerSobre(e, 11);
         // El mismo alojamiento en dos tramos dice sus condiciones una sola vez.
         const cond = x => JSON.stringify([nombreDe(x.it), x.it.plan, x.incluye, x.noIncluye, x.it.garantia]);
         if (!g.estadias.slice(i + 1).some(x => cond(x) === cond(e))) ponerCondiciones(e, 11);
@@ -49422,7 +49520,8 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     if (medir) {
       // Unos términos muy largos siguen en otra hoja; lo demás tiene que entrar en una.
       const sobra = hasta + (cierre.h <= 120 ? cierre.h : 32) - YHOJA;
-      return pdfCotizacionVentas(datos, sobra <= 0 ? { denso } : sobra < Math.min(quitaMax, denso ? 94 : 70) ? { denso, quita: sobra + 1 } : denso ? { paginar: true } : { denso: true, medir: true });
+      const conSobre = !sinSobre && grupos[0].estadias.some(e => e.sobre || e.servicios?.length || e.habitacion?.length);
+      return pdfCotizacionVentas(datos, sobra <= 0 ? { denso, sinSobre } : sobra < Math.min(quitaMax, denso ? 94 : 70) ? { denso, sinSobre, quita: sobra + 1 } : !denso ? { denso: true, sinSobre, medir: true } : conSobre ? { medir: true, sinSobre: true } : { paginar: true });
     } else if ((!ajuste || ajuste.paginar) && hasta + Math.min(cierre.h, 32) > YMAX && y > YTOP) {
       let corte = 0; marcas.forEach((m, i) => { if (m.p === p && m.y > 300) corte = i + 1; });
       if (corte) return pdfCotizacionVentas(datos, { corte });
@@ -53939,6 +54038,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-pdf-sobre-alojamiento', roles: ROLES_TODOS, emoji: '🏝️', titulo: 'El PDF de la cotización ahora presenta el alojamiento', texto: 'El PDF trae «Sobre el alojamiento», con una descripción corta, los servicios y los datos de la habitación, y toma un color según el destino: azul en Los Roques, turquesa en la playa, verde en montaña y selva, violeta en las ciudades. Algunos alojamientos todavía salen sin descripción porque falta revisar su ficha. Si no cabe en una hoja, la descripción se omite.' },
   { fecha: '2026-12-30', id: '2026-12-30-plan-al-editar', roles: ROLES_TODOS, emoji: '💳', titulo: 'Al corregir una cotización, el plan de pagos se mantiene', texto: 'Si editas una cotización que tenía plan de pagos, ahora vuelve encendido con la inicial, las cuotas y la forma de pago que elegiste. Al guardar la revisión se calcula de nuevo con el precio y la fecha de hoy, y el PDF sale con esos montos. Para quitarlo, toca «Quitar».' },
   { fecha: '2026-12-30', id: '2026-12-30-plan-inicial-y-cuotas', roles: ROLES_TODOS, emoji: '💳', titulo: 'Plan de pagos: elige la inicial y cuántas cuotas', texto: 'Al incluir el plan de pagos en una cotización ahora puedes elegir la inicial (de 20 % a 90 %) y el número de cuotas. Si el cliente da más de inicial o termina de pagar antes, el recargo baja. Ejemplo con un viaje de $288 a 58 días: con 40 % y 2 cuotas paga $305; con 50 % y 1 cuota, $300. Si lo dejas en «Automático», sale como siempre. Lo que elijas llega al PDF, al WhatsApp y al link del calendario. Al crear el plan en la reserva, sale puesto igual que en la última cotización del cliente.', donde: { sec: 'cotizacion-boletos', label: 'Ir a Cotizaciones' } },
   { fecha: '2026-12-29', id: '2026-12-29-disponibilidad-ventana-solicitud', roles: ['admin', 'administrativo', 'asesor'], emoji: '🏨', titulo: 'Disponibilidad: mira en qué va cada solicitud', texto: 'Cada tarjeta dice quién la pidió, hace cuánto y quién la atiende. Al tocarla se abre una ventana con los pasos de cada posada y el chat, sin salir de la pantalla. En «Mis solicitudes» ves en qué va la tuya aunque la lleve una persona por su WhatsApp. Al consultar, el número de adultos, niños e infantes también se escribe a mano. Los chats y el ranking empiezan recogidos: los abres cuando los necesites. Y el botón se llama «Consultar Disponibilidad» en todo el CRM.', donde: { sec: 'disponibilidad', label: 'Ir a Disponibilidad' } },
