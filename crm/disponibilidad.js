@@ -2711,11 +2711,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     f.addEventListener('click', e => { if (e.target.closest('button')) tocado = true; });
 
     // ---------- Stop Sales (2026-11-30) ----------
-    // Misma regla que Cotizaciones, para todos los roles: noches en stop sale no se piden. Margarita (PDF de BT) no se
-    // pide al proveedor: se dice libre / sin cupo y el botón pasa a «Disponibilidad Margarita» (abre Stop Sales resaltado).
+    // Misma regla que Cotizaciones, para todos los roles: noches en stop sale no se piden. Margarita libre según el
+    // PDF de BT se pide como cualquier otra; el aviso con la fecha del PDF es solo informativo (dueño, 2026-12-30).
     // «A confirmar» sí se pide. Al editar sin tocar las fechas no se vuelve a evaluar.
     const vers = new Map(), btnEnv = v.querySelector('[data-enviar]'), etiqEnv = btnEnv.innerHTML;
-    let ssTk = 0, ssActivo = false, modo = { t: 'enviar' }, aptoDispo = null, aptoDispoKey = '';
+    let ssTk = 0, ssActivo = false, aptoDispo = null, aptoDispoKey = '', diaStop = '';
+    const pdfStop = sb.rpc('stop_sales_pdf_actual').then(({ data }) => data?.[0]?.creado_en ? new Date(data[0].creado_en).toLocaleDateString('en-CA', { timeZone: 'America/Caracas' }) : '', () => '');
     const infoDe = a => a?.producto_id ? infoProd.get(a.producto_id) : null;
     const unidadActual = () => {
       const activos = opcionesActivas.filter(a => a.alojamiento);
@@ -2777,7 +2778,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const [cls, ic, t, p] = x.stop ? ['rojo', 'fa-ban', x.margarita ? 'No disponible esas fechas' : 'No vender',
           `Sin cupo ${x.stopDetalle ? `(${x.stopDetalle})` : noche(x.stop, x.stopTxt)}.${reconfirmar(a, x) ? ' Puedes consultar con el proveedor si el cupo se liberó.' : `${x.libreTxt ? ` Disponible desde el ${x.libreTxt}.` : ''} Propón otras fechas u otro alojamiento.`}`]
         : x.rq ? ['ambar', 'fa-clock', 'A confirmar', `Stop Sale marca a confirmar ${x.rqDetalle ? `(${x.rqDetalle})` : noche(x.rq, x.rqTxt)}: pide la disponibilidad antes de cobrar.`]
-        : x.margarita ? ['verde', 'fa-circle-check', 'Libre esas fechas', 'Stop Sale (BT) no tiene bloqueos en esas noches: no hace falta consultar disponibilidad.']
+        : x.margarita ? ['verde', 'fa-circle-check', 'Aparece disponible', `En el Stop Sale${diaStop ? ` del ${fCorta(diaStop)}` : ' de BT'} aparecía disponible en esas noches. Es solo un aviso: puedes enviar la solicitud igual.`]
         : [];
       return cls ? `<div class="dp-ss-v ${cls}" role="${x.stop ? 'alert' : 'status'}"><i class="fas ${ic}"></i><div><b>${t}</b><p>${esc(p)}</p><button type="button" class="dp-link" data-ss-ver="${i}">Ver en Stop Sale</button></div></div>` : '';
     }
@@ -2809,7 +2810,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (a.fallo) return { t: 'no', msg: a.fallo, reintenta: true };
       const ci = f.check_in.value, co = f.check_out.value, inf = infoDe(a), x = verDe(a);
       if (!full && inf) {
-        if (x?.margarita && (x.stop || !x.rq)) return { t: 'marg', msg: x.stop ? 'Sin cupo: ya lo dice Stop Sale' : 'Libre: no hace falta pedirla' };
         if (x?.stop && !reconfirmar(a, x)) return { t: 'no', msg: 'Sin cupo en esas fechas' };
         const uni = uniDe(inf), mx = inf.apto || inf.habs.size || inf.habOculta ? minInfoDe(a, ci, co) : null;
         if (inf.apto) {
@@ -2833,7 +2833,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return { t: 'listo', msg: a.producto_id && !inf && !full ? 'Buscando sus planes…' : 'Listo para pedir' };
     }
     const sePide = e => e.t === 'listo' || e.t === 'espera';
-    const ICONO_EST = { listo: 'fa-circle-check', espera: 'fa-calendar', falta: 'fa-hand-pointer', no: 'fa-ban', marg: 'fa-circle-info' };
+    const ICONO_EST = { listo: 'fa-circle-check', espera: 'fa-calendar', falta: 'fa-hand-pointer', no: 'fa-ban' };
     function pintarEstados() {
       const es = opcionesActivas.map(a => a.alojamiento ? estadoDe(a) : null), xs = es.filter(Boolean), van = opcionesActivas.filter((a, i) => es[i] && sePide(es[i]));
       cAlos.querySelectorAll('[data-est-i]').forEach(n => {
@@ -2841,15 +2841,13 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         n.closest('.dp-ta').dataset.e = e.t;
         n.innerHTML = `<span class="dp-ta-chip"><i class="fas ${ICONO_EST[e.t]}"></i> ${esc(e.t === 'listo' && plegada(a) ? 'Listo' : e.msg)}</span>${e.reparto && manual && !editar && !a.auto ? `<button type="button" class="dp-bt" data-auto="${i}"><i class="fas fa-wand-magic-sparkles"></i> Acomodar solo este alojamiento</button>` : ''}`;
       });
-      modo = xs.length && xs.every(e => e.t === 'marg') ? { t: 'margarita', a: opcionesActivas.find(a => a.alojamiento) } : { t: 'enviar' };
       const fuera = xs.length - van.length, nSol = editar || full ? 1 : agruparEnvio(van.map(a => ({ habs: repartoDe(a) }))).length;
-      btnEnv.innerHTML = modo.t === 'margarita' ? '<i class="fas fa-calendar-days"></i> Disponibilidad Margarita' : !editar && van.length && fuera ? `<i class="fas fa-paper-plane"></i> Enviar ${van.length} de ${xs.length}` : nSol > 1 ? `<i class="fas fa-paper-plane"></i> Enviar ${nSol} solicitudes` : etiqEnv;
-      btnEnv.classList.toggle('dp-env-bloq', !!xs.length && !van.length && modo.t !== 'margarita');
-      btnEnv.title = modo.t === 'margarita' ? 'Abre Stop Sales con el hotel y las noches pedidas resaltadas' : '';
+      btnEnv.innerHTML = !editar && van.length && fuera ? `<i class="fas fa-paper-plane"></i> Enviar ${van.length} de ${xs.length}` : nSol > 1 ? `<i class="fas fa-paper-plane"></i> Enviar ${nSol} solicitudes` : etiqEnv;
+      btnEnv.classList.toggle('dp-env-bloq', !!xs.length && !van.length);
       const av = v.querySelector('[data-aviso-env]');
       if (av) {
-        const linea = (ts, txt) => { const xs = opcionesActivas.filter((a, i) => es[i] && ts.includes(es[i].t)); return modo.t !== 'margarita' && xs.length ? `<span class="ambar"><i class="fas fa-triangle-exclamation"></i> ${txt}: ${esc(xs.map(a => a.alojamiento).join(', '))}</span>` : ''; };
-        av.innerHTML = [linea(['falta'], 'Falta elegir en'), linea(['no', 'marg'], van.length && !editar ? 'Queda fuera' : 'Revisa'),
+        const linea = (ts, txt) => { const xs = opcionesActivas.filter((a, i) => es[i] && ts.includes(es[i].t)); return xs.length ?`<span class="ambar"><i class="fas fa-triangle-exclamation"></i> ${txt}: ${esc(xs.map(a => a.alojamiento).join(', '))}</span>` : ''; };
+        av.innerHTML = [linea(['falta'], 'Falta elegir en'), linea(['no'],van.length && !editar ? 'Queda fuera' : 'Revisa'),
           nSol > 1 ? `<span><i class="fas fa-layer-group"></i> Se enviarán ${nSol} solicitudes: no todos reparten igual las habitaciones</span>` : ''].filter(Boolean).join('');
       }
     }
@@ -2904,6 +2902,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           }));
         }
         await Promise.all(tareas);
+        diaStop = await pdfStop;
       }
       if (tk !== ssTk || !v.isConnected) return;
       ssActivo = activo;
@@ -3390,7 +3389,6 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         await infoProductos(opcionesActivas.map(a => a.producto_id).filter(Boolean));
         await evaluarStops(true); // lista fresca al enviar, como cotizaciones al generar
         repintar();
-        if (modo.t === 'margarita') return void irStopSale(modo.a);
         const elegidos = opcionesActivas.filter(a => a.alojamiento), van = elegidos.filter(a => sePide(estadoDe(a))), fuera = elegidos.filter(a => !van.includes(a));
         if (!van.length || (editar && fuera.length)) { irA(fuera[0]); return void error(`${fuera[0].alojamiento}: ${estadoDe(fuera[0]).msg}`); }
         if (fuera.length && !(await confirmar({ titulo: `¿Enviar ${van.length} de ${elegidos.length}?`, detalle: `Quedan fuera: ${fuera.map(a => `${a.alojamiento} (${estadoDe(a).msg})`).join('; ')}.`, textoOk: `Enviar ${van.length}` }))) { irA(fuera[0]); return; }
