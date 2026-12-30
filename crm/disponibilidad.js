@@ -1339,7 +1339,7 @@ export function prioridad(s, ctx) {
   }
   const pide = chats.find(c => admin ? c.atencion : c.estado_lyra === 'escalada'), mia = s.tomada_por_id === uid, quien = pila(s.tomada_por_nombre) || 'El equipo';
   if (pide) return admin ? L(0, 0, 'ambar', `${nombreLindo(pide.nombre)} necesita que le respondas`) : L(1, 0, 'azul', `${nombreLindo(pide.nombre)} respondió, falta un detalle`);
-  if (s.estado === 'en_cola' && s.lyra) return L(1, 0, 'azul', 'Atiende Lyra');
+  if (s.estado === 'en_cola' && s.lyra) return L(1, 0, 'azul', falta.some(i => i.en_cola_lyra_en) ? 'En la cola de Lyra' : 'Atiende Lyra');
   if (s.estado === 'en_cola') return admin ? L(0, 1, 'ambar', 'Nadie la ha tomado') : L(1, 0, 'azul', `Puesto ${s.puesto || '—'} en la cola${s.fuera_horario ? ', se atiende desde las 7:00' : ''}`);
   const espera = falta.filter(leEscribieron), tarde = espera.filter(i => atrasada(i, ctx)), viejaDe = xs => lapso(Math.max(...xs.map(i => minDesde(i.consultado_en, ahora))));
   const varias = n => `${n} ${full ? 'proveedores' : 'posadas'}`;
@@ -1368,6 +1368,7 @@ export function pasosPosada(s, it, ctx) {
     P('ok', yo(s.creado_por_id) ? 'La pediste' : 'La pidió ' + (pila(s.creado_por_nombre) || 'el equipo'), hora(s.creado_en)),
     s.lyra && (!respondio || viaLyra(it)) ? P('ok', respondio ? 'La atendió Lyra' : 'Atiende Lyra', hora(s.tomada_en)) : tomada ? P('ok', yo(s.tomada_por_id) ?'La tomaste' : 'La tomó ' + quien, hora(s.tomada_en)) : respondio ? P('ok', 'Atendida') : P('va', admin ? 'Nadie la ha tomado' : `Puesto ${s.puesto || '—'} en la cola`, s.fuera_horario ? 'Se atiende desde las 7:00' : 'Espera ' + haceT(s.creado_en, ahora), admin ? 'ambar' : 'azul'),
     leEscribieron(it) ? P('ok', !por ? 'Consultada' : yo(por.id) ? 'Le escribiste' : por.nombre + ' le escribió', hora(it.consultado_en))
+      : it.en_cola_lyra_en && !respondio ? P('va', 'En la cola de Lyra', 'Sale cuando responda la solicitud anterior')
       : respondio ? P('no', 'No quedó marcado cuándo le escribió') : !tomada ? P('no', 'Escribirle a la posada')
       : P('va', lleva >= 60 && !admin ? 'Sin novedades' : 'Falta escribirle', `${yo(s.tomada_por_id) ? 'La tienes' : quien + ' la tiene'} ${haceT(s.tomada_en || s.creado_en, ahora)}`, lleva >= 60 ? 'ambar' : 'azul'),
     respondio ? P('fin', t, [hora(it.respondida_en), viaLyra(it) ? 'lo anotó Lyra' : yo(it.respondida_por_id) ? 'lo marcaste tú' : it.respondida_por_nombre ? 'lo marcó ' + pila(it.respondida_por_nombre) : ''].filter(Boolean).join(' · '), c)
