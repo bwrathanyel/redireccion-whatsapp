@@ -6019,6 +6019,7 @@ function abrirPostventa(c, accionInicial = null) {
       <div class="rs-grid2">
         <div><label class="rs-lbl" for="pv-e-inicio">Inicio</label><input class="ei" id="pv-e-inicio" type="date" value="${esc(c.fecha_viaje_inicio || '')}"></div>
         <div><label class="rs-lbl" for="pv-e-fin">Fin</label><input class="ei" id="pv-e-fin" type="date" value="${esc(c.fecha_viaje_fin || '')}"></div>
+        <div class="csub rs-ancho" id="pv-e-fechas-ayuda" hidden>Las fechas salen de los servicios. Para cambiarlas, edita la fecha del servicio.</div>
         <div class="rs-ancho"><label class="rs-lbl" for="pv-e-destino">Destino</label><select class="ei" id="pv-e-destino" aria-describedby="pv-e-destino-ayuda" disabled><option>${esc(c.destino || 'Cargando destinos…')}</option></select><div class="csub" id="pv-e-destino-ayuda"></div></div>
       </div>
       <div id="pv-e-habs"></div>
@@ -6834,7 +6835,21 @@ function rvResumenTotal(r) {
     document.getElementById('pv-e-total-row')?.setAttribute('hidden', '');
     if (PV_ACTUAL) PV_ACTUAL.monto_total = r.monto_total;
   }
+  rvResumenFechas(r);
   pvDineroPintar();
+}
+// Con servicios fechados la fecha del viaje la pone la base (triggers reserva_servicios_fechas).
+function rvResumenFechas(r) {
+  const ini = document.getElementById('pv-e-inicio'), fin = document.getElementById('pv-e-fin');
+  if (!ini || !fin) return;
+  const fijas = (RV_DET?.servicios || []).some(s => s.fecha_inicio && !s.anulado_en && !['cancelado', 'reembolsado'].includes(s.estado));
+  ini.readOnly = fin.readOnly = fijas;
+  document.getElementById('pv-e-fechas-ayuda').hidden = !fijas;
+  if (!fijas) return;
+  ini.value = r.fecha_viaje_inicio || ''; fin.value = r.fecha_viaje_fin || '';
+  if (PV_ACTUAL) { PV_ACTUAL.fecha_viaje_inicio = r.fecha_viaje_inicio; PV_ACTUAL.fecha_viaje_fin = r.fecha_viaje_fin; }
+  const noches = Number(cbNoches(ini.value, fin.value));
+  document.getElementById('pv-e-noches').textContent = noches > 0 ? cbNochesTexto(noches) : '';
 }
 let RV_IMPORT = null;
 async function rvImportSalir() {
@@ -54281,6 +54296,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-fecha-viaje-desde-servicios', roles: ROLES_TODOS, emoji: '📅', titulo: 'Reservas: la fecha del viaje se llena sola', texto: 'La fecha de inicio y fin de la reserva sale de las fechas de sus servicios y se actualiza cuando cambias uno. Si la reserva no tiene servicios con fecha, se sigue escribiendo a mano.' },
   { fecha: '2026-12-30', id: '2026-12-30-tarifa-comisionable-proveedor', roles: ['admin', 'administrativo'], emoji: '🤝', titulo: 'Proveedores: ya se ve la tarifa comisionable', texto: 'En la ficha del proveedor, la tabla de margen suma la columna «Comisionable»: la tarifa que publica el proveedor, el porcentaje que te dan y cuánto es. Si dice «revisar», el costo cargado no coincide con el porcentaje del producto.' },
   { fecha: '2026-12-30', id: '2026-12-30-buscador-alojamientos-precio', roles: ROLES_TODOS, emoji: '🔎', titulo: 'Cotizaciones: el buscador de alojamientos ya muestra el precio', texto: 'Al buscar un alojamiento ves su precio en la misma lista. Sin fechas es un «desde»; con fechas y adultos es el total que va a quedar al elegirlo. Puedes filtrar por destino, tipo y plan, o poner el más barato primero.' },
   { fecha: '2026-12-30', id: '2026-12-30-pdf-sobre-alojamiento', roles: ROLES_TODOS, emoji: '🏝️', titulo: 'El PDF de la cotización ahora presenta el alojamiento', texto: 'El PDF trae «Sobre el alojamiento», con una descripción corta, los servicios y los datos de la habitación, y toma un color según el destino: azul en Los Roques, turquesa en la playa, verde en montaña y selva, violeta en las ciudades. Algunos alojamientos todavía salen sin descripción porque falta revisar su ficha. Si no cabe en una hoja, la descripción se omite.' },
