@@ -49533,7 +49533,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   // En un paquete cerrado manda el nombre del paquete; el alojamiento va debajo y la duración ya dice las noches.
   const nochesDe = it => it.paq ? '' : +cbNoches(it.ida, it.vuelta) ? cbNochesTexto(+cbNoches(it.ida, it.vuelta)) : '';
   const planDe = it => it.paq ? cbPaqDuracion(it.paq) : mayus(String(it.plan || '').trim().toLowerCase());
-  const nombreDe = it => (it.tipo || 'boleto') === 'boleto' ? `Boleto aéreo ${cbTitulo(it)}`.trim() : it.paq && it.tipo === 'hotel' ? it.paq.nombre : cbBonito(cbTitulo(it)) || cbTipo(it).nombre;
+  const nombreDe = it => it.tipo === 'ferry' ? `Ferry ${cbTitulo(it).replace(/\s*[⇄↔→]\s*/g, ' – ')}` : (it.tipo || 'boleto') === 'boleto' ? `Boleto aéreo ${cbTitulo(it)}`.trim() : it.paq && it.tipo === 'hotel' ? it.paq.nombre : cbBonito(cbTitulo(it)) || cbTipo(it).nombre;
   const habDe = it => {
     if (cbEsPromoMin(it)) return '';
     if (it.paq) return it.tipo === 'hotel' ? cbBonito(cbTitulo(it)) : '';
@@ -49678,6 +49678,66 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     }
     [izq(X0, W), der(X0, W)].filter(l => l.length).forEach(([t, primera, ...resto]) => { poner(pila([t, primera])); resto.forEach(k => poner(k)); y += 6; });
   };
+  // Ferry en tarjeta propia (dueño 2026-12-30): ida y vuelta lado a lado, la cuenta renglón por renglón y los requisitos en lista.
+  const cajaFerry = (it, monto) => {
+    // Con plan de pagos y la hoja apretada, la tarjeta se compacta para que todo siga entrando en una.
+    const chico = denso && !!datos.planVista;
+    const rot = acDoc || C.ambarOsc, rt = it.viaje === 'rt', tr = rt ? 2 : 1, pax = cbPax(it), x = X0 + 14;
+    const [de, a = ''] = String(it.ruta || cbTitulo(it)).split(/\s*(?:⇄|↔|→)\s*/);
+    const barco = [`Naviera ${CB_FERRY_NAVIERA}`, it.buque, it.clase && `clase ${it.clase}`, !+it.vehiculos && 'sin vehículo'].filter(Boolean).join('  ·  ');
+    const unidad = v => Math.round((Number(v) || 0) * factor * 100) / 100, cada = v => `$${cbMonto(unidad(v))}${rt ? ' por tramo × 2 tramos' : ' cada uno'}`;
+    const filas = [[pax.a, 'adulto', 'adultos', it.tarifa], [pax.n, 'niño', 'niños', it.tarifa_nino], [pax.r, 'adulto mayor o con discapacidad', 'adultos mayores o con discapacidad', it.tarifa_reducida]]
+      .filter(([n]) => n).map(([n, s, pl, t]) => [`${n} ${n === 1 ? s : pl}`, cada(t), n * unidad(t) * tr]);
+    if (+it.vehiculos) filas.push([`Vehículo: ${cbFerryVehTexto(it)}`, `${+it.vehiculos > 1 ? `${it.vehiculos} × ` : ''}${cada(it.tarifa_vehiculo)}`, it.vehiculos * unidad(it.tarifa_vehiculo) * tr]);
+    // Con plan de pagos el redondeo de las unidades puede descuadrar un centavo: el último renglón lo absorbe.
+    const total = Number(String(monto).replace(/[$,]/g, '')), conSub = c.moneda_pago !== 'VES';
+    if (filas.length && total > 0) filas.at(-1)[2] = total - filas.slice(0, -1).reduce((s, f) => s + f[2], 0);
+    if (pax.i) filas.push([`${pax.i} ${pax.i === 1 ? 'bebé' : 'bebés'}`, 'menores de 3 años', 0]);
+    const sueltas = [...cbHotelExtras(it).map(e => `${e.nombre}: ${e.texto} · $${cbMonto(unidad(e.monto))}`), cbMascotas(it).length && !cbMascotaExtras(it).length ? `Mascotas: ${cbMascotaDetalle(it)}` : '', it.extra]
+      .filter(Boolean).map(t => texto(t, x, W - 28, 8.8, C.gris, 'normal', LH));
+    const rl = CB_FERRY_REQ.filter(r => +it.vehiculos || !/^Con vehículo/.test(r));
+    const reqs = chico ? [texto(`Requisitos de embarque: ${rl.join(' ')}`, x, W - 28, 8, C.gris, 'normal', 10)] : rl.map(r => texto(r, x + 10, W - 38, 8.3, C.gris, 'normal', denso ? 10.6 : 11.5));
+    const hCab = chico ? 20 : denso ? 25 : 30, hTramo = chico ? 29 : denso ? 49 : 57, hF = chico ? 11.5 : denso ? 12.5 : 14.5, hTabla = filas.length * hF + (chico ? 4 : denso ? 8 : 11);
+    const hSueltas = sueltas.reduce((s, k) => s + k.h, sueltas.length ? 4 : 0), hReq = (chico ? 2 : denso ? 18 : 22) + reqs.reduce((s, k) => s + k.h, 0) + (chico ? 2 : denso ? 4 : 6);
+    const h = hCab + hTramo + hTabla + hSueltas + hReq;
+    const flecha = (fx, fy) => { doc.setDrawColor(...rot); doc.setLineWidth(1); doc.setLineCap('round'); doc.line(fx, fy, fx + 9, fy); doc.line(fx + 6, fy - 2.6, fx + 9, fy); doc.line(fx + 6, fy + 2.6, fx + 9, fy); doc.setLineCap('butt'); };
+    const tramo = (nombre, iso, hora, desde, hasta, tx, y0) => {
+      const dia = iso ? `${mayus(fecha(iso, { weekday: 'long' }))} ${diaMes(iso)}` : 'fecha por confirmar', hr = cbHoraPdf(hora);
+      if (chico) {
+        font('medium', 8.5, rot); const t = `${nombre}  ·  ${dia}`; doc.text(t, tx, y0 + 12);
+        const wt = doc.getTextWidth(t) + 8; unRenglon(hr || hora || 'hora por confirmar', tx + wt, y0 + 12, W / 2 - 24 - wt, 'bold', 10.5, C.txt, 7);
+      } else {
+      font('medium', 8.5, rot); doc.text(`${nombre}  ·  ${dia}`, tx, y0 + (denso ? 13 : 15));
+      unRenglon(hr || hora || 'Hora por confirmar', tx, y0 + (denso ? 29 : 34), W / 2 - 24, 'bold', hr ? (denso ? 14 : 17) : 11, C.txt);
+      }
+      const yr = y0 + (chico ? 23.5 : denso ? 42 : 49);
+      const wd = unRenglon(desde, tx, yr, hasta ? 108 : W / 2 - 24, 'medium', 8.8, C.gris, 6.5);
+      if (hasta) { flecha(tx + wd + 5, yr - 3); unRenglon(hasta, tx + wd + 19, yr, W / 2 - 43 - wd, 'medium', 8.8, C.gris, 6.5); }
+    };
+    return { h: h + (chico ? 1 : 4), pintar: y0 => {
+      doc.setFillColor(...(acDoc ? tinte(acDoc, .9) : C.suave)); doc.roundedRect(X0, y0, W, hCab, 9, 9, 'F'); doc.rect(X0, y0 + hCab - 10, W, 10, 'F');
+      const base = y0 + hCab / 2 + 4, wt = unRenglon('Ferry Margarita', x, base, 140, 'bold', 11.5, acDoc || C.txt);
+      unRenglon(barco, x + wt + 10, base, W - wt - 130, 'normal', 8.8, C.gris, 6.5); unRenglon(monto, X1 - 14, base, 100, 'semibold', 11.5, C.txt, 7, 'right');
+      let yy = y0 + hCab;
+      tramo(rt ? 'Ida' : 'Solo ida', it.ida, it.ida_hora, de, a, x, yy);
+      if (rt) { doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.line(X0 + W / 2, yy + 7, X0 + W / 2, yy + hTramo - 5); tramo('Vuelta', it.vuelta, it.vuelta_hora, a || de, a ? de : '', X0 + W / 2 + 14, yy); }
+      yy += hTramo;
+      const raya = () => { doc.setDrawColor(...C.linea); doc.setLineWidth(.8); doc.line(x, yy, X1 - 14, yy); };
+      raya();
+      filas.forEach(([k, v, sub], i) => {
+        const fy = yy + (chico ? 10.5 : denso ? 12.5 : 15) + i * hF;
+        unRenglon(k, x, fy, 190, 'semibold', 9, C.txt, 7); unRenglon(v, x + 202, fy, conSub ? 200 : 290, 'normal', 8.8, C.gris, 7);
+        if (conSub) unRenglon(sub ? '$' + cbMonto(sub) : 'Gratis', X1 - 14, fy, 90, 'medium', 9.3, C.txt, 7, 'right');
+      });
+      yy += hTabla;
+      if (sueltas.length) { sueltas.reduce((sy, k) => { k.pintar(sy); return sy + k.h; }, yy); yy += hSueltas; }
+      raya();
+      if (!chico) { font('semibold', 9, C.txt); doc.text('Requisitos de embarque', x, yy + (denso ? 12 : 15)); }
+      yy += chico ? 2 : denso ? 16 : 20;
+      reqs.forEach(k => { if (!chico) { doc.setFillColor(...rot); doc.circle(x + 2.5, yy + 5.6, 1.4, 'F'); } k.pintar(yy); yy += k.h; });
+      doc.setDrawColor(...C.linea); doc.setLineWidth(.9); doc.roundedRect(X0, y0, W, h, 9, 9, 'S');
+    } };
+  };
   const cajaFila = (nombre, lineas, monto) => {
     const w = monto ? W - 130 : W, p = pila([nombre && texto(nombre, X0, w, 9.8, C.txt, 'semibold', denso ? 13 : 14), ...lineas.map(l => texto(l, X0, w, 8.8, C.gris, 'normal', LH))].filter(Boolean));
     return { h: p.h + (denso ? 8 : 11), partes: p, pintar: y0 => { p.pintar(y0); if (monto) unRenglon(monto, X1, y0 + 10, 124, 'semibold', 10.5, C.txt, 7, 'right'); linea(y0 + p.h + (denso ? 4 : 5)); } };
@@ -49685,7 +49745,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   const ponerFilas = (rotulo, filas, size = 12) => {
     if (!filas.length) return;
     if (rotulo) marca();
-    const cajas = filas.map(f => cajaFila(...f));
+    const cajas = filas.map(f => f[3] ? cajaFerry(f[3], f[2]) : cajaFila(...f));
     if (rotulo) { const t = titulo(rotulo, X0, size); salto(t.h + Math.min(cajas[0].h, ALTO - t.h)); poner(t, 2); }
     filas.forEach(([n, ls, m], i) => {
       if (i) marca();
@@ -49694,7 +49754,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     });
   };
   const unir = ls => { font('normal', 8.8); return ls.reduce((r, l) => { const j = r.length ? `${r.at(-1)}  ·  ${l}` : l; if (r.length && doc.getTextWidth(pdfSinEmojis(j)) <= W - 130) r[r.length - 1] = j; else r.push(l); return r; }, []); };
-  const filaDe = (g, it) => { const i = g.items.indexOf(it), f = g.filas[i] || ['', '', ''], ls = lineasPrecio(it); return [f[0], denso && !cbEsAlojamiento(it) ? unir(ls) : ls, f[2]]; };
+  const filaDe = (g, it) => { const i = g.items.indexOf(it), f = g.filas[i] || ['', '', ''], ls = lineasPrecio(it); return [f[0], denso && !cbEsAlojamiento(it) ? unir(ls) : ls, f[2], it.tipo === 'ferry' ? it : null]; };
   const campos = e => {
     const it = e.it, dc = iso => `${mayus(fecha(iso, { weekday: 'short' })).replace('.', '')} ${diaMes(iso)}`, hab = habDe(it), reparto = repartoCorto(it), plan = planDe(it);
     return [['Entrada', it.ida && dc(it.ida), e.entrada && `desde ${e.entrada}`], ['Salida', it.vuelta && dc(it.vuelta), e.salida && `hasta ${e.salida}`],
@@ -54473,6 +54533,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-30', id: '2026-12-30-ferry-pdf-tarjeta', roles: ['admin', 'administrativo', 'asesor'], emoji: '⛴️', titulo: 'PDF de la cotización: el ferry se lee mucho mejor', texto: 'El ferry sale en su propia tarjeta: ida y vuelta lado a lado con la hora en grande, el precio renglón por renglón y los requisitos de embarque en lista.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-clase-hora-solas', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Cotizaciones: el ferry elige solo la clase y la hora', texto: 'Al poner las fechas del ferry, la cotización elige sola la clase más económica con cupo y la hora que mejor calza con el hotel: a la ida, la que llega más cerca de las 3 de la tarde; a la vuelta, la primera desde las 2 de la tarde. Las clases agotadas se ven apagadas y no se pueden tocar. Puedes cambiar la clase o la hora y lo tuyo se respeta. Si no hay hora, el PDF dice «hora por confirmar».' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-salidas', roles: ROLES_TODOS, emoji: '⛴️', titulo: 'Cotizaciones: elige la salida del ferry', texto: 'Al poner la fecha en el servicio Ferry aparecen las salidas de Gran Cacique con hora, barco y si hay cupo en la clase elegida. Tócala y la hora se llena sola. También dice cuánto dura el viaje, aproximado, y puedes marcar si sale de Margarita. Confirma los puestos con la naviera antes de cobrar. Si el cliente lleva vehículo, el traslado puerto - hotel - puerto ya no se agrega solo.' },
   { fecha: '2026-12-30', id: '2026-12-30-disponibilidad-mascotas', roles: ['admin', 'administrativo', 'asesor'], emoji: '🐾', titulo: 'Consultar Disponibilidad: ya puedes decir que llevan mascota', texto: 'En el paso «Personas» pones cuántas mascotas llevan y qué son. Lyra se lo dice al alojamiento al preguntar por el cupo, y se ve en la tarjeta y en el detalle de la solicitud.' },
