@@ -150,7 +150,21 @@ const CSS = `
 .dp-barra[hidden]{display:none}
 .dp-barra span{flex:1 1 auto;font-size:14px;font-weight:700}
 .dp-barra :is(.btn-sec,.btn-acc){min-height:44px;font-size:14px}
-#disponibilidad-root .dp-top .btn-acc{min-height:40px;padding:7px 14px;border-radius:10px;font-size:14px}
+#disponibilidad-root .dp-top .btn-acc{position:relative;min-height:40px;padding:7px 14px;border-radius:10px;font-size:14px}
+/* Resplandor del botón principal: respira cambiando solo la opacidad. Quieto si el equipo pide menos movimiento. */
+.dp-top .btn-acc::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 1px color-mix(in srgb,var(--accent) 60%,transparent),0 0 22px 3px color-mix(in srgb,var(--accent) 62%,transparent);pointer-events:none;animation:dp-brilla 2.8s ease-in-out infinite alternate}
+.dp-top .btn-acc:hover::after{animation:none;opacity:1}
+body:has(.dp-velo) .dp-top .btn-acc::after{animation:none}
+@keyframes dp-brilla{from{opacity:.45}to{opacity:1}}
+@media (prefers-reduced-motion:reduce){.dp-top .btn-acc::after{animation:none;opacity:.8}}
+/* Pestaña pegada al borde derecho de la ventana: abre lo mismo que el botón de arriba. Solo en computadora y con la sección abierta. */
+.dp-lado{display:none}
+@media (min-width:821px){
+  body.dp-activa>.dp-lado{position:fixed;right:0;top:50%;z-index:40;display:flex;align-items:center;justify-content:center;gap:9px;width:34px;margin:0;padding:18px 0;writing-mode:vertical-rl;transform:translateY(-50%) rotate(180deg);border:1px solid color-mix(in srgb,var(--accent) 50%,transparent);border-left:0;border-radius:0 12px 12px 0;background:var(--panel-solid);color:var(--accent-ink);font-family:inherit;font-size:13px;font-weight:700;line-height:1;white-space:nowrap;cursor:pointer;transition:background .16s,color .16s}
+  body.dp-activa>.dp-lado:hover{background:var(--accent);color:var(--on-accent)}
+  body.dp-activa>.dp-lado:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+  body.dp-activa:has(>.dp-lado) #disponibilidad-root{padding-right:20px}
+}
 :is(#disponibilidad-root,.dp-panel) .btn-sm{min-height:36px;font-size:13px}
 .dp-velo{position:fixed;inset:0;z-index:1200;display:flex;justify-content:flex-end;background:rgba(0,0,0,.45)}
 /* Las hojas globales (confirmación al cerrar, etc.) van por encima del panel de disponibilidad. */
@@ -489,8 +503,50 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 #dp-res b{display:block;color:var(--txt)}
 #dp-res [data-aviso-env] span{display:block;margin-top:4px}
 #dp-res .ambar i{color:var(--amber)}
+/* En el teléfono todo va en una columna y lo opcional queda al final; en computadora va abajo a la izquierda. */
+.dp-izq{display:contents}
+.dp-der{order:1}
+.dp-fin{order:2}
+#dp-f .dp-check{cursor:pointer}
+#dp-f .dp-check input{appearance:none;flex:none;display:grid;place-items:center;width:22px;height:22px;margin:0;border:1.5px solid color-mix(in srgb,var(--txt) 45%,transparent);border-radius:7px;background:transparent;cursor:pointer}
+#dp-f .dp-check input:checked{border-color:var(--accent);background:var(--accent)}
+#dp-f .dp-check input:checked::before{content:"";width:11px;height:6px;border:solid var(--on-accent);border-width:0 0 2.5px 2.5px;transform:translateY(-1.5px) rotate(-45deg)}
+#dp-f .dp-check input:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* Sugerencias con foto: llenan la columna mientras no hay nada elegido; después queda una tira corta para agregar otro. */
+.dp-gal{display:flex;flex-direction:column;gap:9px;min-width:0}
+.dp-gal[hidden]{display:none}
+.dp-gal-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px}
+.dp-gc{position:relative;display:flex;flex-direction:column;min-width:0;padding:0;overflow:hidden;border:1px solid var(--line2);border-radius:14px;background:var(--panel);color:var(--txt);font:inherit;text-align:left;cursor:pointer;transition:border-color .16s,background .16s}
+.dp-gc:hover{border-color:var(--accent-ink);background:var(--accent-soft)}
+.dp-gc:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.dp-gc .dp-foto{width:100%;height:auto;aspect-ratio:16/10;border-radius:0;font-size:22px}
+.dp-gc-t{flex:none;display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 9px;min-width:0;padding:9px 11px 11px}
+.dp-gc-t b{flex:1 1 100%;font-size:14px;font-weight:800;line-height:1.3;overflow-wrap:anywhere}
+.dp-gc-t small{min-width:0;font-size:13px;color:var(--muted)}
+.dp-gc em{flex:none;color:var(--green);font-size:13px;font-style:normal;font-weight:800}
+.dp-gc em:empty{display:none}
+.dp-gc.vacia{min-height:150px;cursor:default;opacity:.5}
+.dp-gal.corta .dp-gc{flex-direction:row;align-items:center;padding:7px 11px 7px 7px}
+.dp-gal.corta .dp-gc .dp-foto{flex:none;width:48px;height:48px;aspect-ratio:auto;border-radius:9px;font-size:16px}
+.dp-gal.corta .dp-gc-t{flex:1;padding:0 9px}
+.dp-gal.corta .dp-gc>i{margin-left:9px;color:var(--accent-ink)}
+@media (max-width:899px){
+  .dp-gal .dp-gc:nth-child(n+5),.dp-gal.corta .dp-gc:nth-child(n+4){display:none}
+  .dp-gal.corta .dp-gal-g{grid-template-columns:1fr}
+}
 @media (min-width:900px){
-  .dp-panel:has(#dp-f){width:min(1160px,100%)}
+  /* Ventana centrada, no un cajón pegado a la derecha. Alto fijo: no salta al elegir. */
+  .dp-velo:has(#dp-f){justify-content:center;align-items:center;padding:18px}
+  .dp-panel:has(#dp-f){width:min(1160px,100%);height:min(780px,100%);border:1px solid var(--line2);border-radius:16px;overflow:hidden}
+  .dp-izq{display:flex;background:color-mix(in srgb,var(--txt) 3%,var(--panel-solid))}
+  .dp-der{background:var(--panel-solid)}
+  .dp-izq>*,.dp-der>*{flex:none}
+  .dp-izq .dp-fin{flex-flow:column nowrap;align-items:stretch;gap:7px;margin-top:auto;padding-top:11px;border-top:1px solid var(--line)}
+  .dp-izq .dp-fin .dp-mas-op{flex:none}
+  .dp-gal:not(.corta){flex:1 1 0;min-height:415px}
+  .dp-gal:not(.corta) .dp-gal-g{flex:1 1 0;min-height:0;grid-template-columns:repeat(3,minmax(0,1fr));grid-auto-rows:minmax(160px,240px);align-content:start}
+  .dp-gal:not(.corta) .dp-gc .dp-foto{flex:1 1 84px;min-height:84px;aspect-ratio:auto}
+  .dp-gal.corta{margin-top:auto;padding-top:11px;border-top:1px solid var(--line)}
   .dp-cuerpo:has(>#dp-f){padding:0;overflow:hidden}
   #dp-f{flex:1;min-height:0;gap:0}
   #dp-f>.dp-nota{margin:11px 18px 0}
@@ -939,6 +995,17 @@ export function puntajeAloj(nombre, q, extra = '') {
   return ws.every(w => todo.includes(w)) ? 0.5 : 0;
 }
 // Devuelve [{ p, s }] de mayor a menor puntaje; a igual puntaje conserva el orden de entrada (populares, destino, nombre).
+// Sugerencias del formulario: lo más pedido primero y, entre iguales, quien responde más rápido. Nunca lo ya elegido.
+export function sugeridos(todos, { veces = new Map(), ya = new Set(), dest = '', vel = () => 0, n = 6 } = {}) {
+  const v = p => veces.get(Number(p.id)) || 0, por = new Map(), q = normAloj(dest || '');
+  todos.forEach(p => { if (p.destino) { const x = por.get(p.destino) || [0, 0]; por.set(p.destino, [x[0] + v(p), x[1] + 1]); } });
+  const d = (q && [...por.keys()].find(x => normAloj(x) === q)) || '';
+  const destinos = [...por].sort((a, b) => b[1][0] - a[1][0] || b[1][1] - a[1][1] || a[0].localeCompare(b[0])).slice(0, 5).map(x => x[0]);
+  if (d && !destinos.includes(d)) destinos.splice(4, 1, d);
+  const xs = todos.filter(p => !ya.has(Number(p.id)) && (!d || p.destino === d))
+    .sort((a, b) => v(b) - v(a) || vel(a) - vel(b) || String(a.nombre).localeCompare(String(b.nombre))).slice(0, n);
+  return { dest: d, destinos, xs };
+}
 export const rankAloj = (lista, q, extraDe = p => p.destino) => lista.map((p, k) => ({ p, k, s: puntajeAloj(p.nombre, q, extraDe(p)) })).filter(x => x.s > 0).sort((a, b) => b.s - a.s || a.k - b.k);
 // Ganador claro: nombre exacto único; o el único que empieza así y el resto calza mucho peor; o el único que calza por
 // nombre sin otros por destino. «hesperia» (Isla Margarita y Morrocoy) o «roques» (un destino) no se eligen solos.
@@ -1294,7 +1361,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   const COL_PUNTO = { en_cola: '', tomada: 'tomada', consultando: 'consultando', respondida: 'disponible' };
   const GRUPOS = [['Esperando al admin', s => ['en_cola', 'tomada'].includes(s.estado)], ['Consultando al proveedor', s => s.estado === 'consultando'],
     ['Respondidas', s => s.estado === 'respondida'], ['Canceladas', s => s.estado === 'cancelada']];
-  const nada = txt => `<div class="dp-nada"><i class="fas fa-calendar-check"></i><p>${txt}</p>${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>`;
+  const nada = txt => `<div class="dp-nada"><i class="fas fa-calendar-check"></i><p>${txt}</p>${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Consultar Disponibilidad</button>' : ''}</div>`;
   // Ranking de proveedores: se ordena por la mediana real de respuesta, de la más rápida a la
   // más lenta; las que nunca respondieron quedan al final. Sin puntajes que haya que explicar.
   const rankOrden = () => [...rank].sort((a, b) => (a.med_h ?? Infinity) - (b.med_h ?? Infinity) || b.consultas - a.consultas);
@@ -1303,7 +1370,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const filas = rankOrden().map((r, i) => {
       const col = colorRank(r), n = r.consultas;
       const det = `${r.destino ? `${r.destino} · ` : ''}${n} consulta${n === 1 ? '' : 's'} · ${r.sin_responder ? `${r.sin_responder} sin responder` : 'respondió todas'}${n < 3 ? ' · pocos datos' : ''}`;
-      return `<li class="dp-rank-i" data-c="${col}" title="Peor caso: ${fmtH(r.max_h)} · ${r.pct_disponible ?? 0} % con cupo · última respuesta ${r.ultima_respuesta ? hace(r.ultima_respuesta) : '—'}"><span class="dp-rank-p">${i + 1}</span><span class="dp-rank-n"><b>${esc(r.nombre)}</b><small>${esc(det)}</small></span><span class="dp-rank-h"><b>${r.med_h == null ? '—' : fmtH(r.med_h)}</b><small>${r.med_h == null ? 'sin respuesta' : 'mediana'}</small></span><button type="button" class="dp-pedir" data-pedir-rank="${esc(r.clave)}" title="Pedir disponibilidad a ${esc(r.nombre)}" aria-label="Pedir disponibilidad a ${esc(r.nombre)}"><i class="fas fa-calendar-plus"></i></button></li>`;
+      return `<li class="dp-rank-i" data-c="${col}" title="Peor caso: ${fmtH(r.max_h)} · ${r.pct_disponible ?? 0} % con cupo · última respuesta ${r.ultima_respuesta ? hace(r.ultima_respuesta) : '—'}"><span class="dp-rank-p">${i + 1}</span><span class="dp-rank-n"><b>${esc(r.nombre)}</b><small>${esc(det)}</small></span><span class="dp-rank-h"><b>${r.med_h == null ? '—' : fmtH(r.med_h)}</b><small>${r.med_h == null ? 'sin respuesta' : 'mediana'}</small></span><button type="button" class="dp-pedir" data-pedir-rank="${esc(r.clave)}" title="Consultar disponibilidad a ${esc(r.nombre)}" aria-label="Consultar disponibilidad a ${esc(r.nombre)}"><i class="fas fa-calendar-plus"></i></button></li>`;
     }).join('');
     const lentas = rank.filter(r => r.consultas >= 3 && (r.med_h == null || r.med_h > 24)).map(r => r.nombre);
     return `<div class="dp-rank"><div class="dp-rank-top"><p>De la que responde más rápido a la que más tarda. El tiempo va desde que se registra la consulta hasta que se carga la respuesta. Las que no contestaron quedan al final.${lentas.length ? `<br><b>Más de 24 h:</b> ${lentas.map(esc).join(', ')}.` : ''}</p>
@@ -1318,7 +1385,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const ocho = base.slice(0, 8), tope = Math.max(...ocho.map(r => r.med_h ?? 72), 1);
     const fila = (r, i) => {
       const ancho = r.med_h == null ? 6 : Math.max(6, Math.round(100 * (1 - Math.min(r.med_h, tope) / (tope * 1.08))));
-      return `<li class="dp-mini-r" data-c="${colorRank(r)}" style="--w:${ancho}%" title="${esc(`${r.consultas} consultas · ${r.sin_responder ? r.sin_responder + ' sin responder' : 'respondió todas'}`)}"><span class="dp-mini-p">${i + 1}</span><span class="dp-mini-n"><b>${esc(r.nombre)}</b><small>${esc(r.destino || 'Sin destino')}</small></span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em><button type="button" class="dp-pedir" data-mini data-pedir-rank="${esc(r.clave)}" title="Pedir disponibilidad a ${esc(r.nombre)}" aria-label="Pedir disponibilidad a ${esc(r.nombre)}"><i class="fas fa-calendar-plus"></i></button></li>`;
+      return `<li class="dp-mini-r" data-c="${colorRank(r)}" style="--w:${ancho}%" title="${esc(`${r.consultas} consultas · ${r.sin_responder ? r.sin_responder + ' sin responder' : 'respondió todas'}`)}"><span class="dp-mini-p">${i + 1}</span><span class="dp-mini-n"><b>${esc(r.nombre)}</b><small>${esc(r.destino || 'Sin destino')}</small></span><em>${r.med_h == null ? 'sin respuesta' : fmtH(r.med_h)}</em><button type="button" class="dp-pedir" data-mini data-pedir-rank="${esc(r.clave)}" title="Consultar disponibilidad a ${esc(r.nombre)}" aria-label="Consultar disponibilidad a ${esc(r.nombre)}"><i class="fas fa-calendar-plus"></i></button></li>`;
     };
     box.innerHTML = `<div class="dp-mini"><div class="dp-mini-cab"><b><i class="fas fa-stopwatch"></i> Las 8 que responden más rápido · ${rankDias} días</b><button type="button" class="btn-sm" data-vista="proveedores">Ver ranking</button><button type="button" class="dp-mini-tog${rankAbierto ? ' open' : ''}" data-rank-toggle aria-expanded="${rankAbierto}" aria-controls="dp-mini-l" aria-label="${rankAbierto ? 'Ocultar' : 'Mostrar'} ranking rápido" title="${rankAbierto ? 'Ocultar' : 'Mostrar'}"><i class="fas fa-chevron-down"></i></button></div>
       ${rankAbierto ? `<ol class="dp-mini-l" id="dp-mini-l">${ocho.map(fila).join('')}</ol>` : ''}</div>`;
@@ -1330,7 +1397,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const cab = `<div class="dp-top"><div class="dp-tit"><h2>Disponibilidad</h2><p>${listas[claveLista()] ? sub : 'Cargando…'}</p></div>
       ${admin ? `<div class="dp-seg" role="group" aria-label="Vista">${pesta('tablero', 'Tablero')}${pesta('mias', 'Mis solicitudes')}${chatsTel}${pesta('proveedores', 'Proveedores')}</div>`
       : puedeCrear ? `<div class="dp-seg dp-solo-tel" role="group" aria-label="Vista">${pesta('mias', 'Mis solicitudes')}${chatsTel}</div>` : ''}
-      ${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Pedir disponibilidad</button>' : ''}</div>`;
+      ${puedeCrear ? '<button class="btn-acc" data-nueva><i class="fas fa-plus"></i> Consultar Disponibilidad</button>' : ''}</div>`;
     armar();
     const cz = caja('.dp-cabeza'), vis = caja('.dp-vista'), alto = vis.scrollTop;
     if (cz.dpHtml !== cab) {
@@ -1368,6 +1435,19 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   }
 
   const seccion = raiz?.closest('.section');
+  const huella = n => n.tagName + '|' + (n.name || '') + '|' + JSON.stringify(n.dataset);
+  function poner(el, html) {
+    if (!el || el.dpHtml === html) return false;
+    const a = document.activeElement, k = el !== a && el.contains(a) ? huella(a) : null, alto = el.scrollTop;
+    el.dpHtml = html; el.innerHTML = html; if (alto) el.scrollTop = alto;
+    if (k) [...el.querySelectorAll('button,input,select,textarea')].find(n => huella(n) === k)?.focus({ preventScroll: true });
+    return true;
+  }
+  document.querySelector('body>.dp-lado')?.remove();
+  if (puedeCrear && raiz) {
+    const lado = Object.assign(document.createElement('button'), { type: 'button', className: 'dp-lado', innerHTML: '<i class="fas fa-plus" aria-hidden="true"></i>Consultar Disponibilidad' });
+    lado.addEventListener('click', () => pedir({})); document.body.append(lado);
+  }
   function marcarVista() {
     const activa = !!seccion?.classList.contains('active'), tab = activa && !grande && vista === 'tablero', b = document.body.classList;
     b.toggle('dp-activa', activa); b.toggle('dp-en-chats', activa && grande); b.toggle('dp-en-hilo', activa && grande && !!hilo);
@@ -2313,7 +2393,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     let destAuto = !(s.destino || destino || lead?.destino), ultNoches = 0, salidaHotel = co > ci ? co : '';
     const modoBloqueado = !!editar || !!producto || !!pre?.length && !excursiones?.length;
     let tocado = false;
-    const v = panel(editar ? `Editar solicitud #${s.id}` : 'Pedir disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
+    const v = panel(editar ? `Editar solicitud #${s.id}` : 'Consultar Disponibilidad', `<form class="dp-pform" id="dp-f" novalidate>
       ${editar && s.estado === 'consultando' ? '<div class="dp-nota"><i class="fas fa-circle-info"></i> Ya se consultó al proveedor: si cambias fechas o personas, el admin recibe aviso y vuelve a consultar.</div>' : ''}
       ${leadSel ? `<div class="dp-nota"><i class="fas fa-user"></i><span>Para el lead <b>${esc(leadSel.nombre || '#' + leadSel.id)}</b></span></div>` : ''}
       <div class="dp-cols"><div class="dp-izq">
@@ -2323,23 +2403,25 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
           <div class="dp-campo" data-salida><span>Salida</span><input type="hidden" name="check_out" value="${co}"><button type="button" class="dp-fecha" data-dp-fecha="check_out" aria-haspopup="dialog" aria-expanded="false" aria-controls="dp-calendario"><i class="far fa-calendar" aria-hidden="true"></i><span data-dp-fecha-txt>Elegir fecha</span></button></div>
         </div>
         <div class="dp-ops" data-noches><span>Noches</span>${[1, 2, 3, 4, 5, 7].map(n => `<button type="button" class="dp-op" data-n="${n}" aria-label="${n} ${n === 1 ? 'noche' : 'noches'}" aria-pressed="false">${n}</button>`).join('')}</div></section>
-      <section class="dp-paso" data-habs></section></div><div class="dp-der">
+      <section class="dp-paso" data-habs></section>
+      <div class="dp-fin"><label class="dp-check"><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}><i class="fas fa-bolt"></i> Urgente: cliente en línea</label>
+      <details class="dp-mas-op"${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Cliente, destino y notas</summary><div class="dp-form">
+        <label class="dp-campo"><span>Cliente</span><input name="cliente" maxlength="120" value="${esc(s.cliente_nombre || cliente || leadSel?.nombre || '')}"></label>
+        <label class="dp-campo"><span>Destino</span><span class="dp-busca"><input name="destino" data-dest maxlength="120" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"><span class="dp-bl" role="listbox" hidden></span></span></label>
+        <label class="dp-campo ancho"><span>Notas para el admin</span><textarea name="notas" maxlength="1000" placeholder="Vista al mar, cama matrimonial, llegada tarde…">${esc(s.notas || '')}</textarea></label></div></details></div></div><div class="dp-der">
       <section class="dp-paso"><div class="dp-cabz"><h4><b>3</b> <span data-servicio-titulo></span></h4><div class="dp-acc"><button type="button" class="dp-bt" data-alo-mas><i class="fas fa-plus"></i> <span data-alo-mas-txt></span></button>${editar ? '' : '<button type="button" class="dp-bt" data-cq aria-expanded="false"><i class="fas fa-wand-magic-sparkles"></i> Cualquiera del destino</button>'}</div></div>
         ${editar ? '' : `<div class="dp-cq" data-cq-caja hidden><label class="dp-campo"><span>Destino</span><span class="dp-busca"><input data-cq-dest data-dest maxlength="120" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" placeholder="Los Roques" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"><span class="dp-bl" role="listbox" hidden></span></span></label>
           <div class="dp-acc"><button type="button" class="btn-acc" data-cq-n="3">Las 3 más pedidas</button><button type="button" class="dp-bt" data-cq-n="10">Todas las que haya (hasta 10)</button></div>
           <div class="dp-linea">Solo con tarifa vigente y sin stop sale en las fechas. Puedes quitar las que no quieras.</div></div>
         <div class="dp-nota" data-cq-res hidden></div>`}<div class="dp-paso" data-alos></div></section>
-      <div class="dp-fin"><label class="dp-check"><input type="checkbox" name="urgente"${s.urgente ? ' checked' : ''}><i class="fas fa-bolt"></i> Urgente: cliente en línea</label>
-      <details class="dp-mas-op"${editar && (s.notas || s.cliente_nombre) ? ' open' : ''}><summary><i class="fas fa-sliders"></i> Cliente, destino y notas</summary><div class="dp-form">
-        <label class="dp-campo"><span>Cliente</span><input name="cliente" maxlength="120" value="${esc(s.cliente_nombre || cliente || leadSel?.nombre || '')}"></label>
-        <label class="dp-campo"><span>Destino</span><span class="dp-busca"><input name="destino" data-dest maxlength="120" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" value="${esc(s.destino || destino || lead?.destino || producto?.destino || '')}"><span class="dp-bl" role="listbox" hidden></span></span></label>
-        <label class="dp-campo ancho"><span>Notas para el admin</span><textarea name="notas" maxlength="1000" placeholder="Vista al mar, cama matrimonial, llegada tarde…">${esc(s.notas || '')}</textarea></label></div></details></div></div></div>
+      <div class="dp-gal" data-gal hidden></div></div></div>
     </form>`, `<span class="dp-resumen" id="dp-res" aria-live="polite"></span><button class="btn-sec" data-cerrar>Cancelar</button><button class="btn-acc" data-enviar>${editar ? 'Guardar cambios' : 'Enviar solicitud'}</button>`, false, async () => {
       if (!tocado) return true;
       return confirmar({ titulo: '¿Cerrar sin enviar?', detalle: 'Se perderá lo escrito en la solicitud.', textoOk: 'Cerrar sin enviar', destructivo: true });
     });
     let opcionesActivas = alos;
-    const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), res = v.querySelector('#dp-res'), ultSug = new Map();
+    v.querySelector('.dp-mas-op').addEventListener('toggle', e => { if (e.target.open && e.target.contains(document.activeElement)) e.target.scrollIntoView({ block: 'nearest' }); });
+    const f = v.querySelector('#dp-f'), cAlos = f.querySelector('[data-alos]'), cHabs = f.querySelector('[data-habs]'), cGal = f.querySelector('[data-gal]'), res = v.querySelector('#dp-res'), ultSug = new Map();
     const botonFecha = k => f.querySelector(`[data-dp-fecha="${k}"]`);
     // Fechas con el calendario propio del CRM, no el selector nativo de Android. Los <input type=hidden>
     // siguen siendo los que leen y escriben todo el formulario (resumir, Stop Sales, BT Travel y envío).
@@ -2434,7 +2516,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const [cls, ic, t, p] = x.stop ? ['rojo', 'fa-ban', x.margarita ? 'No disponible esas fechas' : 'No vender',
           `Sin cupo ${x.stopDetalle ? `(${x.stopDetalle})` : noche(x.stop, x.stopTxt)}.${reconfirmar(a, x) ? ' Puedes consultar con el proveedor si el cupo se liberó.' : `${x.libreTxt ? ` Disponible desde el ${x.libreTxt}.` : ''} Propón otras fechas u otro alojamiento.`}`]
         : x.rq ? ['ambar', 'fa-clock', 'A confirmar', `Stop Sale marca a confirmar ${x.rqDetalle ? `(${x.rqDetalle})` : noche(x.rq, x.rqTxt)}: pide la disponibilidad antes de cobrar.`]
-        : x.margarita ? ['verde', 'fa-circle-check', 'Libre esas fechas', 'Stop Sale (BT) no tiene bloqueos en esas noches: no hace falta pedir disponibilidad.']
+        : x.margarita ? ['verde', 'fa-circle-check', 'Libre esas fechas', 'Stop Sale (BT) no tiene bloqueos en esas noches: no hace falta consultar disponibilidad.']
         : [];
       return cls ? `<div class="dp-ss-v ${cls}" role="${x.stop ? 'alert' : 'status'}"><i class="fas ${ic}"></i><div><b>${t}</b><p>${esc(p)}</p><button type="button" class="dp-link" data-ss-ver="${i}">Ver en Stop Sale</button></div></div>` : '';
     }
@@ -2531,6 +2613,15 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         stopDetalle: conStop.length ? det(conStop) : '', rqDetalle: conRq.length ? det(conRq) : '',
         habStop: conStop.map(u => u.h).filter(Boolean).join(', '), libreTxt: '' };
     }
+    let aptoDispoP = null;
+    const traerAptoDispo = (ci, co) => {
+      const rk = ci + '|' + co; if (aptoDispoKey === rk) return aptoDispoP;
+      aptoDispoKey = rk; aptoDispo = null;
+      return aptoDispoP = sb.rpc('apto_disponibilidad', { p_desde: ci, p_hasta: co }).then(({ data, error }) => {
+        if (error || !data?.ok || aptoDispoKey !== rk) return;
+        aptoDispo = new Map((data.unidades || []).map(u => [Number(u.id), u]));
+      }).catch(() => {});
+    };
     async function evaluarStops(fresco) {
       if (!veredictoStop) return;
       const tk = ++ssTk, ci = f.check_in.value, co = f.check_out.value;
@@ -2542,14 +2633,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
         });
         const aptos = opcionesActivas.filter(a => a.alojamiento && a.producto_id && infoDe(a)?.apto);
         if (aptos.length) {
-          const rk = ci + '|' + co;
-          if (aptoDispoKey !== rk) {
-            aptoDispoKey = rk; aptoDispo = null;
-            tareas.push(sb.rpc('apto_disponibilidad', { p_desde: ci, p_hasta: co }).then(({ data, error }) => {
-              if (error || !data?.ok || aptoDispoKey !== rk) return;
-              aptoDispo = new Map((data.unidades || []).map(u => [Number(u.id), u]));
-            }).catch(() => {}));
-          }
+          tareas.push(traerAptoDispo(ci, co));
           aptos.forEach(a => aptoUnisDe(infoDe(a)).forEach(u => {
             const ku = claveSsUni(a.producto_id, u.nombre);
             if (fresco || !vers.has(ku)) tareas.push((async () => {
@@ -2635,7 +2719,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       const todasBloq = hayFechas && unis.every(u => aptoEstadoDe(a, u)?.bloqueada);
       return `<div class="dp-apto-caja"><div class="dp-linea"><b>Apartamento</b> · elige cuál quieres consultar</div><div class="dp-apto-grid">${cards}</div>${todasBloq ? '<div class="dp-linea">Ningún apartamento de este complejo está libre en esas fechas.</div>' : ''}</div>`;
     };
-    const fotoHtml = (id, ic) => { const p = fotos.get(Number(id)); return `<span class="dp-foto" data-foto="${id || ''}"><i class="fas ${ic}"></i>${p ? `<img src="${esc(fotoUrl(p))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`; };
+    const fotoHtml = (id, ic, w) => { const p = fotos.get(Number(id)); return `<span class="dp-foto" data-foto="${id || ''}"${w ? ` data-foto-w="${w}"` : ''}><i class="fas ${ic}"></i>${p ? `<img${w ? ' decoding="sync"' : ''} src="${esc(fotoUrl(p, w))}" alt="" loading="lazy" onerror="this.remove()">` : ''}</span>`; };
     let abierto = null;
     const variosAlos = () => !full && opcionesActivas.length > 1, plegada = a => variosAlos() && a !== abierto;
     const resumenAlo = (a, inf) => {
@@ -2675,6 +2759,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       }).join('');
       pintarEstados();
       cargarFotos(opcionesActivas.map(a => a.producto_id));
+      pintarGaleria();
     }
     const paso = (i, k, titulo, sub, val, mn, mx) => `<div class="dp-step"><span>${titulo}${sub ? ` <small>${sub}</small>` : ''}</span><span class="dp-step-c">
       <button type="button" data-paso="${i}:${k}:-1" aria-label="Quitar ${titulo.toLowerCase()}"${val <= mn ? ' disabled' : ''}>−</button><output aria-label="${titulo}">${val}</output>
@@ -2714,6 +2799,8 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       f.querySelectorAll('[data-n]').forEach(b => b.setAttribute('aria-pressed', String(+b.dataset.n === n)));
       pintarEstados();
       evaluarStops();
+      const fechas = f.check_in.value + '|' + f.check_out.value;
+      if (fechas !== galFechas) { galFechas = fechas; pintarGaleria(); }
     }
     const asignar = (i, p) => {
       opcionesActivas[i] = { producto_id: p.id, alojamiento: p.nombre, tipo: full ? 'full_day' : TIPOS.includes(p.tipo) ? p.tipo : 'otro', lugar: lugarDe(p), destino: p.destino || '', plan: '', habitacion: '' };
@@ -2733,7 +2820,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       (tarjeta.querySelector('[data-apto-uni]:not(:disabled),.dp-op:not(:disabled)') || tarjeta.querySelector('[data-quitar]') || f.querySelector('[data-alo-mas]'))?.focus({ preventScroll: true });
     }
     // Fotos de todos a la vez; '' = no tiene. Solo existen los anchos 256, 384, 640, 1280 y 2048 (Worker de fotos).
-    const fotoUrl = p => `https://fotos.destinoyeventoslotus360.com/_d/256/${p}.jpg?v=2`;
+    const fotoUrl = (p, w = 256) => `https://fotos.destinoyeventoslotus360.com/_d/${w}/${p}.jpg?v=2`;
     async function cargarFotos(ids) {
       const faltan = [...new Set(ids.filter(Boolean).map(Number))].filter(id => !fotos.has(id));
       if (faltan.length) {
@@ -2746,7 +2833,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (!v.isConnected) return;
       f.querySelectorAll('[data-foto]').forEach(n => {
         const p = fotos.get(Number(n.dataset.foto)); if (!p || n.querySelector('img')) return;
-        const im = new Image(); im.alt = ''; im.loading = 'lazy'; im.onerror = () => im.remove(); im.src = fotoUrl(p); n.append(im);
+        const im = new Image(); im.alt = ''; im.loading = 'lazy'; if (n.dataset.fotoW) im.decoding = 'sync'; im.onerror = () => im.remove(); im.src = fotoUrl(p, n.dataset.fotoW); n.append(im);
       });
     }
     const abrirLista = (inp, html) => { const l = inp.parentElement.querySelector('.dp-bl'); l.innerHTML = html; l.hidden = !html; inp.setAttribute('aria-expanded', String(!!html)); inp.removeAttribute('aria-activedescendant'); };
@@ -2765,15 +2852,64 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       return rankAloj(await catalogo(), q).sort((a, b) => b.s - a.s || cercaDe(b.p) - cercaDe(a.p) || (velProd(a.p) - velProd(b.p)) || a.k - b.k).slice(0, 8);
     }
     // Campo vacío: primero los del destino del cliente y, dentro de ellos, los que más aparecen en las solicitudes cargadas.
+    const vecesPedido = () => {
+      const m = new Map();
+      lista.forEach(x => (x.items || []).forEach(it => { if (it.producto_id) m.set(Number(it.producto_id), (m.get(Number(it.producto_id)) || 0) + 1); }));
+      return m;
+    };
+    // Con fechas puestas no se sugiere lo que ya se sabe sin cupo: cierre del alojamiento, de todas sus habitaciones o de
+    // todos sus apartamentos. Si el dato no carga, se sugiere igual. Buscarlo por su nombre siempre lo muestra.
+    let stopsLeidos = false;
+    async function conCupo(xs, n) {
+      const ci = f.check_in.value, co = f.check_out.value;
+      if (full || !veredictoStop || !ci || !(co > ci) || !xs.length) return { xs: xs.slice(0, n), fuera: 0 };
+      const cerrado = async (p, habitacion = null, fresco = false) => !!(await veredictoStop({ producto_id: p.id, destino: p.destino, check_in: ci, check_out: co, habitacion }, fresco).catch(() => null))?.stop;
+      const todas = async (p, nombres) => nombres.length > 0 && (await Promise.all(nombres.map(h => cerrado(p, h)))).every(Boolean);
+      const sinCupo = async (p, inf) => {
+        if (!inf) return false;
+        if (!inf.apto) return !!inf.stopHab && todas(p, [...inf.habs.values()]);
+        await traerAptoDispo(ci, co);
+        const unis = aptoUnisDe(inf), abiertas = unis.filter(u => !aptoDispo?.get(Number(u.id))?.bloqueos?.length);
+        return unis.length > 0 && (!abiertas.length || todas(p, abiertas.map(u => u.nombre)));
+      };
+      if (!stopsLeidos) { stopsLeidos = true; await cerrado(xs[0], null, true); }
+      const ok = []; let fuera = 0;
+      for (let i = 0; i < xs.length && ok.length < n; i += 12) {
+        const tanda = xs.slice(i, i + 12), hotel = await Promise.all(tanda.map(p => cerrado(p))), info = await infoProductos(tanda.filter((_, k) => !hotel[k]).map(p => p.id));
+        const no = await Promise.all(tanda.map((p, k) => hotel[k] || sinCupo(p, info[p.id])));
+        for (let k = 0; k < tanda.length && ok.length < n; k++) if (no[k]) fuera++; else ok.push(tanda[k]);
+      }
+      return { xs: ok, fuera };
+    }
+    let galDest = null, galTk = 0, galXs = [], galFechas = '';
+    async function pintarGaleria() {
+      const hay = opcionesActivas.filter(a => a.alojamiento), corta = hay.length > 0, tk = ++galTk;
+      if (corta && (editar || cotizacion || hay.length > 3)) { cGal.hidden = true; return; }
+      if (cGal.dpHtml && cGal.classList.contains('corta') !== corta) cGal.hidden = true;
+      if (!corta && !cGal.dpHtml) cGal.hidden = !poner(cGal, `<div class="dp-gal-g">${'<span class="dp-gc vacia"></span>'.repeat(6)}</div>`);
+      const todos = await catalogo();
+      if (tk !== galTk || !v.isConnected) return;
+      const veces = vecesPedido(), g = sugeridos(todos, { veces, ya: new Set(opcionesActivas.map(a => Number(a.producto_id))), dest: corta ? hay.at(-1).destino || f.destino.value : galDest ?? f.destino.value, vel: velProd, n: Infinity });
+      const c = await conCupo(g.xs, corta ? 4 : 6);
+      if (tk !== galTk || !v.isConnected) return;
+      galXs = c.xs; cGal.classList.toggle('corta', corta); cGal.hidden = !c.xs.length && (corta || !g.destinos.length);
+      const en = `${g.dest ? ` en ${esc(g.dest)}` : ''}${c.xs.length && c.fuera ? ` · ${plural(c.fuera, 'oculto', 'ocultos')} sin cupo en esas fechas` : ''}`;
+      const cab = corta ? `<span class="dp-et">Agrega ${full ? 'otra' : 'otro'}${en}</span>`
+        : `<div class="dp-ops" role="group" aria-label="Ver por destino">${['', ...g.destinos].map(x => `<button type="button" class="dp-op" data-gal-dest="${esc(x)}" aria-pressed="${x === g.dest}">${x ? esc(x) : 'Todos'}</button>`).join('')}</div><span class="dp-et">${!c.xs.length ? `Ninguno${g.dest ? ` de ${esc(g.dest)}` : ''} tiene cupo en esas fechas, según lo que ya se sabe. Si quieres preguntar igual, escribe el nombre arriba.` : `${veces.get(Number(c.xs[0].id)) ? `${full ? 'Las' : 'Los'} que más se piden` : 'Del tarifario'}${en}`}</span>`;
+      poner(cGal, `${cab}<div class="dp-gal-g">${c.xs.map((p, k) => `<button type="button" class="dp-gc" data-gal-k="${k}">${fotoHtml(p.id, full ? 'fa-sun' : 'fa-hotel', corta ? 256 : 384)}<span class="dp-gc-t"><b>${esc(p.nombre)}</b>${lugarDe(p) ? `<small>${esc(lugarDe(p))}</small>` : ''}<em data-desde="${p.id}"></em></span>${corta ? '<i class="fas fa-plus" aria-hidden="true"></i>' : ''}</button>`).join('')}</div>`);
+      const ids = c.xs.map(p => p.id);
+      cargarFotos(ids);
+      const info = await infoProductos(ids);
+      if (tk === galTk && v.isConnected) cGal.querySelectorAll('[data-desde]').forEach(n => { const x = info?.[n.dataset.desde]?.desde; if (x) n.textContent = `desde $${Math.round(x)}`; });
+    }
     async function frecuentes() {
-      const veces = new Map(), ya = new Set(opcionesActivas.map(a => Number(a.producto_id)));
-      lista.forEach(x => (x.items || []).forEach(it => { if (it.producto_id) veces.set(Number(it.producto_id), (veces.get(Number(it.producto_id)) || 0) + 1); }));
-      return (await catalogo()).filter(p => !ya.has(Number(p.id)) && (veces.has(Number(p.id)) || cercaDe(p)))
-        .sort((a, b) => cercaDe(b) - cercaDe(a) || (veces.get(Number(b.id)) || 0) - (veces.get(Number(a.id)) || 0)).slice(0, 6);
+      const veces = vecesPedido(), ya = new Set(opcionesActivas.map(a => Number(a.producto_id)));
+      return (await conCupo((await catalogo()).filter(p => !ya.has(Number(p.id)) && (veces.has(Number(p.id)) || cercaDe(p)))
+        .sort((a, b) => cercaDe(b) - cercaDe(a) || (veces.get(Number(b.id)) || 0) - (veces.get(Number(a.id)) || 0)), 6)).xs;
     }
     async function buscarEn(t) {
       const i = +t.dataset.buscar, q = t.value.trim(), tk = ++buscarTk;
-      const xs = q.length < 2 ? (q ? [] : await frecuentes()) : (await sugerir(q)).map(x => x.p);
+      const xs = q.length < 2 ? (q || !cGal.hidden ? [] : await frecuentes()) : (await sugerir(q)).map(x => x.p);
       if (tk !== buscarTk || !t.isConnected || document.activeElement !== t) return;
       ultSug.set(i, xs);
       if (!xs.length && q.length < 2) return cerrarLista(t);
@@ -2889,6 +3025,12 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       if (d.cq !== undefined) { const c = f.querySelector('[data-cq-caja]'); c.hidden = !c.hidden; b.setAttribute('aria-expanded', String(!c.hidden)); if (!c.hidden) c.querySelector('input').focus(); return; }
       if (d.cqN) { cualquiera(+d.cqN, b); return; }
       if (d.destOp) { const inp = b.closest('.dp-busca').querySelector('input'); inp.value = d.destOp; if (inp.name === 'destino') destAuto = false; buscarTk++; cerrarLista(inp); return; }
+      if (d.galDest !== undefined) { galDest = d.galDest; pintarGaleria(); return; }
+      if (d.galK) {
+        const p = galXs[+d.galK]; if (!p) return;
+        let i = opcionesActivas.findIndex(a => !a.alojamiento); if (i < 0) i = opcionesActivas.push({}) - 1;
+        b.blur(); buscarTk++; marcarTocado(); elegir(i, p); return;
+      }
       if (d.sug) { const [i, k] = d.sug.split(':').map(Number), p = ultSug.get(i)?.[k]; buscarTk++; if (p) elegir(i, p); return; }
       if (d.libre) { buscarTk++; usarLibre(+d.libre, cAlos.querySelector(`[data-buscar="${d.libre}"]`)?.value.trim()); return; }
       if (d.aptoUni) {
