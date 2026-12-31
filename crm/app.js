@@ -45055,14 +45055,24 @@ function cbFotosAlojamiento(it) {
   }
   return cbFotosCache.get(clave);
 }
-// Ficha y condiciones del hotel. Solo bloques con tarifa vigente: lo que decía una tarifa retirada ya no se promete.
+// Ficha y condiciones del hotel. Se prefieren los bloques con tarifa vigente; si el contrato o la tarifa
+// activa no está enlazada a un bloque (contrato directo, Margarita Village), se toman los bloques del
+// hotel igual: son del mismo producto y traen el plan que se cotiza.
 function cbFichaPdf(id) {
   if (!cbFichaPdfCache.has(id)) {
     cbFichaPdfCache.set(id, Promise.all([
       sb.from('productos').select('destino,descripcion,requisitos,ubicacion_estado').eq('id', id).limit(1),
       sb.from('tarifario_bloques').select('plan,incluye,otras,check_in,check_out,tarifas!inner(plan)').eq('producto_id', id).eq('tarifas.vigente', true).order('updated_at', { ascending: false }).limit(60),
       sb.from('producto_habitaciones').select('nombre,camas,metros2,vista,amenities').eq('producto_id', id).eq('revisado', true).limit(200),
-    ]).then(([p, b, h]) => { if (p.error || b.error) throw p.error || b.error; return { prod: p.data?.[0] || {}, bloques: b.data || [], habs: h.data || [] }; })
+    ]).then(async ([p, b, h]) => {
+      if (p.error || b.error) throw p.error || b.error;
+      let bloques = b.data || [];
+      if (!bloques.length) {
+        const r = await sb.from('tarifario_bloques').select('plan,incluye,otras,check_in,check_out').eq('producto_id', id).order('updated_at', { ascending: false }).limit(60);
+        if (!r.error) bloques = r.data || [];
+      }
+      return { prod: p.data?.[0] || {}, bloques, habs: h.data || [] };
+    })
       .catch(e => { cbFichaPdfCache.delete(id); console.warn('ficha de la cotización', e); return null; }));
   }
   return cbFichaPdfCache.get(id);
@@ -45092,7 +45102,7 @@ const cbHoraPdf = h => {
 // «Qué incluye» sale solo de tarifario_bloques.incluye y del mismo plan; sin ese dato no se muestra nada.
 function cbIncluyePdf(it, ficha) {
   const bloques = ficha?.bloques || [], plan = cbTarPlanClave(it.plan), planDe = (b, t) => cbTarPlanClave(cbTarPlan({ plan: t?.plan, tarifario_bloques: b }));
-  const bloque = plan ? bloques.find(b => (b.tarifas || []).some(t => planDe(b, t) === plan)) : bloques.length === 1 ? bloques[0] : null;
+  const bloque = plan ? bloques.find(b => (b.tarifas || []).some(t => planDe(b, t) === plan)) || bloques.find(b => planDe(b, {}) === plan) : bloques.length === 1 ? bloques[0] : null;
   const horaDe = k => { const hs = [...new Set((bloque && cbHoraPdf(bloque[k]) ? [bloque] : bloques).map(b => cbHoraPdf(b[k])).filter(Boolean))]; return hs.length === 1 ? hs[0] : ''; };
   const frase = cbFraseTarifario(ficha?.prod), si = [], no = [];
   // Fuera lo que el tarifario le dice a la agencia y no al cliente: netos, comisión, impuestos y la unidad de cobro.
@@ -45130,8 +45140,9 @@ function cbSobrePdf(it, ficha, breve = false) {
   const sobre = [], servicios = [], todoIncluido = cbTarPlanClave(it.plan) === cbTarPlanClave('Todo incluido');
   let largo = 0;
   for (const f of cbFrases(ficha?.prod?.descripcion)) {
-    const lista = /^(?:servicios|instalaciones|comodidades|áreas comunes)[^:]{0,40}:\s*(.+)$/i.exec(f);
-    if (lista) { servicios.push(...lista[1].replace(/\.$/, '').split(/,\s*(?![^(]*\))|\s+y\s+(?=[^,]*$)/).map(s => s.trim()).filter(s => /[ -]|wifi|piscina|bar|gimnasio|jacuzzi|estacionamiento|restaurant/i.test(s) && !CB_SOBRE_NO.test(s))); continue; }
+    // Lista explícita («Servicios: …») o contada en prosa («Cuenta con …»; no cuando habla de habitaciones).
+    const lista = /^(?:(?:servicios|instalaciones|comodidades|áreas comunes)[^:]{0,40}:|(?:(?:el|la)\s+)?(?:(?:hotel|posada|alojamiento|complejo)\s+)?(?:cuenta con|dispone de|ofrece))\s*(.+)$/i.exec(f);
+    if (lista && (/^(?:servicios|instalaciones|comodidades|áreas comunes)/i.test(f) || !/\b(?:habitaci[oó]n(?:es)?|suites?|caba[ñn]as?|edificios?|pax)\b/i.test(lista[1]))) { servicios.push(...lista[1].replace(/\.$/, '').replace(/,\s*adem[aá]s de\s+/i, ', ').split(/,\s*(?![^(]*\))|\s+y\s+(?=[^,]*$)/).map(s => s.trim()).filter(s => /[ -]|wifi|piscina|bar|gimnasio|jacuzzi|estacionamiento|restaurant/i.test(s) && !CB_SOBRE_NO.test(s))); continue; }
     if (CB_SOBRE_NO.test(todoIncluido ? f.replace(/todo incluido/gi, '') : f) || f.length < 25 || /:$/.test(f) || f === f.toUpperCase()) continue;
     if (largo + f.length > (largo ? tope : tope + 90)) continue;
     sobre.push(/[.!?]$/.test(f) ? f : f + '.'); largo += f.length + 1;
@@ -49845,7 +49856,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
   const partesIncluye = t => {
     const ps = String(t || '').split(/,\s*(?![^(]*\))|(?<=[^\s.])\.\s+(?=[\p{Lu}(])/u).map(s => s.trim().replace(/[.,]$/, '')).filter(Boolean), notas = [], items = [];
     ps.forEach(p => { const n = /^\(([^()]+)\)$/.exec(p); if (n) { notas.push(mayus(n[1])); return; } const fin = /^(.{25,}?)\s*\(([^()]{20,})\)$/.exec(p); if (fin) { notas.push(mayus(fin[2])); p = fin[1]; } items.push(mayus(p.replace(/^incluye\s+/i, ''))); });
-    return items.length >= 3 && items.every(p => p.length <= 62 && !/[():]/.test(p.replace(/\([^()]*\)/g, ''))) ? { items, notas } : null;
+    return items.length >= 3 && items.every(p => p.length <= 62 && !/[():]/.test(p.replace(/\([^()]*\)/g, '').replace(/\d:\d\d/g, ''))) ? { items, notas } : null;
   };
   const iconoIncluye = (t, x, y0, rgb) => {
     const l = (a, b, c2, d) => doc.line(x + a, y0 + b, x + c2, y0 + d);
@@ -50168,7 +50179,7 @@ async function pdfCotizacionVentas(datos, ajuste = null) {
     });
     if (cajas.length) { salto(t.h + 6 + cajas[0].h); poner(t, 6); cajas.forEach((k, i) => { if (i) marca(); poner(k); }); y += chico ? 1 : 4; }
     else if (!ests.length) poner(titulo('Incluido en todas las opciones', X0, 13), 4);
-    if (solo && !sinSobre && (solo.servicios.length || solo.habitacion.length)) { const cols = [['En el alojamiento', solo.servicios], ['Su habitación', solo.habitacion]].filter(([, l]) => l.length), wc = (W - 22 * (cols.length - 1)) / cols.length, ks = cols.map(([k, l], i) => pila([texto(k, X0 + i * (wc + 22), wc, 9.3, C.txt, 'semibold', 14), conIconos(l, X0 + i * (wc + 22), wc, ac)])); poner({ h: Math.max(...ks.map(k => k.h)), pintar: y0 => ks.forEach(k => k.pintar(y0)) }, denso ? 5 : 8); }
+    if (solo && !sinSobre && (solo.servicios.length || solo.habitacion.length)) { const serv = denso ? solo.servicios.slice(0, 8) : solo.servicios, filas = [['En el alojamiento', serv], ['Su habitación', solo.habitacion]].filter(([, l]) => l.length), ks = filas.map(([k, l]) => pila([texto(k, X0, W, 9.3, C.txt, 'semibold', 13), conIconos(l, X0, W, ac)])); poner(pila(ks.flatMap((k, i) => i ? [aire(denso ? 2 : 4), k] : [k])), denso ? 5 : 8); }
     if (solo) ponerCondiciones(solo);
     else { // cada alojamiento con lo suyo; el mismo en dos tramos lo dice una sola vez
       const cond = e => JSON.stringify([nombreDe(e.it), e.it.plan, e.incluye, e.noIncluye, e.it.garantia]);
@@ -54915,6 +54926,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-31', id: '2026-12-31-pdf-margarita-village', roles: ROLES_TODOS, emoji: '📄', titulo: 'PDF de cotización: Margarita Village ahora muestra todo lo que incluye', texto: 'El PDF de Margarita Village suma qué incluye el plan (desayuno, almuerzo, snack, cena, bar nacional y club de playa), los servicios del hotel, los datos de la habitación y las horas de entrada y salida. Sale en una sola hoja, como los demás.' },
   { fecha: '2026-12-30', id: '2026-12-30-pdf-itinerario', roles: ROLES_TODOS, emoji: '🗓️', titulo: 'El PDF de la cotización cuenta el viaje día por día', texto: 'Vuelos, traslados, hospedaje y paseos salen en orden por fecha, con la cuenta de cada servicio abajo. Un paseo sin día propio (con la fecha de llegada) sale como «Durante su estadía, día por coordinar»: si ya tiene día, ponle la fecha en su tarjeta.' },
   { fecha: '2026-12-30', id: '2026-12-30-cotizacion-editar-todos', roles: ROLES_TODOS, emoji: '🔗', titulo: 'Cotizaciones: cambia un servicio y cambian todos', texto: 'Si cambias fechas, personas o habitaciones en cualquier servicio, el cambio se aplica también en los demás, no solo desde el primero. Si ese servicio va distinto, toca «Solo en este» al final de su tarjeta. El día de una excursión no mueve el viaje.' },
   { fecha: '2026-12-30', id: '2026-12-30-ferry-pregunta-vehiculo', roles: ROLES_TODOS, emoji: '🚗', titulo: 'Ferry: primero dice si va con vehículo', texto: 'Al agregar un ferry, Cotizaciones pregunta si va con vehículo y cuál antes de mostrar las clases y las salidas. Así solo ves salidas donde cabe. Para corregirlo, toca «Cambiar».' },
