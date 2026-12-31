@@ -45099,23 +45099,97 @@ const cbHoraPdf = h => {
   const pm = n >= 12 || /p/i.test(x[3] || ''); if (n > 12) n -= 12;
   return `${n || 12}:${x[2]} ${pm ? 'pm' : 'am'}`;
 };
-// «Qué incluye» sale solo de tarifario_bloques.incluye y del mismo plan; sin ese dato no se muestra nada.
+// Horas de entrada o salida en un texto: cada palabra clave abre un tramo que termina en la siguiente
+// («CHECK IN – CHECK OUT: ENTRADA … 15.00 HRS (03.00 PM) Y SALIDA … 10.00 HRS (10.00 AM)»).
+function cbHoraTextoPdf(txt, quiero) {
+  const s = String(txt || '').replace(/\s+/g, ' '), kw = /\b(check[\s-]?in|check[\s-]?out|entrada|salida)\b/gi, ms = [...s.matchAll(kw)];
+  for (let i = 0; i < ms.length; i++) {
+    const k = ms[i][1].toLowerCase().replace(/\s+/g, ' '), tipo = /^(?:check[\s-]?in|entrada)$/.test(k) ? 'in' : 'out';
+    if (tipo !== quiero) continue;
+    if (/^(?:entrada|salida)$/.test(k) && !/check[\s-]?(?:in|out)|entrada\s+al\s+hotel|salida\s+a\s+las/i.test(s)) continue;
+    const seg = s.slice(ms[i].index + ms[i][0].length, i + 1 < ms.length ? ms[i + 1].index : s.length);
+    if (/^(?:entrada|salida)$/.test(k) && /^\s*(?:a|al|a los|a las|de|del|en)\s+(?:cayos?|parque|excursi[oó]n|tour|paseo|lancha|isla|playa|restaurante|spa|gimnasio|desayuno|almuerzo|cena)\b/i.test(seg)) continue;
+    const m = /(\d{1,2})(?:\s*[:.]\s*(\d{2}))?\s*(?:hrs?\b|h\b)?\s*(?:\(\s*(\d{1,2})\s*[:.]\s*(\d{2})\s*([ap])\.?\s*m?\.?\s*\)|\s*([ap])\.?\s*m\b|\s*m\.?\b)?/i.exec(seg);
+    if (!m) continue;
+    let h, mi, ap;
+    if (m[3]) { h = +m[3]; mi = m[4]; ap = m[5].toLowerCase(); }
+    else { h = +m[1]; mi = m[2] || '00'; ap = m[6] ? m[6].toLowerCase() : (/^\d{1,2}[:.]\d{2}\s*m\.?$/i.test(m[0].trim()) ? 'm' : ''); }
+    if (!Number.isFinite(h) || h > 23 || +mi > 59) continue;
+    if (ap === 'm') ap = h === 12 ? 'p' : 'a';
+    if (!ap) { if (h === 0) { h = 12; ap = 'a'; } else if (h >= 12) { if (h > 12) h -= 12; ap = 'p'; } else ap = h <= 6 ? 'p' : 'a'; }
+    else if (h > 12) h -= 12;
+    if (h < 1 || h > 12) return '';
+    return `${h}:${mi} ${ap === 'p' ? 'pm' : 'am'}`;
+  }
+  return '';
+}
+// «Qué incluye» cuando el bloque del tarifario no lo trae: frases de la ficha («El plan full pensión incluye …»,
+// «Plan todo incluido: …», «solo alojamiento», «con desayuno incluido») o el nombre del plan.
+function cbIncluyeTextoPdf(prod, plan) {
+  const txt = `${prod?.descripcion || ''}\n${prod?.requisitos || ''}`.replace(/[⏎\r]/g, '\n'), pn = cbTarPlanClave(plan), des = [], vistos = new Set();
+  const pon = s => { const t = String(s || '').replace(/\s+/g, ' ').trim().replace(/^(?:que\s+)?incluye[n]?\s*:?\s*/i, '').replace(/[.;,]$/, ''); if (t.length < 3 || /^no\s+incluye/i.test(t) || vistos.has(t.toLowerCase())) return; vistos.add(t.toLowerCase()); des.push(t); };
+  const clausulas = [];
+  for (const m of txt.matchAll(/\b(?:plan|paquete)\b\s*([^:\n.]{0,70}?)\s*(?::\s*(?:incluye[n]?\s*:?\s*)?|\bincluye[n]?\b\s*:?\s*)([^.\n]{5,}?)(?=[.\n]|$)/gi)) {
+    const cuerpo = m[2].trim(), antes = m[0].slice(0, m[0].toLowerCase().lastIndexOf('incluye'));
+    if (!cuerpo || /^plan\b/i.test(cuerpo) || /\bno\s+$/.test(antes.slice(-4)) || /^no\s+incluye/i.test(cuerpo)) continue;
+    const nom = cbTarPlanClave(m[1].replace(/\b(?:por\s+persona|por\s+noche|que|es|de\s+\d+)\b.*$/i, '').replace(/\s+/g, ' ').trim());
+    clausulas.push({ nom, cuerpo: cuerpo.split(/\s+no\s+incluye\b/i)[0].trim(), coincide: !!(pn && nom && (nom === pn || nom.includes(pn) || pn.includes(nom) || pn.split(' ').some(w => w.length > 3 && (nom.includes(w) || cbTarPlanClave(cuerpo).includes(w))))) });
+  }
+  const el = clausulas.find(c => c.coincide) || (clausulas.length === 1 && !pn ? clausulas[0] : null);
+  if (el) pon(el.cuerpo);
+  if (!des.length) {
+    const diceCarta = /\bdesayuno\s+a\s+la\s+carta\b/i.test(txt);
+    if (/^(?:solo\s+)?desayuno\b|^desayuno\s+incluido\b|^con\s+desayuno\b/.test(pn)) pon(diceCarta ? 'Desayuno a la carta' : 'Desayuno');
+    else if (/^(?:solo\s+)?alojamiento\b/.test(pn)) pon('Alojamiento');
+    else if (/\b(?:desayuno|cena)\b/.test(pn)) { if (/\bdesayuno\b/.test(pn)) pon(diceCarta ? 'Desayuno a la carta' : 'Desayuno'); if (/\bcena\b/.test(pn)) pon('Cena'); }
+    else if (!pn) {
+      if (/\bdesayuno\s+(?:incluido|de\s+cortes[ií]a|a\s+la\s+carta)\b|\bcon\s+desayuno\b|\bsolo\s+desayuno\b/i.test(txt)) pon(diceCarta ? 'Desayuno a la carta' : 'Desayuno');
+      else if (/\bsolo\s+alojamiento\b/i.test(txt)) pon('Alojamiento');
+    }
+  }
+  return des;
+}
+// «Qué incluye» y horas del plan. El bloque del mismo plan manda; si no trae «incluye» útil se prueba otro
+// bloque del hotel para ese plan y, si tampoco, la ficha del hotel. Las horas salen del bloque o del texto.
 function cbIncluyePdf(it, ficha) {
   const bloques = ficha?.bloques || [], plan = cbTarPlanClave(it.plan), planDe = (b, t) => cbTarPlanClave(cbTarPlan({ plan: t?.plan, tarifario_bloques: b }));
-  const bloque = plan ? bloques.find(b => (b.tarifas || []).some(t => planDe(b, t) === plan)) || bloques.find(b => planDe(b, {}) === plan) : bloques.length === 1 ? bloques[0] : null;
-  const horaDe = k => { const hs = [...new Set((bloque && cbHoraPdf(bloque[k]) ? [bloque] : bloques).map(b => cbHoraPdf(b[k])).filter(Boolean))]; return hs.length === 1 ? hs[0] : ''; };
+  const delPlan = bloques.filter(b => (b.tarifas || []).some(t => planDe(b, t) === plan) || (!b.tarifas && planDe(b, {}) === plan));
+  const bloque = (plan ? delPlan[0] : bloques.length === 1 ? bloques[0] : null) || (plan ? bloques.find(b => planDe(b, {}) === plan) : null);
   const frase = cbFraseTarifario(ficha?.prod), si = [], no = [];
   // Fuera lo que el tarifario le dice a la agencia y no al cliente: netos, comisión, impuestos y la unidad de cobro.
   const interno = /\bpet\b|mascota|^\s*(early|late|check)[ -]|\bnetos?\b|\bcomisi[oó]n|^\s*(la\s+)?tarifas?\s+(no\s+)?incluyen?\s+(el\s+)?(impuesto\s+)?(iva|igtf)\b|^\s*suplementos?\b|^\s*tarifas?\s+por\s+(habitaci[oó]n|persona)(\s+por\s+noche)?(\s*,\s*iva\s+incluido)?\s*\.?\s*$/i;
   // Condiciones que no son algo incluido: van en «Tenga en cuenta».
   const condicion = /^\s*(la\s+)?(tarifa\s+|plan\s+)?no\s+incluye|^\s*(nota\b|valor\s+de\b|de\s+\d+\s+a\s+\d+\s+años)|^\s*traslado[^,]*costo\s+adicional/i;
-  incluyeDelPlan(bloque?.incluye, it.plan).filter(t => !interno.test(t)).forEach(t => {
-    if (condicion.test(t)) { no.push(frase(t)); return; }
-    const s = t.replace(/^\s*(?:(?:el\s+|la\s+)?(?:plan|tarifas?)\b[^:]{0,90}(?:[:.][^:]{0,20})?\bincluyen?\s*:\s*)?(?:incluyen?\s*:\s*)*/i, '').replace(/^\s*(?:la\s+)?tarifas?\b(?:(?!\bno\b)[^:.,]){0,40}?\bincluyen?\s+/i, ''), j = s.search(/:(?!\d)/);
-    if (s.trim()) si.push(j > 0 && j < 40 && !/[.(]/.test(s.slice(0, j).replace(/\([^)]*\)/g, '')) ? { titulo: frase(s.slice(0, j)), texto: frase(s.slice(j + 1)) } : { titulo: '', texto: frase(s) });
-  });
+  const leer = b => {
+    const s0 = [], n0 = [];
+    incluyeDelPlan(b?.incluye, it.plan).filter(t => !interno.test(t)).forEach(t => {
+      if (condicion.test(t)) { n0.push(frase(t)); return; }
+      const s = t.replace(/^\s*(?:(?:el\s+|la\s+)?(?:plan|tarifas?)\b[^:]{0,90}(?:[:.][^:]{0,20})?\bincluyen?\s*:\s*)?(?:incluyen?\s*:\s*)*/i, '').replace(/^\s*(?:la\s+)?tarifas?\b(?:(?!\bno\b)[^:.,]){0,40}?\bincluyen?\s+/i, ''), j = s.search(/:(?!\d)/);
+      if (s.trim()) s0.push(j > 0 && j < 40 && !/[.(]/.test(s.slice(0, j).replace(/\([^)]*\)/g, '')) ? { titulo: frase(s.slice(0, j)), texto: frase(s.slice(j + 1)) } : { titulo: '', texto: frase(s) });
+    });
+    return { s: s0, n: n0 };
+  };
+  const candidatos = [...new Set([bloque, ...delPlan].filter(Boolean))];
+  const mejor = { s: [], n: [] };
+  for (const b of candidatos) {
+    const r = leer(b);
+    if (r.n.length) no.push(...r.n);
+    if (r.s.length > mejor.s.length) mejor.s = r.s;
+  }
+  si.push(...mejor.s);
+  // Si ningún bloque del plan dice qué incluye, sale de la ficha del hotel o del nombre del plan.
+  if (!si.length && !it.paq) cbIncluyeTextoPdf(ficha?.prod, it.plan).forEach(t => si.push({ titulo: '', texto: frase(t) }));
   // Paquete cerrado: lo que incluye es lo suyo, no lo del plan del hotel.
   if (it.paq) { si.splice(0, si.length, ...it.paq.incluye.map(texto => ({ titulo: '', texto }))); no.splice(0, no.length, ...it.paq.aparte); }
+  // Horas: primero la columna del bloque; si falta, el texto del bloque, los requisitos o la ficha.
+  const horaDe = k => {
+    const hs = [...new Set((bloque && cbHoraPdf(bloque[k]) ? [bloque] : bloques).map(b => cbHoraPdf(b[k])).filter(Boolean))];
+    if (hs.length === 1) return hs[0];
+    const fuentes = [bloque, ...bloques].filter(Boolean).flatMap(b => [...(Array.isArray(b.incluye) ? b.incluye : []), ...(Array.isArray(b.otras) ? b.otras : [])]);
+    fuentes.push(ficha?.prod?.requisitos, ficha?.prod?.descripcion);
+    for (const t of fuentes) { const h = cbHoraTextoPdf(t, k === 'check_in' ? 'in' : 'out'); if (h) return h; }
+    return '';
+  };
   return { incluye: si, noIncluye: no, entrada: horaDe('check_in'), salida: horaDe('check_out') };
 }
 // «Sobre el alojamiento»: frases enteras de la ficha, sin reescribirlas. Fuera las que hablan de comidas o del plan (ya van en
@@ -45132,6 +45206,9 @@ const CB_ACENTOS = [
 const cbAcentoPdf = destino => { const d = String(destino || '').normalize('NFD').replace(/\p{M}/gu, '').toLowerCase(); return CB_ACENTOS.find(([, re]) => re.test(d))?.[0] || null; };
 const CB_SOBRE_NO = /\bplan(es)?\b|incluye(?!ndo)|incluid(?!as opciones)|pensi[oó]n|desayun|almuerzo|\bcenas?\b|snack|open bar|bebidas|\$|€|\busd\b|\bdivisas?\b|\bnetos?\b|comisi[oó]n|\biva\b|\bigtf\b|tarifa|\bprecios?\b|\bpagos?\b|promoci|temporada|econ[oó]mic|suplemento|costo adicional|cargo adicional|m[ií]nimo|m[aá]xim|check[ -]?(in|out)|\bniñ[oa]s? (de|menor|hasta|pag)|mascota|\bpet\b|garant[ií]a|dep[oó]sito|consult|on request|sujeto|reserva|whatsapp|tel[eé]fono|instagram|https?:|www\.|@|\b20\d\d\b|\bno (tiene|cuenta|dispone|hay|ofrece)\b|cotiza|proveedor|agencia|posiblemente|pol[ií]tica|apto para|\bpax\b|comparte operaci|^(?:tipos|opciones) de habitaci|^(?:habitaciones|unidades|[aá]rea [^:]{3,15}):/i;
 const cbFrases = t => String(t || '').replace(/[⏎\r]/g, '\n').split(/\n+|(?<=[.!?])(?<!(?<!\p{L})(?:Jr|Sr|Av|Dr|Sta|Sto|Ud|Urb|Edif|aprox|[ap]\. ?m|\p{L})\.)\s+(?=[\p{Lu}¡¿])/u).map(f => f.replace(/\s+/g, ' ').trim()).filter(Boolean);
+const CB_SERV_PDF = /piscina|jacuzzi|hidromasaje|gimnasio|restaurante|restaurant|\bbar\b|wifi|wi-?fi|internet|estacionamiento|parking|aparcamiento|jard[ií]n|terraza|spa|sauna|playa|sal[oó]n|cancha|parque|club|kayak|bicicleta|snorkel|masaje|lavander[ií]a|planta el[eé]ctrica|comedor|cocina|parriller|parrillada|bbq|mirador|hamaca|toldo|lancha|ascensor|peluquer[ií]a|ping.?pong|fogata|recepci[oó]n|tienda|servicio|traslado|actividad|zona|[aá]rea|acceso|capilla|teatro|casino|pista|golf|tenis|fitness|room service|guarder|kid|infantil|discoteca|lounge|sol[aá]rium|pesca|buceo|excursi[oó]n|tour|yate|bote|paddle|surf|caf[eé]|cafeter[ií]a/i;
+const CB_HAB_PAL = /\b(?:habitaci[oó]n(?:es)?|suites?|caba[ñn]as?|apartamentos?|loft|studio|edificios?|pax|dormitorios?|camas?)\b/i;
+const CB_SERV_NO = /^(?:de|del|la|el|los|las|una?|con|y|e|en|para|que|como|su|sus|lo|le|seg[uú]n)\b|\b(?:costo|no\s+incluid|opcional|se\s+cobra|metros?|cuadras?|km\b|sujeto|personas)\b/i;
 function cbSobrePdf(it, ficha, breve = false) {
   // Solo fichas con la ubicación confirmada: en las demás hay textos de relleno sin verificar.
   const destino = ficha?.prod?.destino || '';
@@ -45139,18 +45216,46 @@ function cbSobrePdf(it, ficha, breve = false) {
   const tope = breve ? 200 : 330;
   const sobre = [], servicios = [], todoIncluido = cbTarPlanClave(it.plan) === cbTarPlanClave('Todo incluido');
   let largo = 0;
+  const limpio = s => String(s || '').replace(/\s+/g, ' ').trim().replace(/^(?:y|e|o|que|adem[aá]s\s+de|con)\s+/i, '').replace(/^(?:una?|el|la|los|las)\s+/i, '').replace(/[.;,]$/, '').replace(/^(?:ofrece|tiene|incluye)\s+/i, '');
+  const agregar = (lista, exigir = false) => lista.forEach(x => {
+    const t = limpio(x);
+    if (t.length < 3 || t.length > 58 || CB_SOBRE_NO.test(t) || CB_HAB_PAL.test(t) || CB_SERV_NO.test(t)) return;
+    if (exigir ? !CB_SERV_PDF.test(t) : !(/[ -]/.test(t) || CB_SERV_PDF.test(t))) return;
+    if (!servicios.some(s => s.toLowerCase() === t.toLowerCase())) servicios.push(t);
+  });
+  const listaDe = t => String(t || '').replace(/\.$/, '').replace(/,\s*adem[aá]s de\s+/i, ', ').split(/,\s*(?![^(]*\))|\s+y\s+(?=[^,]*$)/).map(s => s.trim()).filter(Boolean);
   for (const f of cbFrases(ficha?.prod?.descripcion)) {
-    // Lista explícita («Servicios: …») o contada en prosa («Cuenta con …»; no cuando habla de habitaciones).
-    const lista = /^(?:(?:servicios|instalaciones|comodidades|áreas comunes)[^:]{0,40}:|(?:(?:el|la)\s+)?(?:(?:hotel|posada|alojamiento|complejo)\s+)?(?:cuenta con|dispone de|ofrece))\s*(.+)$/i.exec(f);
-    if (lista && (/^(?:servicios|instalaciones|comodidades|áreas comunes)/i.test(f) || !/\b(?:habitaci[oó]n(?:es)?|suites?|caba[ñn]as?|edificios?|pax)\b/i.test(lista[1]))) { servicios.push(...lista[1].replace(/\.$/, '').replace(/,\s*adem[aá]s de\s+/i, ', ').split(/,\s*(?![^(]*\))|\s+y\s+(?=[^,]*$)/).map(s => s.trim()).filter(s => /[ -]|wifi|piscina|bar|gimnasio|jacuzzi|estacionamiento|restaurant/i.test(s) && !CB_SOBRE_NO.test(s))); continue; }
-    if (CB_SOBRE_NO.test(todoIncluido ? f.replace(/todo incluido/gi, '') : f) || f.length < 25 || /:$/.test(f) || f === f.toUpperCase()) continue;
+    // 1) Lista explícita («Servicios: …») o contada en prosa («Cuenta con …»; no cuando habla de habitaciones).
+    let m = /^(?:servicios|instalaciones|comodidades|áreas comunes)[^:]{0,40}:\s*(.+)$/i.exec(f);
+    if (m) { agregar(listaDe(m[1])); continue; }
+    m = /^(?:(?:el|la|este|esta)\s+)?(?:(?:hotel|posada|apartahotel|apartamento|complejo|refugio|campamento|lodge|casa|chalet|establecimiento|resort)\b[^.]{0,30}?)?\s*(?:cuenta con|dispone de|ofrece)\s+(.+)$/i.exec(f);
+    if (m && !/^\s*(?:una?|el|la|los|las)?\s*planes?\b/i.test(m[1])) {
+      const mezcla = CB_HAB_PAL.test(m[1]);
+      agregar(listaDe(m[1]), mezcla);
+      if (!mezcla) continue;
+    }
+    // 2) «Tiene …» y listas tras dos puntos («… entretenimiento: gimnasio, cancha de tenis…»): solo instalaciones reconocibles.
+    m = /^(?:(?:el|la|este|esta)\s+)?(?:(?:hotel|posada|apartahotel|apartamento|complejo|refugio|campamento|lodge|casa|chalet|establecimiento|resort)\b[^.]{0,30}?)?\s*(?:tiene)\s+(.+)$/i.exec(f);
+    if (m && !CB_HAB_PAL.test(m[1])) { agregar(listaDe(m[1]), true); continue; }
+    m = /\b(?:instalaciones|entretenimiento|servicios|áreas comunes|áreas sociales|comodidades|amenidades|opciones gastronómicas|actividades recreativas)\b[^:.]{0,40}:\s*(.{5,})$/i.exec(f);
+    if (m) { const antes = servicios.length; agregar(listaDe(m[1]), true); if (servicios.length > antes) continue; }
+    m = /^(?:en\s+(?:el|la)\s+)?(?:hotel|campamento|lodge|posada|complejo|alojamiento|chalet)\s*:\s*(.{5,})$/i.exec(f);
+    if (m) { const antes = servicios.length; agregar(listaDe(m[1]), true); if (servicios.length > antes) continue; }
+    // 3) «… con piscina, jardín y terraza»: solo instalaciones reconocibles; la frase sigue sirviendo para «Sobre el alojamiento».
+    for (const mm of f.matchAll(/\bcon\s+((?:piscina|jacuzzi|hidromasaje|gimnasio|restaurante|bar|wifi|wi-?fi|internet|estacionamiento|parking|jard[ií]n|terraza|spa|sauna|playa|sal[oó]n|cancha|parque|club|kayak|bicicleta|snorkel|planta el[eé]ctrica|comedor|cocina|parriller|mirador|hamaca|ascensor)[^.;]{0,140})/gi)) {
+      const antes = f.slice(Math.max(0, mm.index - 40), mm.index);
+      if (CB_HAB_PAL.test(antes) || /[#\d)]\s*$/.test(antes) || /\(\s*$/.test(antes) || /\bsin\s+$/.test(antes) || /(?:#\s*\d|\bunidades\s*:|\bsin\s+piscina\b)/i.test(antes)) continue;
+      agregar(listaDe(mm[1]), true);
+    }
+    if (CB_SOBRE_NO.test(f.replace(/todo incluido/gi, '')) || f.length < 25 || /:$/.test(f) || f === f.toUpperCase()) continue;
     if (largo + f.length > (largo ? tope : tope + 90)) continue;
     sobre.push(/[.!?]$/.test(f) ? f : f + '.'); largo += f.length + 1;
   }
-  const norma = s => cbTarNorm(s).replace(/[^a-z0-9]+/g, ' ').trim(), hab = it.hab && (ficha?.habs || []).find(h => norma(h.nombre) === norma(it.hab));
+  const norma = s => cbTarNorm(s).replace(/[^a-z0-9]+/g, ' ').trim(), habs = ficha?.habs || [];
+  const hab = it.hab && (habs.find(h => norma(h.nombre) === norma(it.hab)) || habs.find(h => norma(h.nombre) === norma(String(it.hab).replace(/\s*·.*$/, ''))));
   const camas = hab?.camas && !/diferentes|varias|composici|seg[uú]n|consult/i.test(hab.camas) ? hab.camas : '';
   const habitacion = hab ? [camas, +hab.metros2 ? `${+hab.metros2} m²` : '', hab.vista ? (/^vista/i.test(hab.vista) ? hab.vista : `Vista: ${hab.vista.toLowerCase()}`) : '', ...(hab.amenities || []).filter(a => !CB_SOBRE_NO.test(a)).slice(0, 7)].filter(Boolean).map(x => /^\p{Lu}[\p{Ll} ,]+$/u.test(x) ? x[0].toLowerCase() + x.slice(1) : x) : [];
-  return { destino, sobre: sobre.join(' '), servicios: breve ? [] : [...new Set(servicios)].slice(0, 9), habitacion };
+  return { destino, sobre: sobre.join(' '), servicios: breve ? [] : servicios.slice(0, 9), habitacion };
 }
 // Nombre y WhatsApp del asesor que hizo la cotización. Si no hay número (cuenta de sistema, asesor retirado) va el general.
 function cbAsesorPdf(c) {
@@ -54926,6 +55031,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2026-12-31', id: '2026-12-31-pdf-alojamientos-completos', roles: ROLES_TODOS, emoji: '📄', titulo: 'PDF de cotización: más alojamientos muestran todo lo que incluyen', texto: 'Varios hoteles, posadas y cabañas suman qué incluye el plan, los servicios del alojamiento, los datos de la habitación y las horas de entrada y salida. Ahora se ven completos en el PDF, como Margarita Village.' },
   { fecha: '2026-12-31', id: '2026-12-31-pdf-margarita-village', roles: ROLES_TODOS, emoji: '📄', titulo: 'PDF de cotización: Margarita Village ahora muestra todo lo que incluye', texto: 'El PDF de Margarita Village suma qué incluye el plan (desayuno, almuerzo, snack, cena, bar nacional y club de playa), los servicios del hotel, los datos de la habitación y las horas de entrada y salida. Sale en una sola hoja, como los demás.' },
   { fecha: '2026-12-30', id: '2026-12-30-pdf-itinerario', roles: ROLES_TODOS, emoji: '🗓️', titulo: 'El PDF de la cotización cuenta el viaje día por día', texto: 'Vuelos, traslados, hospedaje y paseos salen en orden por fecha, con la cuenta de cada servicio abajo. Un paseo sin día propio (con la fecha de llegada) sale como «Durante su estadía, día por coordinar»: si ya tiene día, ponle la fecha en su tarjeta.' },
   { fecha: '2026-12-30', id: '2026-12-30-cotizacion-editar-todos', roles: ROLES_TODOS, emoji: '🔗', titulo: 'Cotizaciones: cambia un servicio y cambian todos', texto: 'Si cambias fechas, personas o habitaciones en cualquier servicio, el cambio se aplica también en los demás, no solo desde el primero. Si ese servicio va distinto, toca «Solo en este» al final de su tarjeta. El día de una excursión no mueve el viaje.' },
