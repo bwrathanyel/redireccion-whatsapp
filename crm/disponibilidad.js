@@ -89,7 +89,7 @@ const CSS = `
 .dp-alos em.verde{color:var(--green)}.dp-alos em.rojo{color:var(--danger)}.dp-alos em.ambar{color:var(--amber)}
 .dp-alos li label{min-height:28px}
 .dp-punto{display:inline-block;width:8px;height:8px;border-radius:50%;flex:none;background:var(--muted2)}
-.dp-punto.tomada{background:var(--amber)}.dp-punto.consultando{background:var(--blue)}.dp-punto.disponible{background:var(--green)}.dp-punto.no_disponible{background:var(--danger)}.dp-punto.alternativa{background:var(--amber)}
+.dp-punto.tomada{background:var(--amber)}.dp-punto.consultando{background:var(--blue)}.dp-punto.disponible{background:var(--green)}.dp-punto.no_disponible,.dp-punto.sin_respuesta{background:var(--danger)}.dp-punto.alternativa{background:var(--amber)}
 .dp-pie{display:flex;align-items:center;gap:7px;min-width:0;padding-top:7px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
 .dp-qs{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;line-height:1.4;overflow-wrap:anywhere}
 .dp-qs span:first-child{color:var(--txt)}
@@ -740,8 +740,8 @@ body:has(.dp-velo) .sheet.open{z-index:1250}
 `;
 const COLS = [['en_cola', 'En cola'], ['tomada', 'Tomada'], ['consultando', 'Consultando'], ['respondida', 'Respondida']];
 const ESTADO_SOL = { en_cola: 'En cola', tomada: 'Tomada', consultando: 'Consultando', respondida: 'Respondida', cancelada: 'Cancelada' };
-const ESTADO_ITEM = { pendiente: 'Pendiente', consultando: 'Consultando', disponible: 'Disponible', no_disponible: 'No disponible', alternativa: 'Alternativa' };
-const COLOR_ITEM = { consultando: 'azul', disponible: 'verde', no_disponible: 'rojo', alternativa: 'ambar' };
+const ESTADO_ITEM = { pendiente: 'Pendiente', consultando: 'Consultando', disponible: 'Disponible', no_disponible: 'No disponible', alternativa: 'Alternativa', sin_respuesta: 'Sin respuesta (48 h)' };
+const COLOR_ITEM = { consultando: 'azul', disponible: 'verde', no_disponible: 'rojo', alternativa: 'ambar', sin_respuesta: 'rojo' };
 const UNIDAD = { noche: 'por habitación / noche', persona_noche: 'por persona / noche', total: 'total de la estadía', persona_total: 'por persona (estadía)' };
 const UNIDAD_FULL_DAY = { persona_total: 'por persona', total: 'total del grupo' };
 const esFullDay = s => s.tipo_servicio === 'full_day';
@@ -1323,17 +1323,20 @@ export const horaCorta = (t, ahora) => {
 const sinRespuesta = it => ['pendiente', 'consultando'].includes(it.estado);
 // Una posada reabierta vuelve a «pendiente» y conserva la consulta vieja: esa no cuenta.
 const leEscribieron = it => !!it.consultado_en && it.estado !== 'pendiente';
-const atrasada = (it, ctx) => it.estado === 'consultando' && !!it.consultado_en && minDesde(it.consultado_en, ctx.ahora) / 60 > Math.max(4, (ctx.tarda?.(it) ?? 8) * 3);
+const demoraLyra = (it, ahora) => it.consulta_agente === 'lyra' && it.estado === 'consultando' && !!it.consultado_en && minDesde(it.consultado_en, ahora) >= 24 * 60;
+const atrasada = (it, ctx) => it.consulta_agente === 'lyra' ? demoraLyra(it, ctx.ahora) : it.estado === 'consultando' && !!it.consultado_en && minDesde(it.consultado_en, ctx.ahora) / 60 > Math.max(4, (ctx.tarda?.(it) ?? 8) * 3);
 const cupoTxt = it => 'Hay cupo' + (it.precio_confirmado != null ? ', ' + precioCorto(it) : '');
 export const estadoPosada = (it, ctx) => it.estado === 'disponible' ? ['verde', cupoTxt(it)] : it.estado === 'no_disponible' ? ['rojo', 'No hay cupo'] : it.estado === 'alternativa' ? ['ambar', 'Otra opción']
+  : it.estado === 'sin_respuesta' ? ['rojo', ESTADO_ITEM.sin_respuesta] : demoraLyra(it, ctx.ahora) ? ['ambar', 'Respuesta demorada']
   : leEscribieron(it) ? [atrasada(it, ctx) ? 'rojo' : 'azul', 'Esperando ' + lapso(minDesde(it.consultado_en, ctx.ahora))] : ['gris', 'Sin consultar'];
 // Tercera línea de cada fila. g: 0 necesita atención, 1 esperando, 2 respondida; o: orden dentro del grupo; c: color; t: texto.
 export function prioridad(s, ctx) {
   const { admin, uid, ahora, chats = [] } = ctx, L = (g, o, c, t) => ({ g, o, c, t }), al = s.items || [], full = esFullDay(s);
   if (s.estado === 'cancelada') return L(2, 0, 'gris', 'Cancelada');
-  const si = al.filter(i => i.estado === 'disponible'), falta = al.filter(sinRespuesta), ya = al.length - falta.length;
+  const si = al.filter(i => i.estado === 'disponible'), falta = al.filter(sinRespuesta), vencidas = al.filter(i => i.estado === 'sin_respuesta').length, ya = al.length - falta.length - vencidas;
   if (s.estado === 'respondida' || al.length && !falta.length) {
     const precio = si.find(i => i.precio_confirmado != null);
+    if (!si.length && !al.some(i => i.estado === 'alternativa') && vencidas) return L(2, 0, 'rojo', vencidas === al.length ? 'Sin respuesta (48 h)' : `${vencidas} de ${al.length} sin respuesta (48 h)`);
     return si.length ? L(2, 0, 'verde', (al.length > 1 ? `Hay cupo en ${si.length} de ${al.length}` : 'Hay cupo') + (precio ? ', ' + precioCorto(precio) : ''))
       : al.some(i => i.estado === 'alternativa') ? L(2, 0, 'ambar', 'Ofrecen otra opción') : L(2, 0, 'rojo', 'No hay cupo');
   }
@@ -1343,12 +1346,13 @@ export function prioridad(s, ctx) {
   if (s.estado === 'en_cola') return admin ? L(0, 1, 'ambar', 'Nadie la ha tomado') : L(1, 0, 'azul', `Puesto ${s.puesto || '—'} en la cola${s.fuera_horario ? ', se atiende desde las 7:00' : ''}`);
   const espera = falta.filter(leEscribieron), tarde = espera.filter(i => atrasada(i, ctx)), viejaDe = xs => lapso(Math.max(...xs.map(i => minDesde(i.consultado_en, ahora))));
   const varias = n => `${n} ${full ? 'proveedores' : 'posadas'}`;
-  if (!ya && !espera.length) {
+  if (!ya && !espera.length && !vencidas) {
     const desde = s.tomada_en || s.creado_en, cuanto = haceT(desde, ahora);
     if (minDesde(desde, ahora) >= 60) return L(0, 2, 'ambar', mia ? `La tienes ${cuanto} y no has marcado si ya le escribiste` : `${quien} la tiene ${cuanto}, sin novedades`);
     return L(1, 0, 'azul', mia ? 'La tomaste, falta escribirle' : `${quien} la tomó ${cuanto}`);
   }
   if (tarde.length) return L(0, 3, 'rojo', tarde.length > 1 ? `${varias(tarde.length)} llevan ${viejaDe(tarde)} sin responder` : `${nombreLindo(tarde[0].alojamiento)} lleva ${viejaDe(tarde)} sin responder`);
+  if (vencidas) return L(1, 0, 'ambar', `${vencidas} de ${al.length} sin respuesta (48 h)${falta.length ? ' · sigue consultando' : ''}`);
   if (ya) return L(1, 0, 'azul', `${ya} de ${al.length} ${ya > 1 ? 'respondieron' : 'respondió'}, ${si.length ? 'hay cupo' : 'sin cupo hasta ahora'}`);
   if (admin) return L(1, 0, 'azul', 'Esperando a ' + (espera.length > 1 ? varias(espera.length) : nombreLindo(espera[0].alojamiento)));
   const por = ctx.escribio?.(espera[0])?.nombre, cuando = haceT(espera[0].consultado_en, ahora);
@@ -1359,7 +1363,7 @@ export function prioridad(s, ctx) {
 export const porPrioridad = (xs, ctx) => xs.map(s => ({ s, e: prioridad(s, typeof ctx === 'function' ? ctx(s) : ctx) }))
   .sort((a, b) => a.e.g - b.e.g || a.e.o - b.e.o || !!b.s.urgente - !!a.s.urgente || String(a.s.check_in).localeCompare(String(b.s.check_in)) || a.s.id - b.s.id);
 // Pedida, La tomó, Le escribió, Respuesta. k: ok hecho, va en curso, no todavía, fin respondida.
-const viaLyra = it => /^Vía Lyra/.test(it.respuesta_texto || '');
+const viaLyra = it => /^Vía Lyra/.test(it.respuesta_texto || '') || it.estado === 'sin_respuesta' && it.consulta_agente === 'lyra';
 export function pasosPosada(s, it, ctx) {
   const { admin, uid, ahora } = ctx, P = (k, t, d = '', c = 'gris') => ({ k, t, d, c }), hora = t => t ? horaCorta(t, ahora) : '', yo = id => id != null && id === uid;
   const suele = ctx.tarda?.(it), tardaTxt = suele != null ? 'Suele tardar ' + lapso(suele * 60) : '', quien = pila(s.tomada_por_nombre) || 'El equipo', tomada = !!s.tomada_por_id, por = ctx.escribio?.(it), [c, t] = estadoPosada(it, ctx);
@@ -1372,7 +1376,7 @@ export function pasosPosada(s, it, ctx) {
       : respondio ? P('no', 'No quedó marcado cuándo le escribió') : !tomada ? P('no', 'Escribirle a la posada')
       : P('va', lleva >= 60 && !admin ? 'Sin novedades' : 'Falta escribirle', `${yo(s.tomada_por_id) ? 'La tienes' : quien + ' la tiene'} ${haceT(s.tomada_en || s.creado_en, ahora)}`, lleva >= 60 ? 'ambar' : 'azul'),
     respondio ? P('fin', t, [hora(it.respondida_en), viaLyra(it) ? 'lo anotó Lyra' : yo(it.respondida_por_id) ? 'lo marcaste tú' : it.respondida_por_nombre ? 'lo marcó ' + pila(it.respondida_por_nombre) : ''].filter(Boolean).join(' · '), c)
-      : leEscribieron(it) ? P('va', 'Esperando ' + haceT(it.consultado_en, ahora), tardaTxt, c) : P('no', 'Respuesta', tardaTxt),
+      : leEscribieron(it) ? P('va', demoraLyra(it, ahora) ? 'Respuesta demorada · ' + haceT(it.consultado_en, ahora) : 'Esperando ' + haceT(it.consultado_en, ahora), tardaTxt, c) : P('no', 'Respuesta', tardaTxt),
   ];
 }
 // Qué chat le toca a cada posada. directa: la consulta vigente de esa posada la hizo Lyra en ese chat.
@@ -1507,6 +1511,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
   // Tiempo que lleva esperando ese alojamiento, contra lo que ese proveedor suele tardar.
   const esperaItem = it => {
     const r = rankDe(it);
+    if (demoraLyra(it, Date.now())) return '<em class="dp-espera ambar" title="El proveedor lleva 24 horas o más sin responder">Respuesta demorada</em>';
     if (!r || !it.consultado_en || !['pendiente', 'consultando'].includes(it.estado)) return '';
     const h = Math.max(0, (Date.now() - new Date(it.consultado_en)) / 36e5);
     const tope = Math.max(4, (r.med_h ?? 8) * 3);
@@ -1519,7 +1524,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     const items = (s.items || []).map(it => {
       const marcable = conSel && admin && ['pendiente', 'consultando'].includes(it.estado);
       const der = it.estado === 'disponible' && it.precio_confirmado != null ? `<em class="verde">${esc(precioCorto(it))}</em>`
-        : ['disponible', 'no_disponible', 'alternativa'].includes(it.estado) ? `<em class="${COLOR_ITEM[it.estado]}">${ESTADO_ITEM[it.estado]}</em>` : esperaItem(it);
+        : ['disponible', 'no_disponible', 'alternativa', 'sin_respuesta'].includes(it.estado) ? `<em class="${COLOR_ITEM[it.estado]}">${ESTADO_ITEM[it.estado]}</em>` : esperaItem(it);
       const txt = `<span class="dp-punto ${it.estado}" title="${ESTADO_ITEM[it.estado]}"></span><span>${esc(it.alojamiento)}</span>`;
       return `<li>${marcable ? `<label data-no-abrir><input type="checkbox" data-sel="${it.id}"${sel.has(it.id) ? ' checked' : ''} aria-label="Elegir ${esc(it.alojamiento)}">${txt}</label>` : txt}${der}</li>`;
     }).join('');
@@ -1916,7 +1921,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
     if (!admin || ['cancelada', 'en_cola'].includes(s.estado)) return '';
     const b = (k, t, c = 'btn-sec') => `<button type="button" class="${c}" data-hace="${k}">${t}</button>`, enlace = (k, t) => b(k, t, 'dp-enlace');
     const f = x => `<form class="dp-hace" data-hace-f data-item="${it.id}">${x}</form>`, resp = !sinRespuesta(it), web = s.canal === 'web', edita = V.corrige === it.id;
-    if (resp && !edita) return f(enlace(web ? 'detalles' : 'corregir', 'Corregir respuesta'));
+    if (resp && !edita) return f(enlace(web ? 'detalles' : 'corregir', it.estado === 'sin_respuesta' ? 'Anotar respuesta tardía' : 'Corregir respuesta'));
     if (!edita && !leEscribieron(it)) return f(b('escribi', 'Ya le escribí', 'btn-acc') + b('wa', '<i class="fa-brands fa-whatsapp"></i> Escribirle ahora') + (esFullDay(s) ? '' : b('lyra', 'Que le escriba Lyra')) + enlace(web ? 'detalles' : 'corregir', 'Ya respondió'));
     if (web) return f(b('detalles', 'Anotar la respuesta', 'btn-acc'));
     if (!edita && ctx.escribio(it)?.nombre === 'Lyra') return f(enlace('corregir', 'Anotar la respuesta yo'));
@@ -2063,6 +2068,7 @@ export function crearDisponibilidad({ sb, esc, ok, error, confirmar, rol, uid, r
       case 'item_quitado': return `quitó${nom}`;
       case 'lyra_respondio': return `· Lyra cargó la respuesta de ${d.proveedor || 'el proveedor'}`;
       case 'lyra_escalo': return `· Lyra pidió ayuda con ${d.proveedor || 'el proveedor'}${d.motivo ? ': ' + d.motivo : ''}`;
+      case 'lyra_vencio_48h': return `· ${d.alojamiento || 'El alojamiento'} no respondió en 48 h`;
       case 'lyra_sin_respuesta': return `· ${d.proveedor || 'El proveedor'} no le respondió a Lyra`;
       case 'lyra_mensaje': return `· ${d.proveedor || 'El proveedor'} escribió: ${String(d.texto || '').slice(0, 120)}`;
       case 'lyra_pausada': return 'tomó la conversación con el proveedor (Lyra en pausa)';
