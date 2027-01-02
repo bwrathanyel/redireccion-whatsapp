@@ -12623,7 +12623,10 @@ function lfGestionHtml(l) {
   const seg = seguimientoActivo(l), resta = Number(l.restante_pago) > 0;
   const paso = seg
     ? `<span class="lc-chip paso${new Date(l.proxima_accion_at) < new Date() ? ' vence' : ''}"><i class="fas fa-calendar-check" aria-hidden="true"></i><span><b>${esc(tiempoSeguimiento(l.proxima_accion_at))}</b>${l.proxima_accion_nota ? ' · ' + esc(l.proxima_accion_nota) : ''}</span></span>`
-    : ESTADOS_SIN_SEGUIMIENTO.includes(l.estado) ? '' : `<span class="lc-chip paso sin-seg"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span><b>Sin seguimiento</b> · agenda el próximo paso</span></span>`;
+    : ESTADOS_SIN_SEGUIMIENTO.includes(l.estado) ? ''
+    : l.asesor === 'Asesor IA'
+    ? `<span class="lc-chip paso ia-atendiendo"><i class="fas fa-robot" aria-hidden="true"></i><span><b>IA atendiendo</b> · seguimiento automático</span></span>`
+    : `<span class="lc-chip paso sin-seg"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><span><b>Sin seguimiento</b> · agenda el próximo paso</span></span>`;
   const nota = String(l.notas || '').trim().split(/\n+/).pop();
   return `${paso || resta ? `<div class="lf-gestion">${paso}${resta ? `<span class="lc-chip resta">Resta ${fmt(Number(l.restante_pago))}</span>` : ''}</div>` : ''}${nota ? `<p class="lf-nota"><i class="fas fa-note-sticky" aria-hidden="true"></i><span>${esc(nota)}</span></p>` : ''}`;
 }
@@ -55031,6 +55034,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2027-01-02', id: '2027-01-02-asesor-ia-leads', roles: ['admin', 'administrativo', 'asesor'], emoji: '🤖', titulo: 'El Asesor IA actualiza sus leads', texto: 'En el CRM puedes ver cuándo la IA envió una cotización, pidió el pago o pasó la conversación a un asesor. Si todavía no hay un recordatorio, los leads a cargo de la IA muestran «IA atendiendo».' },
   { fecha: '2026-12-31', id: '2026-12-31-pdf-alojamientos-completos', roles: ROLES_TODOS, emoji: '📄', titulo: 'PDF de cotización: más alojamientos muestran todo lo que incluyen', texto: 'Varios hoteles, posadas y cabañas suman qué incluye el plan, los servicios del alojamiento, los datos de la habitación y las horas de entrada y salida. Ahora se ven completos en el PDF, como Margarita Village.' },
   { fecha: '2026-12-31', id: '2026-12-31-pdf-margarita-village', roles: ROLES_TODOS, emoji: '📄', titulo: 'PDF de cotización: Margarita Village ahora muestra todo lo que incluye', texto: 'El PDF de Margarita Village suma qué incluye el plan (desayuno, almuerzo, snack, cena, bar nacional y club de playa), los servicios del hotel, los datos de la habitación y las horas de entrada y salida. Sale en una sola hoja, como los demás.' },
   { fecha: '2026-12-30', id: '2026-12-30-pdf-itinerario', roles: ROLES_TODOS, emoji: '🗓️', titulo: 'El PDF de la cotización cuenta el viaje día por día', texto: 'Vuelos, traslados, hospedaje y paseos salen en orden por fecha, con la cuenta de cada servicio abajo. Un paseo sin día propio (con la fecha de llegada) sale como «Durante su estadía, día por coordinar»: si ya tiene día, ponle la fecha en su tarjeta.' },
