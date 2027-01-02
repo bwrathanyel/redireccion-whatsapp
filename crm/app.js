@@ -12104,6 +12104,7 @@ function leadCardHtml(l) {
     ROL !== 'asesor' && l.asesor ? `<span>${l.asesor_activo ? esc(l.asesor) : '<span class="muted">' + esc(l.asesor) + '</span>'}</span>` : '',
     ROL === 'admin' && l.asesor_original && l.asesor_original !== l.asesor ? `<span class="muted" title="Asesor al que se asignó primero">orig. ${esc(l.asesor_original)}</span>` : '',
   ].filter(Boolean).join('<span class="ec-dot">·</span>');
+  const asesorAsignado = (l.asesor || '').trim();
   const fechaViaje = pc.etiquetas['Fecha estimada'] || pc.etiquetas.Fechas || l.fecha_estimada;
   const chipsFichas = [fechaViaje && `<i class="fas fa-calendar-days"></i>${esc(fechaViaje)}`, fichas && pc.etiquetas.Presupuesto && esc('Presupuesto ' + pc.etiquetas.Presupuesto)]
     .filter(Boolean).map(t => `<span class="lc-chip">${t}</span>`).join('');
@@ -12130,6 +12131,7 @@ function leadCardHtml(l) {
       </div>
     </div>
     <div class="ec-context">${contexto}</div>
+    <div class="lf-asesor"><i class="fas fa-user" aria-hidden="true"></i><span>${asesorAsignado ? `Asesor: <strong>${esc(asesorAsignado)}</strong>` : 'Sin asesor asignado'}</span></div>
     ${lfViajeHtml(l, pc, l.destino)}${lfGestionHtml(l)}
     ${pc.resumen ? `<div class="lc-consulta${fichas ? ' larga' : ''}" title="${esc(pc.resumen)}">${esc(pc.resumen)}</div>` : ''}
     ${pc.avisos.length || chipsFichas ? `<div class="lc-chips">${pc.avisos.map(a => `<span class="lc-chip aviso"><i class="fas fa-triangle-exclamation"></i>${esc(a)}</span>`).join('')}${chipsFichas}</div>` : ''}
@@ -55034,6 +55036,7 @@ function setupTutoriales() {
    nuevo relevante para el equipo (no hace falta registrar cada fix chico). */
 const ROLES_TODOS = ['admin', 'asesor', 'marketing', 'boleteria'];
 const ACTUALIZACIONES_LOG = [
+  { fecha: '2027-01-02', id: '2027-01-02-asesor-ficha-movil', roles: ROLES_TODOS, emoji: '👤', titulo: 'Mira quién tiene asignado cada lead desde el celular', texto: 'En Leads, el nombre del asesor aparece debajo del estado en cada tarjeta. Si el lead todavía no tiene responsable, verás «Sin asesor asignado».', donde: { sec: 'leads', label: 'Ir a Leads' } },
   { fecha: '2027-01-02', id: '2027-01-02-asesor-ia-leads', roles: ['admin', 'administrativo', 'asesor'], emoji: '🤖', titulo: 'El Asesor IA actualiza sus leads', texto: 'En el CRM puedes ver cuándo la IA envió una cotización, pidió el pago o pasó la conversación a un asesor. Si todavía no hay un recordatorio, los leads a cargo de la IA muestran «IA atendiendo».' },
   { fecha: '2026-12-31', id: '2026-12-31-pdf-alojamientos-completos', roles: ROLES_TODOS, emoji: '📄', titulo: 'PDF de cotización: más alojamientos muestran todo lo que incluyen', texto: 'Varios hoteles, posadas y cabañas suman qué incluye el plan, los servicios del alojamiento, los datos de la habitación y las horas de entrada y salida. Ahora se ven completos en el PDF, como Margarita Village.' },
   { fecha: '2026-12-31', id: '2026-12-31-pdf-margarita-village', roles: ROLES_TODOS, emoji: '📄', titulo: 'PDF de cotización: Margarita Village ahora muestra todo lo que incluye', texto: 'El PDF de Margarita Village suma qué incluye el plan (desayuno, almuerzo, snack, cena, bar nacional y club de playa), los servicios del hotel, los datos de la habitación y las horas de entrada y salida. Sale en una sola hoja, como los demás.' },

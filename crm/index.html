@@ -11608,7 +11608,7 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
    y las consultas por atender en un carrusel, una por pantalla con el borde de la siguiente a la vista.
    La compacta (bloque de arriba) sigue disponible con #sec-leads.vista-compacta.
    Escritorio no cambia: .lf-* y #inbox-pos solo se ven dentro de la media query. */
-.lf-viaje,.lf-gestion,.lf-nota,.lih-pos,.lmv-fila{display:none}
+.lf-viaje,.lf-gestion,.lf-nota,.lf-asesor,.lih-pos,.lmv-fila{display:none}
 @media(max-width:760px){
   .lmv-fila{display:flex;flex:1 1 100%;align-items:center;justify-content:space-between;gap:10px;font-size:13px;font-weight:600;color:var(--txt)}
   /* Etiquetas compartidas por la cola, Recontactos y Clientes atendidos */
@@ -11661,6 +11661,10 @@ body.rol-asesor #tar-tabs [data-tab="ia"]{display:none!important}
   :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card :is(.ec-top,.ec-headtext,.lc-foot){display:contents}
   :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card :is(.lc-fuego,.estado-stepper,.sin-atender-movil,.lc-sub,.ec-context,.lc-chips,.lc-fill,.lc-cta-vacio,.lc-head>.chip-seg){display:none}
   :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card>:is(.lf-viaje,.lf-gestion,.lf-nota,.lc-consulta,.lc-oferta){grid-column:1/-1;min-width:0;margin:0}
+  #sec-leads:not(.vista-compacta) #leads-cards .lead-card>.lf-asesor{grid-column:1/-1;display:flex;align-items:baseline;gap:6px;min-width:0;color:var(--muted);font-size:12px;line-height:1.4}
+  .lf-asesor>i{font-size:11px}
+  .lf-asesor>span{min-width:0;overflow-wrap:anywhere}
+  .lf-asesor strong{color:var(--txt);font-weight:700}
   /* El paso que toca, abajo y a todo el ancho; «Ver reserva» con borde porque solo mira. */
   :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-rapida{order:3;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
   :is(#sec-leads:not(.vista-compacta),#sec-mis-leads) :is(#leads-cards,#ml-grid) .lead-card .lc-cta{order:4;grid-column:1/-1;min-height:var(--tap);margin:2px 3px 0 0}
